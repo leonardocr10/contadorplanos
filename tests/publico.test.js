@@ -208,8 +208,8 @@ test("PLAM TOTAL CNPJ traz os valores da tabela nas 10 faixas", () => {
   const p = plano("plam-total-cnpj");
   assert.equal(p.categoria, "CNPJ");
   const v = planPrices(p, [1, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-  assert.equal(v.enf, 916.78);
-  assert.equal(v.apto, 1220.06);
+  assert.equal(v.enf, 1008.45);
+  assert.equal(v.apto, 1342.06);
   assert.equal(v.linhas.length, 2);
 });
 
@@ -244,6 +244,31 @@ test("planos CNPJ ficam com fidelidade ao atualizar, e a marcação pode ser ret
   b.fechar();
   b = new Banco(arq, seed);
   assert.equal(b.obterPlano(id).fidelidade, false);
+  b.fechar();
+});
+
+test("reajuste do PLAM TOTAL: troca só os preços que ainda são os da tabela anterior", (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-reajuste-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const arq = join(pasta, "c.db");
+  const antigaEnf = [131.73, 170.35, 190.81, 213.71, 240.57, 271.21, 339.01, 406.82, 553.99, 785.05];
+  const antigaApto = [174.49, 209.37, 240.79, 276.87, 318.4, 366.19, 427.35, 555.55, 750.04, 1045.57];
+  const id = "plam-total-cnpj";
+  const voltar = (b, enf) => {
+    b.db.prepare("UPDATE planos SET faixas_enf = ?, faixas_apto = ? WHERE id = ?").run(JSON.stringify(enf), JSON.stringify(antigaApto), id);
+    b.db.exec(`PRAGMA user_version = ${b.db.prepare("PRAGMA user_version").get().user_version - 1}`);
+    b.fechar();
+    return new Banco(arq, seed);
+  };
+  let b = voltar(new Banco(arq, seed), antigaEnf);
+  assert.deepEqual(b.obterPlano(id).faixasEnf, [144.9, 187.39, 209.9, 235.08, 264.63, 298.33, 372.92, 447.5, 609.39, 863.55]);
+  assert.deepEqual(b.obterPlano(id).faixasApto, [191.94, 230.3, 264.87, 304.56, 350.24, 402.81, 470.08, 611.11, 825.05, 1150.12]);
+  assert.deepEqual(b.obterPlano(id).faixasEnf, plano(id).faixasEnf);
+  // Enfermaria já mudada à mão fica como está; o apartamento, ainda antigo, é reajustado.
+  const aMao = antigaEnf.map((v) => v + 1);
+  b = voltar(b, aMao);
+  assert.deepEqual(b.obterPlano(id).faixasEnf, aMao);
+  assert.equal(b.obterPlano(id).faixasApto[9], 1150.12);
   b.fechar();
 });
 

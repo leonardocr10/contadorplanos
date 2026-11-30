@@ -571,6 +571,19 @@ const MIGRACOES = [
      aprovado_em TEXT,
      usos INTEGER NOT NULL DEFAULT 0
    );`,
+  // Reajuste de 10% do PLAM TOTAL empresarial (tabela UniCor de novembro de 2026). Só troca os preços que ainda são os
+  // da tabela anterior: o que já foi atualizado à mão fica como está.
+  (db) => {
+    const antes = { enf: [131.73, 170.35, 190.81, 213.71, 240.57, 271.21, 339.01, 406.82, 553.99, 785.05], apto: [174.49, 209.37, 240.79, 276.87, 318.4, 366.19, 427.35, 555.55, 750.04, 1045.57] };
+    const depois = { enf: [144.9, 187.39, 209.9, 235.08, 264.63, 298.33, 372.92, 447.5, 609.39, 863.55], apto: [191.94, 230.3, 264.87, 304.56, 350.24, 402.81, 470.08, 611.11, 825.05, 1150.12] };
+    const igual = (texto, lista) => { try { return JSON.stringify(JSON.parse(texto)) === JSON.stringify(lista); } catch { return false; } };
+    const p = db.prepare("SELECT faixas_enf, faixas_apto FROM planos WHERE id = 'plam-total-cnpj'").get();
+    if (!p) return;
+    const enf = igual(p.faixas_enf, antes.enf) ? JSON.stringify(depois.enf) : p.faixas_enf;
+    const apto = igual(p.faixas_apto, antes.apto) ? JSON.stringify(depois.apto) : p.faixas_apto;
+    if (enf === p.faixas_enf && apto === p.faixas_apto) return;
+    db.prepare("UPDATE planos SET faixas_enf = ?, faixas_apto = ?, atualizado_em = ? WHERE id = 'plam-total-cnpj'").run(enf, apto, new Date().toISOString());
+  },
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
