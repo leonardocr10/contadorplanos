@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { FAIXAS, brl, comIof, faixaDe, lerArea, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "../public/js/calculo.js";
 import { STATUS } from "./db.js";
+import { temaDoPedido } from "./assistente-conhecimento.js";
 
 const MAX_TEXTO = 2000; // tamanho da pergunta
 const LINHAS_POR_TABELA = 30;
@@ -444,19 +445,35 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     return resposta(partes.join("\n\n") || "Não há o que auditar com o seu acesso.", { consultas: consultasFeitas });
   }
 
-  /* ----- ajuda pelo manual ----- */
+  /* ----- dúvidas de uso ----- */
+  // Primeiro, as respostas prontas (curtas, em passos). Sem uma pronta, o manual: só as frases que tratam
+  // do pedido, nunca a seção inteira, e onde ler o resto.
   function ajuda(t) {
-    const raiz = (p) => p.slice(0, 4);
-    const ps = palavras(t).filter((p) => p.length >= 3).map(raiz);
+    const tema = temaDoPedido(t);
+    if (tema) return resposta(tema.resposta, { consultas: ["Manual de uso"] });
+    // Raiz: "filtro" e "filtra" se encontram; "mensalidade" e "mensagem" não se confundem.
+    const raiz = (p) => p.slice(0, p.length > 6 ? 6 : 5);
+    const GENERICAS = /^(funcion|fazer|faco|faz|usar|uso|serve|aconte|sistem|cotador|tela|telas|fica|ficam|consig|posso)/;
+    const ps = [...new Set([...palavras(t), ...(/\bdia\b/.test(t) && !/bom dia/.test(t) ? ["dia"] : [])].filter((p) => p.length >= 3 && !GENERICAS.test(p)).map(raiz))];
     if (!ps.length || !secoes.length) return null;
     const pontuadas = secoes.map((s) => {
       const tit = palavras(s.titulo).map(raiz), txt = palavras(s.texto).map(raiz);
       return { s, pontos: ps.reduce((n, p) => n + (tit.includes(p) ? 4 : 0) + Math.min(3, txt.filter((x) => x === p).length), 0) };
     }).sort((a, b) => b.pontos - a.pontos);
-    if (!pontuadas[0] || pontuadas[0].pontos < 3) return null;
-    const trecho = (s) => (s.texto.length > 1400 ? `${s.texto.slice(0, 1400).replace(/\s+\S*$/, "")}…` : s.texto);
-    const outra = pontuadas[1]?.pontos >= pontuadas[0].pontos * 0.8 ? `\n\nVeja também: **${pontuadas[1].s.titulo}** (no Manual de uso).` : "";
-    return resposta(`Do manual — **${pontuadas[0].s.titulo}**:\n\n${trecho(pontuadas[0].s)}${outra}`, { consultas: ["Manual de uso"] });
+    if (!pontuadas[0] || pontuadas[0].pontos < 2) return null;
+    const secao = pontuadas[0].s;
+    const limpar = (f) => f.replace(/^-\s*/, "").replace(/\s+([:;,.!?)])/g, "$1").replace(/\(\s+/g, "(").trim();
+    const frases = secao.texto.split("\n").map(limpar).filter((f) => f.length > 25 && !/^exemplo/i.test(f));
+    const escolhidas = frases
+      .map((f, i) => ({ f, i, pontos: ps.filter((p) => palavras(f).map(raiz).includes(p)).length }))
+      .filter((x) => x.pontos > 0)
+      .sort((a, b) => b.pontos - a.pontos || a.i - b.i)
+      .slice(0, 3)
+      .sort((a, b) => a.i - b.i)
+      .map((x) => (x.f.length > 320 ? `${x.f.slice(0, 320).replace(/\s+\S*$/, "")}…` : x.f));
+    if (!escolhidas.length) return null;
+    const onde = secao.titulo.replace(/ › /g, " > ");
+    return resposta(`Sobre isso, o que importa é:\n\n${escolhidas.map((f) => `- ${f}`).join("\n")}\n\nO passo a passo completo está no Manual de uso (ícone **?** no menu), em **${onde}**.`, { consultas: ["Manual de uso"] });
   }
 
   /* ----- ações (só propostas; o usuário confirma) ----- */
@@ -600,6 +617,12 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (tem(t, /^(obrigad|valeu|ok\b|beleza|show|perfeito)/) && t.length < 30) return resposta("Por nada! Se precisar, é só perguntar.");
     if (tem(t, /o que voce (faz|sabe)|como (te|voce) (uso|usar|funciona)|^ajuda$|^help$|exemplos/)) return resposta(AJUDA_GERAL);
 
+    // Problemas ("não consigo...", "não aparece...") são dúvidas de uso, mesmo com verbo de ação no meio.
+    if (tem(t, /\bnao (consigo|aparece|apareceu|funciona|libera|chegou|chega|entra|vejo|esta (aparecendo|funcionando))|travad|apagad|sumiu/)) {
+      const tema = temaDoPedido(t);
+      if (tema) return resposta(tema.resposta, { consultas: ["Manual de uso"] });
+    }
+
     // Ações.
     const verboDeMudar = /\b(muda|mudar|mude|coloca|colocar|coloque|passa|passar|passe|marca|marcar|marque|deixa|deixar|deixe|altera|alterar|altere|troca|trocar|troque|corrige|corrigir|corrija|atualiza|atualizar|atualize|registra|registrar|registre|desmarca|desmarcar|desmarque)\b/;
     if (verboDeMudar.test(t) && !/^como\b/.test(t)) {
@@ -607,13 +630,17 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       if (/cota[cç]/.test(t) || (situacaoDoTexto(t) && !/contrat/.test(t))) return acaoSituacao(req, conversa, t);
       if (/contrat/.test(t) || CAMPOS.some((c) => c.padrao.test(t))) return acaoAtualizarContrato(req, conversa, t, original);
     }
-    if (tem(t, /\b(exclu|apag|delet|remov)\w*/) && entidadeDoTexto(t) && !/^como\b/.test(t)) {
+    if (tem(t, /\b(exclu|apag|delet|remov)\w*/) && entidadeDoTexto(t) && !/^(como|o que|onde|quando|por que|porque|posso|da pra|tem como)\b/.test(t)) {
       return resposta("Eu não excluo registros. Para excluir, use a lixeira na tela do registro (Histórico, Contratos Vendidos ou Aceites).");
     }
 
     // Auditoria e relatórios.
     if (tem(t, /audit|inconsist|duplicad|incomplet|problema|\berros?\b|irregular|conferir os|verifica(r)? (os|as|meus|minhas)/) && !/^como\b/.test(t)) return auditoria(req, t);
-    if (tem(t, /relatorio|resumo|indicador|estatistic|quantos|quantas|conversao|total de|desempenho|balanco/)) return relatorio(req, t, periodo);
+    if (tem(t, /relatorio|resumo|indicador|estatistic|quantos|quantas|conversao|total de|desempenho|balanco/)) {
+      // "quantas mensagens o resgate manda por dia" é dúvida de uso, não relatório.
+      const tema = /resgate|whats|mensage|vidas|faixas?\b/.test(t) && !periodo ? temaDoPedido(t) : null;
+      return tema ? resposta(tema.resposta, { consultas: ["Manual de uso"] }) : relatorio(req, t, periodo);
+    }
 
     // Planos: preço, detalhes ou lista. Pedido de contratos, cotações ou aceites usa o plano só como filtro da lista.
     const listaDeRegistros = /contrat|cota[cç]|aceit/.test(t);
@@ -634,8 +661,14 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     }
 
     // Dúvidas de uso: perguntas com "como", "onde", "o que é", "para que serve".
-    if (tem(t, /^(como|onde|o que e|o que sao|o que significa|para que serve|pra que serve|quando|por que|porque|explica|me explica|qual a diferenca)/)) {
-      return ajuda(t) ?? resposta("Não encontrei isso no Manual de uso. Tente com outras palavras, ou abra o Manual pelo **?** no alto do menu.");
+    if (tem(t, /^(como|onde|o que e|o que sao|o que significa|o que quer dizer|o que acontece|o que faz|o que fazer|para que serve|pra que serve|quando|por que|porque|explica|me explica|qual a diferenca)\b/)) {
+      return ajuda(t) ?? resposta("Não achei uma resposta para isso. Tente com outras palavras, ou abra o Manual de uso pelo **?** no alto do menu.");
+    }
+    // "quero cadastrar um contrato", "preciso conectar o WhatsApp": pedido de como fazer, não de lista.
+    const comoFazer = /\b(cadastrar|cadastro|criar|crio|configurar|conectar|conecto|fazer|faco|incluir|incluo|adicionar|enviar|envio|mandar|mando|pedir|peco|gerar|gero|recuperar|esqueci|registrar|lancar)\b/;
+    if ((comoFazer.test(t) || /^(posso|consigo|da pra|tem como|e possivel)\b/.test(t)) && !periodo) {
+      const tema = temaDoPedido(t);
+      if (tema) return resposta(tema.resposta, { consultas: ["Manual de uso"] });
     }
 
     // Listas.

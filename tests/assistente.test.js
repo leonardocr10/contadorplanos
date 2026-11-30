@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
 import { periodoDoTexto, secoesDoManual, textoDoManual } from "../server/assistente.js";
+import { TEMAS, temaDoPedido } from "../server/assistente-conhecimento.js";
 import { markdown } from "../public/js/assistente-texto.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -125,14 +126,51 @@ test("relatório e auditoria", async (t) => {
   assert.ok(geral.resposta.includes("**Cotações**") && geral.resposta.includes("**Planos**"));
 });
 
-test("dúvidas de uso são respondidas pelo manual", async (t) => {
+test("dúvidas de uso têm resposta curta e em passos, não o texto do manual", async (t) => {
   const { admin, perguntar } = await subir(t);
   const r = await perguntar(admin, "Como cadastro um contrato?");
-  assert.match(r.resposta, /Do manual — \*\*Contratos Vendidos › Cadastrar um contrato\*\*/);
-  const resgate = await perguntar(admin, "como funciona o resgate?");
-  assert.match(resgate.resposta, /Resgate/);
+  assert.match(r.resposta, /^Para cadastrar um contrato:/);
+  assert.match(r.resposta, /1\. Abra \*\*Contratos Vendidos\*\*/);
+  assert.ok(!r.resposta.includes("Do manual"));
+  assert.ok(r.resposta.length < 900, "resposta curta");
+  assert.match((await perguntar(admin, "quero cadastrar um contrato")).resposta, /^Para cadastrar um contrato:/);
+  assert.match((await perguntar(admin, "como funciona o resgate?")).resposta, /chama de volta/);
+  assert.match((await perguntar(admin, "não consigo mexer nas faixas")).resposta, /só liberam depois do \*\*nome\*\*/);
+  assert.match((await perguntar(admin, "o que significa compulsória?")).resposta, /\*\*Compulsório\*\*/);
+  // "quantas" não vira relatório quando a dúvida é do resgate.
+  assert.match((await perguntar(admin, "quantas mensagens o resgate manda por dia?")).resposta, /Mensagens por dia/);
+  // Sem resposta pronta: só as frases do manual que tratam do pedido, e onde ler o resto.
+  const fila = await perguntar(admin, "como funciona a fila?");
+  assert.match(fila.resposta, /^Sobre isso, o que importa é:/);
+  assert.match(fila.resposta, /em \*\*Histórico e Resgate > Resgate\*\*\.$/);
+  assert.ok(fila.resposta.split("\n").filter((l) => l.startsWith("- ")).length <= 3);
   const nada = await perguntar(admin, "como faço um bolo de cenoura?");
-  assert.match(nada.resposta, /Não encontrei isso no Manual de uso/);
+  assert.match(nada.resposta, /Não achei uma resposta para isso/);
+  // Listas e ações continuam como antes.
+  assert.match((await perguntar(admin, "contratos com contato pendente")).resposta, /contato pendente/);
+});
+
+test("cada dúvida comum cai no tema certo", () => {
+  const casos = {
+    "como faco uma cotacao": "nova-cotacao",
+    "como conecto o whatsapp": "conectar-whatsapp",
+    "como peco os documentos ao cliente": "pedir-documentos",
+    "o plano da amil nao aparece na cotacao": "plano-nao-aparece",
+    "o cliente aceitou mas nao aparece em aceites": "aceite-nao-aparece",
+    "como marco uma venda": "vender",
+    "como cadastro uma regra de pagamento": "regras-pagamento",
+    "como funciona a mensalidade": "mensalidades",
+    "como restringir o acesso de um usuario": "permissoes",
+    "o que acontece ao excluir um aceite": "excluir",
+    "como mudo a cor do sistema": "cor-tema",
+    "esqueci minha senha": "esqueci-senha",
+    "como funciona o sistema": "visao-geral",
+    "o que e iof": "termo-iof",
+  };
+  for (const [pedido, id] of Object.entries(casos)) assert.equal(temaDoPedido(pedido)?.id, id, pedido);
+  assert.equal(temaDoPedido("como faco um bolo de cenoura"), null);
+  for (const tema of TEMAS) assert.ok(tema.resposta.length < 1100, `${tema.id}: resposta curta`);
+  assert.equal(new Set(TEMAS.map((x) => x.id)).size, TEMAS.length, "ids únicos");
 });
 
 test("ação só acontece quando o usuário confirma, pela rota de sempre, e fica registrada", async (t) => {
