@@ -54,8 +54,7 @@
 .cor-opcao input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
 .cor-opcao:has(input:checked){box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--amostra)}
 .cor-opcao:has(input:checked)::after{content:"";position:absolute;left:11px;top:8px;width:7px;height:12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
-.cor-opcao:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:4px}
-body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.cor-opcao:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:4px}body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
 .wrap{max-width:1240px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
 h1{font-family:var(--display);font-weight:700;font-size:clamp(26px,4vw,34px);line-height:1.05;margin:0;letter-spacing:-.01em;text-wrap:balance}
@@ -602,7 +601,7 @@ body{margin:0}
 
 /* Menu fixo ou recolhido (só no computador). O cadeado no topo fixa (fechado) ou recolhe (aberto) o menu;
    recolhido, fica só a faixa com os ícones das telas, e passar o mouse abre o menu por cima, sem empurrar o conteúdo. */
-.menu-cadeado,.menu-ajuda,.menu-cor,.tab-ico{display:none}
+.menu-cadeado,.menu-ajuda,.menu-cor,.menu-tema,.tab-ico{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (min-width:901px){
   body{transition:padding-left .18s ease}
@@ -618,6 +617,12 @@ body{margin:0}
   .menu-cor-botao{position:absolute;top:12px;right:84px;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--accent);cursor:pointer}
   .menu-cor-botao:hover,.menu-cor-botao[aria-expanded="true"]{background:var(--accent-soft);border-color:var(--accent)}
   body.menu-recolhido header.top:not(:hover) .menu-cor,body.menu-recolhido header.top.saindo-do-mouse .menu-cor{display:none}
+  /* Tema claro ou escuro: lua no claro, sol no escuro; à esquerda da paleta. */
+  .menu-tema{position:absolute;top:12px;right:120px;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--accent);cursor:pointer}
+  .menu-tema:hover{background:var(--accent-soft);border-color:var(--accent)}
+  .menu-tema .ico-sol,.menu-tema[aria-pressed="true"] .ico-lua{display:none}
+  .menu-tema[aria-pressed="true"] .ico-sol{display:block}
+  body.menu-recolhido header.top:not(:hover) .menu-tema,body.menu-recolhido header.top.saindo-do-mouse .menu-tema{display:none}
   .menu-cadeado .ico-aberto,.menu-cadeado:not(.fixado) .ico-fechado{display:none}
   .menu-cadeado:not(.fixado) .ico-aberto{display:block}
   .tab-ico{display:block;flex:none}
