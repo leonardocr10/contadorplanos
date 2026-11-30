@@ -234,7 +234,8 @@ function limiteDaLinha(planos) {
   return v.minimo ? `Para grupos a partir de ${v.minimo} vidas` : `Para grupos de até ${v.maximo} vidas`;
 }
 
-function cartaoDaLinha(nome, planos, aberto) {
+// O título e o detalhe do cartão podem ser outros que o nome da linha (ex.: as tabelas da SulAmérica PME).
+function cartaoDaLinha(nome, planos, aberto, { titulo = esc(nome), detalhe = "" } = {}) {
   const comValor = planos.map((p) => varianteEscolhida(p) ?? (exigeEscolha(p) ? null : p)).filter(Boolean);
   const precos = comValor.map(prices).filter((v) => v.porFaixa && !v.minimo && !v.maximo);
   const menor = (k) => { const x = precos.map((v) => v[k]).filter((n) => n != null); return x.length ? Math.min(...x) : null; };
@@ -247,11 +248,58 @@ function cartaoDaLinha(nome, planos, aberto) {
   const tabela = precos.find((v) => v.tabelaVidas)?.tabelaVidas;
   const marcados = planos.filter((p) => varianteEscolhida(p)).length;
   const fora = limiteDaLinha(planos);
-  return `<button type="button" class="plan plan-linha" aria-expanded="${aberto}" aria-pressed="${marcados > 0}"${fora ? ` aria-disabled="true" data-limite="${esc(fora)}"` : ""} data-linha="${esc(nome)}"><b>${esc(nome)}</b><span>${planos.length} opções · ${resumo}</span>${tabela ? `<span>Preço de ${esc(tabela)}</span>` : ""}${marcados ? `<span class="na-proposta">${marcados} na proposta</span>` : ""}</button>`;
+  return `<button type="button" class="plan plan-linha" aria-expanded="${aberto}" aria-pressed="${marcados > 0}"${fora ? ` aria-disabled="true" data-limite="${esc(fora)}"` : ""} data-linha="${esc(nome)}"><b>${titulo}</b>${detalhe}<span>${planos.length} opções · ${resumo}</span>${tabela ? `<span>Preço de ${esc(tabela)}</span>` : ""}${marcados ? `<span class="na-proposta">${marcados} na proposta</span>` : ""}</button>`;
+}
+
+// SulAmérica PME (tabela MG-TM): as opções seguem a tabela da operadora. Primeiro a tabela (contratação, fidelidade
+// e coparticipação), depois o produto. O nome diz tudo: "SULAMÉRICA EXECUTIVO R1 PME 30% 24 MESES".
+const TABELA_SULAMERICA = /^SUL\s?AM[ÉE]RICA\s+(.+?)\s+(PME|FLEX|MEI)(\s+30%)?\s+(12|24)\s+MESES$/i;
+const CONTRATACAO_SULAMERICA = {
+  PME: { nome: "PME", detalhe: ["Compulsória", "Não MEI"] },
+  FLEX: { nome: "Flex", detalhe: ["Não MEI"] },
+  MEI: { nome: "Empresário Individual", detalhe: ["MEI"] },
+};
+function tabelaSulamerica(p) {
+  const m = p.categoria === "CNPJ" && String(p.nome || "").trim().match(TABELA_SULAMERICA);
+  if (!m) return null;
+  const contratacao = m[2].toUpperCase(), copart = !!m[3], meses = Number(m[4]);
+  const c = CONTRATACAO_SULAMERICA[contratacao];
+  return {
+    chave: `${meses}|${copart ? "30" : "0"}|${contratacao}`,
+    // Na ordem da tabela: 12 meses antes de 24, sem coparticipação antes de com, e PME, Flex e MEI.
+    ordem: meses * 100 + (copart ? 10 : 0) + Object.keys(CONTRATACAO_SULAMERICA).indexOf(contratacao),
+    meses, produto: nomeDoProduto(m[1]),
+    titulo: `MG-TM | ${c.nome} | ${meses} Meses`,
+    detalhe: [...c.detalhe.slice(0, 1), copart ? "Coparticipação 30%" : "Sem coparticipação", ...c.detalhe.slice(1)].join(" · "),
+  };
+}
+const ehSulamericaPme = (planos) => planos.length > 1 && planos.every(tabelaSulamerica);
+const TITULO_SULAMERICA_PME = "SulAmérica Seguro Saúde – MG|TM";
+
+function opcoesSulamericaPme(nome, planos, buscando) {
+  const tabelas = new Map();
+  for (const p of planos) {
+    const t = tabelaSulamerica(p);
+    if (!tabelas.has(t.chave)) tabelas.set(t.chave, { ...t, planos: [] });
+    tabelas.get(t.chave).planos.push(p);
+  }
+  const cartao = (t) => {
+    const chave = `${nome}|${t.chave}`;
+    const aberto = !limiteDaLinha(t.planos) && (buscando || gruposAbertos.has(chave));
+    const acomodacao = (p) => (p.faixasEnf ?? []).some((x) => x != null) ? "Enfermaria e Apartamento" : "Apartamento";
+    const produtos = t.planos.map((p) => cartaoDoPlano(p, `${esc(tabelaSulamerica(p).produto)}<small>${acomodacao(p)}</small>`)).join("");
+    return cartaoDaLinha(chave, t.planos, aberto, { titulo: esc(t.titulo), detalhe: `<span class="tabela-detalhe">${esc(t.detalhe)}</span>` })
+      + (aberto ? `<div class="opcoes-plano" role="group" aria-label="Produtos de ${esc(t.titulo)}"><div class="opcoes-grade">${produtos}</div></div>` : "");
+  };
+  const ordenadas = [...tabelas.values()].sort((a, b) => a.ordem - b.ordem);
+  const secoes = [...new Set(ordenadas.map((t) => t.meses))].map((meses) =>
+    `<div class="opcoes-secao"><div class="opcoes-titulo">Fidelidade de ${meses} meses</div><div class="opcoes-grade">${ordenadas.filter((t) => t.meses === meses).map(cartao).join("")}</div></div>`);
+  return `<div class="opcoes-plano" role="group" aria-label="Tabelas de ${TITULO_SULAMERICA_PME}">${secoes.join("")}</div>`;
 }
 
 // Com opções para MEI, as demais empresas ficam numa linha e as de MEI em outra.
-function opcoesDaLinha(nome, planos) {
+function opcoesDaLinha(nome, planos, buscando = false) {
+  if (ehSulamericaPme(planos)) return opcoesSulamericaPme(nome, planos, buscando);
   const mei = planos.filter(eMei), demais = planos.filter((p) => !eMei(p));
   const secao = (titulo, lista) => `<div class="opcoes-secao"><div class="opcoes-titulo">${titulo}</div><div class="opcoes-grade">${lista.map((p) => cartaoDoPlano(p, rotuloDaOpcao(p))).join("")}</div></div>`;
   const corpo = mei.length && demais.length ? secao("Demais empresas", demais) + secao("MEI", mei)
@@ -311,8 +359,9 @@ function renderPlans() {
   box.innerHTML = ordenadas.map(([nome, planos]) => {
     if (planos.length === 1) return cartaoDoPlano(planos[0]);
     const aberto = !limiteDaLinha(planos) && (buscando || gruposAbertos.has(nome));
-    return cartaoDaLinha(nome, planos, aberto)
-      + (aberto ? opcoesDaLinha(nome, planos) : "");
+    const titulo = ehSulamericaPme(planos) ? { titulo: esc(TITULO_SULAMERICA_PME) } : {};
+    return cartaoDaLinha(nome, planos, aberto, titulo)
+      + (aberto ? opcoesDaLinha(nome, planos, buscando) : "");
   }).join("");
   box.querySelectorAll(".plan-linha").forEach((b) => (b.onclick = () => {
     if (!totalVidas(S.vidas)) { toast("Informe a faixa etária dos beneficiários antes de marcar o plano"); return; }
