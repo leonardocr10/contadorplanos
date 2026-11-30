@@ -150,6 +150,19 @@ test("dúvidas de uso têm resposta curta e em passos, não o texto do manual", 
   assert.match((await perguntar(admin, "contratos com contato pendente")).resposta, /contato pendente/);
 });
 
+test("resposta com dados ensina o caminho na tela, e \"como vejo?\" usa o assunto anterior", async (t) => {
+  const { pedir, admin, perguntar } = await subir(t);
+  const c = (await pedir(admin, "/api/cotacoes", "POST", cotacao())).dados;
+  await pedir(admin, `/api/cotacoes/${c.id}`, "PATCH", { status: "Em Negociação" });
+  const lista = await perguntar(admin, "ver o historico de cotações q estão em negociação");
+  assert.match(lista.resposta, /\*\*Como ver no sistema\*\*\n\n1\. Abra \*\*Histórico\*\* no menu\.\n2\. Clique no card \*\*Em Negociação\*\*/);
+  const comoVejo = await perguntar(admin, "como vejo?", lista.dados.conversaId);
+  assert.match(comoVejo.resposta, /^Para ver no sistema:\n\n1\. Abra \*\*Histórico\*\*/);
+  assert.match(comoVejo.resposta, /card \*\*Em Negociação\*\*/);
+  assert.match((await perguntar(admin, "onde vejo os contratos com contato pendente?")).resposta, /Contratos Vendidos[\s\S]*card \*\*Entrar em contato\*\*/);
+  assert.match((await perguntar(admin, "como vejo?")).resposta, /^Ver o quê\?/); // conversa nova, sem assunto
+});
+
 test("cada dúvida comum cai no tema certo", () => {
   const casos = {
     "como faco uma cotacao": "nova-cotacao",

@@ -445,6 +445,47 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     return resposta(partes.join("\n\n") || "Não há o que auditar com o seu acesso.", { consultas: consultasFeitas });
   }
 
+  /* ----- onde ver na tela ----- */
+  // O caminho no sistema para o que o usuário pediu (ou para a lista que o assistente acabou de mostrar).
+  // Vai no fim de toda resposta com dados e responde "como vejo isso?".
+  function passosNaTela(tipo, t, periodo) {
+    const situacao = situacaoDoTexto(t);
+    const p = [];
+    if (tipo === "cotacoes") {
+      p.push("Abra **Histórico** no menu.");
+      if (situacao) p.push(`Clique no card **${situacao}**, no topo: a lista mostra só os clientes nessa situação.`);
+      if (periodo) p.push("Em **Mês** (e **Dia**, se quiser), escolha o período.");
+      if (/\d{8,}/.test(soDigitos(t))) p.push("Em **Buscar**, digite o telefone.");
+      if (!situacao && !periodo) p.push("Use os **cards** do topo (Enviada, Em Negociação, Vendida, Negativa), o **Mês** e o **Buscar** para filtrar.");
+      p.push("O **olho** da linha abre todas as cotações do cliente.");
+      if (situacao === "Vendida") p.push("As vendas também ficam em **Contratos Vendidos**, com a data de ativação.");
+    } else if (tipo === "contratos") {
+      const card = /contato (pendente|a fazer)|entrar em contato|sem contato/.test(t) ? "Entrar em contato" : /aguard|ainda nao ativ|vao ativar/.test(t) ? "Aguardando ativação" : /contato feito/.test(t) ? "Contato feito" : null;
+      p.push("Abra **Contratos Vendidos** no menu.");
+      p.push("Em **Mês de ativação**, no topo, escolha o mês.");
+      p.push(card ? `Clique no card **${card}**.` : "Os cards (Entrar em contato, Aguardando ativação, Contato feito) filtram a lista.");
+    } else if (tipo === "aceites") {
+      p.push("Abra **Aceites** no menu.");
+      p.push("Os cards do topo são as etapas (Pedir documentos, Lista no WhatsApp, Recebendo, Recebidos, Proposta enviada): clique para filtrar.");
+      p.push("**Mês** e **Buscar** acham pelo mês do aceite, nome, telefone ou plano.");
+      p.push("O ícone de documentos da linha mostra os arquivos que o cliente enviou.");
+    } else if (tipo === "preco") {
+      p.push("Abra **Nova Cotação**.");
+      p.push("Preencha nome e WhatsApp do cliente, escolha o tipo e a cidade.");
+      p.push("Informe as pessoas em cada faixa etária e marque o plano: o total aparece na hora.");
+    } else if (tipo === "planos") {
+      p.push("Abra **Planos e Valores** no menu.");
+      p.push("Escolha **Pessoa física** ou **CNPJ** e clique no plano: aparecem os preços, as carências, a coparticipação, a rede e a área de comercialização.");
+    } else return null;
+    return p.map((x, i) => `${i + 1}. ${x}`).join("\n");
+  }
+  function ondeVer(tipo, t, periodo) {
+    const passos = passosNaTela(tipo, t, periodo);
+    return passos ? resposta(`Para ver no sistema:\n\n${passos}`, { consultas: ["Manual de uso"] }) : resposta('Ver o quê? Diga junto, por exemplo: "onde vejo as cotações vendidas?".');
+  }
+  // O assunto de uma resposta (para "como vejo isso?" logo depois), pelo que ela consultou.
+  const ASSUNTO_DA_CONSULTA = { "Histórico de cotações": "cotacoes", "Contratos Vendidos": "contratos", Aceites: "aceites", "Cálculo de preço": "preco", "Detalhes do plano": "planos", "Planos e Valores": "planos" };
+
   /* ----- dúvidas de uso ----- */
   // Primeiro, as respostas prontas (curtas, em passos). Sem uma pronta, o manual: só as frases que tratam
   // do pedido, nunca a seção inteira, e onde ler o resto.
@@ -617,6 +658,19 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (tem(t, /^(obrigad|valeu|ok\b|beleza|show|perfeito)/) && t.length < 30) return resposta("Por nada! Se precisar, é só perguntar.");
     if (tem(t, /o que voce (faz|sabe)|como (te|voce) (uso|usar|funciona)|^ajuda$|^help$|exemplos/)) return resposta(AJUDA_GERAL);
 
+    // "Como vejo isso?", "onde vejo as cotações vendidas?": o caminho na tela. Sem assunto no pedido,
+    // vale o da resposta anterior.
+    const querVer = /^(e )?(como|onde) (e que )?(eu )?(vejo|ver|acho|achar|encontro|encontrar|consulto|consultar|olho|filtro|filtrar|acesso)\b|^onde (fica|ficam|esta|estao)\b|^(e )?no sistema\b|^(e )?na tela\b/;
+    if (querVer.test(t)) {
+      const proprio = entidadeDoTexto(t);
+      if (proprio) return ondeVer(proprio, t, periodo);
+      const curto = palavras(t).filter((p) => !/^(vejo|ver|acho|achar|encontro|encontrar|consulto|consultar|olho|filtro|filtrar|acesso|fica|ficam|esta|estao|sistema|tela|isso|isto|aqui|la|eles|elas|esses|essas)$/.test(p)).length === 0;
+      if (curto) {
+        if (estado.assunto) return ondeVer(estado.assunto.tipo, estado.assunto.texto, periodoDoTexto(estado.assunto.texto, hoje()));
+        return resposta('Ver o quê? Diga junto, por exemplo: "onde vejo as cotações vendidas?" ou "como vejo os contratos que ativam este mês?".');
+      }
+    }
+
     // Problemas ("não consigo...", "não aparece...") são dúvidas de uso, mesmo com verbo de ação no meio.
     if (tem(t, /\bnao (consigo|aparece|apareceu|funciona|libera|chegou|chega|entra|vejo|esta (aparecendo|funcionando))|travad|apagad|sumiu/)) {
       const tema = temaDoPedido(t);
@@ -722,11 +776,19 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       r = resposta("Não consegui responder agora por um erro no sistema. Tente de novo ou com outras palavras.");
     }
     for (const c of r.consultas) banco.registrarAssistente({ usuarioId, conversaId: conversa.id, tipo: "consulta", detalhe: c });
+    // Resposta com dados termina com o caminho para ver o mesmo na tela (menos em ações e perguntas de volta).
+    const tipoDoAssunto = r.consultas.map((c) => ASSUNTO_DA_CONSULTA[c]).find(Boolean);
+    const t = normalizar(pergunta);
+    if (tipoDoAssunto && !r.acaoId && !r.estado?.aguardando && !/^(nao encontrei|qual |o seu login)/i.test(normalizar(r.texto))) {
+      const passos = passosNaTela(tipoDoAssunto, t, periodoDoTexto(t, hoje()));
+      if (passos) r = { ...r, texto: `${r.texto}\n\n**Como ver no sistema**\n\n${passos}` };
+    }
     conversa.itens.push({ tipo: "usuario", texto: pergunta });
     for (const c of [...new Set(r.consultas)]) conversa.itens.push({ tipo: "consulta", texto: c });
     conversa.itens.push({ tipo: "assistente", texto: r.texto });
     if (r.acaoId) conversa.itens.push({ tipo: "acao", acaoId: r.acaoId });
-    conversa.estado = r.estado ?? {};
+    const assunto = tipoDoAssunto ? { tipo: tipoDoAssunto, texto: t } : conversa.estado?.assunto;
+    conversa.estado = { ...(r.estado ?? {}), ...(assunto ? { assunto } : {}) };
     gravar(conversa);
     return { conversaId: conversa.id, itens: itensDaConversa(conversa) };
   }
