@@ -7,6 +7,7 @@ import { completarCarencias, lerArea, normFone, planPrices } from "../public/js/
 import { ErroBackup, STATUS, tipoImagem } from "./db.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { ErroLeitura, MODELO_PADRAO, lerTabela } from "./claude.js";
+import { ErroAssistente, MODELO_ASSISTENTE, criarAssistente, textoDoManual } from "./assistente.js";
 import { criarLogin } from "./login.js";
 import { cacheDoArquivo, cacheDoEnvio, naoGuardar } from "./cache.js";
 import { comprimir } from "./compressao.js";
@@ -1065,6 +1066,54 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.send(banco.gerarBackup(pastaUploads));
   });
 
+  /* ---------- assistente (IA) ---------- */
+  // A IA só enxerga o sistema por estas funções, que aplicam as mesmas regras das rotas das telas:
+  // cotações e contratos são de cada login, e os aceites seguem a mesma regra da tela Aceites.
+  const assistente = criarAssistente({
+    banco,
+    fontes: {
+      pode, validarContrato,
+      // A lista de planos segue a regra de /api/planos: quem usa alguma tela com planos.
+      vePlanos: (req) => TELAS_COM_PLANOS.some((t) => pode(req, t, "ver")),
+      permissoes: (req) => req.usuario?.permissoes ?? Object.fromEntries(TELAS.map((t) => [t, "editar"])),
+      cotacoes: (req, { fone = "", status = "" } = {}) => banco.listarCotacoes({ usuarioId: req.usuario ? req.usuario.id : undefined, fone, q: "", status })
+        .filter((c) => minhaCotacao(req, c.usuarioId)),
+      contratos: (req) => banco.listarContratos({ usuarioId: donoDoLogin(req) }),
+      aceites: (req) => banco.listarAceites().filter((a) => podeVer(req, donoDaProposta(a))),
+    },
+    chave,
+    modelo: () => (env.ANTHROPIC_MODEL_ASSISTENTE || "").trim() || MODELO_ASSISTENTE,
+    cliente: clienteClaude,
+    manual: textoDoManual(join(pastaPublica, "manual.html")),
+    hoje,
+  });
+  const exigeAssistente = exige("assistente", "ver");
+  app.get("/api/assistente/status", exigeAssistente, (req, res) => {
+    res.json({ disponivel: assistente.disponivel(), podeAgir: pode(req, "assistente", "editar") });
+  });
+  app.get("/api/assistente/conversas", exigeAssistente, (req, res) => res.json(assistente.listarConversas(req)));
+  app.get("/api/assistente/conversas/:id", exigeAssistente, (req, res) => {
+    const c = assistente.conversaDoLogin(req, req.params.id);
+    if (!c) return res.status(404).json({ erro: "Conversa não encontrada." });
+    res.json({ id: c.id, titulo: c.titulo, itens: assistente.itensDaConversa(c) });
+  });
+  app.delete("/api/assistente/conversas/:id", exigeAssistente, (req, res) => {
+    assistente.excluirConversa(req, req.params.id);
+    res.status(204).end();
+  });
+  app.post("/api/assistente/mensagens", exigeAssistente, async (req, res) => {
+    res.json(await assistente.perguntar(req, { conversaId: req.body?.conversaId, texto: req.body?.texto }));
+  });
+  app.post("/api/assistente/acoes/:id/confirmar", exigeAssistente, (req, res) => res.json(assistente.confirmarAcao(req, req.params.id)));
+  app.post("/api/assistente/acoes/:id/resultado", exigeAssistente, (req, res) => {
+    res.json(assistente.concluirAcao(req, req.params.id, { ok: req.body?.ok, mensagem: req.body?.mensagem }));
+  });
+  app.post("/api/assistente/acoes/:id/cancelar", exigeAssistente, (req, res) => res.json(assistente.cancelarAcao(req, req.params.id)));
+  // Registro do que o assistente consultou e fez: cada login vê o seu; o administrador vê o de todos.
+  app.get("/api/assistente/registro", exigeAssistente, (req, res) => {
+    res.json(banco.listarRegistroAssistente({ usuarioId: eAdmin(req) ? undefined : req.usuario.id, limite: 200 }));
+  });
+
   app.use("/api", (_req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
 
   app.use("/uploads", express.static(pastaUploads, { fallthrough: false, setHeaders: cacheDoEnvio() }));
@@ -1076,6 +1125,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (err instanceof ErroWhatsApp) return res.status(502).json({ erro: err.message });
     if (err instanceof ErroNaoEncontrado) return res.status(404).json({ erro: err.message });
     if (err instanceof ErroLeitura) return res.status(err.status).json({ erro: err.message, codigo: err.codigo });
+    if (err instanceof ErroAssistente) return res.status(err.status).json({ erro: err.message });
     if (err.type === "entity.too.large") return res.status(413).json({ erro: "O arquivo enviado é grande demais." });
     if (err.type === "entity.parse.failed") return res.status(400).json({ erro: "Os dados enviados são inválidos." });
     if (err.status === 404) return res.status(404).json({ erro: "Arquivo não encontrado." });

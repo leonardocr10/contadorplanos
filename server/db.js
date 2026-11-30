@@ -496,6 +496,41 @@ const MIGRACOES = [
     if (!colunas.includes("iof")) db.exec("ALTER TABLE planos ADD COLUMN iof REAL");
     db.exec("UPDATE planos SET iof = 2.38 WHERE id LIKE 'sulamerica-pme-%' AND iof IS NULL");
   },
+  // Assistente: as conversas de cada login (a conversa inteira com a IA, como a API devolveu), as ações que a IA
+  // propõe e que só acontecem quando o usuário confirma na tela, e o registro de tudo o que o assistente consultou
+  // ou fez (ver server/assistente.js).
+  `CREATE TABLE IF NOT EXISTS assistente_conversas (
+     id TEXT PRIMARY KEY,
+     usuario_id TEXT NOT NULL DEFAULT '',
+     titulo TEXT NOT NULL DEFAULT '',
+     mensagens TEXT NOT NULL DEFAULT '[]',
+     notas TEXT NOT NULL DEFAULT '[]',
+     criada_em TEXT NOT NULL,
+     atualizada_em TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS assistente_conversas_dono ON assistente_conversas (usuario_id, atualizada_em);
+   CREATE TABLE IF NOT EXISTS assistente_acoes (
+     id TEXT PRIMARY KEY,
+     usuario_id TEXT NOT NULL DEFAULT '',
+     conversa_id TEXT NOT NULL,
+     tipo TEXT NOT NULL,
+     resumo TEXT NOT NULL,
+     requisicao TEXT NOT NULL,
+     situacao TEXT NOT NULL DEFAULT 'pendente',
+     resultado TEXT NOT NULL DEFAULT '',
+     criada_em TEXT NOT NULL,
+     resolvida_em TEXT
+   );
+   CREATE INDEX IF NOT EXISTS assistente_acoes_conversa ON assistente_acoes (conversa_id);
+   CREATE TABLE IF NOT EXISTS assistente_registro (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     usuario_id TEXT NOT NULL DEFAULT '',
+     conversa_id TEXT NOT NULL DEFAULT '',
+     em TEXT NOT NULL,
+     tipo TEXT NOT NULL,
+     detalhe TEXT NOT NULL DEFAULT ''
+   );
+   CREATE INDEX IF NOT EXISTS assistente_registro_dono ON assistente_registro (usuario_id, em);`,
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -1784,6 +1819,73 @@ export class Banco {
   listarAlteracoes(usuarioId, limite = 50) {
     return this.db.prepare("SELECT em, autor, descricao FROM mensalidade_log WHERE usuario_id = ? ORDER BY em DESC, rowid DESC LIMIT ?")
       .all(usuarioId, limite).map((l) => ({ em: l.em, autor: l.autor, descricao: l.descricao }));
+  }
+
+  /* ---------- assistente ---------- */
+  // A conversa guarda as mensagens exatamente como a API devolveu (com os blocos de raciocínio): elas voltam
+  // inteiras a cada pergunta. As notas são avisos do sistema (ex.: ação confirmada) que entram na próxima pergunta.
+  criarConversaAssistente(usuarioId, titulo, agora = new Date().toISOString()) {
+    const id = "k" + randomUUID();
+    this.db.prepare("INSERT INTO assistente_conversas (id, usuario_id, titulo, criada_em, atualizada_em) VALUES (?, ?, ?, ?, ?)")
+      .run(id, usuarioId, titulo, agora, agora);
+    return this.obterConversaAssistente(id);
+  }
+
+  obterConversaAssistente(id) {
+    const l = this.db.prepare("SELECT * FROM assistente_conversas WHERE id = ?").get(id);
+    return l ? {
+      id: l.id, usuarioId: l.usuario_id, titulo: l.titulo, mensagens: JSON.parse(l.mensagens), notas: JSON.parse(l.notas),
+      criadaEm: l.criada_em, atualizadaEm: l.atualizada_em,
+    } : null;
+  }
+
+  listarConversasAssistente(usuarioId, limite = 30) {
+    return this.db.prepare("SELECT id, titulo, atualizada_em FROM assistente_conversas WHERE usuario_id = ? ORDER BY atualizada_em DESC LIMIT ?")
+      .all(usuarioId, limite).map((l) => ({ id: l.id, titulo: l.titulo, atualizadaEm: l.atualizada_em }));
+  }
+
+  gravarConversaAssistente(id, { titulo, mensagens, notas }, agora = new Date().toISOString()) {
+    this.db.prepare("UPDATE assistente_conversas SET titulo = ?, mensagens = ?, notas = ?, atualizada_em = ? WHERE id = ?")
+      .run(titulo, JSON.stringify(mensagens), JSON.stringify(notas), agora, id);
+  }
+
+  // Apagar a conversa cancela as ações que ainda esperavam confirmação; o registro fica.
+  excluirConversaAssistente(id, agora = new Date().toISOString()) {
+    this.db.prepare("UPDATE assistente_acoes SET situacao = 'cancelada', resultado = 'Conversa apagada.', resolvida_em = ? WHERE conversa_id = ? AND situacao IN ('pendente', 'confirmando')")
+      .run(agora, id);
+    return this.db.prepare("DELETE FROM assistente_conversas WHERE id = ?").run(id).changes > 0;
+  }
+
+  criarAcaoAssistente({ usuarioId, conversaId, tipo, resumo, requisicao }, agora = new Date().toISOString()) {
+    const id = "a" + randomUUID();
+    this.db.prepare("INSERT INTO assistente_acoes (id, usuario_id, conversa_id, tipo, resumo, requisicao, criada_em) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(id, usuarioId, conversaId, tipo, resumo, JSON.stringify(requisicao), agora);
+    return this.obterAcaoAssistente(id);
+  }
+
+  obterAcaoAssistente(id) {
+    const l = this.db.prepare("SELECT * FROM assistente_acoes WHERE id = ?").get(id);
+    return l ? {
+      id: l.id, usuarioId: l.usuario_id, conversaId: l.conversa_id, tipo: l.tipo, resumo: l.resumo, requisicao: JSON.parse(l.requisicao),
+      situacao: l.situacao, resultado: l.resultado, criadaEm: l.criada_em, resolvidaEm: l.resolvida_em,
+    } : null;
+  }
+
+  // Muda a situação só a partir da esperada, para dois cliques não confirmarem a mesma ação duas vezes.
+  mudarAcaoAssistente(id, de, para, resultado = "", agora = new Date().toISOString()) {
+    return this.db.prepare("UPDATE assistente_acoes SET situacao = ?, resultado = ?, resolvida_em = ? WHERE id = ? AND situacao = ?")
+      .run(para, resultado, agora, id, de).changes > 0;
+  }
+
+  registrarAssistente({ usuarioId = "", conversaId = "", tipo, detalhe = "" }, agora = new Date().toISOString()) {
+    this.db.prepare("INSERT INTO assistente_registro (usuario_id, conversa_id, em, tipo, detalhe) VALUES (?, ?, ?, ?, ?)")
+      .run(usuarioId, conversaId, agora, tipo, typeof detalhe === "string" ? detalhe : JSON.stringify(detalhe));
+  }
+
+  listarRegistroAssistente({ usuarioId, limite = 100 } = {}) {
+    const sql = `SELECT usuario_id, conversa_id, em, tipo, detalhe FROM assistente_registro ${usuarioId === undefined ? "" : "WHERE usuario_id = ?"} ORDER BY id DESC LIMIT ?`;
+    const args = usuarioId === undefined ? [limite] : [usuarioId, limite];
+    return this.db.prepare(sql).all(...args).map((l) => ({ usuarioId: l.usuario_id, conversaId: l.conversa_id, em: l.em, tipo: l.tipo, detalhe: l.detalhe }));
   }
 
   // O login está desativado pelo atraso da mensalidade (e não pelo administrador).

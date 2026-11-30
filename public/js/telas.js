@@ -13,6 +13,9 @@ export const TELAS_DO_SISTEMA = [
   // O Financeiro (comissões) começa fechado: o administrador libera para quem precisar.
   { tela: "financeiro", nome: "Financeiro", padrao: "nenhum" },
   { tela: "resgate", nome: "Resgate", padrao: "editar", herdaDe: "historico" },
+  // O assistente não é um menu: é o botão flutuante. "ver" conversa e consulta; "editar" também propõe ações,
+  // que só acontecem com a confirmação do usuário e com a permissão da tela de cada ação.
+  { tela: "assistente", nome: "Assistente", padrao: "editar" },
 ];
 
 // Itens do menu que são parte de outra tela na permissão (os submenus do Financeiro).

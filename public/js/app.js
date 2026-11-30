@@ -11,6 +11,7 @@ import { atualizarPlanosDaRegra, carregarFinanceiro, iniciarFinanceiro } from ".
 import { abrirItem, aplicarPerfil, avatarDoUsuario, carregarUsuarios, iniciarConfiguracoes, mostrarUsuarioLogado } from "./configuracoes.js";
 import { iniciarFiltroSelects } from "./filtro-select.js";
 import { iniciarBorrachas } from "./grade.js";
+import { prepararAssistente } from "./assistente.js";
 
 iniciarFiltroSelects();
 
@@ -258,6 +259,7 @@ async function carregar() {
     const eu = await api("/api/eu");
     S.eu = eu;
     aplicarPerfil(eu);
+    prepararAssistente();
     show(viewDoHash());
     extras = Promise.all([
       carregarHistorico(),
