@@ -1001,3 +1001,37 @@ a.ctr-doc-mini:hover{border-color:var(--accent)}
   .assist-botao{right:14px;bottom:14px;width:50px;height:50px}
   .assist-janela:not([hidden]){right:8px;left:8px;bottom:72px;width:auto;height:calc(100vh - 90px)}
 }
+
+/* Assistente: avaliação das respostas */
+.assist-resposta{align-self:flex-start;display:flex;flex-direction:column;gap:4px;max-width:92%}
+.assist-resposta>.assist-msg{max-width:100%}
+.assist-avaliar{display:flex;align-items:center;gap:2px;padding-left:4px}
+.assist-nota-btn{display:inline-grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.assist-nota-btn:hover{background:var(--bg);color:var(--ink)}
+.assist-nota-btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.assist-nota-obrigado{margin-left:6px;font-size:12px;color:var(--muted)}
+.assist-comentario{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.assist-comentario textarea{width:100%;resize:vertical;font:inherit;font-size:13px}
+.assist-comentario div{display:flex;gap:6px;justify-content:flex-end}
+
+/* Configurações > Assistente (administrador) */
+.ia-topo-acoes{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.ia-topo-acoes .field{margin:0;min-width:170px}
+.ia-cards{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin:12px 0 4px}
+.ia-card{cursor:default}
+.ia-card small{font-size:12px;color:var(--muted)}
+.ia-secao{margin:22px 0 2px;font-size:16px}
+.ia-tabela td{vertical-align:top}
+.ia-tabela td b{font-weight:600}
+.ia-sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+.ia-num{text-align:center;font-variant-numeric:tabular-nums}
+.ia-acoes{white-space:nowrap;text-align:right}
+.ia-acoes>*{vertical-align:middle;margin-left:4px}
+.ia-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.ia-chip.aprovado{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.ia-chip.pendente{background:#fff4d6;color:#8a5a00;border-color:transparent}
+:root[data-theme="dark"] .ia-chip.pendente{background:#3a2f12;color:#f3c969}
+.ia-tabela tr[data-situacao="arquivado"] td{opacity:.6}
+.ia-previa{max-width:100%;min-height:44px}
+.ia-teste{display:flex;gap:8px}
+.ia-teste input{flex:1}

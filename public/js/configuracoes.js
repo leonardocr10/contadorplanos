@@ -1,6 +1,7 @@
 // Aba "Configurações": senha de cada login e, para o administrador, usuários, mensalidades e atualização do sistema.
 import { $, api, avisoCentral, esc, pode, telaDaView, toast } from "./estado.js";
 import { carregarMensalidades, iniciarMensalidades } from "./mensalidades.js";
+import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-painel.js";
 import { desenharPaginacao, paginar } from "./grade.js";
 import { TELAS_DO_SISTEMA } from "./telas.js";
 
@@ -214,12 +215,14 @@ export function abrirItem(item) {
   document.querySelectorAll("#cfg-menu [data-abre]").forEach((b) => b.setAttribute("aria-current", b.dataset.abre === item));
   document.querySelectorAll("[data-cfg]").forEach((p) => (p.hidden = p.dataset.cfg !== item));
   if (item === "mensalidades") carregarMensalidades();
+  if (item === "assistente") carregarPainelAssistente();
 }
 
 export function iniciarConfiguracoes() {
   document.querySelectorAll("#cfg-menu [data-abre]").forEach((b) => (b.onclick = () => abrirItem(b.dataset.abre)));
   abrirItem("dados");
   iniciarMensalidades();
+  iniciarPainelAssistente();
   $("#usr-novo").onclick = () => abrirGaveta();
   document.querySelectorAll('[name="usr-perfil"]').forEach((r) => (r.onchange = mostrarAcesso));
   document.querySelectorAll("#usr-gaveta [data-fechar]").forEach((b) => (b.onclick = () => $("#usr-gaveta").close()));

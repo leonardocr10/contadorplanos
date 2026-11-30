@@ -17,7 +17,20 @@ const SUGESTOES = [
   "O que você sabe fazer?",
 ];
 
-const A = { aberta: false, conversaId: null, itens: [], enviando: false, status: null, vendoConversas: false };
+const A = { aberta: false, conversaId: null, itens: [], enviando: false, status: null, vendoConversas: false, comentando: null };
+const POLEGAR = (baixo) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${baixo ? ' style="transform:scaleY(-1)"' : ""}><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>`;
+
+// 👍 / 👎 em cada resposta; o 👎 abre um campo para dizer o que faltou (vai para o administrador melhorar).
+function avaliacaoHtml(it) {
+  if (it.indice == null) return "";
+  const comentando = A.comentando === it.indice;
+  const botoes = `<button type="button" class="assist-nota-btn" data-avaliar="1" data-indice="${it.indice}" aria-pressed="${it.nota === 1}" title="Resposta útil" aria-label="Resposta útil">${POLEGAR(false)}</button><button type="button" class="assist-nota-btn" data-avaliar="-1" data-indice="${it.indice}" aria-pressed="${it.nota === -1}" title="Não ajudou" aria-label="Não ajudou">${POLEGAR(true)}</button>`;
+  const agradece = it.nota && !comentando ? `<span class="assist-nota-obrigado">${it.nota > 0 ? "Obrigado!" : "Obrigado, vou melhorar."}</span>` : "";
+  const campo = comentando
+    ? `<form class="assist-comentario" data-indice="${it.indice}"><textarea rows="2" maxlength="500" placeholder="O que faltou ou estava errado? (opcional)" aria-label="O que faltou na resposta"></textarea><div><button type="submit" class="btn primary compacto">Enviar</button><button type="button" class="btn compacto" data-pular="${it.indice}">Pular</button></div></form>`
+    : "";
+  return `<div class="assist-avaliar">${botoes}${agradece}</div>${campo}`;
+}
 let el = null;
 
 // Tabela da resposta para planilha: valores em reais e datas viram número e data de verdade.
@@ -57,7 +70,7 @@ const SITUACOES = { pendente: "Aguardando a sua confirmação", confirmando: "Ex
 
 function itemHtml(it) {
   if (it.tipo === "usuario") return `<div class="assist-msg assist-eu">${esc(it.texto).replace(/\n/g, "<br>")}</div>`;
-  if (it.tipo === "assistente") return `<div class="assist-msg assist-ia">${markdown(it.texto)}</div>`;
+  if (it.tipo === "assistente") return `<div class="assist-resposta"><div class="assist-msg assist-ia">${markdown(it.texto)}</div>${avaliacaoHtml(it)}</div>`;
   if (it.tipo === "consulta") return `<div class="assist-consulta">Consultou: ${esc(it.texto)}</div>`;
   if (it.tipo === "nota") return `<div class="assist-nota">${esc(it.texto)}</div>`;
   if (it.tipo === "acao") {
@@ -115,6 +128,7 @@ async function enviar(texto) {
   const pergunta = String(texto ?? "").trim();
   if (!pergunta || A.enviando) return;
   A.enviando = true;
+  A.comentando = null;
   A.itens = [...A.itens, { tipo: "usuario", texto: pergunta }];
   el.texto.value = "";
   pintar();
@@ -212,6 +226,21 @@ async function confirmarAcao(id, botao) {
   await recarregarConversa();
 }
 
+async function avaliar(indice, nota, comentario = "") {
+  try {
+    const r = await api("/api/assistente/avaliacoes", { metodo: "POST", json: { conversaId: A.conversaId, indice, nota, comentario } });
+    A.itens = r.itens;
+  } catch (e) {
+    toast(e.message, "erro");
+  }
+  // 👎 sem comentário ainda: abre o campo do que faltou.
+  A.comentando = nota < 0 && !comentario ? indice : null;
+  const rolagem = el.mensagens.scrollTop;
+  pintar();
+  el.mensagens.scrollTop = rolagem;
+  if (A.comentando != null) el.mensagens.querySelector(".assist-comentario textarea")?.focus();
+}
+
 async function cancelarAcao(id) {
   try {
     await api(`/api/assistente/acoes/${encodeURIComponent(id)}/cancelar`, { metodo: "POST", json: {} });
@@ -267,6 +296,16 @@ function montar() {
     else if (b.dataset.confirmar) confirmarAcao(b.dataset.confirmar, b);
     else if (b.dataset.cancelar) cancelarAcao(b.dataset.cancelar);
     else if (b.hasAttribute("data-baixar")) baixarTabela(b.closest(".assist-tabela"));
+    else if (b.dataset.avaliar) avaliar(Number(b.dataset.indice), Number(b.dataset.avaliar));
+    else if (b.dataset.pular) { A.comentando = null; const r = el.mensagens.scrollTop; pintar(); el.mensagens.scrollTop = r; }
+  });
+  el.mensagens.addEventListener("submit", (e) => {
+    const form = e.target.closest(".assist-comentario");
+    if (!form) return;
+    e.preventDefault();
+    const texto = form.querySelector("textarea").value.trim();
+    if (!texto) { A.comentando = null; pintar(); return; }
+    avaliar(Number(form.dataset.indice), -1, texto);
   });
   el.conversas.addEventListener("click", (e) => {
     const b = e.target.closest("button");

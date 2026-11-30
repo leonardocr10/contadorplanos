@@ -34,6 +34,7 @@
 <link rel="modulepreload" href="js/filtro-select.js">
 <link rel="modulepreload" href="js/assistente.js">
 <link rel="modulepreload" href="js/assistente-texto.js">
+<link rel="modulepreload" href="js/assistente-painel.js">
 </head>
 <body>
 <script src="js/menu-lateral.js"></script>
@@ -407,6 +408,7 @@
       <button type="button" class="cfg-item" data-abre="senha" id="cfg-item-senha">Alterar senha</button>
       <button type="button" class="cfg-item" data-abre="usuarios" data-admin hidden>Usuários</button>
       <button type="button" class="cfg-item" data-abre="mensalidades" data-admin hidden>Mensalidades <span class="pill off" id="men-selo" hidden style="margin:0 0 0 4px"></span></button>
+      <button type="button" class="cfg-item" data-abre="assistente" data-admin hidden>Assistente</button>
       <button type="button" class="cfg-item" data-abre="backup" data-admin hidden>Backup</button>
       <button type="button" class="cfg-item" data-abre="atualizar" data-admin hidden>Atualizar sistema</button>
     </nav>
@@ -576,6 +578,60 @@
           <footer class="gaveta-rodape">
             <button class="btn" type="button" data-fechar>Cancelar</button>
             <button class="btn primary" type="submit" id="men-salvar">Salvar</button>
+          </footer>
+        </form>
+      </dialog>
+    </div>
+    <div class="panel cfg-painel ia-painel" data-cfg="assistente" hidden>
+      <div class="usr-cabeca">
+        <div>
+          <h2>Assistente</h2>
+          <p class="note">O que o assistente não soube responder, as respostas que os usuários marcaram como não úteis e a base de conhecimento. Resposta nova ou editada fica aguardando a sua aprovação: só o que está aprovado entra nas respostas.</p>
+        </div>
+        <div class="ia-topo-acoes">
+          <div class="field"><label for="ia-dias">Período</label><select id="ia-dias"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option></select></div>
+          <button class="btn primary" type="button" id="ia-nova">Nova resposta</button>
+        </div>
+      </div>
+      <div id="ia-conteudo">
+        <div class="grade-cards ia-cards" id="ia-indicadores" role="group" aria-label="Indicadores do assistente"></div>
+        <h3 class="ia-secao">Perguntas sem boa resposta</h3>
+        <p class="note">Agrupadas pelo texto, as mais repetidas primeiro. Responder cria uma resposta na base com a pergunta já preenchida.</p>
+        <table class="usr-tabela ia-tabela">
+          <thead><tr><th scope="col">Pergunta</th><th scope="col">Vezes</th><th scope="col">Última vez</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+          <tbody id="ia-lacunas"></tbody>
+        </table>
+        <h3 class="ia-secao">Respostas marcadas como não úteis</h3>
+        <table class="usr-tabela ia-tabela">
+          <thead><tr><th scope="col">Pergunta</th><th scope="col">Resposta dada</th><th scope="col">O que faltou</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+          <tbody id="ia-avaliacoes"></tbody>
+        </table>
+        <h3 class="ia-secao">Base de conhecimento</h3>
+        <p class="note">Respostas escritas aqui valem antes das respostas prontas do sistema. Escreva várias formas de perguntar (uma por linha) para o assistente reconhecer a dúvida.</p>
+        <table class="usr-tabela ia-tabela">
+          <thead><tr><th scope="col">Pergunta</th><th scope="col">Resposta</th><th scope="col">Situação</th><th scope="col">Usos</th><th scope="col"><span class="so-leitor">Ações</span></th></tr></thead>
+          <tbody id="ia-conhecimento"></tbody>
+        </table>
+      </div>
+      <dialog class="gaveta ia-gaveta" id="ia-gaveta" aria-labelledby="ia-titulo">
+        <form id="ia-form" autocomplete="off">
+          <header class="gaveta-topo">
+            <h2 id="ia-titulo">Nova resposta</h2>
+            <button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button>
+          </header>
+          <div class="gaveta-corpo">
+            <p class="note" id="ia-aviso-edicao" hidden>Esta resposta está aprovada. Ao salvar a edição, ela volta a aguardar aprovação.</p>
+            <div class="field"><label for="ia-perguntas">Formas de perguntar<small>uma por linha</small></label><textarea id="ia-perguntas" rows="4" maxlength="2000" placeholder="como faço reajuste anual dos planos&#10;onde atualizo os preços no reajuste"></textarea></div>
+            <div class="field"><label for="ia-resposta">Resposta<small>**negrito**, listas com - ou 1.</small></label><textarea id="ia-resposta" rows="8" maxlength="4000" placeholder="Explique em passos curtos: onde clicar e o que preencher."></textarea></div>
+            <div class="field"><div class="gaveta-rotulo">Prévia</div><div class="ia-previa assist-msg assist-ia" id="ia-previa"></div></div>
+            <div class="field"><label for="ia-teste">Testar com uma pergunta</label>
+              <div class="ia-teste"><input id="ia-teste" type="text" placeholder="Escreva como um usuário perguntaria"><button class="btn" type="button" id="ia-testar">Testar</button></div>
+              <small class="note" id="ia-teste-resultado" role="status"></small></div>
+          </div>
+          <footer class="gaveta-rodape">
+            <button class="btn" type="button" data-fechar>Cancelar</button>
+            <button class="btn" type="button" id="ia-salvar">Salvar para revisão</button>
+            <button class="btn primary" type="button" id="ia-aprovar">Salvar e aprovar</button>
           </footer>
         </form>
       </dialog>

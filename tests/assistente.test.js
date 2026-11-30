@@ -57,7 +57,7 @@ test("o assistente funciona sem chave da API e não usa IA externa", async (t) =
   assert.deepEqual((await pedir(admin, "/api/assistente/status")).dados, { disponivel: true, podeAgir: true });
   const r = await perguntar(admin, "Oi");
   assert.equal(r.status, 200);
-  assert.match(r.resposta, /Consultas/);
+  assert.match(r.resposta, /^Olá, chefe! Com o seu acesso, eu consulto cotações, contratos, aceites e planos e preços/);
 });
 
 test("consultas em português usam os dados reais de cada login", async (t) => {
@@ -310,5 +310,104 @@ test("filtros das listas: plano citado, sem e-mail, IOF, vendas do mês e preço
   const uberaba = await perguntar(admin, "planos vendidos em Uberaba");
   assert.equal(uberaba.itens.find((i) => i.tipo === "consulta").texto, "Planos e Valores");
   const operadora = await perguntar(admin, "preço do amil");
-  assert.match(operadora.resposta, /^Qual plano\?/);
+  assert.match(operadora.resposta, /^Qual plano da Amil\?/);
+});
+
+test("erros de digitação: corrige palavras-chave e não mexe em nomes de clientes", async (t) => {
+  const { pedir, admin, perguntar } = await subir(t);
+  await pedir(admin, "/api/contratos", "POST", contrato({ nome: "Marian Costa", ativacao: "2026-11-20" }));
+  const r = await perguntar(admin, "contartos com contato pendnete");
+  assert.match(r.resposta, /^Corrigi a digitação: contartos → \*\*contratos\*\*, pendnete → \*\*pendente\*\*\./);
+  assert.match(r.resposta, /1 contrato\*\* com contato pendente/);
+  // "Marian" é nome de cliente: fica como está e acha o contrato.
+  const doNome = await perguntar(admin, "contrato da Marian");
+  assert.ok(!doNome.resposta.startsWith("Corrigi"), "não corrige o nome");
+  assert.match(doNome.resposta, /Marian Costa/);
+  assert.match((await perguntar(admin, "cotaçoes em negociasao")).resposta, /negociasao → \*\*negociação\*\*/);
+});
+
+test("memória da conversa: continua os filtros, guarda as idades e usa o cliente citado antes", async (t) => {
+  const { pedir, admin, perguntar } = await subir(t);
+  await pedir(admin, "/api/cotacoes", "POST", cotacao());
+  await pedir(admin, "/api/contratos", "POST", contrato({ ativacao: "2026-11-20" }));
+  await pedir(admin, "/api/contratos", "POST", contrato({ nome: "Ana Lima", fone: "34955554444", ativacao: "2026-10-03" }));
+  // "e de outubro?" troca só o período; "e os contratos?" troca a entidade e mantém o período.
+  const nov = await perguntar(admin, "contratos deste mês");
+  const conversaId = nov.dados.conversaId;
+  assert.match(nov.resposta, /1 contrato\*\* com ativação neste mês/);
+  const out = await perguntar(admin, "e de outubro?", conversaId);
+  assert.match(out.resposta, /1 contrato\*\* com ativação em outubro de 2026/);
+  assert.ok(out.resposta.includes("Ana Lima"));
+  // Idades ditas uma vez valem para o próximo plano.
+  const p1 = await perguntar(admin, "preço do Plam Saúde para 35, 32 e 7 anos", conversaId);
+  assert.match(p1.resposta, /PLAM SAÚDE\*\* para 3 pessoas/);
+  const p2 = await perguntar(admin, "e no Plamedh?", conversaId);
+  assert.match(p2.resposta, /Usei as idades que você já passou \(35, 32, 7 anos\)/);
+  assert.match(p2.resposta, /PLAMEDH\*\* para 3 pessoas/);
+  const p3 = await perguntar(admin, "e para 40 anos?", conversaId);
+  assert.match(p3.resposta, /PLAMEDH\*\* para 1 pessoa \(40 anos\)/);
+  // Preço sem plano: pergunta qual e não pede as idades de novo.
+  const semPlano = await perguntar(admin, "quanto custa para 30 e 28 anos?");
+  assert.match(semPlano.resposta, /^Para 2 pessoas \(30, 28 anos\), qual plano\?/);
+  const escolhido = await perguntar(admin, "Plamedh", semPlano.dados.conversaId);
+  assert.match(escolhido.resposta, /PLAMEDH\*\* para 2 pessoas \(30, 28 anos\)/);
+  // "coloca ela em negociação": a cliente da lista anterior.
+  const lista = await perguntar(admin, "cotações da Maria");
+  const acao = await perguntar(admin, "coloca ela em negociação", lista.dados.conversaId);
+  assert.match(acao.acao.resumo, /Maria .* de Enviada para Em Negociação/);
+});
+
+test("perguntas de volta, limites claros e saudação pelo nome", async (t) => {
+  const { admin, perguntar } = await subir(t);
+  assert.match((await perguntar(admin, "mostra")).resposta, /^O que você quer ver\?/);
+  assert.match((await perguntar(admin, "envia a proposta para a Maria no whatsapp")).resposta, /^Eu não envio mensagens nem propostas/);
+  assert.match((await perguntar(admin, "cria um contrato para o João")).resposta, /^Eu não crio registros[\s\S]*Contratos Vendidos/);
+  assert.match((await perguntar(admin, "quem sou eu?")).resposta, /Você está como \*\*chefe\*\* \(administrador\)/);
+  // "Não entendi" não repete a mesma lista: na segunda vez é curto, na terceira avisa que registrou.
+  const a = await perguntar(admin, "xpto zzz");
+  assert.match(a.resposta, /^Não entendi o pedido\. Eu entendo/);
+  const b = await perguntar(admin, "blablabla qwerty", a.dados.conversaId);
+  assert.match(b.resposta, /^Ainda não entendi/);
+  const c = await perguntar(admin, "asdf ghjk", a.dados.conversaId);
+  assert.match(c.resposta, /registrei a pergunta para o administrador/);
+});
+
+test("aprendizado: lacunas e avaliações vão para o painel; só a resposta aprovada é usada", async (t) => {
+  const { pedir, admin, criarUsuario, perguntar } = await subir(t);
+  const ana = await criarUsuario("ana");
+  // Pergunta sem resposta vira lacuna (repetida soma vezes).
+  await perguntar(ana, "como funciona a portabilidade de carências?");
+  await perguntar(ana, "como funciona a portabilidade de carências");
+  assert.equal((await pedir(ana, "/api/assistente/painel")).status, 403, "painel é só do administrador");
+  let painel = (await pedir(admin, "/api/assistente/painel")).dados;
+  const lacuna = painel.lacunas.find((l) => /portabilidade/.test(l.pergunta));
+  assert.equal(lacuna.vezes, 2);
+  assert.ok(painel.indicadores.perguntas >= 2 && painel.indicadores.semResposta >= 2);
+  // 👎 com o que faltou.
+  const r = await perguntar(ana, "como cadastro um contrato?");
+  const resposta = r.itens.find((i) => i.tipo === "assistente");
+  const av = await pedir(ana, "/api/assistente/avaliacoes", "POST", { conversaId: r.dados.conversaId, indice: resposta.indice, nota: -1, comentario: "Faltou dizer onde fica o valor" });
+  assert.equal(av.status, 200);
+  assert.equal(av.dados.itens.find((i) => i.indice === resposta.indice).nota, -1);
+  painel = (await pedir(admin, "/api/assistente/painel")).dados;
+  assert.equal(painel.avaliacoes[0].comentario, "Faltou dizer onde fica o valor");
+  assert.equal(painel.indicadores.naoUteis, 1);
+  // O administrador escreve a resposta: pendente não é usada; aprovada é, e a lacuna sai da lista.
+  const novo = (await pedir(admin, "/api/assistente/conhecimento", "POST", { perguntas: "como funciona a portabilidade de carências\nonde atualizo os preços no reajuste", resposta: "Na portabilidade, o cliente aproveita as carências já cumpridas: peça a **carta de permanência** da operadora anterior.", lacunaId: lacuna.id })).dados;
+  assert.equal(novo.situacao, "pendente");
+  assert.doesNotMatch((await perguntar(ana, "como funciona a portabilidade de carências?")).resposta, /carta de permanência/);
+  const teste = (await pedir(admin, "/api/assistente/conhecimento-teste", "POST", { texto: "portabilidade de carências, como funciona?", exemplos: ["como funciona a portabilidade de carências"] })).dados;
+  assert.equal(teste.achou, true);
+  await pedir(admin, `/api/assistente/conhecimento/${novo.id}/aprovar`, "POST", {});
+  const aprendida = await perguntar(ana, "como funciona a portabilidade de carências?");
+  assert.match(aprendida.resposta, /carta de permanência/);
+  assert.equal(aprendida.itens.filter((i) => i.tipo === "consulta").at(-1).texto, "Base de conhecimento");
+  painel = (await pedir(admin, "/api/assistente/painel")).dados;
+  assert.ok(!painel.lacunas.some((l) => l.id === lacuna.id), "lacuna respondida sai da lista");
+  const k = painel.conhecimento.find((x) => x.id === novo.id);
+  assert.equal(k.situacao, "aprovado");
+  assert.equal(k.usos, 1);
+  // Editar volta para revisão.
+  await pedir(admin, `/api/assistente/conhecimento/${novo.id}`, "PUT", { perguntas: k.perguntas, resposta: "Outro texto." });
+  assert.equal((await pedir(admin, "/api/assistente/painel")).dados.conhecimento.find((x) => x.id === novo.id).situacao, "pendente");
 });

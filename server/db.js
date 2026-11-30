@@ -531,6 +531,46 @@ const MIGRACOES = [
      detalhe TEXT NOT NULL DEFAULT ''
    );
    CREATE INDEX IF NOT EXISTS assistente_registro_dono ON assistente_registro (usuario_id, em);`,
+  // Assistente que aprende: perguntas que ele não soube responder (lacunas, agrupadas pelo texto), a avaliação
+  // de cada resposta (útil ou não, com o que faltou) e a base de conhecimento que o administrador escreve,
+  // revisa e aprova. Só o conhecimento aprovado entra nas respostas.
+  `CREATE TABLE IF NOT EXISTS assistente_lacunas (
+     id TEXT PRIMARY KEY,
+     chave TEXT NOT NULL UNIQUE,
+     pergunta TEXT NOT NULL,
+     tipo TEXT NOT NULL DEFAULT 'sem_resposta',
+     vezes INTEGER NOT NULL DEFAULT 1,
+     usuario_id TEXT NOT NULL DEFAULT '',
+     situacao TEXT NOT NULL DEFAULT 'aberta',
+     primeira_em TEXT NOT NULL,
+     ultima_em TEXT NOT NULL
+   );
+   CREATE TABLE IF NOT EXISTS assistente_avaliacoes (
+     id TEXT PRIMARY KEY,
+     usuario_id TEXT NOT NULL DEFAULT '',
+     conversa_id TEXT NOT NULL,
+     indice INTEGER NOT NULL,
+     pergunta TEXT NOT NULL DEFAULT '',
+     resposta TEXT NOT NULL DEFAULT '',
+     nota INTEGER NOT NULL,
+     comentario TEXT NOT NULL DEFAULT '',
+     situacao TEXT NOT NULL DEFAULT 'aberta',
+     em TEXT NOT NULL,
+     UNIQUE (usuario_id, conversa_id, indice)
+   );
+   CREATE TABLE IF NOT EXISTS assistente_conhecimento (
+     id TEXT PRIMARY KEY,
+     perguntas TEXT NOT NULL,
+     resposta TEXT NOT NULL,
+     situacao TEXT NOT NULL DEFAULT 'pendente',
+     origem TEXT NOT NULL DEFAULT '',
+     criado_por TEXT NOT NULL DEFAULT '',
+     criado_em TEXT NOT NULL,
+     atualizado_em TEXT NOT NULL,
+     aprovado_por TEXT NOT NULL DEFAULT '',
+     aprovado_em TEXT,
+     usos INTEGER NOT NULL DEFAULT 0
+   );`,
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -720,6 +760,13 @@ function linhaParaRegra(l) {
   let parcelas = [];
   try { parcelas = JSON.parse(l.parcelas); } catch { /* lista inválida fica vazia */ }
   return { id: l.id, corretoraId: l.corretora_id, nome: l.nome, segmento: l.segmento, angariacao: l.angariacao, parcelas: Array.isArray(parcelas) ? parcelas : [], observacao: l.observacao ?? "" };
+}
+
+function conhecimentoDaLinha(l) {
+  return {
+    id: l.id, perguntas: l.perguntas, resposta: l.resposta, situacao: l.situacao, origem: l.origem, criadoPor: l.criado_por,
+    criadoEm: l.criado_em, atualizadoEm: l.atualizado_em, aprovadoPor: l.aprovado_por, aprovadoEm: l.aprovado_em, usos: l.usos,
+  };
 }
 
 function linhaParaContrato(l) {
@@ -1886,6 +1933,97 @@ export class Banco {
     const sql = `SELECT usuario_id, conversa_id, em, tipo, detalhe FROM assistente_registro ${usuarioId === undefined ? "" : "WHERE usuario_id = ?"} ORDER BY id DESC LIMIT ?`;
     const args = usuarioId === undefined ? [limite] : [usuarioId, limite];
     return this.db.prepare(sql).all(...args).map((l) => ({ usuarioId: l.usuario_id, conversaId: l.conversa_id, em: l.em, tipo: l.tipo, detalhe: l.detalhe }));
+  }
+
+  // Pergunta que o assistente não soube responder (ou respondeu só com trechos do manual). A mesma pergunta
+  // (pela chave: o texto normalizado) soma vezes; resolvida ou ignorada que volta a aparecer reabre.
+  registrarLacunaAssistente({ chave, pergunta, tipo = "sem_resposta", usuarioId = "" }, agora = new Date().toISOString()) {
+    const atual = this.db.prepare("SELECT id FROM assistente_lacunas WHERE chave = ?").get(chave);
+    if (atual) {
+      this.db.prepare("UPDATE assistente_lacunas SET vezes = vezes + 1, ultima_em = ?, pergunta = ?, tipo = ?, usuario_id = ?, situacao = CASE WHEN situacao = 'ignorada' THEN 'ignorada' ELSE 'aberta' END WHERE id = ?")
+        .run(agora, pergunta, tipo, usuarioId, atual.id);
+      return;
+    }
+    this.db.prepare("INSERT INTO assistente_lacunas (id, chave, pergunta, tipo, usuario_id, primeira_em, ultima_em) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run("l" + randomUUID(), chave, pergunta, tipo, usuarioId, agora, agora);
+  }
+
+  listarLacunasAssistente({ situacao = "aberta", limite = 100 } = {}) {
+    return this.db.prepare("SELECT * FROM assistente_lacunas WHERE situacao = ? ORDER BY vezes DESC, ultima_em DESC LIMIT ?").all(situacao, limite)
+      .map((l) => ({ id: l.id, pergunta: l.pergunta, tipo: l.tipo, vezes: l.vezes, usuarioId: l.usuario_id, situacao: l.situacao, primeiraEm: l.primeira_em, ultimaEm: l.ultima_em }));
+  }
+
+  mudarLacunaAssistente(id, situacao) {
+    return this.db.prepare("UPDATE assistente_lacunas SET situacao = ? WHERE id = ?").run(situacao, id).changes > 0;
+  }
+
+  // Avaliação de uma resposta (👍 = 1, 👎 = -1); avaliar de novo a mesma resposta troca a nota.
+  avaliarRespostaAssistente({ usuarioId, conversaId, indice, pergunta, resposta, nota, comentario = "" }, agora = new Date().toISOString()) {
+    this.db.prepare(`INSERT INTO assistente_avaliacoes (id, usuario_id, conversa_id, indice, pergunta, resposta, nota, comentario, em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (usuario_id, conversa_id, indice) DO UPDATE SET nota = excluded.nota, comentario = excluded.comentario, em = excluded.em, situacao = 'aberta'`)
+      .run("v" + randomUUID(), usuarioId, conversaId, indice, pergunta, resposta, nota, comentario, agora);
+  }
+
+  listarAvaliacoesAssistente({ nota, situacao = "aberta", limite = 100 } = {}) {
+    return this.db.prepare(`SELECT * FROM assistente_avaliacoes WHERE situacao = ? ${nota === undefined ? "" : "AND nota = ?"} ORDER BY em DESC LIMIT ?`)
+      .all(...(nota === undefined ? [situacao, limite] : [situacao, nota, limite]))
+      .map((l) => ({ id: l.id, usuarioId: l.usuario_id, conversaId: l.conversa_id, indice: l.indice, pergunta: l.pergunta, resposta: l.resposta, nota: l.nota, comentario: l.comentario, situacao: l.situacao, em: l.em }));
+  }
+
+  mudarAvaliacaoAssistente(id, situacao) {
+    return this.db.prepare("UPDATE assistente_avaliacoes SET situacao = ? WHERE id = ?").run(situacao, id).changes > 0;
+  }
+
+  // Números para o painel: perguntas, sem resposta, avaliações e ações, no período (desde a data dada).
+  indicadoresAssistente(desde) {
+    const conta = (sql, ...a) => this.db.prepare(sql).get(...a).n;
+    return {
+      perguntas: conta("SELECT COUNT(*) n FROM assistente_registro WHERE tipo = 'pergunta' AND em >= ?", desde),
+      semResposta: conta("SELECT COUNT(*) n FROM assistente_registro WHERE tipo IN ('sem_resposta', 'resposta_fraca') AND em >= ?", desde),
+      erros: conta("SELECT COUNT(*) n FROM assistente_registro WHERE tipo = 'erro' AND em >= ?", desde),
+      uteis: conta("SELECT COUNT(*) n FROM assistente_avaliacoes WHERE nota > 0 AND em >= ?", desde),
+      naoUteis: conta("SELECT COUNT(*) n FROM assistente_avaliacoes WHERE nota < 0 AND em >= ?", desde),
+      acoes: Object.fromEntries(this.db.prepare("SELECT situacao, COUNT(*) n FROM assistente_acoes WHERE criada_em >= ? GROUP BY situacao").all(desde).map((l) => [l.situacao, l.n])),
+      usuarios: conta("SELECT COUNT(DISTINCT usuario_id) n FROM assistente_registro WHERE tipo = 'pergunta' AND em >= ?", desde),
+    };
+  }
+
+  /* Base de conhecimento do assistente */
+  listarConhecimentoAssistente({ situacao } = {}) {
+    return this.db.prepare(`SELECT * FROM assistente_conhecimento ${situacao ? "WHERE situacao = ?" : ""} ORDER BY CASE situacao WHEN 'pendente' THEN 0 WHEN 'aprovado' THEN 1 ELSE 2 END, atualizado_em DESC`)
+      .all(...(situacao ? [situacao] : [])).map(conhecimentoDaLinha);
+  }
+
+  obterConhecimentoAssistente(id) {
+    const l = this.db.prepare("SELECT * FROM assistente_conhecimento WHERE id = ?").get(id);
+    return l ? conhecimentoDaLinha(l) : null;
+  }
+
+  salvarConhecimentoAssistente({ id, perguntas, resposta, origem = "", autor = "" }, agora = new Date().toISOString()) {
+    if (id) {
+      // Editar volta para revisão: só o texto aprovado entra nas respostas.
+      const mudou = this.db.prepare("UPDATE assistente_conhecimento SET perguntas = ?, resposta = ?, situacao = 'pendente', aprovado_por = '', aprovado_em = NULL, atualizado_em = ? WHERE id = ?")
+        .run(perguntas, resposta, agora, id).changes > 0;
+      return mudou ? this.obterConhecimentoAssistente(id) : null;
+    }
+    const novo = "h" + randomUUID();
+    this.db.prepare("INSERT INTO assistente_conhecimento (id, perguntas, resposta, origem, criado_por, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(novo, perguntas, resposta, origem, autor, agora, agora);
+    return this.obterConhecimentoAssistente(novo);
+  }
+
+  mudarConhecimentoAssistente(id, situacao, autor = "", agora = new Date().toISOString()) {
+    const aprovado = situacao === "aprovado";
+    return this.db.prepare("UPDATE assistente_conhecimento SET situacao = ?, aprovado_por = ?, aprovado_em = ?, atualizado_em = ? WHERE id = ?")
+      .run(situacao, aprovado ? autor : "", aprovado ? agora : null, agora, id).changes > 0;
+  }
+
+  excluirConhecimentoAssistente(id) {
+    return this.db.prepare("DELETE FROM assistente_conhecimento WHERE id = ?").run(id).changes > 0;
+  }
+
+  usarConhecimentoAssistente(id) {
+    this.db.prepare("UPDATE assistente_conhecimento SET usos = usos + 1 WHERE id = ?").run(id);
   }
 
   // O login está desativado pelo atraso da mensalidade (e não pelo administrador).

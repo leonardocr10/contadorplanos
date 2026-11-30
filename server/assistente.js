@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { FAIXAS, brl, comIof, faixaDe, lerArea, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "../public/js/calculo.js";
 import { STATUS } from "./db.js";
-import { temaDoPedido } from "./assistente-conhecimento.js";
+import { TEMAS, conhecimentoDoPedido, temaDoPedido } from "./assistente-conhecimento.js";
+import { COM_ACENTO, criarCorretor } from "./assistente-digitacao.js";
 
 const MAX_TEXTO = 2000; // tamanho da pergunta
 const LINHAS_POR_TABELA = 30;
@@ -90,7 +91,7 @@ export function periodoDoTexto(t, hojeIso) {
   if (datas.length === 1) return { de: datas[0], ate: datas[0], nome: `em ${dataBR(datas[0])}` };
   if (tem(t, /\bhoje\b/)) return { de: hojeIso, ate: hojeIso, nome: "hoje" };
   if (tem(t, /\bontem\b/)) { const o = iso(a, m, d - 1); return { de: o, ate: o, nome: "ontem" }; }
-  if (tem(t, /(esta|essa|nesta|nessa|desta|dessa) semana/)) {
+  if (tem(t, /(esta|essa|nesta|nessa|desta|dessa|da|na) semana|semana atual/)) {
     const dia = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
     return { de: iso(a, m, d - ((dia + 6) % 7)), ate: iso(a, m, d - ((dia + 6) % 7) + 6), nome: "nesta semana" };
   }
@@ -100,6 +101,8 @@ export function periodoDoTexto(t, hojeIso) {
   if (tem(t, /(este|esse|neste|nesse|deste|desse) ano|ano atual/)) return { de: iso(a, 1, 1), ate: iso(a, 12, 31), nome: `em ${a}` };
   if (tem(t, /ano passado/)) return { de: iso(a - 1, 1, 1), ate: iso(a - 1, 12, 31), nome: `em ${a - 1}` };
   const mes = MESES.findIndex((n) => new RegExp(`\\b${n}\\b`).test(t));
+  const soAno = mes < 0 && /\b(?:em|de|no ano de|do ano de)\s+(20\d{2})\b/.exec(t)?.[1];
+  if (soAno) return { de: iso(Number(soAno), 1, 1), ate: iso(Number(soAno), 12, 31), nome: `em ${soAno}` };
   if (mes >= 0) {
     const ano = Number(/\b(20\d{2})\b/.exec(t)?.[1]) || a;
     return { de: iso(ano, mes + 1, 1), ate: fimDoMes(ano, mes + 1), nome: `em ${MESES[mes].replace("marco", "março")} de ${ano}` };
@@ -172,6 +175,21 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   const { pode, cotacoes, contratos, aceites, validarContrato, vePlanos } = fontes;
   const secoes = secoesDoManual(manual);
   const usoRecente = new Map(); // login -> horários das últimas perguntas
+  // Palavras que existem de verdade no sistema não são "corrigidas": as do manual, das respostas prontas e
+  // as comuns do dia a dia. Os nomes dos clientes e dos planos entram a cada pergunta.
+  const COMUNS = "vejo veja quero queria preciso tenho tinha fiz fez faz falta faltam ligar liguei falei falar junto todos todas nome dele dela deles delas ainda agora antes depois sempre nunca outro outra outros outras mesmo mesma cada qual quais onde quando porque pois entao tambem somente apenas primeiro primeira segundo segunda terceiro ultimo ultima foram estao estava sera seria aquele aquela algum alguma nenhum nenhuma tudo nada isso isto aqui saber sabe sobre entre ate desde durante pelos pelas meus minhas seus suas nosso nossa fazer feita feitas feitos novo nova novos novas cadastrado cadastrada quero mostrar".split(" ");
+  const corretor = criarCorretor([...palavras(manual), ...TEMAS.flatMap((x) => palavras(x.resposta)), ...VAZIAS, ...COMUNS]);
+  function corrigirPedido(req, texto) {
+    const t = normalizar(texto);
+    const nomes = [];
+    try {
+      if (pode(req, "historico", "ver")) nomes.push(...cotacoes(req, {}).flatMap((c) => palavras(c.cliente)));
+      if (pode(req, "contratos", "ver")) nomes.push(...contratos(req).flatMap((k) => palavras(k.nome)));
+    } catch { /* sem nomes, só não protege os nomes */ }
+    const planos = banco.listarPlanos();
+    const operadoras = [...new Set(planos.map((p) => normalizar(operadoraDe(p.nome)).split(" ")[0]))];
+    return corretor(t, { conhecidas: [...nomes, ...planos.flatMap((p) => palavras(p.nome))], chavesExtras: operadoras });
+  }
 
   const semAcesso = (tela) => `O seu login não tem acesso à tela **${tela}**. O administrador pode liberar em Configurações > Usuários.`;
 
@@ -205,56 +223,69 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     return citados.length === 1 ? citados[0] : null;
   }
 
+  // Nome do cliente citado no fim do pedido ("cotações da Maria", "contrato do João Silva").
+  const NAO_E_NOME = /^(cotac|situac|negocia|semana|hoje|ontem|mes|ano|contrat|aceit|plano|ativac|contato|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|sistema|cliente|email|e-mail|documento)/;
+  function filtrarPorNome(t, itens, nomeDe, foneDe) {
+    const semPeriodo = t.replace(/\b(este|esse|deste|desse|neste|nesse|ultimo|proximo|no|do)\s+(mes|ano|semana)\b.*$/, "").replace(/\s+(em|de)\s+20\d{2}$/, "").trim();
+    const nomes = /\b(?:da|do|de|dos|das|cliente)\s+([a-z][a-z ]{2,})$/.exec(semPeriodo);
+    if (!nomes || NAO_E_NOME.test(nomes[1])) return { itens, nome: null };
+    const doNome = candidatosPorNome(nomes[1], itens, nomeDe, foneDe);
+    return doNome.length ? { itens: doNome, nome: nomes[1] } : { itens, nome: null, nomeSemResultado: nomes[1] };
+  }
+  const idsDe = (itens) => itens.slice(0, LINHAS_POR_TABELA).map((x) => x.id);
+
   function listarCotacoes(req, t, periodo) {
     const situacao = situacaoDoTexto(t) ?? "";
-    const digitos = soDigitos(t.replace(/\d{1,2}\/\d{1,2}(\/\d{2,4})?/g, ""));
+    const digitos = soDigitos(t.replace(/\d{1,2}\/\d{1,2}(\/\d{2,4})?/g, "").replace(/\b20\d{2}\b/g, ""));
     const r = consultas.cotacoes(req, { situacao, fone: digitos.length >= 10 ? digitos : "", periodo });
     if (r.erro) return resposta(r.erro);
-    let itens = r.itens;
-    // Nome do cliente citado ("cotações da Maria").
-    const nomes = /\b(?:da|do|de)\s+([a-z][a-z ]{2,})$/.exec(t.replace(/\b(este|esse|deste|desse|neste|nesse|ultimo|proximo)\s+(mes|ano|semana)\b.*$/, "").trim());
-    if (nomes && !/^(cotac|situac|negocia|semana|hoje|ontem)/.test(nomes[1])) {
-      const doNome = candidatosPorNome(nomes[1], itens, (c) => c.cliente, (c) => c.fone);
-      if (doNome.length) itens = doNome;
-    }
+    const porNome = filtrarPorNome(t, r.itens, (c) => c.cliente, (c) => c.fone);
+    let itens = porNome.itens;
     // Plano citado ("cotações do Plam Saúde").
     const plano = planoDoFiltro(req, t);
     if (plano) itens = itens.filter((c) => c.planos.some((p) => p.id === plano.id || normalizar(p.nome) === normalizar(plano.nome)));
-    const filtro = [situacao && `na situação ${situacao}`, periodo?.nome, plano && `com o plano ${plano.nome}`].filter(Boolean).join(" ");
-    if (!itens.length) return resposta(`Não encontrei cotações${filtro ? ` ${filtro}` : ""}.`, { consultas: ["Histórico de cotações"] });
+    const contexto = { tipo: "cotacoes", situacao, periodo, nome: porNome.nome, planoId: plano?.id ?? null, ids: idsDe(itens) };
+    const filtro = [porNome.nome && `de ${porNome.nome.replace(/\b\w/g, (l) => l.toUpperCase())}`, situacao && `na situação ${situacao}`, periodo?.nome, plano && `com o plano ${plano.nome}`].filter(Boolean).join(" ");
+    if (!itens.length) return resposta(`Não encontrei cotações${filtro ? ` ${filtro}` : ""}.${porNome.nomeSemResultado ? ` Nenhum cliente com o nome "${porNome.nomeSemResultado}".` : ""}`, { consultas: ["Histórico de cotações"], contexto });
     const linhas = itens.slice(0, LINHAS_POR_TABELA).map((c) => [dataBR(c.criadoEm), c.cliente, fone(c.fone), c.tipo === "CNPJ" ? "CNPJ" : "PF", totalVidas(c.vidas), c.planos.map((p) => p.nome).join(", "), c.status]);
-    const corte = itens.length > LINHAS_POR_TABELA ? `\n\nMostrando as ${LINHAS_POR_TABELA} mais recentes de ${itens.length}. Filtre por situação, período ou nome do cliente para ver menos.` : "";
-    return resposta(`Encontrei **${plural(itens.length, "cotação", "cotações")}**${filtro ? ` ${filtro}` : ""}:\n\n${tabela(["Data", "Cliente", "Telefone", "Tipo", "Vidas", "Planos", "Situação"], linhas)}${corte}`, { consultas: ["Histórico de cotações"] });
+    const corte = itens.length > LINHAS_POR_TABELA ? `\n\nMostrando as ${LINHAS_POR_TABELA} mais recentes de ${itens.length}. Para ver menos, continue com um filtro: "só as vendidas", "e deste mês?" ou "da Maria".` : "";
+    return resposta(`Encontrei **${plural(itens.length, "cotação", "cotações")}**${filtro ? ` ${filtro}` : ""}:\n\n${tabela(["Data", "Cliente", "Telefone", "Tipo", "Vidas", "Planos", "Situação"], linhas)}${corte}`, { consultas: ["Histórico de cotações"], contexto });
   }
 
   function listarContratos(req, t, periodo) {
     const contato = tem(t, /contato.{0,20}(pendente|nao feito|sem contato|falta)|sem contato|ainda nao (liguei|falei)/) ? "pendente" : tem(t, /contato.{0,10}feito/) ? "feito" : "";
     const r = consultas.contratos(req, { periodo, contato });
     if (r.erro) return resposta(r.erro);
-    let itens = r.itens.sort((a, b) => a.ativacao.localeCompare(b.ativacao));
+    const porNome = filtrarPorNome(t, r.itens.sort((a, b) => a.ativacao.localeCompare(b.ativacao)), (k) => k.nome, (k) => k.fone);
+    let itens = porNome.itens;
     const semEmail = tem(t, /sem (o )?e-?mail/);
     if (semEmail) itens = itens.filter((k) => !k.email);
     // Plano citado ("contratos do Amil Ouro").
     const plano = planoDoFiltro(req, t);
     if (plano) itens = itens.filter((k) => normalizar(k.plano) === normalizar(plano.nome));
-    const filtro = [periodo && `com ativação ${periodo.nome}`, contato && `com contato ${contato}`, semEmail && "sem e-mail", plano && `do plano ${plano.nome}`].filter(Boolean).join(", ");
-    if (!itens.length) return resposta(`Não encontrei contratos${filtro ? ` ${filtro}` : ""}.`, { consultas: ["Contratos Vendidos"] });
+    const contexto = { tipo: "contratos", periodo, contato, semEmail, nome: porNome.nome, planoId: plano?.id ?? null, ids: idsDe(itens) };
+    const filtro = [porNome.nome && `de ${porNome.nome.replace(/\b\w/g, (l) => l.toUpperCase())}`, periodo && `com ativação ${periodo.nome}`, contato && `com contato ${contato}`, semEmail && "sem e-mail", plano && `do plano ${plano.nome}`].filter(Boolean).join(", ");
+    if (!itens.length) return resposta(`Não encontrei contratos${filtro ? ` ${filtro}` : ""}.${porNome.nomeSemResultado ? ` Nenhum cliente com o nome "${porNome.nomeSemResultado}".` : ""}`, { consultas: ["Contratos Vendidos"], contexto });
     const total = itens.reduce((s, k) => s + k.valor, 0);
     const linhas = itens.slice(0, LINHAS_POR_TABELA).map((k) => [k.nome, fone(k.fone), k.plano, moeda(k.valor), dataBR(k.ativacao), k.contatoEm ? "Feito" : "Pendente"]);
     const corte = itens.length > LINHAS_POR_TABELA ? `\n\nMostrando ${LINHAS_POR_TABELA} de ${itens.length}.` : "";
-    return resposta(`Encontrei **${plural(itens.length, "contrato", "contratos")}**${filtro ? ` ${filtro}` : ""}, somando **${moeda(Math.round(total * 100) / 100)}** por mês:\n\n${tabela(["Cliente", "Telefone", "Plano", "Valor", "Ativação", "Contato"], linhas)}${corte}`, { consultas: ["Contratos Vendidos"] });
+    return resposta(`Encontrei **${plural(itens.length, "contrato", "contratos")}**${filtro ? ` ${filtro}` : ""}, somando **${moeda(Math.round(total * 100) / 100)}** por mês:\n\n${tabela(["Cliente", "Telefone", "Plano", "Valor", "Ativação", "Contato"], linhas)}${corte}`, { consultas: ["Contratos Vendidos"], contexto });
   }
 
   function listarAceites(req, t, periodo) {
     const r = consultas.aceites(req);
     if (r.erro) return resposta(r.erro);
-    let itens = r.itens.filter((a) => entre(a.aceitoEm || a.criadoEm, periodo?.de, periodo?.ate));
-    if (tem(t, /sem documento|documentos? pendente|falta(m)? documento/)) itens = itens.filter((a) => !a.docsConcluidoEm);
-    if (tem(t, /nao envi|falta enviar|proposta pendente/)) itens = itens.filter((a) => a.docsConcluidoEm && !a.propostaEnviadaEm);
-    if (!itens.length) return resposta("Não encontrei aceites com esse filtro.", { consultas: ["Aceites"] });
+    const porNome = filtrarPorNome(t, r.itens.filter((a) => entre(a.aceitoEm || a.criadoEm, periodo?.de, periodo?.ate)), (a) => a.dados?.cliente || "", (a) => a.fone);
+    let itens = porNome.itens;
+    const semDocs = tem(t, /sem documento|documentos? pendente|falta(m)? documento/);
+    const naoEnviada = tem(t, /nao envi|falta enviar|proposta pendente/);
+    if (semDocs) itens = itens.filter((a) => !a.docsConcluidoEm);
+    if (naoEnviada) itens = itens.filter((a) => a.docsConcluidoEm && !a.propostaEnviadaEm);
+    const contexto = { tipo: "aceites", periodo, nome: porNome.nome, semDocs, naoEnviada, ids: idsDe(itens) };
+    if (!itens.length) return resposta("Não encontrei aceites com esse filtro.", { consultas: ["Aceites"], contexto });
     const etapa = (a) => (a.contratoId && banco.obterContrato(a.contratoId) ? "Em Contratos Vendidos" : a.propostaEnviadaEm ? "Proposta enviada" : a.docsConcluidoEm ? "Documentos recebidos" : "Aguardando documentos");
     const linhas = itens.slice(0, LINHAS_POR_TABELA).map((a) => [dataBR(a.aceitoEm), a.dados?.cliente || "", fone(a.fone), a.dados?.plano?.nome || "", a.acomodacao || "", moeda(a.valor), etapa(a)]);
-    return resposta(`Encontrei **${plural(itens.length, "aceite", "aceites")}**:\n\n${tabela(["Aceito em", "Cliente", "Telefone", "Plano", "Acomodação", "Valor", "Etapa"], linhas)}`, { consultas: ["Aceites"] });
+    return resposta(`Encontrei **${plural(itens.length, "aceite", "aceites")}**${periodo ? ` ${periodo.nome}` : ""}:\n\n${tabela(["Aceito em", "Cliente", "Telefone", "Plano", "Acomodação", "Valor", "Etapa"], linhas)}`, { consultas: ["Aceites"], contexto });
   }
 
   // A operadora citada no pedido ("amil", "sul america"...), entre as que têm planos cadastrados.
@@ -267,20 +298,22 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     const r = consultas.planos(req);
     if (r.erro) return resposta(r.erro);
     let itens = r.itens;
-    if (tem(t, /\bcnpj\b|empresa|pme|\bmei\b/)) itens = itens.filter((p) => p.categoria === "CNPJ");
-    else if (tem(t, /\bpf\b|pessoa fisica|individual|familiar|adesao/)) itens = itens.filter((p) => p.categoria === "PF");
+    const filtros = [];
+    if (tem(t, /\bcnpj\b|empresa|pme|\bmei\b/)) { itens = itens.filter((p) => p.categoria === "CNPJ"); filtros.push("cnpj"); }
+    else if (tem(t, /\bpf\b|pessoa fisica|individual|familiar|adesao/)) { itens = itens.filter((p) => p.categoria === "PF"); filtros.push("pessoa fisica"); }
     const citada = operadoraCitada(t);
-    if (citada) itens = itens.filter((p) => normalizar(operadoraDe(p.nome)) === citada);
+    if (citada) { itens = itens.filter((p) => normalizar(operadoraDe(p.nome)) === citada); filtros.push(citada); }
     const cidade = /\b(?:em|de|vendidos? em|para)\s+(uberlandia|uberaba|araguari|ituiutaba|patos de minas|araxa|belo horizonte|monte carmelo|patrocinio|frutal|tupaciguara|prata)\b/.exec(t)?.[1];
-    if (cidade) itens = itens.filter((p) => vendidoEm(p, "MG", cidade));
-    if (tem(t, /\biof\b/)) itens = itens.filter((p) => p.iof);
-    if (tem(t, /fidelidade/) && !tem(t, /sem fidelidade/)) itens = itens.filter((p) => p.fidelidade);
-    if (tem(t, /sem fidelidade/)) itens = itens.filter((p) => !p.fidelidade);
-    if (tem(t, /taxa associativa/)) itens = itens.filter((p) => p.taxa);
-    if (!itens.length) return resposta("Não encontrei planos com esse filtro.", { consultas: ["Planos e Valores"] });
+    if (cidade) { itens = itens.filter((p) => vendidoEm(p, "MG", cidade)); filtros.push(`em ${cidade}`); }
+    if (tem(t, /\biof\b/)) { itens = itens.filter((p) => p.iof); filtros.push("iof"); }
+    if (tem(t, /fidelidade/) && !tem(t, /sem fidelidade/)) { itens = itens.filter((p) => p.fidelidade); filtros.push("com fidelidade"); }
+    if (tem(t, /sem fidelidade/)) { itens = itens.filter((p) => !p.fidelidade); filtros.push("sem fidelidade"); }
+    if (tem(t, /taxa associativa/)) { itens = itens.filter((p) => p.taxa); filtros.push("taxa associativa"); }
+    const contexto = { tipo: "planos", filtros };
+    if (!itens.length) return resposta("Não encontrei planos com esse filtro.", { consultas: ["Planos e Valores"], contexto });
     const linhas = itens.slice(0, 60).map((p) => [p.nome, p.categoria === "CNPJ" ? "CNPJ" : "PF", p.vidasMinimas ? `a partir de ${p.vidasMinimas}` : "", p.fidelidade ? `${p.fidelidadeMeses || 12} meses` : "—", p.iof ? percentual(p.iof) : "—"]);
     const corte = itens.length > 60 ? `\n\nMostrando 60 de ${itens.length}. Cite a operadora ou o tipo (PF ou CNPJ) para filtrar.` : "";
-    return resposta(`Encontrei **${plural(itens.length, "plano", "planos")}** ativos:\n\n${tabela(["Plano", "Tipo", "Vidas", "Fidelidade", "IOF"], linhas)}${corte}`, { consultas: ["Planos e Valores"] });
+    return resposta(`Encontrei **${plural(itens.length, "plano", "planos")}** ativos:\n\n${tabela(["Plano", "Tipo", "Vidas", "Fidelidade", "IOF"], linhas)}${corte}`, { consultas: ["Planos e Valores"], contexto });
   }
 
   function verPlano(req, t, plano) {
@@ -304,7 +337,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       partes.push(faixas.length ? `**Preço por pessoa${p.tabelasPorVidas?.length ? ` (grupo de ${p.vidasMinimas || 1} a ${p.tabelasPorVidas[0].aPartirDe - 1} vidas)` : ""}**\n\n${tabela(["Faixa", "Enfermaria", "Apartamento"], faixas)}` : "Sem preço por faixa cadastrado.");
       partes.push(`Fidelidade: ${p.fidelidade ? `${p.fidelidadeMeses || 12} meses` : "sem fidelidade"}${p.iof ? ` · IOF de ${percentual(p.iof)}` : ""}${p.taxa ? ` · taxa associativa de ${moeda(p.taxa)}` : ""}.\n\nPergunte também pelas carências, coparticipação, rede ou área deste plano, ou peça o preço para as idades do cliente.`);
     }
-    return resposta(partes.join("\n\n"), { consultas: ["Detalhes do plano"] });
+    return resposta(partes.join("\n\n"), { consultas: ["Detalhes do plano"], contexto: { tipo: "plano", planoId: p.id } });
   }
 
   function tabelaDoCadastro(texto) {
@@ -312,15 +345,20 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     return linhas.length >= 2 ? tabela(linhas[0], linhas.slice(1)) : "";
   }
 
-  function calcularPreco(req, t, plano) {
+  // memoria.idades: as idades já ditas na conversa valem para o próximo plano (não pergunta de novo).
+  function calcularPreco(req, t, plano, memoria = {}) {
     if (!vePlanos(req)) return resposta(semAcesso("Planos e Valores"));
-    const idades = idadesDoTexto(t);
-    if (!idades.length) return resposta(`Para calcular o **${plano.nome}**, diga as idades das pessoas, por exemplo: "preço do ${plano.nome} para 35, 32 e 7 anos".`, { estado: { aguardando: "idades", planoId: plano.id } });
+    const ditas = idadesDoTexto(t);
+    const idades = ditas.length ? ditas : memoria.idades ?? [];
+    const contexto = { tipo: "plano", planoId: plano.id, preco: true };
+    if (!idades.length) return resposta(`Para calcular o **${plano.nome}**, diga as idades das pessoas, por exemplo: "35, 32 e 7 anos".`, { estado: { aguardando: "idades", planoId: plano.id }, contexto });
+    const lembrete = ditas.length ? "" : `Usei as idades que você já passou (${idades.join(", ")} anos). Para outras, é só dizer as novas idades.\n\n`;
     const vidas = Array(10).fill(0);
     for (const i of idades) vidas[faixaDe(i)]++;
     const v = planPrices(plano, vidas, {});
-    if (v.minimo) return resposta(`O **${plano.nome}** é para grupos a partir de ${v.minimo} vidas.`, { consultas: ["Cálculo de preço"] });
-    if (v.maximo) return resposta(`O **${plano.nome}** é para grupos de até ${v.maximo} vidas.`, { consultas: ["Cálculo de preço"] });
+    const memoriaNova = { idades };
+    if (v.minimo) return resposta(`O **${plano.nome}** é para grupos a partir de ${v.minimo} vidas (você passou ${plural(idades.length, "pessoa", "pessoas")}).`, { consultas: ["Cálculo de preço"], contexto, memoria: memoriaNova });
+    if (v.maximo) return resposta(`O **${plano.nome}** é para grupos de até ${v.maximo} vidas (você passou ${plural(idades.length, "pessoa", "pessoas")}).`, { consultas: ["Cálculo de preço"], contexto, memoria: memoriaNova });
     const linhas = (v.linhas || []).map((l) => [`${l.faixa} anos`, l.n, l.enf != null ? moeda(Math.round(l.enf * l.n * 100) / 100) : "—", l.apto != null ? moeda(Math.round(l.apto * l.n * 100) / 100) : "—"]);
     linhas.push(["**Total**", idades.length, v.enf != null ? `**${moeda(v.enf)}**` : "—", v.apto != null ? `**${moeda(v.apto)}**` : "—"]);
     const iofE = comIof(plano.iof, v.enf), iofA = comIof(plano.iof, v.apto);
@@ -329,7 +367,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       linhas.push(["**Total com IOF**", "", iofE ? `**${moeda(iofE.total)}**` : "—", iofA ? `**${moeda(iofA.total)}**` : "—"]);
     }
     const extras = [v.tabelaVidas && `Preço da tabela de ${v.tabelaVidas}.`, plano.taxa && `Mais ${moeda(plano.taxa)} de taxa associativa por mês.`].filter(Boolean).join(" ");
-    return resposta(`**${plano.nome}** para ${plural(idades.length, "pessoa", "pessoas")} (${idades.join(", ")} anos):\n\n${tabela(["Faixa", "Pessoas", "Enfermaria", "Apartamento"], linhas)}${extras ? `\n\n${extras}` : ""}\n\nPara mandar ao cliente, monte a cotação na tela Nova Cotação.`, { consultas: ["Cálculo de preço"] });
+    return resposta(`${lembrete}**${plano.nome}** para ${plural(idades.length, "pessoa", "pessoas")} (${idades.join(", ")} anos):\n\n${tabela(["Faixa", "Pessoas", "Enfermaria", "Apartamento"], linhas)}${extras ? `\n\n${extras}` : ""}\n\nPara comparar, pergunte por outro plano ("e no Amil Prata 30%?"): eu uso as mesmas idades.`, { consultas: ["Cálculo de preço"], contexto, memoria: memoriaNova });
   }
 
   /* ----- relatórios ----- */
@@ -526,7 +564,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       .map((x) => (x.f.length > 320 ? `${x.f.slice(0, 320).replace(/\s+\S*$/, "")}…` : x.f));
     if (!escolhidas.length) return null;
     const onde = secao.titulo.replace(/ › /g, " > ");
-    return resposta(`Sobre isso, o que importa é:\n\n${escolhidas.map((f) => `- ${f}`).join("\n")}\n\nO passo a passo completo está no Manual de uso (ícone **?** no menu), em **${onde}**.`, { consultas: ["Manual de uso"] });
+    return resposta(`Sobre isso, o que importa é:\n\n${escolhidas.map((f) => `- ${f}`).join("\n")}\n\nO passo a passo completo está no Manual de uso (ícone **?** no menu), em **${onde}**.`, { consultas: ["Manual de uso"], fraca: true });
   }
 
   /* ----- ações (só propostas; o usuário confirma) ----- */
@@ -556,7 +594,9 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (!situacao) return resposta("Para qual situação? Pode ser **Enviada**, **Em Negociação** ou **Negativa**.");
     if (situacao === "Vendida") return resposta("Para marcar uma cotação como **Vendida**, use o botão **Vender** no Histórico: a venda pede o plano, o valor e a data de ativação para criar o contrato.");
     const todas = cotacoes(req, {});
-    const alvo = idEscolhido ? todas.filter((c) => c.id === idEscolhido) : candidatosPorNome(t.replace(/negocia\w*|negativ\w*|enviad\w*/g, ""), todas, (c) => c.cliente, (c) => c.fone);
+    let alvo = idEscolhido ? todas.filter((c) => c.id === idEscolhido) : candidatosPorNome(t.replace(/negocia\w*|negativ\w*|enviad\w*/g, ""), todas, (c) => c.cliente, (c) => c.fone);
+    const doContexto = !idEscolhido && !alvo.length && idsDoContexto(conversa, "cotacoes", t);
+    if (doContexto) alvo = todas.filter((c) => doContexto.includes(c.id));
     const e = escolherUm(alvo, (c) => `${c.cliente} — ${dataBR(c.criadoEm)} — ${c.planos.map((p) => p.nome).join(", ")} (${c.status})`, { tipo: "situacao", texto: t }, "cotação", "delas");
     if (!e.escolhido) return e.resposta;
     const c = e.escolhido;
@@ -571,9 +611,11 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     return resposta("Deixei a mudança pronta. Confira e clique em **Confirmar** para aplicar.", { acaoId: acao.id, consultas: ["Histórico de cotações"] });
   }
 
-  function contratoAlvo(req, t, idEscolhido, pedido) {
+  function contratoAlvo(req, conversa, t, idEscolhido, pedido) {
     const todos = contratos(req);
-    const alvo = idEscolhido ? todos.filter((k) => k.id === idEscolhido) : candidatosPorNome(t, todos, (k) => k.nome, (k) => k.fone);
+    let alvo = idEscolhido ? todos.filter((k) => k.id === idEscolhido) : candidatosPorNome(t, todos, (k) => k.nome, (k) => k.fone);
+    const doContexto = !idEscolhido && !alvo.length && idsDoContexto(conversa, "contratos", pedido.texto);
+    if (doContexto) alvo = todos.filter((k) => doContexto.includes(k.id));
     return escolherUm(alvo, (k) => `${k.nome} — ${k.plano} — ativação ${dataBR(k.ativacao)}`, pedido, "contrato");
   }
 
@@ -581,7 +623,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (!pode(req, "assistente", "editar")) return resposta(naoPodeAgir);
     if (!pode(req, "contratos", "editar")) return resposta(semAcesso("Contratos Vendidos (alterar)"));
     const feito = !tem(t, /desmarc|nao (foi )?feito|tirar o contato|ainda nao/);
-    const e = contratoAlvo(req, t.replace(/contato|contrato|marc\w*|feito|registr\w*/g, ""), idEscolhido, { tipo: "contato", texto: t });
+    const e = contratoAlvo(req, conversa, t.replace(/contato|contrato|marc\w*|feito|registr\w*/g, ""), idEscolhido, { tipo: "contato", texto: t });
     if (!e.escolhido) return e.resposta;
     const k = e.escolhido;
     if (!!k.contatoEm === feito) return resposta(feito ? `O contato com ${k.nome} já está marcado como feito.` : `O contato com ${k.nome} já está desmarcado.`);
@@ -609,7 +651,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     const valorTexto = valorPedido ?? /\bpara\s+(.+)$/i.exec(original)?.[1]?.trim().replace(/[.!]+$/, "");
     if (!campo || !valorTexto) return resposta('Diga o que corrigir e o novo valor, por exemplo: "troca o e-mail do contrato do João para joao@exemplo.com".');
     const antesDoPara = t.split(/\bpara\b/)[0].replace(/troc\w*|corrig\w*|corrij\w*|alter\w*|atualiz\w*|mud\w*|contrato|e-?mail|telefone|valor|ativac\w*|data|plano|nome/g, "");
-    const e = contratoAlvo(req, antesDoPara, idEscolhido, { tipo: "contrato", texto: t, original, campo, valor: valorTexto });
+    const e = contratoAlvo(req, conversa, antesDoPara, idEscolhido, { tipo: "contrato", texto: t, original, campo, valor: valorTexto });
     if (!e.escolhido) return e.resposta;
     const k = e.escolhido;
     const atual = { nome: k.nome, fone: k.fone, email: k.email || "", plano: k.plano, valor: k.valor, ativacao: k.ativacao };
@@ -647,10 +689,88 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
 - **Ações** (você confirma antes): "coloca a cotação da Maria em negociação", "marca o contato do João como feito", "troca o e-mail do contrato do João para joao@exemplo.com".
 - **Dúvidas do sistema**: "como cadastro um contrato?", "como funciona o resgate?".`;
 
-  function responder(req, conversa, original) {
-    const t = normalizar(original);
+  /* ----- continuação: "e as de outubro?", "só as vendidas", "e no Amil?" ----- */
+  // Pedido curto que depende da resposta anterior vira um pedido completo, juntando o que mudou com os filtros
+  // que continuam valendo (o usuário não precisa repetir o que já disse).
+  const PALAVRA_DA_ENTIDADE = { cotacoes: "cotacoes", contratos: "contratos", aceites: "aceites", planos: "planos" };
+  const COMECO_DE_CONTINUACAO = /^(e|e os|e as|e o|e a|agora|so|somente|apenas|tambem|mas|e quanto|e quantos|e quantas|e para|e pra|e no|e na|e do|e da|e de|e em|e com|e sem|e se)\b/;
+  function continuacao(req, t, estado, periodo) {
+    const ctx = estado.contexto;
+    const base = t.replace(/^e\s+/, "");
+    if (!ctx || /^(como|onde|o que|qual a diferenca|por que|porque|no sistema|na tela)\b/.test(base)) return null;
+    if (/\b(muda|mude|coloca|coloque|passa|passe|marca|marque|deixa|deixe|altera|altere|troca|troque|corrige|corrija|atualiza|atualize|registra|registre|desmarca|desmarque)\b/.test(t)) return null;
+    const idades = idadesDoTexto(t);
+    const planos = vePlanos(req) ? planosCitados(t, banco.listarPlanos().filter((p) => p.ativo !== false)) : [];
+    const nomeCitado = /\b(?:da|do|de|dos|das)\s+([a-z][a-z ]{2,})$/.exec(t)?.[1];
+    const novaEntidade = entidadeDoTexto(t);
+    const temFiltro = periodo || situacaoDoTexto(t) || idades.length || planos.length || (nomeCitado && !NAO_E_NOME.test(nomeCitado))
+      || /contato|sem e-?mail|\bcnpj\b|pessoa fisica|\bpf\b|carencia|copart|rede|hospita|area|beneficio|documento|resumo|relatorio|quant[oa]s|\btod[oa]s\b/.test(t);
+    const marcada = COMECO_DE_CONTINUACAO.test(t);
+    // Sem "e ...", só continua um pedido que é só filtro ("de outubro", "só as vendidas"): pedido com intenção
+    // própria ("preço do Plamedh para 35 anos", "resumo...") é um pedido novo.
+    const intencaoPropria = /preco|quanto|custa|valor|calcul|cotar|resumo|relatorio|audit|carencia|copart|rede|hospita|beneficio/.test(t);
+    if (!marcada && !(temFiltro && !novaEntidade && !intencaoPropria && palavras(t).length <= 6)) return null;
+    const sem = t.replace(COMECO_DE_CONTINUACAO, "").trim();
+    const limpar = /\btod[oa]s\b|sem filtro/.test(t); // "e todas?" tira os filtros
+    const plano = ctx.planoId ? banco.obterPlano(ctx.planoId) : null;
+
+    // Plano (preço ou detalhes): outro plano com as mesmas idades, outras idades no mesmo plano, outro detalhe.
+    if (ctx.tipo === "plano" && plano) {
+      if (planos.length === 1 && !idades.length) return `${ctx.preco ? "preco do " : ""}${sem}`;
+      if (idades.length && !planos.length) return `preco do ${normalizar(plano.nome)} para ${idades.join(", ")} anos`;
+      if (!planos.length && /carencia|copart|rede|hospita|area|cidades|beneficio|preco|valor|quanto/.test(t)) return `${sem} do ${normalizar(plano.nome)}`;
+      return null;
+    }
+    if (ctx.tipo === "planos") {
+      if (novaEntidade && novaEntidade !== "planos") return null;
+      return limpar ? "planos" : `planos ${sem} ${ctx.filtros.filter((f) => !t.includes(f)).join(" ")}`.trim();
+    }
+    if (!PALAVRA_DA_ENTIDADE[ctx.tipo]) return null;
+    // Outra entidade ("e os contratos?"): vale só o período.
+    if (novaEntidade && novaEntidade !== ctx.tipo) {
+      return `${ctx.relatorio && !/resumo|relatorio/.test(t) ? "resumo dos " : ""}${sem}${!periodo && ctx.periodo ? ` ${normalizar(ctx.periodo.nome)}` : ""}`;
+    }
+    // O que o usuário acabou de dizer vai no fim (o nome do cliente é lido do fim do pedido).
+    const partes = [];
+    if (ctx.relatorio && !/resumo|relatorio/.test(t)) partes.push("resumo das");
+    if (!novaEntidade) partes.push(PALAVRA_DA_ENTIDADE[ctx.tipo]);
+    if (!limpar) {
+      if (ctx.tipo === "cotacoes" && ctx.situacao && !situacaoDoTexto(t)) partes.push(normalizar(ctx.situacao));
+      if (ctx.tipo === "contratos" && ctx.contato && !/contato/.test(t)) partes.push(`contato ${ctx.contato}`);
+      if (ctx.semEmail && !/e-?mail/.test(t)) partes.push("sem email");
+      if (ctx.semDocs && !/documento/.test(t)) partes.push("sem documentos");
+      if (ctx.planoId && !planos.length) { const p = banco.obterPlano(ctx.planoId); if (p) partes.push(`do ${normalizar(p.nome)}`); }
+      if (!periodo && ctx.periodo) partes.push(normalizar(ctx.periodo.nome));
+      if (ctx.nome && !nomeCitado) partes.push(`da ${ctx.nome}`);
+    }
+    partes.push(sem.replace(/^(so|somente|apenas)\s+/, ""));
+    return partes.join(" ").replace(/\s+/g, " ").trim();
+  }
+
+  // "coloca ela em negociação", "marca o contato dele": o cliente é o da resposta anterior.
+  const PRONOME = /\b(ela|ele|dela|dele|nela|nele|essa|esse|esta|este|isso|o cliente|a cliente|mesm[oa])\b/;
+  function idsDoContexto(conversa, tipo, t) {
+    const ctx = conversa.estado?.contexto;
+    return ctx?.tipo === tipo && ctx.ids?.length && PRONOME.test(t) ? ctx.ids : null;
+  }
+
+  function responder(req, conversa, original, profundidade = 0) {
+    const t = normalizar(original).replace(/[?!.;]+$/, "").trim();
     const periodo = periodoDoTexto(t, hoje());
     const estado = conversa.estado ?? {};
+    const memoria = estado.memoria ?? {};
+
+    // Plano pedido para as idades já ditas ("preço para 35 e 30 anos" → "qual plano?" → "Amil Prata 30%").
+    if (estado.aguardando === "plano" && vePlanos(req) && !/^(como|onde|o que)\b/.test(t)) {
+      const comOperadora = estado.operadora && !operadoraCitada(t) ? `${estado.operadora} ${t}` : t;
+      const ps = planosCitados(comOperadora, banco.listarPlanos().filter((p) => p.ativo !== false));
+      if (ps.length === 1) return calcularPreco(req, t, ps[0], memoria);
+      if (ps.length > 1 && ps.length <= 8) return resposta(`Encontrei ${ps.length} planos com esse nome. Qual deles?\n\n${ps.map((p) => `- ${p.nome}`).join("\n")}`, { estado });
+      if (operadoraCitada(t) && !entidadeDoTexto(t.replace(/\bplanos?\b/, ""))) {
+        const lista = listarPlanos(req, t);
+        return resposta(`Qual destes? Responda com o nome do plano.\n\n${lista.texto}`, { consultas: lista.consultas, estado });
+      }
+    }
 
     // Resposta a uma escolha pendente ("2") ou às idades pedidas.
     if (estado.aguardando === "escolha" && /^\d{1,2}$/.test(t)) {
@@ -666,9 +786,33 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       if (plano) return calcularPreco(req, `para ${t}`, plano);
     }
 
-    if (tem(t, /^(oi|ola|bom dia|boa tarde|boa noite|e ai)\b/) && t.length < 25) return resposta(`Olá! ${AJUDA_GERAL}`);
-    if (tem(t, /^(obrigad|valeu|ok\b|beleza|show|perfeito)/) && t.length < 30) return resposta("Por nada! Se precisar, é só perguntar.");
+    // Continuação da resposta anterior: vira um pedido completo e segue o roteiro normal (uma vez só).
+    if (profundidade === 0) {
+      const junto = continuacao(req, t, estado, periodo);
+      if (junto && junto !== t) {
+        const r = responder(req, conversa, junto, 1);
+        return { ...r, entendido: junto };
+      }
+    }
+
+    if (tem(t, /^(oi|ola|bom dia|boa tarde|boa noite|e ai|opa|hey)\b/) && t.length < 25) return resposta(saudacao(req, estado));
+    if (tem(t, /^(obrigad|valeu|ok\b|beleza|show|perfeito|otimo|blz|certo|entendi)/) && t.length < 30) return resposta("Por nada! Se precisar, é só perguntar.");
     if (tem(t, /o que voce (faz|sabe)|como (te|voce) (uso|usar|funciona)|^ajuda$|^help$|exemplos/)) return resposta(AJUDA_GERAL);
+    if (tem(t, /^(quem (e|sou) eu|qual (e )?(o )?meu (nome|login|acesso|perfil)|o que eu (posso|tenho acesso))/)) return resposta(quemSou(req));
+
+    // Base de conhecimento aprovada pelo administrador: vale antes das respostas prontas.
+    const aprovados = banco.listarConhecimentoAssistente({ situacao: "aprovado" });
+    const aprendido = aprovados.length ? conhecimentoDoPedido(t, aprovados, palavras) : null;
+    if (aprendido) return resposta(aprendido.resposta, { consultas: ["Base de conhecimento"], conhecimentoId: aprendido.id });
+
+    // O que o assistente não faz: diz com clareza e mostra o caminho.
+    if (/^(envia|envie|enviar|manda|mande|mandar|dispara|dispare)\b/.test(t) && /whats|mensagem|proposta|cotac|link|e-?mail|lembrete/.test(t)) {
+      return resposta("Eu não envio mensagens nem propostas: quem envia é você, pelo seu WhatsApp. O caminho:\n\n- **Proposta**: em Nova Cotação, **Abrir no WhatsApp** (ou reabra a cotação pelo Histórico).\n- **Lista de documentos**: em Aceites, o ícone do WhatsApp da linha.\n- **Contato pós-venda**: em Contratos Vendidos, o balão da linha.\n\nPosso achar o cliente para você: \"cotações da Maria\".");
+    }
+    if (/^(cria|crie|criar|monta|monte|montar|gera|gere|faz|faca|cadastra|cadastre|lanca|lance|inclui|inclua|adiciona|adicione)\b/.test(t) && entidadeDoTexto(t)) {
+      const tema = temaDoPedido(t.replace(/^\w+/, "como cadastro"));
+      return resposta(`Eu não crio registros: o cadastro é feito na tela, com as validações dela.${tema ? ` É rápido:\n\n${tema.resposta}` : ""}`, { consultas: tema ? ["Manual de uso"] : [] });
+    }
 
     // "Como vejo isso?", "onde vejo as cotações vendidas?": o caminho na tela. Sem assunto no pedido,
     // vale o da resposta anterior.
@@ -706,7 +850,9 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (tem(t, /relatorio|resumo|indicador|estatistic|quantos|quantas|conversao|total de|desempenho|balanco/)) {
       // "quantas mensagens o resgate manda por dia" é dúvida de uso, não relatório.
       const tema = /resgate|whats|mensage|vidas|faixas?\b/.test(t) && !periodo ? temaDoPedido(t) : null;
-      return tema ? resposta(tema.resposta, { consultas: ["Manual de uso"] }) : relatorio(req, t, periodo);
+      if (tema) return resposta(tema.resposta, { consultas: ["Manual de uso"] });
+      const tipo = tem(t, /\bvendas?\b|vendi\b|fechei|faturamento/) && !/cota[cç]/.test(t) ? "contratos" : entidadeDoTexto(t) ?? "cotacoes";
+      return { ...relatorio(req, t, periodo), contexto: { tipo, periodo, relatorio: true } };
     }
 
     // Planos: preço, detalhes ou lista. Pedido de contratos, cotações ou aceites usa o plano só como filtro da lista.
@@ -717,19 +863,29 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
         return resposta(`Encontrei ${citados.length} planos com esse nome. Qual deles?\n\n${citados.map((p) => `- ${p.nome}`).join("\n")}\n\nRepita o pedido com o nome completo.`);
       }
       if (citados.length === 1) {
-        if (tem(t, /preco|quanto|custa|valor|calcul|cotar|\bpara\b.*\d/)) return calcularPreco(req, t, citados[0]);
+        if (tem(t, /preco|quanto|custa|valor|calcul|cotar|\bpara\b.*\d/)) return calcularPreco(req, t, citados[0], memoria);
         return verPlano(req, t, citados[0]);
       }
     }
-    // Preço pedido só com a operadora ("preço do Amil"): mostra os planos dela e pede o nome completo.
-    if (!citados.length && tem(t, /preco|quanto custa|quanto fica|quanto sai|valor do|calcul/) && operadoraCitada(t) && !/^como\b/.test(t)) {
-      const lista = listarPlanos(req, t);
-      return resposta(`Qual plano? Repita o pedido com o nome do plano e as idades, por exemplo: "preço do Amil Prata 30% para 35, 32 e 7 anos".\n\n${lista.texto}`, { consultas: lista.consultas });
+    // Preço sem o plano: "preço do Amil" (mostra os planos dela) ou "preço para 35 e 30 anos" (pergunta qual).
+    // As idades ditas ficam guardadas para a resposta.
+    const pedePreco = tem(t, /preco|quanto custa|quanto fica|quanto sai|valor do|valor de|calcul|cotar/);
+    if (!citados.length && pedePreco && !/^como\b/.test(t) && !listaDeRegistros) {
+      const idades = idadesDoTexto(t);
+      const novaMemoria = idades.length ? { idades } : {};
+      const citada = operadoraCitada(t);
+      if (citada) {
+        const lista = listarPlanos(req, t);
+        return resposta(`Qual plano da ${operadoraDe(citada)}? Responda só com o nome (ex.: "Prata 30%").${idades.length || memoria.idades ? ` Uso as idades ${(idades.length ? idades : memoria.idades).join(", ")} anos.` : ""}\n\n${lista.texto}`, { consultas: lista.consultas, estado: { aguardando: "plano", operadora: citada }, memoria: novaMemoria });
+      }
+      if (idades.length && vePlanos(req)) {
+        return resposta(`Para ${plural(idades.length, "pessoa", "pessoas")} (${idades.join(", ")} anos), qual plano? Responda com o nome, por exemplo "Plamedh" ou "Amil Prata 30%".`, { estado: { aguardando: "plano" }, memoria: novaMemoria });
+      }
     }
 
     // Dúvidas de uso: perguntas com "como", "onde", "o que é", "para que serve".
     if (tem(t, /^(como|onde|o que e|o que sao|o que significa|o que quer dizer|o que acontece|o que faz|o que fazer|para que serve|pra que serve|quando|por que|porque|explica|me explica|qual a diferenca)\b/)) {
-      return ajuda(t) ?? resposta("Não achei uma resposta para isso. Tente com outras palavras, ou abra o Manual de uso pelo **?** no alto do menu.");
+      return ajuda(t) ?? resposta("Não achei uma resposta para isso. Já registrei a pergunta para o administrador melhorar as minhas respostas. Tente com outras palavras, ou abra o Manual de uso pelo **?** no alto do menu.", { semResposta: true });
     }
     // "quero cadastrar um contrato", "preciso conectar o WhatsApp": pedido de como fazer, não de lista.
     const comoFazer = /\b(cadastrar|cadastro|criar|crio|configurar|conectar|conecto|fazer|faco|incluir|incluo|adicionar|enviar|envio|mandar|mando|pedir|peco|gerar|gero|recuperar|esqueci|registrar|lancar)\b/;
@@ -746,9 +902,43 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (entidade === "cotacoes") return listarCotacoes(req, t, periodo);
     if (periodo || /\b\d{10,11}\b/.test(soDigitos(t)) || situacaoDoTexto(t)) return listarCotacoes(req, t, periodo);
 
-    // Por último, o manual.
-    return ajuda(t) ?? resposta(`Não entendi o pedido. ${AJUDA_GERAL}`);
+    // Pedido vago ("quero ver", "mostra"): pergunta o quê, em vez de chutar.
+    if (/^(quero ver|quero saber|mostra|mostre|me mostra|me mostre|lista|listar|ver|consulta|consultar|dados|informacoes|buscar|busca|procura|procurar)$/.test(t)) {
+      return resposta("O que você quer ver? Por exemplo: **cotações** (\"cotações deste mês\"), **contratos** (\"contratos com contato pendente\"), **aceites** (\"aceites sem documentos\") ou **planos** (\"planos da Amil\").");
+    }
+
+    // Por último, o manual; sem nada, diz que não entendeu (sem repetir a mesma lista toda vez).
+    return ajuda(t) ?? naoEntendi(estado);
   }
+
+  function naoEntendi(estado) {
+    const vezes = estado.semEntender ?? 0;
+    const texto = vezes === 0
+      ? `Não entendi o pedido. ${AJUDA_GERAL}`
+      : vezes === 1
+        ? 'Ainda não entendi. Tente dizer **o que** você quer e **de quem ou de quando**, por exemplo: "contratos da Maria", "cotações vendidas em outubro" ou "como cadastro um contrato?".'
+        : "Não consegui entender esse pedido. Já registrei a pergunta para o administrador melhorar as minhas respostas. Enquanto isso, o Manual de uso (ícone **?** no menu) explica cada tela.";
+    return resposta(texto, { semResposta: true });
+  }
+
+  const primeiroNome = (req) => String(req.usuario?.nome || req.usuario?.login || "").trim().split(/\s+/)[0] || "";
+  // O que o login pode consultar comigo, pelas permissões dele.
+  function acessos(req) {
+    return [["historico", "cotações"], ["contratos", "contratos"], ["aceites", "aceites"]].filter(([tela]) => pode(req, tela, "ver")).map(([, n]) => n)
+      .concat(vePlanos(req) ? ["planos e preços"] : []);
+  }
+  function saudacao(req, estado) {
+    const nome = primeiroNome(req);
+    const lista = acessos(req);
+    const contexto = estado.contexto ? " Podemos continuar de onde paramos, ou começar outro assunto." : "";
+    return `Olá${nome ? `, ${nome}` : ""}!${contexto} Com o seu acesso, eu consulto ${lista.length ? lista.join(", ").replace(/, ([^,]*)$/, " e $1") : "as dúvidas de uso do sistema"}, faço relatórios e auditorias e explico como usar cada tela.\n\nExemplos: "cotações deste mês", "preço do Plamedh para 35 e 7 anos", "como cadastro um contrato?".`;
+  }
+  function quemSou(req) {
+    const u = req.usuario ?? {};
+    const lista = acessos(req);
+    return `Você está como **${u.nome || u.login || "usuário"}**${u.perfil === "admin" ? " (administrador)" : ""}. Comigo, você consulta ${lista.length ? lista.join(", ").replace(/, ([^,]*)$/, " e $1") : "só as dúvidas de uso"}${podeAgir(req) ? ", e eu deixo alterações prontas para você confirmar" : ""}. Eu vejo só o que o seu login vê.`;
+  }
+  const podeAgir = (req) => pode(req, "assistente", "editar");
 
   /* ----- conversa ----- */
   // Conversas guardam os itens que a tela mostra; "notas" guarda o estado (ex.: uma escolha esperando o número).
@@ -782,33 +972,108 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     }
     banco.registrarAssistente({ usuarioId, conversaId: conversa.id, tipo: "pergunta", detalhe: pergunta.slice(0, 500) });
     let r;
+    let trocas = [];
     try {
-      r = responder(req, conversa, pergunta);
+      // Erros de digitação: o pedido corrigido segue; a resposta conta o que foi corrigido.
+      const corrigido = corrigirPedido(req, pergunta);
+      trocas = corrigido.trocas;
+      r = responder(req, conversa, trocas.length ? corrigido.texto : pergunta);
     } catch (erro) {
       banco.registrarAssistente({ usuarioId, conversaId: conversa.id, tipo: "erro", detalhe: erro.message });
       r = resposta("Não consegui responder agora por um erro no sistema. Tente de novo ou com outras palavras.");
     }
     for (const c of r.consultas) banco.registrarAssistente({ usuarioId, conversaId: conversa.id, tipo: "consulta", detalhe: c });
+    const t = normalizar(pergunta);
+    // O que não soube responder vira lacuna para o administrador (e entra nos indicadores).
+    if (r.semResposta || r.fraca) {
+      const tipo = r.semResposta ? "sem_resposta" : "resposta_fraca";
+      banco.registrarAssistente({ usuarioId, conversaId: conversa.id, tipo, detalhe: pergunta.slice(0, 500) });
+      banco.registrarLacunaAssistente({ chave: palavras(t).join(" ").slice(0, 300) || t.slice(0, 300), pergunta: pergunta.slice(0, 500), tipo, usuarioId });
+    }
+    if (r.conhecimentoId) banco.usarConhecimentoAssistente(r.conhecimentoId);
     // Resposta com dados termina com o caminho para ver o mesmo na tela (menos em ações e perguntas de volta).
     const tipoDoAssunto = r.consultas.map((c) => ASSUNTO_DA_CONSULTA[c]).find(Boolean);
-    const t = normalizar(pergunta);
-    if (tipoDoAssunto && !r.acaoId && !r.estado?.aguardando && !/^(nao encontrei|qual |o seu login)/i.test(normalizar(r.texto))) {
-      const passos = passosNaTela(tipoDoAssunto, t, periodoDoTexto(t, hoje()));
+    const pedidoEntendido = r.entendido ?? t;
+    if (tipoDoAssunto && !r.acaoId && !r.estado?.aguardando && !/^(nao encontrei|qual |o seu login|para \d)/i.test(normalizar(r.texto))) {
+      const passos = passosNaTela(tipoDoAssunto, pedidoEntendido, periodoDoTexto(pedidoEntendido, hoje()));
       if (passos) r = { ...r, texto: `${r.texto}\n\n**Como ver no sistema**\n\n${passos}` };
     }
+    if (trocas.length) r = { ...r, texto: `Corrigi a digitação: ${trocas.map(([de, para]) => `${de} → **${COM_ACENTO[para] ?? para}**`).join(", ")}.\n\n${r.texto}` };
     conversa.itens.push({ tipo: "usuario", texto: pergunta });
     for (const c of [...new Set(r.consultas)]) conversa.itens.push({ tipo: "consulta", texto: c });
-    conversa.itens.push({ tipo: "assistente", texto: r.texto });
+    conversa.itens.push({ tipo: "assistente", texto: r.texto, pergunta: pergunta.slice(0, 500) });
     if (r.acaoId) conversa.itens.push({ tipo: "acao", acaoId: r.acaoId });
-    const assunto = tipoDoAssunto ? { tipo: tipoDoAssunto, texto: t } : conversa.estado?.assunto;
-    conversa.estado = { ...(r.estado ?? {}), ...(assunto ? { assunto } : {}) };
+    // A memória da conversa: o assunto e os filtros da última resposta com dados, as idades já ditas e
+    // quantas vezes seguidas não entendeu (para não repetir a mesma ajuda).
+    const anterior = conversa.estado ?? {};
+    const assunto = tipoDoAssunto ? { tipo: tipoDoAssunto, texto: pedidoEntendido } : anterior.assunto;
+    conversa.estado = {
+      ...(r.estado ?? {}),
+      ...(assunto ? { assunto } : {}),
+      contexto: r.contexto ?? anterior.contexto ?? null,
+      memoria: { ...(anterior.memoria ?? {}), ...(r.memoria ?? {}) },
+      semEntender: r.semResposta ? (anterior.semEntender ?? 0) + 1 : 0,
+    };
     gravar(conversa);
     return { conversaId: conversa.id, itens: itensDaConversa(conversa) };
   }
 
+  /* ----- avaliação das respostas e painel do administrador ----- */
+  // 👍 / 👎 numa resposta da conversa; o 👎 pode dizer o que faltou (vai para o painel do administrador).
+  function avaliar(req, { conversaId, indice, nota, comentario }) {
+    const c = conversaDoLogin(req, conversaId);
+    if (!c) throw new ErroAssistente(404, "Conversa não encontrada.");
+    const i = Number(indice);
+    const item = Number.isInteger(i) ? c.itens[i] : null;
+    if (!item || item.tipo !== "assistente") throw new ErroAssistente(400, "Resposta não encontrada.");
+    if (![1, -1].includes(Number(nota))) throw new ErroAssistente(400, "Avalie com útil ou não útil.");
+    const texto = String(comentario ?? "").trim().slice(0, 500);
+    item.nota = Number(nota);
+    if (texto) item.comentario = texto;
+    const pergunta = item.pergunta ?? [...c.itens.slice(0, i)].reverse().find((x) => x.tipo === "usuario")?.texto ?? "";
+    banco.avaliarRespostaAssistente({ usuarioId: c.usuarioId, conversaId: c.id, indice: i, pergunta, resposta: item.texto.slice(0, 4000), nota: item.nota, comentario: texto });
+    banco.registrarAssistente({ usuarioId: c.usuarioId, conversaId: c.id, tipo: item.nota > 0 ? "avaliacao_util" : "avaliacao_nao_util", detalhe: { indice: i, comentario: texto } });
+    gravar(c);
+    return { itens: itensDaConversa(c) };
+  }
+
+  function painel(desde) {
+    const nomes = new Map(banco.listarUsuarios().map((u) => [u.id, u.nome || u.login]));
+    const quem = (id) => nomes.get(id) ?? (id ? "—" : "Administrador");
+    return {
+      desde,
+      indicadores: banco.indicadoresAssistente(desde),
+      respostasProntas: TEMAS.length,
+      lacunas: banco.listarLacunasAssistente().map((l) => ({ ...l, usuario: quem(l.usuarioId) })),
+      avaliacoes: banco.listarAvaliacoesAssistente({ nota: -1 }).map((a) => ({ ...a, usuario: quem(a.usuarioId) })),
+      conhecimento: banco.listarConhecimentoAssistente().map((k) => ({ ...k, criadoPorNome: quem(k.criadoPor), aprovadoPorNome: k.aprovadoPor ? quem(k.aprovadoPor) : "" })),
+    };
+  }
+
+  // Testa uma pergunta contra a base (aprovada ou não), para o administrador conferir antes de aprovar.
+  // Ao aprovar uma resposta, saem da lista as perguntas sem resposta que ela agora cobre.
+  function resolverLacunasCobertas(id) {
+    const k = banco.obterConhecimentoAssistente(id);
+    if (!k || k.situacao !== "aprovado") return 0;
+    let n = 0;
+    for (const l of banco.listarLacunasAssistente({ limite: 1000 })) {
+      if (conhecimentoDoPedido(normalizar(l.pergunta), [k], palavras)) n += banco.mudarLacunaAssistente(l.id, "resolvida") ? 1 : 0;
+    }
+    return n;
+  }
+
+  // exemplos: as perguntas que estão sendo escritas (antes de salvar).
+  function testarConhecimento(texto, { id, exemplos } = {}) {
+    const t = normalizar(texto);
+    const entradas = Array.isArray(exemplos) ? [{ id: "teste", perguntas: exemplos.map(String).join(String.fromCharCode(10)) }]
+      : id ? [banco.obterConhecimentoAssistente(id)].filter(Boolean) : banco.listarConhecimentoAssistente({ situacao: "aprovado" });
+    return conhecimentoDoPedido(t, entradas, palavras);
+  }
+
   // O que a tela mostra: as ações vêm com a situação atual (pendente, concluída, cancelada...).
   function itensDaConversa(conversa) {
-    return conversa.itens.map((i) => {
+    return conversa.itens.map((i, indice) => {
+      if (i.tipo === "assistente") return { tipo: i.tipo, texto: i.texto, indice, nota: i.nota ?? 0 };
       if (i.tipo !== "acao") return i;
       const a = banco.obterAcaoAssistente(i.acaoId);
       return a ? { tipo: "acao", acao: { id: a.id, resumo: a.resumo, situacao: situacaoDaAcao(a), resultado: a.resultado } } : null;
@@ -869,7 +1134,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   }
 
   return {
-    perguntar, itensDaConversa, conversaDoLogin, confirmarAcao, concluirAcao, cancelarAcao,
+    perguntar, itensDaConversa, conversaDoLogin, confirmarAcao, concluirAcao, cancelarAcao, avaliar, painel, testarConhecimento, resolverLacunasCobertas,
     listarConversas: (req) => banco.listarConversasAssistente(req.usuario?.id ?? ""),
     excluirConversa(req, id) {
       const c = conversaDoLogin(req, id);

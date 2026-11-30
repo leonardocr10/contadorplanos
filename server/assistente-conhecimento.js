@@ -624,6 +624,26 @@ No cotador, a fidelidade fica no cadastro do plano (**12 meses**, o padrão, ou 
   },
 ];
 
+// Base de conhecimento aprovada pelo administrador: cada entrada tem perguntas de exemplo (uma por linha).
+// Vale a entrada cuja pergunta de exemplo tem quase todas as palavras no pedido (e o pedido não fala de
+// muito mais coisa). palavrasDe: a mesma separação de palavras do assistente (sem acento e sem "de", "o"...).
+export function conhecimentoDoPedido(t, entradas, palavrasDe) {
+  const raiz = (p) => p.slice(0, p.length > 6 ? 6 : 5);
+  const pedido = new Set(palavrasDe(t).filter((p) => p.length >= 3).map(raiz));
+  if (!pedido.size) return null;
+  let melhor = null;
+  for (const e of entradas) {
+    for (const exemplo of String(e.perguntas).split("\n")) {
+      const ps = [...new Set(palavrasDe(exemplo).filter((p) => p.length >= 3).map(raiz))];
+      if (!ps.length) continue;
+      const acertos = ps.filter((p) => pedido.has(p)).length;
+      const nota = acertos / ps.length - Math.max(0, pedido.size - acertos - 2) * 0.1;
+      if (acertos >= Math.min(2, ps.length) && nota >= 0.75 && (!melhor || nota > melhor.nota)) melhor = { e, nota };
+    }
+  }
+  return melhor?.e ?? null;
+}
+
 const PONTOS_FORTE = 3;
 const PONTOS_FRACO = 1;
 

@@ -1110,6 +1110,63 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.get("/api/assistente/registro", exigeAssistente, (req, res) => {
     res.json(banco.listarRegistroAssistente({ usuarioId: eAdmin(req) ? undefined : req.usuario.id, limite: 200 }));
   });
+  // Avaliação de uma resposta (👍/👎, com o que faltou): cada login avalia as próprias conversas.
+  app.post("/api/assistente/avaliacoes", exigeAssistente, (req, res) => {
+    res.json(assistente.avaliar(req, { conversaId: req.body?.conversaId, indice: req.body?.indice, nota: req.body?.nota, comentario: req.body?.comentario }));
+  });
+
+  // Painel do administrador (Configurações > Assistente): indicadores, perguntas sem resposta, respostas mal
+  // avaliadas e a base de conhecimento, que ele escreve, revisa e aprova.
+  app.get("/api/assistente/painel", soAdmin, (req, res) => {
+    const dias = Math.min(365, Math.max(1, Number(req.query.dias) || 30));
+    const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
+    res.json({ ...assistente.painel(desde), dias });
+  });
+  const textoDoConhecimento = (b) => {
+    const perguntas = String(b?.perguntas ?? "").split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 20).join("\n");
+    const resposta = String(b?.resposta ?? "").trim();
+    if (!perguntas) throw new ErroAssistente(400, "Escreva ao menos uma pergunta de exemplo.");
+    if (!resposta) throw new ErroAssistente(400, "Escreva a resposta.");
+    if (perguntas.length > 2000 || resposta.length > 4000) throw new ErroAssistente(400, "Texto longo demais (até 4.000 caracteres na resposta).");
+    return { perguntas, resposta };
+  };
+  app.post("/api/assistente/conhecimento", soAdmin, (req, res) => {
+    const k = banco.salvarConhecimentoAssistente({ ...textoDoConhecimento(req.body), origem: String(req.body?.origem ?? "").slice(0, 40), autor: req.usuario?.id ?? "" });
+    if (req.body?.aprovar === true) { banco.mudarConhecimentoAssistente(k.id, "aprovado", req.usuario?.id ?? ""); assistente.resolverLacunasCobertas(k.id); }
+    if (req.body?.lacunaId) banco.mudarLacunaAssistente(String(req.body.lacunaId), "resolvida");
+    if (req.body?.avaliacaoId) banco.mudarAvaliacaoAssistente(String(req.body.avaliacaoId), "resolvida");
+    res.status(201).json(banco.obterConhecimentoAssistente(k.id));
+  });
+  app.put("/api/assistente/conhecimento/:id", soAdmin, (req, res) => {
+    const k = banco.salvarConhecimentoAssistente({ id: req.params.id, ...textoDoConhecimento(req.body) });
+    if (!k) return res.status(404).json({ erro: "Conhecimento não encontrado." });
+    if (req.body?.aprovar === true) { banco.mudarConhecimentoAssistente(k.id, "aprovado", req.usuario?.id ?? ""); assistente.resolverLacunasCobertas(k.id); }
+    res.json(banco.obterConhecimentoAssistente(k.id));
+  });
+  app.post("/api/assistente/conhecimento/:id/:situacao", soAdmin, (req, res) => {
+    const situacao = { aprovar: "aprovado", arquivar: "arquivado", reabrir: "pendente" }[req.params.situacao];
+    if (!situacao) return res.status(404).json({ erro: "Rota não encontrada." });
+    if (!banco.mudarConhecimentoAssistente(req.params.id, situacao, req.usuario?.id ?? "")) return res.status(404).json({ erro: "Conhecimento não encontrado." });
+    if (situacao === "aprovado") assistente.resolverLacunasCobertas(req.params.id);
+    res.json(banco.obterConhecimentoAssistente(req.params.id));
+  });
+  app.delete("/api/assistente/conhecimento/:id", soAdmin, (req, res) => {
+    if (!banco.excluirConhecimentoAssistente(req.params.id)) return res.status(404).json({ erro: "Conhecimento não encontrado." });
+    res.status(204).end();
+  });
+  app.post("/api/assistente/conhecimento-teste", soAdmin, (req, res) => {
+    const exemplos = Array.isArray(req.body?.exemplos) ? req.body.exemplos.slice(0, 20).map((x) => String(x).slice(0, 300)) : undefined;
+    const k = assistente.testarConhecimento(String(req.body?.texto ?? "").slice(0, 500), { id: req.body?.id ? String(req.body.id) : undefined, exemplos });
+    res.json({ achou: !!k, id: k?.id ?? null });
+  });
+  app.post("/api/assistente/lacunas/:id/ignorar", soAdmin, (req, res) => {
+    if (!banco.mudarLacunaAssistente(req.params.id, "ignorada")) return res.status(404).json({ erro: "Pergunta não encontrada." });
+    res.status(204).end();
+  });
+  app.post("/api/assistente/avaliacoes/:id/resolver", soAdmin, (req, res) => {
+    if (!banco.mudarAvaliacaoAssistente(req.params.id, "resolvida")) return res.status(404).json({ erro: "Avaliação não encontrada." });
+    res.status(204).end();
+  });
 
   app.use("/api", (_req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
 
