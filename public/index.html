@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Cotador de Planos</title>
 <link rel="stylesheet" href="css/app.css">
+<script src="js/cor-sistema.js"></script>
 <!-- Baixa todos os módulos de uma vez, em vez de descobrir um a um pelos imports. -->
 <link rel="modulepreload" href="js/estado.js">
 <link rel="modulepreload" href="js/calculo.js">
@@ -37,6 +38,14 @@
 <div class="wrap">
   <header class="top">
     <a class="menu-ajuda" id="menu-ajuda" href="#manual" title="Manual de uso do sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="sr">Manual de uso</span></a>
+    <div class="menu-cor" id="menu-cor">
+      <button type="button" class="menu-cor-botao" id="menu-cor-botao" title="Cor do sistema" aria-haspopup="true" aria-expanded="false" aria-controls="cor-sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg><span class="sr">Cor do sistema</span></button>
+      <div class="cor-sistema" id="cor-sistema" hidden>
+        <div class="cor-titulo" id="cor-sistema-rotulo">Cor do sistema</div>
+        <div class="cor-nome" id="cor-sistema-nome"></div>
+        <div class="cor-opcoes" role="radiogroup" aria-labelledby="cor-sistema-rotulo"></div>
+      </div>
+    </div>
     <button type="button" class="menu-cadeado fixado" id="menu-cadeado" title="Menu fixo: clique para recolher" aria-pressed="true"><svg class="ico-fechado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><svg class="ico-aberto" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg><span class="sr">Menu fixo</span></button>
     <h1>Cotador de Planos<small>Monte a proposta e envie pelo WhatsApp em poucos cliques</small></h1>
     <button type="button" class="usuario-logado" id="usuario-logado" title="Abrir Meus dados" hidden></button>

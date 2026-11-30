@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const ler = (...p) => readFileSync(join(raiz, ...p), "utf8");
+
+test("cor do sistema: cada cor tem as regras claras e escuras, e a escolha fica no alto do menu", () => {
+  const script = ler("public", "js", "cor-sistema.js"), css = ler("public", "css", "app.css"), pagina = ler("public", "index.html");
+  const cores = [...script.matchAll(/valor: "([a-z-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(cores, ["verde", "rosa", "azul", "verde-agua", "laranja", "grafite"]);
+  // O verde é o padrão do :root; as outras têm a versão clara, a do tema escuro do aparelho e a do tema escuro escolhido.
+  for (const cor of cores.slice(1)) {
+    assert.ok(css.includes(`:root[data-cor="${cor}"]{--accent:`), cor);
+    assert.ok(css.includes(`:root[data-cor="${cor}"]:not([data-theme="light"]){--accent:`), cor);
+    assert.ok(css.includes(`:root[data-theme="dark"][data-cor="${cor}"]{--accent:`), cor);
+  }
+  // O script roda no <head>, antes da página aparecer, para não piscar a cor padrão.
+  assert.ok(pagina.indexOf('<script src="js/cor-sistema.js"></script>') < pagina.indexOf("</head>"));
+  assert.ok(pagina.indexOf('id="menu-cor-botao"') < pagina.indexOf("<h1"));
+  // A prévia do WhatsApp não muda de cor.
+  assert.ok(css.includes(".phone .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--wa-bar)"));
+});

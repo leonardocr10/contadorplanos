@@ -8,7 +8,7 @@
   --bg:#f3f6f3; --surface:#ffffff; --ink:#0f2a22; --muted:#5b6f67; --line:#d9e3dd;
   --accent:#0f9d4f; --accent-ink:#ffffff; --accent-soft:#e2f4e9; --pine:#0b5a45; --pine-ink:#ffffff;
   --danger:#b4232a; --danger-soft:#fbe9ea; --scrim:rgba(8,28,21,.55);
-  --chat-bg:#efe7dc; --bubble:#d9fdd3; --bubble-ink:#111b21; --bubble-meta:#667781;
+  --chat-bg:#efe7dc; --wa-bar:#0b5a45; --wa-soft:#e2f4e9; --wa-bar-ink:#f3f6f3; --bubble:#d9fdd3; --bubble-ink:#111b21; --bubble-meta:#667781;
   --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
   --body:"Figtree",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
@@ -17,15 +17,44 @@
   --bg:#0c1613; --surface:#13211c; --ink:#e4efe9; --muted:#93a89f; --line:#263a32;
   --accent:#27c06c; --accent-ink:#04150c; --accent-soft:#163428; --pine:#7fd8ad; --pine-ink:#04150c;
   --danger:#ff7b82; --danger-soft:#3a1a1d; --scrim:rgba(0,0,0,.65);
-  --chat-bg:#0b141a; --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}}
+  --chat-bg:#0b141a; --wa-bar:#7fd8ad; --wa-soft:#163428; --wa-bar-ink:#0c1613; --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0c1613; --surface:#13211c; --ink:#e4efe9; --muted:#93a89f; --line:#263a32;
   --accent:#27c06c; --accent-ink:#04150c; --accent-soft:#163428; --pine:#7fd8ad; --pine-ink:#04150c;
   --danger:#ff7b82; --danger-soft:#3a1a1d; --scrim:rgba(0,0,0,.65);
-  --chat-bg:#0b141a; --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}
+  --chat-bg:#0b141a; --wa-bar:#7fd8ad; --wa-soft:#163428; --wa-bar-ink:#0c1613; --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}
+
+/* Cor do sistema escolhida em Meus dados (ver js/cor-sistema.js). Sem escolha, fica o verde acima. */
+:root[data-cor="rosa"]{--accent:#d6336c; --accent-ink:#ffffff; --accent-soft:#fce4ec; --pine:#9c1f4c; --pine-ink:#ffffff}
+:root[data-cor="azul"]{--accent:#2f6fd6; --accent-ink:#ffffff; --accent-soft:#e3edfb; --pine:#1d4f9e; --pine-ink:#ffffff}
+:root[data-cor="verde-agua"]{--accent:#0f8a7c; --accent-ink:#ffffff; --accent-soft:#def5f2; --pine:#0b6158; --pine-ink:#ffffff}
+:root[data-cor="laranja"]{--accent:#c4570c; --accent-ink:#ffffff; --accent-soft:#fdeedf; --pine:#8f3f07; --pine-ink:#ffffff}
+:root[data-cor="grafite"]{--accent:#5b6270; --accent-ink:#ffffff; --accent-soft:#eceef1; --pine:#363b45; --pine-ink:#ffffff}
+@media (prefers-color-scheme:dark){
+  :root[data-cor="rosa"]:not([data-theme="light"]){--accent:#f06595; --accent-ink:#1a0610; --accent-soft:#3a1824; --pine:#f7a8c4; --pine-ink:#1a0610}
+  :root[data-cor="azul"]:not([data-theme="light"]){--accent:#5b9bf0; --accent-ink:#06111f; --accent-soft:#172a44; --pine:#a9c8f7; --pine-ink:#06111f}
+  :root[data-cor="verde-agua"]:not([data-theme="light"]){--accent:#2cc3b0; --accent-ink:#04140f; --accent-soft:#123430; --pine:#8ee0d5; --pine-ink:#04140f}
+  :root[data-cor="laranja"]:not([data-theme="light"]){--accent:#f08c3c; --accent-ink:#1c0d02; --accent-soft:#3a2414; --pine:#f7c08f; --pine-ink:#1c0d02}
+  :root[data-cor="grafite"]:not([data-theme="light"]){--accent:#a3aab8; --accent-ink:#0f1114; --accent-soft:#262a31; --pine:#d3d7de; --pine-ink:#0f1114}
+}
+:root[data-theme="dark"][data-cor="rosa"]{--accent:#f06595; --accent-ink:#1a0610; --accent-soft:#3a1824; --pine:#f7a8c4; --pine-ink:#1a0610}
+:root[data-theme="dark"][data-cor="azul"]{--accent:#5b9bf0; --accent-ink:#06111f; --accent-soft:#172a44; --pine:#a9c8f7; --pine-ink:#06111f}
+:root[data-theme="dark"][data-cor="verde-agua"]{--accent:#2cc3b0; --accent-ink:#04140f; --accent-soft:#123430; --pine:#8ee0d5; --pine-ink:#04140f}
+:root[data-theme="dark"][data-cor="laranja"]{--accent:#f08c3c; --accent-ink:#1c0d02; --accent-soft:#3a2414; --pine:#f7c08f; --pine-ink:#1c0d02}
+:root[data-theme="dark"][data-cor="grafite"]{--accent:#a3aab8; --accent-ink:#0f1114; --accent-soft:#262a31; --pine:#d3d7de; --pine-ink:#0f1114}
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+/* Escolha da cor do sistema: botão da paleta no alto do menu, que abre uma bolinha por cor (a escolhida com o visto). */
+.cor-sistema:not([hidden]){display:flex;flex-direction:column;gap:2px;position:absolute;top:48px;left:12px;right:12px;z-index:30;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 10px 28px rgba(0,0,0,.14)}
+.cor-titulo{font-weight:700;color:var(--ink)}
+.cor-nome{font-size:13px;color:var(--muted)}
+.cor-opcoes{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0 4px}
+.cor-opcao{position:relative;width:32px;height:32px;border-radius:50%;background:var(--amostra);cursor:pointer;box-shadow:0 0 0 2px var(--surface),0 0 0 3px transparent;transition:box-shadow .15s}
+.cor-opcao input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.cor-opcao:has(input:checked){box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--amostra)}
+.cor-opcao:has(input:checked)::after{content:"";position:absolute;left:11px;top:8px;width:7px;height:12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.cor-opcao:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:4px}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
 .wrap{max-width:1240px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
@@ -255,8 +284,9 @@ input[type=date]{padding-block:9px;cursor:pointer}
 /* phone preview */
 .phone{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px);background:var(--surface);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column}
 @media (max-width:900px){.phone{position:static}}
-.phone .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--pine);color:var(--bg)}
-.phone .avatar{width:34px;height:34px;border-radius:50%;background:var(--accent-soft);color:var(--pine);display:grid;place-items:center;font-weight:700}
+/* A prévia imita o WhatsApp: fica sempre verde, qualquer que seja a cor do sistema. */
+.phone .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--wa-bar);color:var(--wa-bar-ink)}
+.phone .avatar{width:34px;height:34px;border-radius:50%;background:var(--wa-soft);color:var(--wa-bar);display:grid;place-items:center;font-weight:700}
 .phone .bar b{display:block;font-size:15px}.phone .bar span{font-size:12px;opacity:.8}
 .chat{background:var(--chat-bg);padding:14px 12px;max-height:62vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
 @media (max-width:900px){.chat{max-height:none}}
@@ -572,7 +602,7 @@ body{margin:0}
 
 /* Menu fixo ou recolhido (só no computador). O cadeado no topo fixa (fechado) ou recolhe (aberto) o menu;
    recolhido, fica só a faixa com os ícones das telas, e passar o mouse abre o menu por cima, sem empurrar o conteúdo. */
-.menu-cadeado,.menu-ajuda,.tab-ico{display:none}
+.menu-cadeado,.menu-ajuda,.menu-cor,.tab-ico{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (min-width:901px){
   body{transition:padding-left .18s ease}
@@ -583,6 +613,11 @@ body{margin:0}
   .menu-ajuda{position:absolute;top:12px;right:48px;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid transparent;border-radius:9px;color:var(--accent)}
   .menu-ajuda:hover{background:var(--accent-soft);border-color:var(--accent)}
   body.menu-recolhido header.top:not(:hover) .menu-ajuda,body.menu-recolhido header.top.saindo-do-mouse .menu-ajuda{display:none}
+  /* Cor do sistema: à esquerda do manual, do mesmo jeito. */
+  .menu-cor{display:block}
+  .menu-cor-botao{position:absolute;top:12px;right:84px;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--accent);cursor:pointer}
+  .menu-cor-botao:hover,.menu-cor-botao[aria-expanded="true"]{background:var(--accent-soft);border-color:var(--accent)}
+  body.menu-recolhido header.top:not(:hover) .menu-cor,body.menu-recolhido header.top.saindo-do-mouse .menu-cor{display:none}
   .menu-cadeado .ico-aberto,.menu-cadeado:not(.fixado) .ico-fechado{display:none}
   .menu-cadeado:not(.fixado) .ico-aberto{display:block}
   .tab-ico{display:block;flex:none}
