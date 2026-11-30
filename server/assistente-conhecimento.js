@@ -170,7 +170,7 @@ A escolha fica guardada no seu navegador.`,
 - Clique na tela, na linha do usuário, para trocar: **edição → só visualização → sem acesso**. Salva na hora.
 - Verde-escuro é edição, verde-claro é só visualização e riscado é sem acesso.
 
-Cotações, contratos e comissões são de cada login: cada um vê só os seus, inclusive o administrador.`,
+Cotações, aceites, contratos e comissões são de cada login: cada um vê só os seus, inclusive o administrador.`,
   },
 
   /* ----- cotação ----- */

@@ -100,7 +100,7 @@ function linhaDoAceite(a) {
     edita && excluindo === a.token ? `<div class="status" data-confirma>Excluir o aceite de <b>${esc(a.cliente || "Sem nome")}</b>${a.arquivos.length ? ` e ${a.arquivos.length === 1 ? "o documento que o cliente enviou" : `os ${a.arquivos.length} documentos que o cliente enviou`}` : ""}? O link desta proposta deixa de abrir para o cliente. A cotação continua no histórico. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim>Sim, excluir</button><button class="btn" data-nao>Manter</button></span></div>` : "",
   ].join("");
   return `<tr class="grade-linha${st.pendente ? " grade-pendente" : ""}" data-token="${esc(a.token)}">
-      <td><div class="grade-nome" title="${esc([a.cliente || "Sem nome", a.responsavel ? `Corretor: ${a.responsavel}` : ""].filter(Boolean).join(" · "))}">${esc(a.cliente || "Sem nome")}</div></td>
+      <td><div class="grade-nome" title="${esc(a.cliente || "Sem nome")}">${esc(a.cliente || "Sem nome")}</div></td>
       <td class="grade-fone">${a.fone ? esc(fmtFone(a.fone)) : "Sem número"}</td>
       <td><div class="grade-email">${email ? `<a href="mailto:${esc(email)}" title="${esc(email)}">${esc(email)}</a>` : `<span class="vazio" title="O cliente informa o e-mail ao concluir o envio dos documentos">—</span>`}</div></td>
       <td><div class="grade-plano" title="${esc(`${a.plano} · ${a.acomodacao} · ${tipo}`)}">${esc(a.plano)} <span class="ctr-sub">· ${esc(a.acomodacao)} · ${tipo}</span></div></td>

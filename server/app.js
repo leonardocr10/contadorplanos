@@ -329,12 +329,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   const corretorDe = (req) => (req.usuario ? { nome: req.usuario.nome, fone: req.usuario.fone, empresa: req.usuario.empresa } : banco.lerConfig());
   // A proposta guarda de quem é, para o link do cliente chamar o WhatsApp do corretor certo.
   const corretorDaProposta = (req) => ({ ...corretorDe(req), usuarioId: req.usuario?.id });
-  // Cada usuário vê só o que é dele; o administrador vê tudo, inclusive o que é de antes dos logins.
-  const podeVer = (req, dono) => eAdmin(req) || dono === req.usuario.id;
-  const responsavel = (dono) => {
-    const u = dono ? banco.obterUsuario(dono) : null;
-    return u ? u.nome || u.login : "";
-  };
+  // Aceites: cada login vê só os seus, inclusive o administrador, que também fica com os de antes dos logins (sem dono).
+  const podeVer = (req, dono) => !req.usuario || dono === req.usuario.id || (!dono && eAdmin(req));
   // Cotações: cada login vê e altera só as próprias, inclusive o administrador.
   const minhaCotacao = (req, dono) => !req.usuario || dono === req.usuario.id;
   const cotacaoVisivel = (req) => {
@@ -740,7 +736,6 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
         contatoCliente: a.docsEmail ? { nome: a.docsNome, fone: a.docsFone || a.fone, email: a.docsEmail } : null,
         linkDocumentos: link.estado === "ativo" ? `${link.url}/p/${a.token}/documentos` : null,
         corretor: dono ? { nome: dono.nome, fone: dono.fone, empresa: dono.empresa } : donoDaProposta(a) ? a.dados.corretor : null,
-        ...(eAdmin(req) ? { responsavel: responsavel(donoDaProposta(a)) } : {}),
       };
     }));
   });

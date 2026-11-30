@@ -280,7 +280,7 @@ test("cotação sem dono, de antes dos logins, não aparece para ninguém, nem p
   }
 });
 
-test("cada usuário só vê os próprios aceites, assinados pelo corretor da proposta", async (t) => {
+test("cada usuário só vê os próprios aceites, inclusive o administrador, assinados pelo corretor da proposta", async (t) => {
   const propostaDe = (banco, usuarioId, cliente) => {
     const token = banco.salvarProposta({ cliente, corretor: { nome: "Na época", fone: "341", empresa: "", usuarioId }, precos: { linhas: [] }, plano: { id: "plam-saude-pf", nome: "PLAM SAÚDE", categoria: "PF" } }, "34999990000");
     banco.aceitarProposta(token, "Enfermaria", 100);
@@ -295,10 +295,12 @@ test("cada usuário só vê os próprios aceites, assinados pelo corretor da pro
   assert.deepEqual((await clientes(um)).map((a) => a.cliente), ["Cliente do Um"]);
   assert.equal((await clientes(um))[0].corretor.nome, "Corretor Um");
   assert.equal((await clientes(dois)).length, 0);
-  const todos = await clientes(admin);
-  assert.equal(todos.length, 2);
-  assert.equal(todos.find((a) => a.token === deUm).responsavel, "Corretor Um");
-  assert.equal(todos.find((a) => a.token === antigo).corretor, null);
+  // O administrador não vê os aceites dos corretores; fica só com os de antes dos logins (sem dono).
+  const doAdmin = await clientes(admin);
+  assert.deepEqual(doAdmin.map((a) => a.cliente), ["Cliente antigo"]);
+  assert.equal(doAdmin[0].corretor, null);
+  assert.equal((await pedir(admin, `/api/aceites/${deUm}/documentos`, "POST", {})).status, 404);
+  assert.equal((await pedir(admin, `/api/aceites/${deUm}/contrato`, "POST", { ativacao: "2026-12-01" })).status, 404);
   assert.equal((await pedir(dois, `/api/aceites/${deUm}/documentos`, "POST", {})).status, 404);
   assert.equal((await pedir(um, `/api/aceites/${antigo}/documentos`, "POST", {})).status, 404);
   assert.equal((await pedir(um, `/api/aceites/${deUm}/documentos`, "POST", {})).status, 200);
@@ -315,7 +317,7 @@ test("a proposta guarda o corretor que a criou e entra só nos aceites dele", as
   const quantos = async (c) => (await (await pedir(c, "/api/aceites")).json()).length;
   assert.equal(await quantos(um), 1);
   assert.equal(await quantos(dois), 0);
-  assert.equal(await quantos(admin), 1);
+  assert.equal(await quantos(admin), 0);
 });
 
 test("planos e documentos: todos consultam, só o administrador altera", async (t) => {
