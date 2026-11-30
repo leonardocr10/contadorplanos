@@ -529,6 +529,7 @@ a.grade-ico{text-decoration:none}
 .editor-plano .modal-acoes{bottom:-20px}
 .ed-colunas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:20px;align-items:start}
 .ed-coluna{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ed-adesao:not([hidden]){display:flex;flex-direction:column;gap:14px}
 .editor-plano .ftab input{padding:5px 10px}
 .editor-plano #e-area{min-height:110px}
 .editor-plano #e-rede{min-height:200px}

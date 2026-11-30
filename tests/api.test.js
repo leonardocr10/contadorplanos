@@ -74,6 +74,12 @@ test("criar, editar e excluir plano, com erro em português", async (t) => {
   assert.equal(r.status, 400);
   r = await json(`/api/planos/${criado.id}`, "PUT", { nome: "Novo", categoria: "CNPJ", ativo: false });
   assert.equal((await r.json()).ativo, false);
+  // Plano CNPJ não tem administradora nem entidades: o que vier é descartado.
+  r = await json(`/api/planos/${criado.id}`, "PUT", { nome: "Novo", categoria: "CNPJ", administradora: "Qualicorp", entidades: "UNIPRO – Profissionais" });
+  const semAdesao = await r.json();
+  assert.deepEqual([semAdesao.administradora, semAdesao.entidades], ["", ""]);
+  r = await json(`/api/planos/${criado.id}`, "PUT", { nome: "Novo", categoria: "PF", administradora: "Qualicorp" });
+  assert.equal((await r.json()).administradora, "Qualicorp");
 
   assert.equal((await fetch(`${base}/api/planos/${criado.id}`, { method: "DELETE" })).status, 204);
   assert.equal((await fetch(`${base}/api/planos/${criado.id}`, { method: "DELETE" })).status, 404);

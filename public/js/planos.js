@@ -200,10 +200,12 @@ function openEditor(p) {
     <div class="field"><label for="e-imgcar">Imagem das carências</label><select id="e-imgcar">${opt(p.imgCarencia)}</select></div>
   </div>
   </div><div class="ed-coluna">
+  <div id="e-adesao" class="ed-adesao"${p.categoria === "CNPJ" ? " hidden" : ""}>
   <div class="row">
     <div class="field"><label for="e-adm">Administradora (pessoa física por adesão)</label><input id="e-adm" type="text" list="e-adm-lista" value="${esc(p.administradora || "")}" placeholder="Ex.: Qualicorp"><datalist id="e-adm-lista">${[...new Set(S.plans.map((x) => String(x.administradora || "").trim()).filter(Boolean))].sort().map((a) => `<option value="${esc(a)}">`).join("")}</datalist></div>
   </div>
   <div class="field"><label for="e-ent">Entidades que o titular pode usar (uma por linha: sigla – público, como UNIPRO – Profissionais liberais). Na cotação, escolher a entidade mostra só os planos que a aceitam.</label><textarea id="e-ent" style="min-height:72px">${esc(p.entidades || "")}</textarea></div>
+  </div>
   <div class="field"><label for="e-area">Área de comercialização (uma linha por estado, como MG: Uberlândia, Araguari). Define em quais cidades o plano aparece na cotação.</label><textarea id="e-area">${esc(p.areaComercializacao || "")}</textarea></div>
   <div class="field"><label for="e-rede">Rede hospitalar (um hospital por linha)</label><textarea id="e-rede">${esc(p.rede || "")}</textarea></div>
   <div class="field"><label for="e-desc">Observação do plano (opcional; aparece na imagem e no link se marcar "Mostrar observação")</label><textarea id="e-desc">${esc(p.descricao || "")}</textarea></div>
@@ -227,7 +229,12 @@ function openEditor(p) {
   };
   $("#e-fx3").onchange = aplicarModeloFaixas;
   aplicarModeloFaixas();
-  if (isNew) $("#e-cat").onchange = () => { $("#e-fid").checked = $("#e-cat").value === "CNPJ"; };
+  // Administradora e entidades são só do plano de pessoa física por adesão: no CNPJ os campos somem.
+  $("#e-cat").onchange = () => {
+    const cnpj = $("#e-cat").value === "CNPJ";
+    $("#e-adesao").hidden = cnpj;
+    if (isNew) $("#e-fid").checked = cnpj;
+  };
   $("#e-cancel").onclick = closeModal;
   $("#e-x").onclick = closeModal;
   wireUpdater();
@@ -260,7 +267,9 @@ function openEditor(p) {
       odonto: !!p.odonto, fidelidade: $("#e-fid").checked, fidelidadeMeses: Number($("#e-fid-meses").value) === 12 ? null : Number($("#e-fid-meses").value), ativo: $("#e-ativo").checked, mostrarExtras: $("#e-showex").checked, mostrarObservacao: $("#e-showobs").checked,
       corPrimaria: $("#e-cor1").value, corEscura: $("#e-cor2").value, cidade: $("#e-cidade").value.trim(), ordem: parseBRL($("#e-ordem").value) ?? 0,
       areaComercializacao: $("#e-area").value.trim(),
-      administradora: $("#e-adm").value.trim(), entidades: $("#e-ent").value.trim(),
+      // Plano CNPJ não tem administradora nem entidades.
+      administradora: $("#e-cat").value === "CNPJ" ? "" : $("#e-adm").value.trim(),
+      entidades: $("#e-cat").value === "CNPJ" ? "" : $("#e-ent").value.trim(),
       rede: $("#e-rede").value.trim(), descricao: $("#e-desc").value.trim(), extras: $("#e-extras").value.trim(), copartTexto: $("#e-copart").value.trim(),
       copartTabela: $("#e-tcop").value.trim(), copartNota: $("#e-ncop").value.trim(), carenciaTabela: $("#e-tcar").value.trim(), carenciaNota: $("#e-ncar").value.trim(),
       imgCopart: $("#e-imgcop").value, imgCarencia: $("#e-imgcar").value,
