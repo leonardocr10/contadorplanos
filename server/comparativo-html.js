@@ -136,7 +136,14 @@ function blocoValores(propostas) {
     propostas.map((P) => porPessoa(P, l.faixa, "enf", P.faixas.temEnf)),
     propostas.map((P) => porPessoa(P, l.faixa, "apto", P.faixas.temApto)),
   ));
-  return titulo + nomes + faixas.join("") + linha("faixa total", "Total mensal", totaisEnf, totaisApto);
+  // Com IOF em algum plano: o valor do IOF e o total final (sem IOF, o total final é o próprio total mensal).
+  const temIof = propostas.some((P) => P.iof);
+  const iof = (campo, total, P, i) => (P.iof ? P.iof[campo]?.[total] ?? null : total === "total" ? [totaisEnf, totaisApto][campo === "enf" ? 0 : 1][i] : null);
+  const linhasIof = temIof
+    ? linha("faixa", "IOF", propostas.map((P, i) => iof("enf", "valor", P, i)), propostas.map((P, i) => iof("apto", "valor", P, i)))
+      + linha("faixa total", "Total com IOF", propostas.map((P, i) => iof("enf", "total", P, i)), propostas.map((P, i) => iof("apto", "total", P, i)))
+    : "";
+  return titulo + nomes + faixas.join("") + linha("faixa total", "Total mensal", totaisEnf, totaisApto) + linhasIof;
 }
 
 const MARCA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sim"><path d="M20 6 9 17l-5-5"/></svg>';

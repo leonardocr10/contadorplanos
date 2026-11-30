@@ -1,5 +1,5 @@
 // Página HTML da proposta, aberta pelo cliente: layout com painel lateral, sem rolagem no computador.
-import { brl, carenciaDaColuna, lines, normFone, parseBRL, planPrices, r2, redeDaCidade, totalVidas } from "../public/js/calculo.js";
+import { brl, carenciaDaColuna, comIof, lines, normFone, parseBRL, percentual, planPrices, r2, redeDaCidade, totalVidas } from "../public/js/calculo.js";
 import { linkConversaDireta } from "../public/js/mensagem.js";
 import { hex2rgb, lumRGB, mixRGB, toHex } from "../public/js/cores.js";
 
@@ -26,7 +26,7 @@ export function montarSnapshot(p, { vidas, over, cliente, opts, municipio = "" }
       })),
     },
     plano: {
-      id: p.id, nome: p.nome, subtitulo: p.subtitulo, categoria: p.categoria, cidade: p.cidade, taxa: p.taxa, odonto: p.odonto, fidelidade: p.fidelidade, fidelidadeMeses: p.fidelidadeMeses ?? null,
+      id: p.id, nome: p.nome, subtitulo: p.subtitulo, categoria: p.categoria, cidade: p.cidade, taxa: p.taxa, odonto: p.odonto, fidelidade: p.fidelidade, fidelidadeMeses: p.fidelidadeMeses ?? null, iof: p.iof ?? null,
       corPrimaria: p.corPrimaria, corEscura: p.corEscura,
       beneficios: p.mostrarExtras ? lines(p.extras) : [],
       observacao: p.mostrarObservacao ? p.descricao : "",
@@ -132,6 +132,8 @@ export function paraProposta(s) {
     plano: p.nome,
     subtitulo: p.subtitulo,
     taxa: p.taxa ? `+ ${moeda(p.taxa)} de taxa associativa` : "",
+    // IOF sobre a mensalidade: o valor e o total que o cliente paga, por acomodação.
+    iof: p.iof ? { percentual: percentual(p.iof), enf: comIof(p.iof, s.precos.enf), apto: comIof(p.iof, s.precos.apto) } : null,
     cotacao: s.data,
     // Enfermaria e apartamento na mesma cor: nenhum dos dois fica em destaque.
     precos: opcoes.map((o) => ({ label: o.nome, valor: o.valor })),
@@ -205,7 +207,7 @@ const svg = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" 
 const SVG_TELEFONE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
 const imagem = (caminho, alt) => (/^(img|uploads)\/[\w.-]+$/.test(caminho || "") ? `<img class="tabimg" src="/${esc(caminho)}" alt="${esc(alt)}">` : "");
 
-function blocoFaixas({ temEnf, temApto, totalEnf, totalApto, linhas }) {
+function blocoFaixas({ temEnf, temApto, totalEnf, totalApto, linhas }, iof = null) {
   if (!linhas.length || (!temEnf && !temApto)) return "";
   const porPessoa = (subtotal, n) => `<td class="r">${moeda(r2(subtotal / n))}</td>`;
   const total = linhas.reduce((a, l) => a + l.n, 0);
@@ -215,9 +217,24 @@ function blocoFaixas({ temEnf, temApto, totalEnf, totalApto, linhas }) {
       <div class="faixas-rolagem"><table>
         <thead><tr><th>Faixa etária</th><th class="r">Vidas</th>${temEnf ? `<th class="r">Enfermaria por pessoa</th>` : ""}${temApto ? `<th class="r">Apartamento por pessoa</th>` : ""}</tr></thead>
         <tbody>${linhas.map((l) => `<tr><td>${esc(l.faixa)} anos</td><td class="r">${l.n}</td>${temEnf ? porPessoa(l.enf, l.n) : ""}${temApto ? porPessoa(l.apto, l.n) : ""}</tr>`).join("")}</tbody>
-        <tfoot><tr><td>Total</td><td class="r">${total}</td>${temEnf ? `<td class="r">${moeda(totalEnf)}</td>` : ""}${temApto ? `<td class="r">${moeda(totalApto)}</td>` : ""}</tr></tfoot>
+        <tfoot><tr><td>Total</td><td class="r">${total}</td>${temEnf ? `<td class="r">${moeda(totalEnf)}</td>` : ""}${temApto ? `<td class="r">${moeda(totalApto)}</td>` : ""}</tr>${linhasIof(iof, temEnf, temApto)}</tfoot>
       </table></div>
     </section>`;
+}
+
+// IOF no rodapé da tabela: o valor do IOF e o total com IOF.
+function linhasIof(iof, temEnf, temApto) {
+  if (!iof || (!iof.enf && !iof.apto)) return "";
+  const celula = (x, campo) => `<td class="r">${x ? moeda(x[campo]) : "—"}</td>`;
+  const linha = (classe, rotulo, campo) => `<tr class="${classe}"><td>${rotulo}</td><td></td>${temEnf ? celula(iof.enf, campo) : ""}${temApto ? celula(iof.apto, campo) : ""}</tr>`;
+  return linha("iof", `IOF (${esc(iof.percentual)})`, "valor") + linha("com-iof", "Total com IOF", "total");
+}
+
+// O IOF também aparece no alto, junto do preço: é o valor que o cliente paga.
+function textoIof(iof) {
+  if (!iof || (!iof.enf && !iof.apto)) return "";
+  const totais = [iof.enf && `Enfermaria ${moeda(iof.enf.total)}`, iof.apto && `Apartamento ${moeda(iof.apto.total)}`].filter(Boolean).join(" · ");
+  return `+ IOF de ${iof.percentual}. Total com IOF: ${totais}`;
 }
 
 // A logo vem do nome do plano, por isso vale também para propostas já enviadas.
@@ -365,6 +382,8 @@ body{margin:0;font-family:Manrope,system-ui,sans-serif;color:var(--ink);backgrou
 .faixas td{padding:6px 10px;white-space:nowrap;border-bottom:1px solid var(--line-soft)}
 .faixas tbody tr:nth-child(even){background:var(--zebra)}
 .faixas tfoot td{font-weight:800;color:var(--navy);border-top:2px solid var(--line);border-bottom:0}
+.faixas tfoot tr.iof td{font-weight:600;color:var(--muted);border-top:1px solid var(--line-soft)}
+.faixas tfoot tr.com-iof td{border-top:1px solid var(--line)}
 .faixas.compacta table{font-size:11.5px}
 .faixas.compacta th{padding:3px 10px;font-size:10px}
 .faixas.compacta td{padding:2px 10px}
@@ -463,10 +482,11 @@ export function renderizarProposta(s, aceitacao = {}, { paraImagem = false } = {
         <h1>${esc(P.plano)}</h1>
         ${P.subtitulo ? `<span class="sub">${esc(P.subtitulo)}</span>` : ""}
         ${P.taxa ? `<span class="taxa">${esc(P.taxa)}</span>` : ""}
+        ${textoIof(P.iof) ? `<span class="taxa">${esc(textoIof(P.iof))}</span>` : ""}
       </div></div>
       <div class="lado"><div class="prices">${precos}</div>${botaoAceite(s, aceitacao, paraImagem)}</div>
     </div>
-    ${blocoFaixas(P.faixas)}
+    ${blocoFaixas(P.faixas, P.iof)}
     <div class="cols">${secaoCoparticipacao(P)}${secaoCarencias(P)}</div>
     ${P.fidelidade ? `<p class="fidelidade">Prazo de fidelidade de ${P.fidelidade} meses para contratação via CNPJ</p>` : ""}
     ${P.rodape.length ? `<p class="note">${P.rodape.map(esc).join(" ")}</p>` : ""}

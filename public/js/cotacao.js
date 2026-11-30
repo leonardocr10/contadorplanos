@@ -1,5 +1,5 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
-import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, colunasDeCarencia, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, planPrices, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
+import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
 import { $, S, api, esc, pode, render, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
 import { paginaParaPng } from "./imagem-proposta.js";
@@ -220,7 +220,10 @@ function cartaoDoPlano(rep, titulo = esc(rep.nome)) {
     : v.porFaixa ? valores(v.enf, v.apto)
     : hasFaixas(p) && !totalVidas(S.vidas) ? "Tabela por faixa etária: informe os beneficiários"
     : v.enf || v.apto ? valores(v.enf, v.apto) : "Valores sob consulta";
-  return `<button class="plan" aria-pressed="${!!escolhida}" aria-disabled="${!totalVidas(S.vidas)}" data-id="${esc(rep.id)}"><b>${titulo}</b><span>${pr}</span>${grupo}${adesao}${semArea}</button>`;
+  // Plano com IOF (ex.: SulAmérica PME): o total com IOF é o que o cliente paga.
+  const enfIof = !pendente && comIof(p.iof, v.enf), aptoIof = !pendente && comIof(p.iof, v.apto);
+  const iof = enfIof || aptoIof ? `<span class="com-iof">Com IOF (${percentual(p.iof)}): ${valores(enfIof ? enfIof.total : null, aptoIof ? aptoIof.total : null)}</span>` : "";
+  return `<button class="plan" aria-pressed="${!!escolhida}" aria-disabled="${!totalVidas(S.vidas)}" data-id="${esc(rep.id)}"><b>${titulo}</b><span>${pr}</span>${iof}${grupo}${adesao}${semArea}</button>`;
 }
 
 // Resumo da linha: quantas opções, o menor preço e quantas já estão na proposta.
@@ -385,6 +388,12 @@ function renderPlans() {
 // Sem valor: o plano não tem essa acomodação (ex.: SulAmérica Especial só apartamento) ou falta preencher alguma faixa.
 const semValor = (faixas, fixo) => ((faixas ?? []).some((x) => x != null) || fixo != null ? "falta valor" : "Não oferece");
 
+// Abaixo do total: o IOF e o total com IOF, que é o que o cliente paga.
+function comIofTexto(p, total) {
+  const x = comIof(p.iof, total);
+  return x ? `<small class="com-iof">+ IOF ${percentual(p.iof)} (R$ ${brl(x.valor)}): <b>R$ ${brl(x.total)}</b></small>` : "";
+}
+
 function renderSel() {
   const box = $("#sel"), items = todosEscolhidos();
   if (!items.length) { box.innerHTML = ""; return; }
@@ -421,8 +430,8 @@ function renderSel() {
     if (esperaEntidade(p)) return `<div class="selitem" data-id="${esc(p.id)}"><div class="name">${esc(p.nome)}<small>${tipoDe(p)}${esc(p.subtitulo || "")}</small></div>
       <div class="adesao-falta"><button type="button" class="btn primary compacto" data-adesao="1">Escolher administradora e entidade</button></div>${remover}</div>`;
     if (v.porFaixa) return `<div class="selitem" data-id="${esc(p.id)}"><div class="name">${esc(p.nome)}<small>${tipoDe(p)}${esc(p.subtitulo || "")} · ${tv} ${tv === 1 ? "vida" : "vidas"}</small></div>
-      <div class="tot"><small>Enfermaria total</small>${v.enf != null ? "R$ " + brl(v.enf) : semValor(p.faixasEnf, p.enfermaria)}</div>
-      <div class="tot"><small>Apartamento total</small>${v.apto != null ? "R$ " + brl(v.apto) : semValor(p.faixasApto, p.apartamento)}</div>
+      <div class="tot"><small>Enfermaria total</small>${v.enf != null ? "R$ " + brl(v.enf) : semValor(p.faixasEnf, p.enfermaria)}${comIofTexto(p, v.enf)}</div>
+      <div class="tot"><small>Apartamento total</small>${v.apto != null ? "R$ " + brl(v.apto) : semValor(p.faixasApto, p.apartamento)}${comIofTexto(p, v.apto)}</div>
       ${remover}${escolhaAdesao(p)}${escolhaCarencia(p)}</div>`;
     return `<div class="selitem" data-id="${esc(p.id)}"><div class="name">${esc(p.nome)}<small>${tipoDe(p)}${esc(p.subtitulo || "")}</small></div>
       <div class="field"><label for="enf-${esc(p.id)}">Enfermaria R$</label><input class="money" type="text" inputmode="decimal" id="enf-${esc(p.id)}" data-k="enf" value="${brl(v.enf)}"></div>

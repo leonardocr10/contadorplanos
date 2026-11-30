@@ -5,6 +5,13 @@ export const faixaDe = (idade) => (idade <= 18 ? 0 : idade >= 59 ? 9 : Math.floo
 export const r2 = (x) => Math.round(x * 100) / 100;
 export const hasFaixas = (p) => [p.faixasEnf, p.faixasApto].some((a) => Array.isArray(a) && a.some((x) => x != null));
 export const totalVidas = (vidas) => vidas.reduce((a, b) => a + b, 0);
+// IOF cobrado sobre a mensalidade (ex.: SulAmérica PME, 2,38%): o valor do IOF e o total que o cliente paga.
+export function comIof(iof, total) {
+  if (!iof || total == null) return null;
+  const valor = r2((total * iof) / 100);
+  return { valor, total: r2(total + valor) };
+}
+export const percentual = (n) => `${String(n).replace(".", ",")}%`;
 
 export const brl = (n) => (n == null || isNaN(n) ? "" : n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 

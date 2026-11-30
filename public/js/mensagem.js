@@ -1,5 +1,5 @@
 // Mensagem do WhatsApp no Modelo A e demais textos (funções puras).
-import { brl, lines, planPrices, redeDaCidade, totalVidas } from "./calculo.js";
+import { brl, comIof, lines, percentual, planPrices, redeDaCidade, totalVidas } from "./calculo.js";
 
 function assinatura(c) {
   const contato = [c.empresa, c.fone].filter(Boolean).join(" · ");
@@ -8,6 +8,15 @@ function assinatura(c) {
 
 const SEPARADOR = "━━━━━━━━━━━━━━";
 const listaDeNomes = (nomes) => (nomes.length > 1 ? nomes.slice(0, -1).join(", ") + " e " + nomes.at(-1) : nomes[0]);
+
+// IOF sobre a mensalidade: o valor do IOF e o total que o cliente paga.
+function blocoIof(L, iof, v) {
+  const enf = comIof(iof, v.enf), apto = comIof(iof, v.apto);
+  if (!enf && !apto) return;
+  L.push(`🧾 IOF de ${percentual(iof)}: ${[enf && `Enf. R$ ${brl(enf.valor)}`, apto && `Apto R$ ${brl(apto.valor)}`].filter(Boolean).join(" · ")}`);
+  if (enf) L.push(`✅ *Total Enfermaria com IOF: R$ ${brl(enf.total)}*`);
+  if (apto) L.push(`✅ *Total Apartamento com IOF: R$ ${brl(apto.total)}*`);
+}
 
 function blocoValores(L, v, vidas) {
   const tv = totalVidas(vidas);
@@ -37,7 +46,9 @@ export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = ""
   for (const p of items) {
     L.push("", SEPARADOR, `🏥 *${p.nome}*`);
     if (p.subtitulo) L.push(`_${p.subtitulo}_`);
-    blocoValores(L, planPrices(p, vidas, over), vidas);
+    const v = planPrices(p, vidas, over);
+    blocoValores(L, v, vidas);
+    blocoIof(L, p.iof, v);
     if (p.taxa) L.push(`➕ R$ ${brl(p.taxa)} de taxa associativa`);
     if (p.odonto) L.push("🦷 12 meses de plano odontológico incluso");
     if (p.mostrarExtras && lines(p.extras).length) L.push("", "🎁 *Benefícios do plano*", ...lines(p.extras));

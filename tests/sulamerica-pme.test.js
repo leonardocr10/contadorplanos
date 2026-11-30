@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lerArea, planPrices, redeDaCidade, vendidoEm } from "../public/js/calculo.js";
+import { comIof, lerArea, planPrices, redeDaCidade, vendidoEm } from "../public/js/calculo.js";
 import { buildMsg } from "../public/js/mensagem.js";
 import { montarSnapshot, renderizarProposta } from "../server/proposta-html.js";
 import { renderizarComparativo } from "../server/comparativo-html.js";
@@ -100,6 +100,43 @@ test("o banco da versão anterior ganha os meses de fidelidade e os planos SulAm
     // Os documentos são os da lista empresarial.
     const docs = (id) => novo.db.prepare("SELECT COUNT(*) AS n FROM documentos_planos WHERE plano_id = ?").get(id).n;
     assert.equal(docs("sulamerica-pme-prestige-pme-12m"), 1);
+  } finally {
+    novo.fechar();
+  }
+});
+
+test("o IOF da SulAmérica PME (2,38%) aparece com o total final na mensagem, na proposta e no comparativo", () => {
+  const p = plano("sulamerica-pme-executivo-r1-pme-12m"), outro = planos.find((x) => x.id === "amil-pme-prata-30");
+  assert.equal(p.iof, 2.38);
+  assert.ok(planos.filter((x) => x.iof).every((x) => x.id.startsWith("sulamerica-pme-")));
+  // 3 vidas de 0 a 18 anos: R$ 2.124,09 + IOF de R$ 50,55 = R$ 2.174,64.
+  assert.deepEqual(comIof(p.iof, planPrices(p, vidas(3)).apto), { valor: 50.55, total: 2174.64 });
+  assert.equal(comIof(null, 100), null);
+  const corretor = { nome: "C", fone: "34999990000", empresa: "E" }, opts = { copart: true, rede: true, acom: true };
+  const msg = buildMsg({ items: [p], vidas: vidas(3), over: {}, nome: "", corretor, opts });
+  assert.ok(msg.includes("🧾 IOF de 2,38%: Apto R$ 50,55"));
+  assert.ok(msg.includes("✅ *Total Apartamento com IOF: R$ 2.174,64*"));
+  assert.ok(!buildMsg({ items: [outro], vidas: vidas(3), over: {}, nome: "", corretor, opts }).includes("IOF"));
+  const pedido = { vidas: vidas(3), over: {}, cliente: "", opts, municipio: "Uberlândia" };
+  const pagina = renderizarProposta(montarSnapshot(p, pedido, corretor), {}, { paraImagem: true });
+  assert.ok(pagina.includes("IOF (2,38%)") && pagina.includes("Total com IOF") && pagina.includes("R$ 2.174,64"));
+  assert.ok(pagina.includes("+ IOF de 2,38%. Total com IOF: Apartamento R$ 2.174,64"));
+  const comparativo = renderizarComparativo([p, outro].map((x) => montarSnapshot(x, pedido, corretor)));
+  assert.ok(comparativo.includes("Total com IOF") && comparativo.includes("R$ 2.174,64"));
+});
+
+test("o banco da versão anterior ganha o IOF da SulAmérica PME, sem trocar IOF editado", (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-iof-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  const antigo = new Banco(caminho, seed);
+  antigo.db.exec("UPDATE planos SET iof = NULL; UPDATE planos SET iof = 3 WHERE id = 'sulamerica-pme-prestige-pme-12m'; PRAGMA user_version = 72");
+  antigo.fechar();
+  const novo = new Banco(caminho, seed);
+  try {
+    assert.equal(novo.obterPlano("sulamerica-pme-executivo-r1-flex-30-24m").iof, 2.38);
+    assert.equal(novo.obterPlano("sulamerica-pme-prestige-pme-12m").iof, 3);
+    assert.equal(novo.obterPlano("amil-pme-prata-30").iof, null);
   } finally {
     novo.fechar();
   }

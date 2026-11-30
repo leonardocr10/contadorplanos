@@ -489,6 +489,13 @@ const MIGRACOES = [
     const colunas = db.prepare("PRAGMA table_info(planos)").all().map((c) => c.name);
     if (!colunas.includes("fidelidade_meses")) db.exec("ALTER TABLE planos ADD COLUMN fidelidade_meses INTEGER");
   },
+  // IOF do plano, em percentual sobre a mensalidade: a cotação mostra o valor do IOF e o total com IOF.
+  // A SulAmérica PME cobra 2,38%; plano em que o IOF já foi editado fica como está.
+  (db) => {
+    const colunas = db.prepare("PRAGMA table_info(planos)").all().map((c) => c.name);
+    if (!colunas.includes("iof")) db.exec("ALTER TABLE planos ADD COLUMN iof REAL");
+    db.exec("UPDATE planos SET iof = 2.38 WHERE id LIKE 'sulamerica-pme-%' AND iof IS NULL");
+  },
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -608,7 +615,7 @@ const COLUNAS_PLANO = {
   descricao: "descricao", copartTexto: "copart_texto", copartTabela: "copart_tabela", copartNota: "copart_nota",
   carenciaTabela: "carencia_tabela", carenciaNota: "carencia_nota", imgCopart: "img_copart", imgCarencia: "img_carencia",
   corPrimaria: "cor_primaria", corEscura: "cor_escura", faixasModelo: "faixas_modelo", areaComercializacao: "area_comercializacao",
-  vidasMinimas: "vidas_minimas", administradora: "administradora", entidades: "entidades", fidelidadeMeses: "fidelidade_meses",
+  vidasMinimas: "vidas_minimas", administradora: "administradora", entidades: "entidades", fidelidadeMeses: "fidelidade_meses", iof: "iof",
 };
 const COLUNAS_BOOL = { ativo: "ativo", odonto: "odonto", fidelidade: "fidelidade", mostrarExtras: "mostrar_extras", mostrarObservacao: "mostrar_observacao" };
 const COLUNAS_JSON = { faixasEnf: "faixas_enf", faixasApto: "faixas_apto", faixasEnfFamilia: "faixas_enf_familia", faixasAptoFamilia: "faixas_apto_familia", tabelasPorVidas: "tabelas_por_vidas" };
@@ -616,7 +623,7 @@ const COLUNAS_JSON = { faixasEnf: "faixas_enf", faixasApto: "faixas_apto", faixa
 function planoParaLinha(p) {
   const l = {};
   for (const [k, c] of Object.entries(COLUNAS_PLANO)) {
-    l[c] = p[k] ?? (["enfermaria", "apartamento", "taxa", "vidasMinimas", "fidelidadeMeses"].includes(k) ? null : k === "ordem" ? 0 : "");
+    l[c] = p[k] ?? (["enfermaria", "apartamento", "taxa", "vidasMinimas", "fidelidadeMeses", "iof"].includes(k) ? null : k === "ordem" ? 0 : "");
   }
   for (const [k, c] of Object.entries(COLUNAS_BOOL)) l[c] = (k === "ativo" ? p[k] !== false : !!p[k]) ? 1 : 0;
   for (const [k, c] of Object.entries(COLUNAS_JSON)) l[c] = Array.isArray(p[k]) ? JSON.stringify(p[k]) : null;

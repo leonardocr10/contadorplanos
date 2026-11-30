@@ -63,6 +63,13 @@ function tabelasPorVidasOpc(v) {
   });
 }
 
+// IOF em percentual sobre a mensalidade (ex.: 2,38). Vazio ou zero: o plano não tem IOF.
+const iofOpc = (v) => {
+  if (v == null || v === "" || v === 0) return null;
+  if (typeof v !== "number" || !isFinite(v) || v < 0 || v > 20) throw new ErroEntrada("O IOF precisa ser um percentual entre 0 e 20.");
+  return v;
+};
+
 const vidasMinimasOpc = (v) => {
   if (v == null || v === "") return null;
   if (!Number.isInteger(v) || v < 1 || v > 9999) throw new ErroEntrada("O mínimo de vidas precisa ser um número inteiro.");
@@ -110,6 +117,7 @@ function validarPlano(b) {
     enfermaria: numeroOpc(b.enfermaria, "enfermaria"),
     apartamento: numeroOpc(b.apartamento, "apartamento"),
     taxa: numeroOpc(b.taxa, "taxa associativa"),
+    iof: iofOpc(b.iof),
     odonto: !!b.odonto,
     fidelidade: !!b.fidelidade,
     // Sem valor, a fidelidade é de 12 meses.

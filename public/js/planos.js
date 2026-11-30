@@ -111,6 +111,7 @@ function detalheDoPlano(p) {
     p.cidade && `Cidade principal: ${p.cidade}`,
     p.vidasMinimas && `A partir de ${p.vidasMinimas} vidas`,
     p.taxa ? `Taxa associativa: R$ ${brl(p.taxa)}` : "Sem taxa associativa",
+    p.iof && `IOF de ${brl(p.iof)}% sobre a mensalidade`,
     p.fidelidade ? `Fidelidade de ${p.fidelidadeMeses || 12} meses` : "Sem fidelidade",
     p.odonto && "Odontológico incluso",
     p.ativo === false && "Oculto na cotação",
@@ -178,6 +179,7 @@ function openEditor(p) {
   </tbody></table></div>
   <div class="row">
     <div class="field"><label for="e-taxa">Taxa associativa R$</label><input class="money" id="e-taxa" type="text" inputmode="decimal" value="${brl(p.taxa)}"></div>
+    <div class="field"><label for="e-iof">IOF sobre a mensalidade (%)</label><input class="money" id="e-iof" type="text" inputmode="decimal" placeholder="Sem IOF" value="${brl(p.iof)}"></div>
     <div class="field"><label for="e-minvidas">Mínimo de vidas (opcional)</label><input id="e-minvidas" type="text" inputmode="numeric" value="${esc(p.vidasMinimas ?? "")}" placeholder="Sem mínimo"></div>
   </div>
   <div class="checks">
@@ -254,7 +256,7 @@ function openEditor(p) {
     if (!nome) { toast("Dê um nome ao plano.", "erro"); return; }
     const data = {
       nome, categoria: $("#e-cat").value, subtitulo: $("#e-sub").value.trim(),
-      enfermaria: p.enfermaria ?? null, apartamento: p.apartamento ?? null, taxa: parseBRL($("#e-taxa").value),
+      enfermaria: p.enfermaria ?? null, apartamento: p.apartamento ?? null, taxa: parseBRL($("#e-taxa").value), iof: parseBRL($("#e-iof").value),
       odonto: !!p.odonto, fidelidade: $("#e-fid").checked, fidelidadeMeses: Number($("#e-fid-meses").value) === 12 ? null : Number($("#e-fid-meses").value), ativo: $("#e-ativo").checked, mostrarExtras: $("#e-showex").checked, mostrarObservacao: $("#e-showobs").checked,
       corPrimaria: $("#e-cor1").value, corEscura: $("#e-cor2").value, cidade: $("#e-cidade").value.trim(), ordem: parseBRL($("#e-ordem").value) ?? 0,
       areaComercializacao: $("#e-area").value.trim(),
