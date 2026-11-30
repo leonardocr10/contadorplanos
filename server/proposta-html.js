@@ -26,7 +26,7 @@ export function montarSnapshot(p, { vidas, over, cliente, opts, municipio = "" }
       })),
     },
     plano: {
-      id: p.id, nome: p.nome, subtitulo: p.subtitulo, categoria: p.categoria, cidade: p.cidade, taxa: p.taxa, odonto: p.odonto, fidelidade: p.fidelidade,
+      id: p.id, nome: p.nome, subtitulo: p.subtitulo, categoria: p.categoria, cidade: p.cidade, taxa: p.taxa, odonto: p.odonto, fidelidade: p.fidelidade, fidelidadeMeses: p.fidelidadeMeses ?? null,
       corPrimaria: p.corPrimaria, corEscura: p.corEscura,
       beneficios: p.mostrarExtras ? lines(p.extras) : [],
       observacao: p.mostrarObservacao ? p.descricao : "",
@@ -144,7 +144,8 @@ export function paraProposta(s) {
     situacoes: (tabelaCar[0] ?? []).slice(1, Math.max(nColunas, 1)).map(nomeSituacao),
     carencias: tabelaCar.slice(1).map((r) => ({ nome: r[0], prazos: Array.from({ length: nColunas - 1 }, (_, i) => prazo(r[i + 1] ?? "")) })),
     imagemCarencia: p.imgCarencia,
-    fidelidade: !!p.fidelidade,
+    // Meses de fidelidade (0 = sem). Propostas antigas não guardaram os meses: eram sempre 12.
+    fidelidade: p.fidelidade ? p.fidelidadeMeses || 12 : 0,
     observacao: p.observacao || "",
     rodape: [p.copartNota, p.carenciaNota, s.legendaAcomodacao ? "Enfermaria: acomodação compartilhada. Apartamento: acomodação individual." : ""].filter(Boolean),
   };
@@ -467,7 +468,7 @@ export function renderizarProposta(s, aceitacao = {}, { paraImagem = false } = {
     </div>
     ${blocoFaixas(P.faixas)}
     <div class="cols">${secaoCoparticipacao(P)}${secaoCarencias(P)}</div>
-    ${P.fidelidade ? `<p class="fidelidade">Prazo de fidelidade de 12 meses para contratação via CNPJ</p>` : ""}
+    ${P.fidelidade ? `<p class="fidelidade">Prazo de fidelidade de ${P.fidelidade} meses para contratação via CNPJ</p>` : ""}
     ${P.rodape.length ? `<p class="note">${P.rodape.map(esc).join(" ")}</p>` : ""}
   </main>
 </div>

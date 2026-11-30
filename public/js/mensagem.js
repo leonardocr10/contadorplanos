@@ -44,7 +44,7 @@ export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = ""
     const rede = redeDaCidade(p, cidade);
     if (opts.rede && rede.length) L.push("", `🏨 *Rede Credenciada${cidade ? ` em ${cidade}` : ""}*`, ...rede.map((h) => `• ${h}`));
     if (p.mostrarObservacao && p.descricao) L.push("", "📝 *Observação*", p.descricao);
-    if (p.fidelidade) L.push("", "⚠️ *Prazo de fidelidade de 12 meses para contratação via CNPJ*");
+    if (p.fidelidade) L.push("", `⚠️ *Prazo de fidelidade de ${p.fidelidadeMeses || 12} meses para contratação via CNPJ*`);
   }
   L.push(SEPARADOR);
   // O texto traz os valores da tabela: com textos diferentes, cada plano mostra o seu.

@@ -287,7 +287,7 @@ test("a SulAmérica tem a rede de cada cidade, conforme a tabela", () => {
   assert.deepEqual(redeDaCidade(direto, ""), ["Madrecor Hospital", "Uberlândia Medical Center", "Anatomo", "Check Up Laboratório de Análises Clínicas", "Labormed"]);
   assert.deepEqual(redeDaCidade(direto, "Uberlândia"), redeDaCidade(direto, ""));
   // Toda cidade da rede está na área, senão a linha seria tomada como de Uberlândia.
-  for (const p of planos.filter((x) => x.id.startsWith("sulamerica-"))) {
+  for (const p of planos.filter((x) => x.id.startsWith("sulamerica-") && x.categoria === "PF")) {
     const area = lerArea(p.areaComercializacao).estados[0].cidades;
     assert.ok(area.includes("Timóteo") && area.includes("Tiradentes"));
     // O Clássico 100 não chega ao Triângulo Mineiro.

@@ -483,6 +483,12 @@ const MIGRACOES = [
   // Nosso Plano por adesão (Uberlândia e Uberaba): a administradora é a Unicor, com as entidades ASPROFI, CAEEPP e Mais
   // Comerciários; a descrição troca só os trechos da Affix e da entidade única, se ainda estiverem lá.
   "UPDATE planos SET administradora = 'Unicor', entidades = 'ASPROFI' || char(10) || 'CAEEPP – Estudantes' || char(10) || 'Mais Comerciários', descricao = REPLACE(REPLACE(REPLACE(REPLACE(descricao, '(Affix Administradora de Benefícios)', '(Unicor)'), 'O titular precisa ter vínculo com uma entidade: FNEL (estudantes, R$ 10,00/mês), UNIPRO (profissionais liberais, R$ 5,00/mês), ASCOSERVI (comércio, indústria e serviços, R$ 10,00/mês), FADESP (advogados, bacharéis e estagiários de Direito, R$ 7,00/mês) ou ANSP (servidores públicos, R$ 10,00/mês).', 'O titular precisa ter vínculo com uma entidade: ASPROFI, CAEEPP (estudantes) ou Mais Comerciários.'), '(Unicor, entidade CAEEPP)', '(Unicor)'), 'Titular: estudante com vínculo à entidade (', 'O titular precisa ter vínculo com uma entidade: ASPROFI, CAEEPP ou Mais Comerciários. Na CAEEPP, o titular é estudante (') WHERE id IN ('hapvida-nosso-plano-total', 'hapvida-nosso-plano-parcial', 'hapvida-nosso-plano-uberaba-total', 'hapvida-nosso-plano-uberaba-parcial')",
+  // Meses de fidelidade do plano (vazio = 12 meses) e chegada da SulAmérica PME da tabela MG-TM, que tem planos de
+  // 12 e de 24 meses (ver PLANOS_NOVOS).
+  (db) => {
+    const colunas = db.prepare("PRAGMA table_info(planos)").all().map((c) => c.name);
+    if (!colunas.includes("fidelidade_meses")) db.exec("ALTER TABLE planos ADD COLUMN fidelidade_meses INTEGER");
+  },
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -562,6 +568,8 @@ const CARENCIA_PROVISORIA_AMIL_PME = "Cobertura | Prazo máximo (Lei 9.656/98)";
 // Unimed BH por adesão da Qualicorp: 16 guias de entidade, cada um com as suas tabelas (Unimax, Unipart Flex,
 // Unifácil Flex, Unipart Flex Regional e Pleno Copart).
 const UNIMED_BH_ADESAO = ["unimed-bh-unimax-abracem", "unimed-bh-unifacil-flex-abracem", "unimed-bh-unipart-flex-abracem", "unimed-bh-unifacil-flex-abracem-002", "unimed-bh-unipart-flex-regional-abracem-002", "unimed-bh-unimax-afae", "unimed-bh-unipart-flex-afae", "unimed-bh-unipart-flex-2-afae", "unimed-bh-pleno-copart-afae", "unimed-bh-unifacil-flex-anaprolie", "unimed-bh-unipart-flex-regional-anaprolie", "unimed-bh-unimax-anfip-mg", "unimed-bh-unifacil-flex-anfip-mg", "unimed-bh-unipart-flex-anfip-mg", "unimed-bh-unifacil-flex-ascaf-mg", "unimed-bh-unimax-ascaf-mg", "unimed-bh-unipart-flex-ascaf-mg", "unimed-bh-unimax-cra-mg", "unimed-bh-unifacil-flex-cra-mg", "unimed-bh-unipart-flex-cra-mg", "unimed-bh-pleno-copart-cra-mg", "unimed-bh-unimax-crefito-4", "unimed-bh-unifacil-flex-crefito-4", "unimed-bh-unipart-flex-crefito-4", "unimed-bh-unimax-crefono-6", "unimed-bh-unifacil-flex-crefono-6", "unimed-bh-unipart-flex-crefono-6", "unimed-bh-unimax-crmv-mg", "unimed-bh-unipart-flex-crmv-mg", "unimed-bh-unimax-crn-9-mg", "unimed-bh-unipart-flex-crn-9-mg", "unimed-bh-unimax-crp-mg", "unimed-bh-unipart-flex-crp-mg", "unimed-bh-unimax-saae-mg", "unimed-bh-unipart-flex-saae-mg", "unimed-bh-unimax-senge-mg", "unimed-bh-unifacil-flex-senge-mg", "unimed-bh-unipart-flex-senge-mg", "unimed-bh-unifacil-flex-sindireceita", "unimed-bh-unipart-flex-sindireceita", "unimed-bh-unimax-sinpro-mg", "unimed-bh-unifacil-flex-sinpro-mg", "unimed-bh-unipart-flex-sinpro-mg"];
+const SULAMERICA_PME = ["direto-nacional", "especial-rc", "especial-100-r1", "executivo-r1", "executivo-r2", "executivo-r3", "prestige"]
+  .flatMap((p) => ["pme", "flex", "mei"].flatMap((m) => ["", "-30"].flatMap((c) => [12, 24].map((f) => `sulamerica-pme-${p}-${m}${c}-${f}m`))));
 const PLANOS_NOVOS = [{ id: "plamedh-basic-pme", versao: 6 }, { id: "plam-total-cnpj", versao: 7 }, ...["sulamerica-direto-nacional", "sulamerica-especial-100-rc", "sulamerica-especial-100-r1", "sulamerica-executivo-pleno"].map((id) => ({ id, versao: 10 })), { id: "aurora-saude-pf", versao: 14 }, ...["hapvida-nosso-plano-total", "hapvida-nosso-plano-parcial"].map((id) => ({ id, versao: 22 })), ...["unimed-pleno-on-pme", "unimed-udiplan-on-pme", "unimed-pontual-on-pme", "unimed-uniplan-on-pme"].map((id) => ({ id, versao: 25 })), ...["amil-pme-prata-30", "amil-pme-prata-30-mei", "amil-pme-prata-40", "amil-pme-prata-40-mei", "amil-pme-prata-parcial", "amil-pme-prata-parcial-mei", "amil-pme-ouro-30", "amil-pme-ouro-30-mei", "amil-pme-ouro-40", "amil-pme-ouro-40-mei", "amil-pme-ouro-parcial", "amil-pme-ouro-parcial-mei", "amil-pme-platinum-r1-30", "amil-pme-platinum-r1-30-mei", "amil-pme-platinum-r1-40", "amil-pme-platinum-r1-40-mei", "amil-pme-platinum-r1-parcial", "amil-pme-platinum-r1-parcial-mei", "amil-pme-platinum-r2-30", "amil-pme-platinum-r2-30-mei", "amil-pme-platinum-r2-40", "amil-pme-platinum-r2-40-mei", "amil-pme-platinum-r2-parcial", "amil-pme-platinum-r2-parcial-mei"].map((id) => ({ id, versao: 26 })), ...["hapvida-nosso-plano-pme-total", "hapvida-nosso-plano-pme-parcial"].map((id) => ({ id, versao: 31 })), ...["hapvida-nosso-plano-pme-uberaba-total", "hapvida-nosso-plano-pme-uberaba-parcial"].map((id) => ({ id, versao: 32 })), ...["hapvida-nosso-plano-uberaba-total", "hapvida-nosso-plano-uberaba-parcial"].map((id) => ({ id, versao: 34 })),
   // Amil PME com a tabela do Interior MG 1: entra ao lado dos planos Amil atuais, com os documentos do plano de mesma linha.
   ...["prata-30", "prata-30-mei", "ouro-30", "ouro-30-mei", "platinum-r1-30", "platinum-r1-30-mei", "platinum-r2-30", "platinum-r2-30-mei"]
@@ -571,7 +579,9 @@ const PLANOS_NOVOS = [{ id: "plamedh-basic-pme", versao: 6 }, { id: "plam-total-
   // SulAmérica por adesão: Clássico 100 e a tabela 001 da ANAPROLIE.
   ...["sulamerica-classico-100", "sulamerica-direto-nacional-anaprolie-001", "sulamerica-especial-100-rc-anaprolie-001", "sulamerica-especial-100-r1-anaprolie-001", "sulamerica-executivo-pleno-anaprolie-001", "sulamerica-classico-100-anaprolie-001"].map((id) => ({ id, versao: 68, documentosDe: "sulamerica-direto-nacional" })),
   // Hapvida individual (PF) de Uberlândia e Uberaba.
-  ...["hapvida-pf-uberlandia-total", "hapvida-pf-uberlandia-parcial", "hapvida-pf-uberaba-total", "hapvida-pf-uberaba-parcial"].map((id) => ({ id, versao: 69, documentosDe: "hapvida-nosso-plano-total" }))];
+  ...["hapvida-pf-uberlandia-total", "hapvida-pf-uberlandia-parcial", "hapvida-pf-uberaba-total", "hapvida-pf-uberaba-parcial"].map((id) => ({ id, versao: 69, documentosDe: "hapvida-nosso-plano-total" })),
+  // SulAmérica PME (tabela MG-TM): 7 produtos em PME, Flex e MEI, com e sem coparticipação, 12 e 24 meses.
+  ...SULAMERICA_PME.map((id) => ({ id, versao: 72, documentosDe: "amil-pme-prata-30" }))];
 
 function migrar(db) {
   const versao = db.prepare("PRAGMA user_version").get().user_version;
@@ -598,7 +608,7 @@ const COLUNAS_PLANO = {
   descricao: "descricao", copartTexto: "copart_texto", copartTabela: "copart_tabela", copartNota: "copart_nota",
   carenciaTabela: "carencia_tabela", carenciaNota: "carencia_nota", imgCopart: "img_copart", imgCarencia: "img_carencia",
   corPrimaria: "cor_primaria", corEscura: "cor_escura", faixasModelo: "faixas_modelo", areaComercializacao: "area_comercializacao",
-  vidasMinimas: "vidas_minimas", administradora: "administradora", entidades: "entidades",
+  vidasMinimas: "vidas_minimas", administradora: "administradora", entidades: "entidades", fidelidadeMeses: "fidelidade_meses",
 };
 const COLUNAS_BOOL = { ativo: "ativo", odonto: "odonto", fidelidade: "fidelidade", mostrarExtras: "mostrar_extras", mostrarObservacao: "mostrar_observacao" };
 const COLUNAS_JSON = { faixasEnf: "faixas_enf", faixasApto: "faixas_apto", faixasEnfFamilia: "faixas_enf_familia", faixasAptoFamilia: "faixas_apto_familia", tabelasPorVidas: "tabelas_por_vidas" };
@@ -606,7 +616,7 @@ const COLUNAS_JSON = { faixasEnf: "faixas_enf", faixasApto: "faixas_apto", faixa
 function planoParaLinha(p) {
   const l = {};
   for (const [k, c] of Object.entries(COLUNAS_PLANO)) {
-    l[c] = p[k] ?? (["enfermaria", "apartamento", "taxa", "vidasMinimas"].includes(k) ? null : k === "ordem" ? 0 : "");
+    l[c] = p[k] ?? (["enfermaria", "apartamento", "taxa", "vidasMinimas", "fidelidadeMeses"].includes(k) ? null : k === "ordem" ? 0 : "");
   }
   for (const [k, c] of Object.entries(COLUNAS_BOOL)) l[c] = (k === "ativo" ? p[k] !== false : !!p[k]) ? 1 : 0;
   for (const [k, c] of Object.entries(COLUNAS_JSON)) l[c] = Array.isArray(p[k]) ? JSON.stringify(p[k]) : null;

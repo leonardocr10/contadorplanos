@@ -143,7 +143,7 @@ test("Unimed BH por adesão: uma tabela por produto e entidade da Qualicorp, agr
 });
 
 test("SulAmérica por adesão: a tabela das 24 entidades e da ANAPROLIE 002, o Clássico 100 e a tabela 001 da ANAPROLIE", (t) => {
-  const sula = planos.filter((p) => p.id.startsWith("sulamerica-"));
+  const sula = planos.filter((p) => p.id.startsWith("sulamerica-") && p.categoria === "PF");
   assert.equal(sula.length, 10);
   const porNome = Object.groupBy(sula, (p) => p.nome);
   assert.deepEqual(Object.values(porNome).map((v) => v.length), [2, 2, 2, 2, 2]);
@@ -167,7 +167,7 @@ test("SulAmérica por adesão: a tabela das 24 entidades e da ANAPROLIE 002, o C
   try {
     assert.equal(novo.obterPlano("sulamerica-especial-100-rc").entidades, plano("sulamerica-especial-100-rc").entidades);
     assert.equal(novo.obterPlano("sulamerica-executivo-pleno").entidades, "XYZ – Editada");
-    assert.equal(novo.listarPlanos().filter((p) => p.id.startsWith("sulamerica-")).length, 10);
+    assert.equal(novo.listarPlanos().filter((p) => p.id.startsWith("sulamerica-") && p.categoria === "PF").length, 10);
   } finally {
     novo.fechar();
   }

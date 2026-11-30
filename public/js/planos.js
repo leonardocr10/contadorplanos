@@ -111,7 +111,7 @@ function detalheDoPlano(p) {
     p.cidade && `Cidade principal: ${p.cidade}`,
     p.vidasMinimas && `A partir de ${p.vidasMinimas} vidas`,
     p.taxa ? `Taxa associativa: R$ ${brl(p.taxa)}` : "Sem taxa associativa",
-    p.fidelidade ? "Fidelidade de 12 meses" : "Sem fidelidade",
+    p.fidelidade ? `Fidelidade de ${p.fidelidadeMeses || 12} meses` : "Sem fidelidade",
     p.odonto && "Odontológico incluso",
     p.ativo === false && "Oculto na cotação",
   ].filter(Boolean);
@@ -182,7 +182,7 @@ function openEditor(p) {
   </div>
   <div class="checks">
 
-    <label><input type="checkbox" id="e-fid" ${p.fidelidade ? "checked" : ""}> Prazo de fidelidade de 12 meses para contratação via CNPJ</label>
+    <label><input type="checkbox" id="e-fid" ${p.fidelidade ? "checked" : ""}> <span>Prazo de fidelidade de <select id="e-fid-meses" class="meses" aria-label="Meses de fidelidade">${[12, 24].map((m) => `<option value="${m}" ${(p.fidelidadeMeses || 12) === m ? "selected" : ""}>${m}</option>`).join("")}</select> meses para contratação via CNPJ</span></label>
     <label><input type="checkbox" id="e-ativo" ${p.ativo !== false ? "checked" : ""}> Mostrar na cotação</label>
     <label><input type="checkbox" id="e-showex" ${p.mostrarExtras ? "checked" : ""}> Mostrar benefícios na proposta</label>
     <label><input type="checkbox" id="e-showobs" ${p.mostrarObservacao ? "checked" : ""}> Mostrar observação na proposta</label>
@@ -255,7 +255,7 @@ function openEditor(p) {
     const data = {
       nome, categoria: $("#e-cat").value, subtitulo: $("#e-sub").value.trim(),
       enfermaria: p.enfermaria ?? null, apartamento: p.apartamento ?? null, taxa: parseBRL($("#e-taxa").value),
-      odonto: !!p.odonto, fidelidade: $("#e-fid").checked, ativo: $("#e-ativo").checked, mostrarExtras: $("#e-showex").checked, mostrarObservacao: $("#e-showobs").checked,
+      odonto: !!p.odonto, fidelidade: $("#e-fid").checked, fidelidadeMeses: Number($("#e-fid-meses").value) === 12 ? null : Number($("#e-fid-meses").value), ativo: $("#e-ativo").checked, mostrarExtras: $("#e-showex").checked, mostrarObservacao: $("#e-showobs").checked,
       corPrimaria: $("#e-cor1").value, corEscura: $("#e-cor2").value, cidade: $("#e-cidade").value.trim(), ordem: parseBRL($("#e-ordem").value) ?? 0,
       areaComercializacao: $("#e-area").value.trim(),
       administradora: $("#e-adm").value.trim(), entidades: $("#e-ent").value.trim(),

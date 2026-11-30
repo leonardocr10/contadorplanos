@@ -219,7 +219,7 @@ export function renderizarComparativo(snapshots) {
   const corpo = [
     blocoValores(propostas),
     taxas.some(Boolean) ? linhaTexto("Taxa associativa", taxas.map((t) => (t ? moeda(t) : VAZIO))) : "",
-    temFidelidade ? linhaTexto("Fidelidade", propostas.map((P) => (P.fidelidade ? "12 meses" : VAZIO))) : "",
+    temFidelidade ? linhaTexto("Fidelidade", propostas.map((P) => (P.fidelidade ? `${P.fidelidade} meses` : VAZIO))) : "",
     temCoparticipacao ? secao("Coparticipação", n) : "",
     temCoparticipacao ? COPARTICIPACAO.map((r) => linhaTexto(r.titulo, propostas.map((P) => (P.coparticipacao.length ? linhaDeCoparticipacao(r, P) : "Ver proposta")))).join("") : "",
     temCarencias ? secao("Carências", n) : "",

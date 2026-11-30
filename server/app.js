@@ -112,6 +112,8 @@ function validarPlano(b) {
     taxa: numeroOpc(b.taxa, "taxa associativa"),
     odonto: !!b.odonto,
     fidelidade: !!b.fidelidade,
+    // Sem valor, a fidelidade é de 12 meses.
+    fidelidadeMeses: [24, 36].includes(Number(b.fidelidadeMeses)) ? Number(b.fidelidadeMeses) : null,
     mostrarExtras: !!b.mostrarExtras,
     mostrarObservacao: !!b.mostrarObservacao,
     faixasModelo: b.faixasModelo === "3" ? "3" : "",
