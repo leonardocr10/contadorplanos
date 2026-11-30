@@ -462,8 +462,13 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     } else if (tipo === "contratos") {
       const card = /contato (pendente|a fazer)|entrar em contato|sem contato/.test(t) ? "Entrar em contato" : /aguard|ainda nao ativ|vao ativar/.test(t) ? "Aguardando ativação" : /contato feito/.test(t) ? "Contato feito" : null;
       p.push("Abra **Contratos Vendidos** no menu.");
-      p.push("Em **Mês de ativação**, no topo, escolha o mês.");
-      p.push(card ? `Clique no card **${card}**.` : "Os cards (Entrar em contato, Aguardando ativação, Contato feito) filtram a lista.");
+      if (/ativac|ativa\b|ativou/.test(t) && !card) {
+        p.push("Em **Mês de ativação**, no topo, escolha **Todos os meses** (ou o mês, se souber).");
+        p.push("Ache o cliente na lista: a data fica na coluna **Ativação**. Clicar no título da coluna ordena por data.");
+      } else {
+        p.push("Em **Mês de ativação**, no topo, escolha o mês.");
+        p.push(card ? `Clique no card **${card}**.` : "Os cards (Entrar em contato, Aguardando ativação, Contato feito) filtram a lista.");
+      }
     } else if (tipo === "aceites") {
       p.push("Abra **Aceites** no menu.");
       p.push("Os cards do topo são as etapas (Pedir documentos, Lista no WhatsApp, Recebendo, Recebidos, Proposta enviada): clique para filtrar.");
@@ -481,7 +486,14 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   }
   function ondeVer(tipo, t, periodo) {
     const passos = passosNaTela(tipo, t, periodo);
-    return passos ? resposta(`Para ver no sistema:\n\n${passos}`, { consultas: ["Manual de uso"] }) : resposta('Ver o quê? Diga junto, por exemplo: "onde vejo as cotações vendidas?".');
+    const DICAS = {
+      contratos: 'Ou pergunte aqui mesmo, com o nome do cliente: "contrato da Maria" mostra o plano, o valor e a data de ativação.',
+      cotacoes: 'Ou pergunte aqui mesmo: "cotações da Maria" ou "cotações vendidas deste mês".',
+      aceites: 'Ou pergunte aqui mesmo: "aceites da Maria" ou "aceites sem documentos".',
+      preco: 'Ou pergunte aqui mesmo: "preço do Plamedh para 35, 32 e 7 anos".',
+      planos: 'Ou pergunte aqui mesmo: "carências do Plamedh" ou "rede do Plam Saúde em Uberaba".',
+    };
+    return passos ? resposta(`Para ver no sistema:\n\n${passos}${DICAS[tipo] ? `\n\n${DICAS[tipo]}` : ""}`, { consultas: ["Manual de uso"] }) : resposta('Ver o quê? Diga junto, por exemplo: "onde vejo as cotações vendidas?".');
   }
   // O assunto de uma resposta (para "como vejo isso?" logo depois), pelo que ela consultou.
   const ASSUNTO_DA_CONSULTA = { "Histórico de cotações": "cotacoes", "Contratos Vendidos": "contratos", Aceites: "aceites", "Cálculo de preço": "preco", "Detalhes do plano": "planos", "Planos e Valores": "planos" };
@@ -660,9 +672,10 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
 
     // "Como vejo isso?", "onde vejo as cotações vendidas?": o caminho na tela. Sem assunto no pedido,
     // vale o da resposta anterior.
-    const querVer = /^(e )?(como|onde) (e que )?(eu )?(vejo|ver|acho|achar|encontro|encontrar|consulto|consultar|olho|filtro|filtrar|acesso)\b|^onde (fica|ficam|esta|estao)\b|^(e )?no sistema\b|^(e )?na tela\b/;
+    const querVer = /^(e )?(como|onde) (e que )?(eu )?((posso|consigo|devo|faco para|faco pra|da pra|da para) )?(vejo|ver|acho|achar|encontro|encontrar|consulto|consultar|olho|olhar|filtro|filtrar|acesso|acessar|sei|saber|descubro|descobrir|verifico|verificar|confiro|conferir|visualizo|visualizar|acompanho|acompanhar)\b|^onde (fica|ficam|esta|estao|aparece|aparecem)\b|^(e )?no sistema\b|^(e )?na tela\b/;
     if (querVer.test(t)) {
-      const proprio = entidadeDoTexto(t);
+      // "data de ativação de um plano que foi vendido" é de contrato, não do cadastro de planos.
+      const proprio = /ativac|vendid|\bvenda/.test(t) && !/cota[cç]|aceit/.test(t) ? "contratos" : entidadeDoTexto(t);
       if (proprio) return ondeVer(proprio, t, periodo);
       const curto = palavras(t).filter((p) => !/^(vejo|ver|acho|achar|encontro|encontrar|consulto|consultar|olho|filtro|filtrar|acesso|fica|ficam|esta|estao|sistema|tela|isso|isto|aqui|la|eles|elas|esses|essas)$/.test(p)).length === 0;
       if (curto) {

@@ -161,6 +161,13 @@ test("resposta com dados ensina o caminho na tela, e \"como vejo?\" usa o assunt
   assert.match(comoVejo.resposta, /card \*\*Em Negociação\*\*/);
   assert.match((await perguntar(admin, "onde vejo os contratos com contato pendente?")).resposta, /Contratos Vendidos[\s\S]*card \*\*Entrar em contato\*\*/);
   assert.match((await perguntar(admin, "como vejo?")).resposta, /^Ver o quê\?/); // conversa nova, sem assunto
+  // "plano que foi vendido" é contrato, não o cadastro de planos; e a dica de perguntar pelo nome funciona.
+  const ativacao = await perguntar(admin, "como saber a data de ativação de um plano q foi vendido");
+  assert.match(ativacao.resposta, /Abra \*\*Contratos Vendidos\*\*[\s\S]*coluna \*\*Ativação\*\*/);
+  assert.match(ativacao.resposta, /"contrato da Maria"/);
+  await pedir(admin, "/api/contratos", "POST", contrato());
+  const doJoao = await perguntar(admin, "contrato do João");
+  assert.ok(doJoao.resposta.includes("10/11/2026"), "mostra a data de ativação");
 });
 
 test("cada dúvida comum cai no tema certo", () => {
