@@ -1,45 +1,25 @@
-// Assistente (IA): a API do Claude é simulada; o resto (rotas, login, permissões, banco) é o de verdade.
+// Assistente sem IA externa: os pedidos em português passam pelo interpretador local, com as rotas, o login,
+// as permissões e o banco de verdade.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
-import { FERRAMENTAS, MODELO_ASSISTENTE } from "../server/assistente.js";
+import { periodoDoTexto, secoesDoManual, textoDoManual } from "../server/assistente.js";
 import { markdown } from "../public/js/assistente-texto.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const seed = join(raiz, "dados", "planos.json");
 const SENHA_ADMIN = "senha-do-admin-1";
 
-// A IA de mentira devolve as respostas da fila, na ordem, e guarda o que recebeu.
-function iaFalsa(respostas) {
-  const pedidos = [];
-  const fila = [...respostas];
-  return {
-    pedidos,
-    cliente: { beta: { messages: { create: async (params) => {
-      pedidos.push(structuredClone(params));
-      const proxima = fila.shift();
-      if (!proxima) return { content: [{ type: "text", text: "Fim." }], stop_reason: "end_turn" };
-      return typeof proxima === "function" ? proxima(params) : proxima;
-    } } } },
-  };
-}
-const usarFerramenta = (name, input, id = `t${Math.random().toString(36).slice(2)}`) => ({ content: [{ type: "tool_use", id, name, input }], stop_reason: "tool_use" });
-const responder = (text) => ({ content: [{ type: "text", text }], stop_reason: "end_turn" });
-// O resultado da ferramenta que a IA recebeu no último pedido.
-const resultado = (pedido) => JSON.parse(pedido.messages.at(-1).content.find((b) => b.type === "tool_result").content);
-
-async function subir(t, respostas = [], { semIa = false } = {}) {
-  const pasta = mkdtempSync(join(tmpdir(), "cotador-ia-"));
+async function subir(t) {
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-assist-"));
   const banco = new Banco(join(pasta, "c.db"), seed);
-  const ia = iaFalsa(respostas);
-  const env = { LOGIN_USUARIO: "chefe", LOGIN_SENHA: SENHA_ADMIN };
   const app = criarApp({
-    banco, pastaPublica: join(raiz, "public"), pastaUploads: join(pasta, "u"), pastaBackups: join(pasta, "b"), env, exigirLogin: true,
-    sistema: { versao: async () => ({}), atualizar: async () => ({}) }, ...(semIa ? {} : { clienteClaude: ia.cliente }), hoje: () => "2026-11-30",
+    banco, pastaPublica: join(raiz, "public"), pastaUploads: join(pasta, "u"), pastaBackups: join(pasta, "b"), env: { LOGIN_USUARIO: "chefe", LOGIN_SENHA: SENHA_ADMIN }, exigirLogin: true,
+    sistema: { versao: async () => ({}), atualizar: async () => ({}) }, hoje: () => "2026-11-30",
   });
   const servidor = await new Promise((ok) => { const s = app.listen(0, "127.0.0.1", () => ok(s)); });
   t.after(() => new Promise((fim) => { servidor.closeAllConnections(); servidor.close(() => { banco.fechar(); rmSync(pasta, { recursive: true, force: true }); fim(); }); }));
@@ -57,208 +37,220 @@ async function subir(t, respostas = [], { semIa = false } = {}) {
     await pedir(admin, "/api/usuarios", "POST", { login, email: `${login}@exemplo.com`, senha: "senha-do-corretor", permissoes });
     return entrar(login, "senha-do-corretor");
   };
-  const perguntar = (cookie, texto, conversaId) => pedir(cookie, "/api/assistente/mensagens", "POST", { texto, conversaId });
-  return { banco, ia, pedir, admin, criarUsuario, perguntar };
+  // Pergunta e devolve o texto da última resposta, a conversa e os itens.
+  const perguntar = async (cookie, texto, conversaId) => {
+    const r = await pedir(cookie, "/api/assistente/mensagens", "POST", { texto, conversaId });
+    const itens = r.dados?.itens ?? [];
+    return { ...r, resposta: itens.filter((i) => i.tipo === "assistente").at(-1)?.texto ?? "", acao: itens.filter((i) => i.tipo === "acao").at(-1)?.acao, itens };
+  };
+  return { banco, pedir, admin, criarUsuario, perguntar };
 }
 
 const cotacao = (extra = {}) => ({ fone: "34999990000", cliente: "Maria", tipo: "PF", idades: "", vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "plam-saude-pf", nome: "PLAM SAÚDE", enf: 1, apto: 2 }], mensagem: "Olá", ...extra });
-const contrato = (extra = {}) => ({ nome: "João", fone: "34988887777", email: "joao@exemplo.com", plano: "PLAM SAÚDE", valor: 350, ativacao: "2026-11-10", ...extra });
+const contrato = (extra = {}) => ({ nome: "João Silva", fone: "34988887777", email: "joao@exemplo.com", plano: "PLAM SAÚDE", valor: 350, ativacao: "2026-11-10", ...extra });
 
-test("sem a chave da API, o assistente avisa como configurar", async (t) => {
-  const { pedir, admin, perguntar } = await subir(t, [], { semIa: true });
-  assert.deepEqual((await pedir(admin, "/api/assistente/status")).dados, { disponivel: false, podeAgir: true });
+test("o assistente funciona sem chave da API e não usa IA externa", async (t) => {
+  const codigo = readFileSync(join(raiz, "server", "assistente.js"), "utf8");
+  assert.ok(!codigo.includes("@anthropic-ai/sdk") && !/fetch\(/.test(codigo), "o assistente não chama nada fora do cotador");
+  const { pedir, admin, perguntar } = await subir(t);
+  assert.deepEqual((await pedir(admin, "/api/assistente/status")).dados, { disponivel: true, podeAgir: true });
   const r = await perguntar(admin, "Oi");
-  assert.equal(r.status, 503);
-  assert.match(r.dados.erro, /ANTHROPIC_API_KEY/);
+  assert.equal(r.status, 200);
+  assert.match(r.resposta, /Consultas/);
 });
 
-test("a pergunta vai à IA com o manual, o usuário e as ferramentas; a consulta usa os dados reais de cada login", async (t) => {
-  const { ia, pedir, admin, criarUsuario, perguntar } = await subir(t, [usarFerramenta("buscar_cotacoes", {}), responder("Você tem **1** cotação.")]);
+test("consultas em português usam os dados reais de cada login", async (t) => {
+  const { pedir, admin, criarUsuario, perguntar } = await subir(t);
   const ana = await criarUsuario("ana");
   await pedir(admin, "/api/cotacoes", "POST", cotacao({ cliente: "Cliente do admin", fone: "34911112222" }));
   await pedir(ana, "/api/cotacoes", "POST", cotacao({ cliente: "Cliente da Ana" }));
-  const r = await perguntar(ana, "Quais são as minhas cotações?");
-  assert.equal(r.status, 200);
-  const [primeiro, segundo] = ia.pedidos;
-  assert.equal(primeiro.model, MODELO_ASSISTENTE);
-  assert.equal(primeiro.fallbacks, "default");
-  assert.deepEqual(primeiro.output_config, { effort: "medium" });
-  assert.equal(primeiro.tools.length, FERRAMENTAS.length);
-  assert.ok(primeiro.system[0].text.includes("<manual>") && primeiro.system[0].text.includes("Nova Cotação"));
-  assert.deepEqual(primeiro.system[0].cache_control, { type: "ephemeral" });
-  assert.match(primeiro.system[1].text, /Usuário: ana \(usuário\)\. Hoje é 30\/11\/2026\./);
-  // A Ana vê só a cotação dela: a do administrador não chega à IA.
-  const cotacoes = resultado(segundo);
-  assert.equal(cotacoes.total, 1);
-  assert.equal(cotacoes.itens[0].cliente, "Cliente da Ana");
-  // O raciocínio e as chamadas voltam inteiros: a conversa é só acrescentada.
-  assert.equal(primeiro.messages.length, 1);
-  assert.equal(segundo.messages[1].role, "assistant");
-  assert.deepEqual(segundo.messages[1].content.map((b) => [b.type, b.name]), [["tool_use", "buscar_cotacoes"]]);
-  assert.deepEqual(r.dados.itens.map((i) => i.tipo), ["usuario", "consulta", "assistente"]);
-  assert.equal(r.dados.itens[1].texto, "Histórico de cotações");
+  await pedir(ana, "/api/contratos", "POST", contrato({ ativacao: "2026-11-20" }));
+  await pedir(ana, "/api/contratos", "POST", contrato({ nome: "Pedro Souza", fone: "34977776666", ativacao: "2027-01-05" }));
+
+  const cot = await perguntar(ana, "Quais são as minhas cotações?");
+  assert.match(cot.resposta, /Encontrei \*\*1 cotação\*\*/);
+  assert.ok(cot.resposta.includes("Cliente da Ana") && !cot.resposta.includes("Cliente do admin"));
+  assert.deepEqual(cot.itens.map((i) => i.tipo), ["usuario", "consulta", "assistente"]);
+  assert.equal(cot.itens[1].texto, "Histórico de cotações");
+
+  const mes = await perguntar(ana, "Contratos que ativam este mês", cot.dados.conversaId);
+  assert.match(mes.resposta, /Encontrei \*\*1 contrato\*\* com ativação neste mês, somando \*\*R\$ 350,00\*\*/);
+  assert.ok(mes.resposta.includes("João Silva") && !mes.resposta.includes("Pedro Souza"));
+  const pendente = await perguntar(ana, "contratos com contato pendente");
+  assert.match(pendente.resposta, /2 contratos/);
+
+  const negociacao = await perguntar(ana, "cotações em negociação");
+  assert.match(negociacao.resposta, /Não encontrei cotações na situação Em Negociação/);
+
   // A conversa fica guardada para o próprio login, e só para ele.
   const conversas = (await pedir(ana, "/api/assistente/conversas")).dados;
-  assert.equal(conversas.length, 1);
-  assert.equal(conversas[0].titulo, "Quais são as minhas cotações?");
-  assert.equal((await pedir(admin, `/api/assistente/conversas/${r.dados.conversaId}`)).status, 404);
-  assert.equal((await pedir(ana, `/api/assistente/conversas/${r.dados.conversaId}`)).dados.itens.length, 3);
+  assert.equal(conversas.length, 3);
+  assert.equal((await pedir(admin, `/api/assistente/conversas/${cot.dados.conversaId}`)).status, 404);
+  assert.equal((await pedir(ana, `/api/assistente/conversas/${cot.dados.conversaId}`)).dados.itens.length, 6);
 });
 
-test("as ferramentas respeitam as permissões de cada tela, e sem acesso ao assistente as rotas fecham", async (t) => {
-  const { ia, pedir, criarUsuario, perguntar } = await subir(t, [
-    usarFerramenta("buscar_contratos", {}), responder("Sem acesso."),
-    usarFerramenta("buscar_planos", {}), responder("Sem acesso."),
-  ]);
+test("preço, detalhes e lista de planos", async (t) => {
+  const { admin, perguntar } = await subir(t);
+  const preco = await perguntar(admin, "Quanto custa o Sulamérica Executivo R1 PME 12 meses para 5, 6 e 7 anos?");
+  assert.ok(preco.resposta.includes("SULAMÉRICA EXECUTIVO R1 PME 12 MESES"), preco.resposta);
+  assert.ok(preco.resposta.includes("R$ 2.124,09") && preco.resposta.includes("Total com IOF") && preco.resposta.includes("R$ 2.174,64"));
+  // Sem idades, pede as idades e entende a resposta seguinte.
+  const semIdades = await perguntar(admin, "preço do Plam Saúde");
+  assert.match(semIdades.resposta, /diga as idades/);
+  const idades = await perguntar(admin, "35, 32 e 7", semIdades.dados.conversaId);
+  assert.match(idades.resposta, /PLAM SAÚDE\*\* para 3 pessoas \(35, 32, 7 anos\)/);
+  const carencias = await perguntar(admin, "carências do Plam Saúde");
+  assert.match(carencias.resposta, /\*\*Carências\*\*/);
+  assert.ok(carencias.resposta.includes("| Procedimento | Período |"));
+  const lista = await perguntar(admin, "planos CNPJ da Amil");
+  assert.ok(lista.resposta.includes("AMIL PRATA 30%") && !lista.resposta.includes("SULAMÉRICA"));
+});
+
+test("relatório e auditoria", async (t) => {
+  const { pedir, admin, perguntar } = await subir(t);
+  await pedir(admin, "/api/contratos", "POST", contrato({ email: "" }));
+  await pedir(admin, "/api/contratos", "POST", contrato({ nome: "João de novo", plano: "PLANO QUE NÃO EXISTE", valor: 20 }));
+  await pedir(admin, "/api/cotacoes", "POST", cotacao());
+  const rel = await perguntar(admin, "resumo dos contratos");
+  assert.match(rel.resposta, /Contratos: \*\*2\*\*/);
+  assert.match(rel.resposta, /Valor mensal: \*\*R\$ 370,00\*\*/);
+  const relCot = await perguntar(admin, "relatório das cotações deste mês");
+  assert.match(relCot.resposta, /Cotações: \*\*1\*\*/);
+  const aud = await perguntar(admin, "audite meus contratos");
+  for (const tipo of ["Sem e-mail do cliente", "Plano que não está no cadastro de planos", "Mesmo telefone em mais de um contrato", "Valor fora do padrão", "Plano já ativo e contato com o cliente não registrado"]) {
+    assert.ok(aud.resposta.includes(tipo), tipo);
+  }
+  assert.deepEqual(aud.itens.filter((i) => i.tipo === "consulta").map((i) => i.texto), ["Auditoria de contratos"]);
+  const geral = await perguntar(admin, "auditoria geral");
+  assert.ok(geral.resposta.includes("**Cotações**") && geral.resposta.includes("**Planos**"));
+});
+
+test("dúvidas de uso são respondidas pelo manual", async (t) => {
+  const { admin, perguntar } = await subir(t);
+  const r = await perguntar(admin, "Como cadastro um contrato?");
+  assert.match(r.resposta, /Do manual — \*\*Contratos Vendidos › Cadastrar um contrato\*\*/);
+  const resgate = await perguntar(admin, "como funciona o resgate?");
+  assert.match(resgate.resposta, /Resgate/);
+  const nada = await perguntar(admin, "como faço um bolo de cenoura?");
+  assert.match(nada.resposta, /Não encontrei isso no Manual de uso/);
+});
+
+test("ação só acontece quando o usuário confirma, pela rota de sempre, e fica registrada", async (t) => {
+  const { banco, pedir, admin, criarUsuario, perguntar } = await subir(t);
+  const ana = await criarUsuario("ana");
+  const c = (await pedir(ana, "/api/cotacoes", "POST", cotacao())).dados;
+  const r = await perguntar(ana, "coloca a cotação da Maria em negociação");
+  assert.equal(r.acao.situacao, "pendente");
+  assert.match(r.acao.resumo, /Maria .* de Enviada para Em Negociação/);
+  assert.equal(banco.obterCotacao(c.id).status, "Enviada");
+  // Outro login não confirma a ação da Ana.
+  assert.equal((await pedir(admin, `/api/assistente/acoes/${r.acao.id}/confirmar`, "POST", {})).status, 404);
+  const { requisicao } = (await pedir(ana, `/api/assistente/acoes/${r.acao.id}/confirmar`, "POST", {})).dados;
+  assert.deepEqual(requisicao, { metodo: "PATCH", url: `/api/cotacoes/${c.id}`, corpo: { status: "Em Negociação" } });
+  assert.equal((await pedir(ana, `/api/assistente/acoes/${r.acao.id}/confirmar`, "POST", {})).status, 409);
+  // A tela faz a mudança pela rota de sempre e conta como terminou.
+  assert.equal((await pedir(ana, requisicao.url, requisicao.metodo, requisicao.corpo)).status, 200);
+  assert.equal((await pedir(ana, `/api/assistente/acoes/${r.acao.id}/resultado`, "POST", { ok: true })).dados.situacao, "concluida");
+  assert.equal(banco.obterCotacao(c.id).status, "Em Negociação");
+  const conversa = (await pedir(ana, `/api/assistente/conversas/${r.dados.conversaId}`)).dados;
+  assert.equal(conversa.itens.find((i) => i.tipo === "acao").acao.situacao, "concluida");
+  assert.match(conversa.itens.at(-1).texto, /^Feito: Mudar a situação/);
+  const tipos = (await pedir(ana, "/api/assistente/registro")).dados.map((l) => l.tipo);
+  for (const tipo of ["pergunta", "consulta", "acao_proposta", "acao_confirmada", "acao_concluida"]) assert.ok(tipos.includes(tipo), tipo);
+  // Vendida não é proposta: a venda pede os dados do contrato.
+  assert.match((await perguntar(ana, "marca a cotação da Maria como vendida")).resposta, /botão \*\*Vender\*\* no Histórico/);
+});
+
+test("com vários registros com o mesmo nome, o assistente pergunta qual e entende o número", async (t) => {
+  const { banco, pedir, admin, perguntar } = await subir(t);
+  await pedir(admin, "/api/contratos", "POST", contrato());
+  const k2 = (await pedir(admin, "/api/contratos", "POST", contrato({ nome: "João Pereira", fone: "34966665555", plano: "AMIL OURO", ativacao: "2026-12-01" }))).dados;
+  const r = await perguntar(admin, "marca o contato do João como feito");
+  assert.match(r.resposta, /Encontrei 2 contratos\. Qual deles\?/);
+  assert.equal(r.acao, undefined);
+  const numero = /(\d)\. João Pereira/.exec(r.resposta)[1];
+  const escolha = await perguntar(admin, numero, r.dados.conversaId);
+  assert.match(escolha.acao.resumo, /Marcar o contato com João Pereira \(AMIL OURO/);
+  // Cancelar não muda nada.
+  assert.equal((await pedir(admin, `/api/assistente/acoes/${escolha.acao.id}/cancelar`, "POST", {})).dados.situacao, "cancelada");
+  assert.equal(banco.obterContrato(k2.id).contatoEm, null);
+});
+
+test("correção de contrato passa pela validação da tela antes de ser proposta", async (t) => {
+  const { pedir, admin, perguntar } = await subir(t);
+  await pedir(admin, "/api/contratos", "POST", contrato());
+  const invalido = await perguntar(admin, "troca o e-mail do contrato do João para isso-nao-e-email");
+  assert.match(invalido.resposta, /Não dá para fazer essa correção/);
+  assert.equal(invalido.acao, undefined);
+  const email = await perguntar(admin, "troca o e-mail do contrato do João para novo@exemplo.com");
+  assert.match(email.acao.resumo, /e-mail de joao@exemplo.com para novo@exemplo.com/);
+  const valor = await perguntar(admin, "corrige o valor do contrato do João para 412,50");
+  assert.match(valor.acao.resumo, /valor de R\$ 350,00 para R\$ 412,50/);
+  const { requisicao } = (await pedir(admin, `/api/assistente/acoes/${valor.acao.id}/confirmar`, "POST", {})).dados;
+  assert.equal(requisicao.metodo, "PUT");
+  assert.deepEqual(requisicao.corpo, { nome: "João Silva", fone: "34988887777", email: "joao@exemplo.com", plano: "PLAM SAÚDE", valor: 412.5, ativacao: "2026-11-10" });
+  const data = await perguntar(admin, "altera a ativação do contrato do João para 15/12/2026");
+  assert.match(data.acao.resumo, /ativação de 10\/11\/2026 para 15\/12\/2026/);
+});
+
+test("permissões: sem a tela, o assistente não mostra os dados; só com Alterar ele propõe ações", async (t) => {
+  const { pedir, criarUsuario, perguntar } = await subir(t);
   const semContratos = await criarUsuario("bia", { contratos: "nenhum" });
-  await perguntar(semContratos, "Meus contratos?");
-  assert.equal(resultado(ia.pedidos[1]).erro, "sem_permissao");
-  assert.equal(ia.pedidos[1].messages.at(-1).content[0].is_error, true);
-  // Sem nenhuma tela com planos, a lista de planos também fica fechada (como /api/planos).
+  assert.match((await perguntar(semContratos, "meus contratos")).resposta, /não tem acesso à tela \*\*Contratos Vendidos\*\*/);
   const semPlanos = await criarUsuario("caio", { cotacao: "nenhum", planos: "nenhum", documentos: "nenhum", contratos: "nenhum", financeiro: "nenhum" });
-  await perguntar(semPlanos, "Planos?");
-  assert.equal(resultado(ia.pedidos[3]).erro, "sem_permissao");
+  assert.match((await perguntar(semPlanos, "planos da Amil")).resposta, /não tem acesso à tela \*\*Planos e Valores\*\*/);
+  const soConsulta = await criarUsuario("eva", { assistente: "ver" });
+  await pedir(soConsulta, "/api/cotacoes", "POST", cotacao());
+  assert.match((await perguntar(soConsulta, "coloca a cotação da Maria em negociação")).resposta, /não tem permissão para o assistente fazer alterações/);
+  assert.equal((await pedir(soConsulta, "/api/assistente/status")).dados.podeAgir, false);
   const semAssistente = await criarUsuario("davi", { assistente: "nenhum" });
   for (const [rota, metodo] of [["/api/assistente/status", "GET"], ["/api/assistente/conversas", "GET"], ["/api/assistente/mensagens", "POST"], ["/api/assistente/registro", "GET"]]) {
     assert.equal((await pedir(semAssistente, rota, metodo, metodo === "POST" ? { texto: "oi" } : undefined)).status, 403, rota);
   }
 });
 
-test("ação proposta só acontece quando o usuário confirma, pela rota de sempre; depois a IA fica sabendo", async (t) => {
-  const { banco, ia, pedir, admin, criarUsuario, perguntar } = await subir(t);
-  const ana = await criarUsuario("ana");
-  const c = (await pedir(ana, "/api/cotacoes", "POST", cotacao())).dados;
-  ia.pedidos.length = 0;
-  const fila = [usarFerramenta("propor_mudar_situacao_cotacao", { cotacao_id: c.id, situacao: "Em Negociação" }, "p1"), responder("Confirme no botão.")];
-  ia.cliente.beta.messages.create = async (params) => { ia.pedidos.push(structuredClone(params)); return fila.shift() ?? responder("Ok."); };
-  const r = await perguntar(ana, "Coloca a cotação da Maria em negociação");
-  const acao = r.dados.itens.find((i) => i.tipo === "acao").acao;
-  assert.equal(acao.situacao, "pendente");
-  assert.match(acao.resumo, /de Enviada para Em Negociação/);
-  // Nada mudou ainda.
-  assert.equal(banco.obterCotacao(c.id).status, "Enviada");
-  assert.equal(resultado(ia.pedidos[1]).situacao, "aguardando_confirmacao");
-  // Outro login não confirma a ação da Ana.
-  assert.equal((await pedir(admin, `/api/assistente/acoes/${acao.id}/confirmar`, "POST", {})).status, 404);
-  const { requisicao } = (await pedir(ana, `/api/assistente/acoes/${acao.id}/confirmar`, "POST", {})).dados;
-  assert.deepEqual(requisicao, { metodo: "PATCH", url: `/api/cotacoes/${c.id}`, corpo: { status: "Em Negociação" } });
-  assert.equal((await pedir(ana, `/api/assistente/acoes/${acao.id}/confirmar`, "POST", {})).status, 409);
-  // A tela faz a mudança pela rota de sempre e conta como terminou.
-  assert.equal((await pedir(ana, requisicao.url, requisicao.metodo, requisicao.corpo)).status, 200);
-  assert.equal((await pedir(ana, `/api/assistente/acoes/${acao.id}/resultado`, "POST", { ok: true })).dados.situacao, "concluida");
-  assert.equal(banco.obterCotacao(c.id).status, "Em Negociação");
-  // Na próxima pergunta, a IA recebe o registro do sistema.
-  await perguntar(ana, "E agora?", r.dados.conversaId);
-  const ultima = ia.pedidos.at(-1).messages.at(-1).content;
-  assert.match(ultima[0].text, /^\[Registro do sistema\] O usuário confirmou e o sistema concluiu: Mudar a situação/);
-  assert.equal(ultima[1].text, "E agora?");
-  // Tudo fica registrado.
-  const tipos = (await pedir(ana, "/api/assistente/registro")).dados.map((l) => l.tipo);
-  for (const tipo of ["pergunta", "acao_proposta", "acao_confirmada", "acao_concluida"]) assert.ok(tipos.includes(tipo), tipo);
-});
-
-test("ação cancelada e proposta sem permissão", async (t) => {
-  const { banco, ia, pedir, criarUsuario, perguntar } = await subir(t);
-  const soConsulta = await criarUsuario("eva", { assistente: "ver" });
-  const k = (await pedir(soConsulta, "/api/contratos", "POST", contrato())).dados;
-  const fila = [
-    usarFerramenta("propor_marcar_contato_contrato", { contrato_id: k.id, feito: true }), responder("Não posso."),
-  ];
-  ia.cliente.beta.messages.create = async (params) => { ia.pedidos.push(structuredClone(params)); return fila.shift() ?? responder("Ok."); };
-  await perguntar(soConsulta, "Marca o contato do João");
-  assert.equal(resultado(ia.pedidos.at(-1)).erro, "sem_permissao");
-  assert.equal((await pedir(soConsulta, "/api/assistente/status")).dados.podeAgir, false);
-  // Com permissão: propõe e o usuário cancela.
-  const ana = await criarUsuario("ana");
-  const k2 = (await pedir(ana, "/api/contratos", "POST", contrato())).dados;
-  fila.push(usarFerramenta("propor_marcar_contato_contrato", { contrato_id: k2.id, feito: true }), responder("Confirme."));
-  const r = await perguntar(ana, "Marca o contato do João");
-  const acao = r.dados.itens.find((i) => i.tipo === "acao").acao;
-  assert.equal((await pedir(ana, `/api/assistente/acoes/${acao.id}/cancelar`, "POST", {})).dados.situacao, "cancelada");
-  assert.equal((await pedir(ana, `/api/assistente/acoes/${acao.id}/confirmar`, "POST", {})).status, 409);
-  assert.equal(banco.obterContrato(k2.id).contatoEm, null);
-  // A Ana não propõe nada no contrato de outro login.
-  fila.push(usarFerramenta("propor_marcar_contato_contrato", { contrato_id: k.id, feito: true }), responder("Não achei."));
-  await perguntar(ana, "Marca o contato do contrato da Eva", r.dados.conversaId);
-  assert.equal(resultado(ia.pedidos.at(-1)).erro, "nao_encontrado");
-});
-
-test("correção de contrato passa pela validação da tela antes de ser proposta", async (t) => {
-  const { ia, pedir, admin, perguntar } = await subir(t);
-  const k = (await pedir(admin, "/api/contratos", "POST", contrato())).dados;
-  const fila = [
-    usarFerramenta("propor_atualizar_contrato", { contrato_id: k.id, email: "isso-nao-e-email" }), responder("E-mail inválido."),
-    usarFerramenta("propor_atualizar_contrato", { contrato_id: k.id, valor: 412.5, email: "novo@exemplo.com" }), responder("Confirme."),
-  ];
-  ia.cliente.beta.messages.create = async (params) => { ia.pedidos.push(structuredClone(params)); return fila.shift() ?? responder("Ok."); };
-  await perguntar(admin, "Troca o e-mail do João");
-  assert.equal(resultado(ia.pedidos.at(-1)).erro, "entrada_invalida");
-  const r = await perguntar(admin, "Troca o valor e o e-mail do João");
-  const acao = r.dados.itens.find((i) => i.tipo === "acao").acao;
-  assert.match(acao.resumo, /e-mail de joao@exemplo.com para novo@exemplo.com; valor de R\$ 350,00 para R\$ 412,50/);
-  const { requisicao } = (await pedir(admin, `/api/assistente/acoes/${acao.id}/confirmar`, "POST", {})).dados;
-  assert.equal(requisicao.metodo, "PUT");
-  assert.deepEqual(requisicao.corpo, { nome: "João", fone: "34988887777", email: "novo@exemplo.com", plano: "PLAM SAÚDE", valor: 412.5, ativacao: "2026-11-10" });
-});
-
-test("auditoria, relatório e cálculo de preço usam os dados do sistema", async (t) => {
-  const { ia, pedir, admin, perguntar } = await subir(t);
-  await pedir(admin, "/api/contratos", "POST", contrato({ email: "" }));
-  await pedir(admin, "/api/contratos", "POST", contrato({ nome: "João de novo", plano: "PLANO QUE NÃO EXISTE", valor: 20 }));
-  const fila = [
-    usarFerramenta("auditar", { area: "contratos" }), responder("Feito."),
-    usarFerramenta("relatorio", { tipo: "contratos" }), responder("Feito."),
-    usarFerramenta("calcular_preco", { plano_id: "sulamerica-pme-executivo-r1-pme-12m", idades: [5, 6, 7] }), responder("Feito."),
-  ];
-  ia.cliente.beta.messages.create = async (params) => { ia.pedidos.push(structuredClone(params)); return fila.shift() ?? responder("Ok."); };
-  await perguntar(admin, "Audite meus contratos");
-  const auditoria = resultado(ia.pedidos.at(-1)).contratos;
-  assert.equal(auditoria.registrosAnalisados, 2);
-  const tipos = auditoria.problemas.map((p) => p.tipo);
-  for (const t2 of ["Sem e-mail do cliente", "Plano que não está no cadastro de planos", "Mesmo telefone em mais de um contrato", "Valor fora do padrão (até R$ 50,00 ou acima de R$ 50.000,00)", "Plano já ativo e contato com o cliente não registrado"]) {
-    assert.ok(tipos.includes(t2), t2);
-  }
-  await perguntar(admin, "Relatório de contratos");
-  const rel = resultado(ia.pedidos.at(-1));
-  assert.equal(rel.total, 2);
-  assert.equal(rel.valorMensalTotal, 370);
-  await perguntar(admin, "Preço");
-  const preco = resultado(ia.pedidos.at(-1));
-  assert.equal(preco.totalApartamento, 2124.09);
-  assert.deepEqual(preco.iof, { percentual: "2,38%", enfermaria: null, apartamento: { valor: 50.55, total: 2174.64 } });
-});
-
-test("a IA tem um limite de consultas por pergunta e responde com o que já tem", async (t) => {
-  const { ia, admin, perguntar } = await subir(t);
-  ia.cliente.beta.messages.create = async (params) => {
-    ia.pedidos.push(structuredClone(params));
-    return params.tool_choice?.type === "none" ? responder("Resumo final.") : usarFerramenta("buscar_planos", { texto: "amil" });
-  };
-  const r = await perguntar(admin, "Procura tudo");
-  assert.equal(ia.pedidos.length, 8);
-  assert.deepEqual(ia.pedidos.at(-1).tool_choice, { type: "none" });
-  assert.equal(r.dados.itens.at(-1).texto, "Resumo final.");
-});
-
-test("erro da API não perde a conversa, e conversa apagada some", async (t) => {
-  const { ia, pedir, admin, perguntar } = await subir(t);
-  ia.cliente.beta.messages.create = async () => { throw new Error("falhou"); };
+test("conversa apagada some, e pergunta grande demais é recusada", async (t) => {
+  const { pedir, admin, perguntar } = await subir(t);
   const r = await perguntar(admin, "Oi");
-  assert.equal(r.status, 500);
-  const [conversa] = (await pedir(admin, "/api/assistente/conversas")).dados;
-  assert.equal(conversa.titulo, "Oi");
-  ia.cliente.beta.messages.create = async () => responder("Olá!");
-  const r2 = await perguntar(admin, "Oi de novo", conversa.id);
-  assert.deepEqual(r2.dados.itens.map((i) => i.texto), ["Oi", "Oi de novo", "Olá!"]);
-  assert.equal((await pedir(admin, `/api/assistente/conversas/${conversa.id}`, "DELETE")).status, 204);
+  assert.equal((await pedir(admin, `/api/assistente/conversas/${r.dados.conversaId}`, "DELETE")).status, 204);
   assert.equal((await pedir(admin, "/api/assistente/conversas")).dados.length, 0);
-  assert.equal((await perguntar(admin, "x".repeat(4001))).status, 400);
+  assert.equal((await perguntar(admin, "x".repeat(2001))).status, 400);
+  assert.equal((await perguntar(admin, "   ")).status, 400);
 });
 
-test("o texto da IA vira HTML seguro: tabela, negrito e listas, sem tags nem scripts", () => {
+test("períodos e manual: as peças do interpretador", () => {
+  assert.deepEqual(periodoDoTexto("contratos deste mes", "2026-11-30"), { de: "2026-11-01", ate: "2026-11-30", nome: "neste mês" });
+  assert.deepEqual(periodoDoTexto("cotacoes do mes passado", "2026-01-15"), { de: "2025-12-01", ate: "2025-12-31", nome: "no mês passado" });
+  assert.deepEqual(periodoDoTexto("ativacoes em dezembro", "2026-11-30"), { de: "2026-12-01", ate: "2026-12-31", nome: "em dezembro de 2026" });
+  assert.deepEqual(periodoDoTexto("de 01/11/2026 a 15/11/2026", "2026-11-30"), { de: "2026-11-01", ate: "2026-11-15", nome: "de 01/11/2026 a 15/11/2026" });
+  assert.equal(periodoDoTexto("meus contratos", "2026-11-30"), null);
+  const secoes = secoesDoManual(textoDoManual(join(raiz, "public", "manual.html")));
+  assert.ok(secoes.length >= 15);
+  assert.ok(secoes.some((s) => s.titulo === "Contratos Vendidos › Cadastrar um contrato"));
+});
+
+test("o texto do assistente vira HTML seguro: tabela, negrito e listas, sem tags nem scripts", () => {
   const html = markdown("Olá **Ana** <script>alert(1)</script>\n\n| Cliente | Valor |\n|---|---|\n| <b>Maria</b> | R$ 1.234,56 |\n\n- um\n- dois");
   assert.ok(html.includes("<b>Ana</b>"));
   assert.ok(html.includes("&lt;script&gt;") && !html.includes("<script>"));
   assert.ok(html.includes("<th>Cliente</th>") && html.includes("<td>&lt;b&gt;Maria&lt;/b&gt;</td>") && html.includes("<td>R$ 1.234,56</td>"));
   assert.ok(html.includes("<ul><li>um</li><li>dois</li></ul>"));
+});
+
+test("filtros das listas: plano citado, sem e-mail, IOF, vendas do mês e preço só com a operadora", async (t) => {
+  const { pedir, admin, perguntar } = await subir(t);
+  await pedir(admin, "/api/contratos", "POST", contrato({ email: "", ativacao: "2026-11-05" }));
+  await pedir(admin, "/api/contratos", "POST", contrato({ nome: "Pedro Souza", fone: "34977776666", plano: "AMIL OURO", ativacao: "2026-11-25" }));
+  const doPlano = await perguntar(admin, "contratos do plano Amil Ouro");
+  assert.match(doPlano.resposta, /1 contrato\*\* do plano AMIL OURO/);
+  assert.ok(doPlano.resposta.includes("Pedro Souza") && !doPlano.resposta.includes("João Silva"));
+  const semEmail = await perguntar(admin, "tem algum contrato sem email?");
+  assert.match(semEmail.resposta, /1 contrato\*\* sem e-mail/);
+  assert.match((await perguntar(admin, "quantas vendas fiz este mês?")).resposta, /Resumo dos contratos neste mês[\s\S]*Contratos: \*\*2\*\*/);
+  const iof = await perguntar(admin, "quais planos tem IOF?");
+  assert.match(iof.resposta, /84 planos/);
+  const uberaba = await perguntar(admin, "planos vendidos em Uberaba");
+  assert.equal(uberaba.itens.find((i) => i.tipo === "consulta").texto, "Planos e Valores");
+  const operadora = await perguntar(admin, "preço do amil");
+  assert.match(operadora.resposta, /^Qual plano\?/);
 });

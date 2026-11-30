@@ -1,5 +1,5 @@
-// Assistente (IA): botão flutuante e janela de conversa. A tela só mostra e envia; quem conversa com a IA e
-// consulta os dados é o servidor (server/assistente.js). Ação proposta pela IA aparece com Confirmar e Cancelar:
+// Assistente: botão flutuante e janela de conversa. A tela só mostra e envia; quem entende o pedido e consulta
+// os dados é o servidor (server/assistente.js), sem IA externa. Ação proposta aparece com Confirmar e Cancelar:
 // ao confirmar, é esta tela que faz a mudança, pela mesma rota dos botões do sistema.
 import { api, avisoCentral, esc, pode, render, toast } from "./estado.js";
 import { gerarXlsx } from "./xlsx.js";
@@ -9,11 +9,12 @@ import { carregarContratos } from "./contratos.js";
 
 const ICONE = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
 const SUGESTOES = [
-  "Quais contratos ativam este mês?",
-  "Faça uma auditoria dos meus contratos",
-  "Quanto custa o Amil Prata 30% para 35, 32 e 7 anos?",
-  "Resumo das minhas cotações deste mês",
-  "Como cadastro um plano novo?",
+  "Contratos que ativam este mês",
+  "Audite meus contratos",
+  "Preço do Plam Saúde para 35, 32 e 7 anos",
+  "Resumo das cotações deste mês",
+  "Como cadastro um contrato?",
+  "O que você sabe fazer?",
 ];
 
 const A = { aberta: false, conversaId: null, itens: [], enviando: false, status: null, vendoConversas: false };
@@ -75,18 +76,15 @@ function pintar() {
   el.botao.setAttribute("aria-expanded", String(A.aberta));
   el.conversas.hidden = !A.vendoConversas;
   el.mensagens.hidden = A.vendoConversas;
-  const semChave = A.status && !A.status.disponivel;
-  el.texto.disabled = A.enviando || semChave;
-  el.enviar.disabled = A.enviando || semChave;
+  el.texto.disabled = A.enviando;
+  el.enviar.disabled = A.enviando;
   if (A.vendoConversas) return;
   // Consultas seguidas iguais aparecem uma vez só.
   const itens = A.itens.filter((it, i, l) => !(it.tipo === "consulta" && l[i - 1]?.tipo === "consulta" && l[i - 1].texto === it.texto));
   const vazio = !itens.length && !A.enviando;
-  el.mensagens.innerHTML = semChave
-    ? `<div class="assist-vazio"><p>O assistente precisa da chave da API do Claude.</p><p class="note">Coloque a chave em ANTHROPIC_API_KEY no arquivo .env (na pasta do cotador) e reinicie o cotador.</p></div>`
-    : vazio
-      ? `<div class="assist-vazio"><p>Olá! Eu consulto as suas cotações, contratos, aceites e planos, faço auditorias e relatórios e explico como usar o sistema.</p><div class="assist-sugestoes">${SUGESTOES.map((s) => `<button type="button" class="assist-sugestao">${esc(s)}</button>`).join("")}</div><p class="note">As respostas são geradas por IA: confira antes de usar com o cliente.</p></div>`
-      : itens.map(itemHtml).join("") + (A.enviando ? `<div class="assist-pensando" role="status"><span></span><span></span><span></span> Consultando o sistema…</div>` : "");
+  el.mensagens.innerHTML = vazio
+    ? `<div class="assist-vazio"><p>Olá! Eu consulto as suas cotações, contratos, aceites e planos, calculo preços, faço auditorias e relatórios e explico como usar o sistema.</p><div class="assist-sugestoes">${SUGESTOES.map((s) => `<button type="button" class="assist-sugestao">${esc(s)}</button>`).join("")}</div><p class="note">O assistente funciona aqui no cotador: nenhum dado sai do sistema. Alterações só acontecem quando você confirma.</p></div>`
+    : itens.map(itemHtml).join("") + (A.enviando ? `<div class="assist-pensando" role="status"><span></span><span></span><span></span> Consultando o sistema…</div>` : "");
   el.mensagens.scrollTop = el.mensagens.scrollHeight;
 }
 
