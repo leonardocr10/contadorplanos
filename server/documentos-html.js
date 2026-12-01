@@ -54,10 +54,14 @@ p{margin:0}
 .resumo-icone .logo-plano{display:block;height:24px;width:auto;max-width:70px;object-fit:contain}
 .resumo-plano{min-width:0}
 .rotulo{display:inline-block;padding:2px 9px;border-radius:99px;background:var(--info-bg);color:var(--marinho);font-size:11.5px;font-weight:800}
-.resumo-nome{margin-top:4px;font-size:19px;font-weight:800;color:var(--marinho);line-height:1.2;overflow-wrap:anywhere}
+.resumo-nome{margin-top:4px;font-size:19px;font-weight:800;color:var(--marinho);line-height:1.2}
+/* Uma linha por texto: o que não couber termina em reticências (o texto inteiro fica no title). */
+.uma-linha{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resumo-acom{color:var(--texto);font-size:14.5px;font-weight:600}
-.resumo-sub{color:var(--texto-2);font-size:12.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.resumo-valor{grid-column:2;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.resumo-sub{color:var(--texto-2);font-size:12.5px;line-height:1.3}
+.resumo-valor{grid-column:2;min-width:0}
+.resumo-corretor{grid-column:1/-1;min-width:0;padding-top:10px;margin-top:6px;border-top:1px solid var(--borda)}
+.mensal{white-space:nowrap}
 .mensal small{display:block;color:var(--texto-2);font-size:12.5px;font-weight:600}
 .mensal strong{font-size:22px;font-weight:800;color:var(--acao);letter-spacing:-.01em}
 .mensal strong em{font-style:normal;font-size:14px;font-weight:700}
@@ -68,7 +72,7 @@ p{margin:0}
   .resumo-icone{grid-row:auto}
   .resumo-icone.com-logo{max-width:150px;height:60px;padding:0 12px;border-radius:18px}
   .resumo-icone .logo-plano{height:34px;max-width:126px}
-  .resumo-valor{grid-column:auto;flex-direction:column;align-items:flex-start;gap:6px;padding-left:18px;border-left:1px solid var(--borda)}
+  .resumo-valor{grid-column:auto;padding-left:18px;border-left:1px solid var(--borda)}
 }
 /* progresso */
 .progresso{display:flex;align-items:center;gap:16px}
@@ -215,14 +219,14 @@ const resumo = (proposta) => {
   ${logo ? `<div class="resumo-icone com-logo">${logo}</div>` : `<div class="resumo-icone">${ICONE_PLANO}</div>`}
   <div class="resumo-plano">
     <span class="rotulo">Sua proposta</span>
-    <div class="resumo-nome">${esc(plano.nome)}</div>
-    ${proposta.acomodacao ? `<div class="resumo-acom">${esc(proposta.acomodacao)}</div>` : ""}
-    ${plano.subtitulo ? `<div class="resumo-sub">${esc(plano.subtitulo)}</div>` : ""}
+    <div class="resumo-nome uma-linha" title="${esc(plano.nome)}">${esc(plano.nome)}</div>
+    ${proposta.acomodacao ? `<div class="resumo-acom uma-linha">${esc(proposta.acomodacao)}</div>` : ""}
+    ${plano.subtitulo ? `<div class="resumo-sub uma-linha" title="${esc(plano.subtitulo)}">${esc(plano.subtitulo)}</div>` : ""}
   </div>
   <div class="resumo-valor">
     <div class="mensal"><small>Mensalidade</small><strong>${moeda(proposta.valor)}<em>/mês</em></strong></div>
-    ${nomeCorretor ? `<span class="chip-corretor" title="Seu corretor">${ICONE_PESSOA}<span>Corretor: ${esc(nomeCorretor)}</span></span>` : ""}
   </div>
+  ${nomeCorretor ? `<div class="resumo-corretor"><span class="chip-corretor" title="Corretor: ${esc(nomeCorretor)}">${ICONE_PESSOA}<span>Corretor: ${esc(nomeCorretor)}</span></span></div>` : ""}
 </section>`;
 };
 
