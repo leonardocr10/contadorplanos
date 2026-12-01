@@ -2,7 +2,7 @@
 import { brl, fmtFone, normFone, parseBRL } from "./calculo.js";
 import { $, S, api, avisoCentral, esc, pode, show, toast } from "./estado.js";
 import { linkConversaDireta, mensagemAtivacao, preencherMensagemPronta } from "./mensagem.js";
-import { mensagemProntaDoPlano } from "./mensagens-prontas.js";
+import { mensagensProntasDoPlano } from "./mensagens-prontas.js";
 import { ligarVisualizacao } from "./visor-documento.js";
 import { carregarFinanceiro } from "./financeiro.js";
 import { normalizar } from "./filtro-select.js";
@@ -108,7 +108,7 @@ function linhaDoContrato(c, dia, edita) {
     edita && edicao?.id === c.id ? formularioDeEdicao(c) : "",
     docsAbertos === c.id ? painelDeDocumentos(c, edita) : "",
     edita && mensagem?.id === c.id ? `<div class="ctr-msg" data-painel-msg>
-        <label class="label" for="ctr-msg-texto">Mensagem para ${esc(c.nome)}</label>
+        ${escolhaDaMensagem(c)}<label class="label" for="ctr-msg-texto">Mensagem para ${esc(c.nome)}</label>
         <textarea id="ctr-msg-texto" rows="8" spellcheck="true">${esc(mensagem.texto)}</textarea>
         <div class="actions">
           <button class="btn primary" data-msg-abrir>Abrir no WhatsApp</button>
@@ -197,6 +197,12 @@ function renderContratos() {
       campo.focus();
     };
     painel.querySelector("[data-msg-fechar]").onclick = () => { mensagem = null; renderContratos(); };
+    const escolha = painel.querySelector("[data-msg-grupo]");
+    if (escolha) escolha.onchange = () => {
+      mensagem.grupo = escolha.value;
+      mensagem.texto = textoOriginal(c);
+      campo.value = mensagem.texto;
+    };
   }
   box.querySelectorAll("[data-documentos]").forEach((b) => (b.onclick = () => { docsAbertos = docsAbertos === doItem(b).id ? null : doItem(b).id; renderContratos(); }));
   const docs = box.querySelector("[data-painel-docs]");
@@ -398,17 +404,28 @@ async function tirarDocumento(c, id, botao) {
   }
 }
 
-// A mensagem pronta do plano (tela Mensagens Prontas), ou o aviso de plano ativo quando o plano não tem uma.
-const textoOriginal = (c) => {
-  const pronta = mensagemProntaDoPlano(c.plano);
+// A mensagem pronta do grupo do plano (tela Mensagens Prontas), ou o aviso de plano ativo quando não há uma. O nome
+// que existe em adesão e em CNPJ pode ter duas: vale a escolhida no painel (a primeira, se nenhuma foi escolhida).
+const textoOriginal = (c, grupo = mensagem?.grupo) => {
+  const prontas = mensagensProntasDoPlano(c.plano);
+  const pronta = prontas.find((m) => m.id === grupo) ?? prontas[0];
   return pronta
-    ? preencherMensagemPronta(pronta, { cliente: c.nome, plano: c.plano, corretor: S.cor })
+    ? preencherMensagemPronta(pronta.texto, { cliente: c.nome, plano: c.plano, corretor: S.cor })
     : mensagemAtivacao({ cliente: c.nome, plano: c.plano, corretor: S.cor });
 };
 
+// Escolha entre as mensagens de adesão e de CNPJ, só quando o nome do plano tem as duas.
+function escolhaDaMensagem(c) {
+  const prontas = mensagensProntasDoPlano(c.plano);
+  if (prontas.length < 2) return "";
+  return `<div class="field ctr-msg-escolha"><label for="ctr-msg-grupo">Este plano existe em adesão e em CNPJ. Mensagem de</label>
+    <select id="ctr-msg-grupo" data-msg-grupo>${prontas.map((m) => `<option value="${esc(m.id)}"${m.id === mensagem.grupo ? " selected" : ""}>${esc(m.rotulo)}</option>`).join("")}</select></div>`;
+}
+
 // Abre (ou fecha) a mensagem do contrato para editar antes de mandar.
 function abrirMensagem(c) {
-  mensagem = mensagem?.id === c.id ? null : { id: c.id, texto: textoOriginal(c) };
+  const grupo = mensagensProntasDoPlano(c.plano)[0]?.id ?? "";
+  mensagem = mensagem?.id === c.id ? null : { id: c.id, grupo, texto: textoOriginal(c, grupo) };
   renderContratos();
   const campo = $("#ctr-msg-texto");
   if (campo) { campo.focus(); campo.setSelectionRange(0, 0); campo.scrollTop = 0; }

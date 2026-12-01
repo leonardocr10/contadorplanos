@@ -852,15 +852,18 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   /* ---------- mensagens prontas ---------- */
-  // A mensagem de cada plano vale para todos os logins. Quem usa Contratos vendidos também lê, para o WhatsApp.
+  // Cada login tem as suas mensagens; as do administrador são a padrão de quem não escreveu a sua (dono vazio).
+  // Quem usa Contratos vendidos também lê, para o WhatsApp.
+  const donoDaMensagem = (req) => (eAdmin(req) ? "" : req.usuario.id);
   app.get("/api/mensagens-prontas", (req, res) => {
     if (!pode(req, "mensagens", "ver") && !pode(req, "contratos", "ver")) return res.status(403).json({ erro: "O seu usuário não tem permissão para fazer isso." });
-    res.json(banco.mensagensProntas());
+    res.json(banco.mensagensProntas(donoDaMensagem(req)));
   });
 
-  app.put("/api/mensagens-prontas/:plano", exige("mensagens", "editar"), (req, res) => {
-    if (!banco.obterPlano(req.params.plano)) throw new ErroNaoEncontrado("Plano não encontrado.");
-    res.json(banco.salvarMensagemPronta(req.params.plano, textoOpc(req.body?.texto, "mensagem", 2000)));
+  // A mensagem é do grupo (operadora e tipo, ex.: "CNPJ|AMIL"), que precisa ter algum plano cadastrado.
+  app.put("/api/mensagens-prontas/:grupo", exige("mensagens", "editar"), (req, res) => {
+    if (!banco.mensagensProntas().some((g) => g.id === req.params.grupo)) throw new ErroNaoEncontrado("Grupo de planos não encontrado.");
+    res.json(banco.salvarMensagemPronta(donoDaMensagem(req), req.params.grupo, textoOpc(req.body?.texto, "mensagem", 2000)));
   });
 
   /* ---------- configuração e backup ---------- */

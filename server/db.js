@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { completarCarencias, linhaDoPlano, redeDaCidade } from "../public/js/calculo.js";
 import { permissoesDoUsuario } from "./permissoes.js";
 import { competenciasDevidas, somarDias, vencimentoDe } from "../public/js/mensalidade.js";
+import { grupoDaMensagem, operadoraDoPlano } from "../public/js/mensagem.js";
 
 export const STATUS = ["Enviada", "Em Negociação", "Vendida", "Negativa"];
 // Dias sem cotar até o cliente entrar no resgate: o padrão e o intervalo que o corretor pode escolher.
@@ -590,6 +591,63 @@ const MIGRACOES = [
      texto TEXT NOT NULL,
      atualizado_em TEXT NOT NULL
    );`,
+  // Mensagens prontas de cada login: a de usuario_id vazio é a padrão, do administrador, e vale para quem não
+  // escreveu a sua. As que já existiam viram a padrão.
+  (db) => {
+    if (db.prepare("PRAGMA table_info(mensagens_prontas)").all().some((c) => c.name === "usuario_id")) return;
+    db.exec(`CREATE TABLE mensagens_prontas_nova (
+       usuario_id TEXT NOT NULL DEFAULT '',
+       plano_id TEXT NOT NULL,
+       texto TEXT NOT NULL,
+       atualizado_em TEXT NOT NULL,
+       PRIMARY KEY (usuario_id, plano_id)
+     );
+     INSERT INTO mensagens_prontas_nova (usuario_id, plano_id, texto, atualizado_em) SELECT '', plano_id, texto, atualizado_em FROM mensagens_prontas;
+     DROP TABLE mensagens_prontas;
+     ALTER TABLE mensagens_prontas_nova RENAME TO mensagens_prontas;`);
+  },
+  // Mensagens prontas por grupo (CNPJ: a operadora; adesão: o nome do plano), não mais pelo id do plano. Se o mesmo
+  // login escreveu para vários planos do grupo, fica a mais recente.
+  (db) => {
+    if (db.prepare("PRAGMA table_info(mensagens_prontas)").all().some((c) => c.name === "grupo")) return;
+    const planos = new Map(db.prepare("SELECT id, nome, categoria FROM planos").all().map((p) => [p.id, p]));
+    const ficam = new Map();
+    for (const m of db.prepare("SELECT usuario_id, plano_id, texto, atualizado_em FROM mensagens_prontas ORDER BY atualizado_em").all()) {
+      const p = planos.get(m.plano_id);
+      if (!p) continue;
+      const grupo = grupoDaMensagem(p).id;
+      ficam.set(`${m.usuario_id}|${grupo}`, { ...m, grupo });
+    }
+    db.exec(`DROP TABLE mensagens_prontas;
+      CREATE TABLE mensagens_prontas (
+        usuario_id TEXT NOT NULL DEFAULT '',
+        grupo TEXT NOT NULL,
+        texto TEXT NOT NULL,
+        atualizado_em TEXT NOT NULL,
+        PRIMARY KEY (usuario_id, grupo)
+      );`);
+    const inserir = db.prepare("INSERT INTO mensagens_prontas (usuario_id, grupo, texto, atualizado_em) VALUES (?, ?, ?, ?)");
+    for (const m of ficam.values()) inserir.run(m.usuario_id, m.grupo, m.texto, m.atualizado_em);
+  },
+  // Os planos de adesão deixam de se agrupar por operadora (cada um tem a sua administradora): a mensagem que estava
+  // no grupo da operadora (ex.: "PF|HAPVIDA") passa para cada plano de adesão dela, sem trocar a que o plano já tiver.
+  (db) => {
+    const porOperadora = new Map(), nomes = new Set();
+    for (const p of db.prepare("SELECT nome, categoria FROM planos WHERE categoria = 'PF'").all()) {
+      const id = grupoDaMensagem(p).id, op = `PF|${operadoraDoPlano(p.nome)}`;
+      nomes.add(id);
+      if (!porOperadora.has(op)) porOperadora.set(op, new Set());
+      porOperadora.get(op).add(id);
+    }
+    const tirar = db.prepare("DELETE FROM mensagens_prontas WHERE usuario_id = ? AND grupo = ?");
+    const inserir = db.prepare("INSERT INTO mensagens_prontas (usuario_id, grupo, texto, atualizado_em) VALUES (?, ?, ?, ?) ON CONFLICT (usuario_id, grupo) DO NOTHING");
+    for (const m of db.prepare("SELECT usuario_id, grupo, texto, atualizado_em FROM mensagens_prontas WHERE grupo LIKE 'PF|%'").all()) {
+      // Já é de um plano (ex.: "PF|PLAMEDH", que é nome de plano e de operadora) ou de uma operadora sem plano: fica.
+      if (nomes.has(m.grupo) || !porOperadora.has(m.grupo)) continue;
+      tirar.run(m.usuario_id, m.grupo);
+      for (const id of porOperadora.get(m.grupo)) inserir.run(m.usuario_id, id, m.texto, m.atualizado_em);
+    }
+  },
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -1028,23 +1086,38 @@ export class Banco {
 
   excluirPlano(id) {
     this.db.prepare("DELETE FROM documentos_planos WHERE plano_id = ?").run(id);
-    this.db.prepare("DELETE FROM mensagens_prontas WHERE plano_id = ?").run(id);
     return this.db.prepare("DELETE FROM planos WHERE id = ?").run(id).changes > 0;
   }
 
   /* ---------- mensagens prontas ---------- */
-  // Todos os planos, na ordem de Planos e valores, cada um com a sua mensagem (vazia se não tiver).
-  mensagensProntas() {
-    const textos = new Map(this.db.prepare("SELECT plano_id, texto, atualizado_em FROM mensagens_prontas").all().map((m) => [m.plano_id, m]));
-    return this.planosResumidos().map((p) => ({ id: p.id, nome: p.nome, tipo: p.categoria, texto: textos.get(p.id)?.texto ?? "", atualizadoEm: textos.get(p.id)?.atualizado_em ?? null }));
+  // Os grupos (CNPJ: a operadora; adesão: cada plano), na ordem de Planos e valores, com os seus planos, a mensagem do login
+  // (vazia se não tiver) e a padrão do administrador (usuario_id vazio), que vale para quem não escreveu a sua.
+  // Para o administrador, as duas são a mesma. Grupo sem nenhum plano some da lista.
+  mensagensProntas(usuarioId = "") {
+    const doDono = (dono) => new Map(this.db.prepare("SELECT grupo, texto, atualizado_em FROM mensagens_prontas WHERE usuario_id = ?").all(dono).map((m) => [m.grupo, m]));
+    const minhas = doDono(usuarioId), padrao = usuarioId ? doDono("") : new Map();
+    const grupos = new Map();
+    for (const p of this.planosResumidos()) {
+      const g = grupoDaMensagem(p);
+      if (!grupos.has(g.id)) {
+        grupos.set(g.id, {
+          id: g.id, nome: g.nome, tipo: g.tipo, planos: [],
+          texto: minhas.get(g.id)?.texto ?? "", atualizadoEm: minhas.get(g.id)?.atualizado_em ?? null,
+          padrao: padrao.get(g.id)?.texto ?? "",
+        });
+      }
+      const nomes = grupos.get(g.id).planos;
+      if (!nomes.includes(p.nome)) nomes.push(p.nome);
+    }
+    return [...grupos.values()];
   }
 
-  // Texto vazio apaga a mensagem: o plano volta para a mensagem padrão.
-  salvarMensagemPronta(planoId, texto) {
-    if (!texto) this.db.prepare("DELETE FROM mensagens_prontas WHERE plano_id = ?").run(planoId);
-    else this.db.prepare(`INSERT INTO mensagens_prontas (plano_id, texto, atualizado_em) VALUES (?, ?, ?)
-      ON CONFLICT (plano_id) DO UPDATE SET texto = excluded.texto, atualizado_em = excluded.atualizado_em`).run(planoId, texto, new Date().toISOString());
-    return this.mensagensProntas().find((m) => m.id === planoId) ?? null;
+  // Texto vazio apaga a mensagem do login: o grupo volta para a padrão (ou para o aviso de plano ativo).
+  salvarMensagemPronta(usuarioId, grupo, texto) {
+    if (!texto) this.db.prepare("DELETE FROM mensagens_prontas WHERE usuario_id = ? AND grupo = ?").run(usuarioId, grupo);
+    else this.db.prepare(`INSERT INTO mensagens_prontas (usuario_id, grupo, texto, atualizado_em) VALUES (?, ?, ?, ?)
+      ON CONFLICT (usuario_id, grupo) DO UPDATE SET texto = excluded.texto, atualizado_em = excluded.atualizado_em`).run(usuarioId, grupo, texto, new Date().toISOString());
+    return this.mensagensProntas(usuarioId).find((m) => m.id === grupo) ?? null;
   }
 
   /* ---------- documentos ---------- */

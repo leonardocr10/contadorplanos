@@ -166,6 +166,18 @@ export const MENSAGEM_PRONTA_MODELO = [
   "{empresa} · {telefone}",
 ].join("\n");
 
+// A operadora é a primeira palavra do nome do plano (ex.: "AMIL OURO 30%" é da AMIL).
+export const operadoraDoPlano = (nome) => String(nome || "").trim().split(/\s+/)[0].toLocaleUpperCase("pt-BR");
+const nomeDoPlano = (nome) => String(nome || "").trim().replace(/\s+/g, " ").toLocaleUpperCase("pt-BR");
+
+// Só na tela Mensagens Prontas: os planos CNPJ se agrupam por operadora (a mensagem é a mesma para todos os planos
+// AMIL CNPJ, por exemplo). Os de adesão não, porque cada um tem a sua administradora: cada plano tem a sua mensagem.
+// O contrato guarda só o nome do plano, então os de adesão com o mesmo nome (de entidades diferentes) são um só.
+export function grupoDaMensagem({ nome, categoria }) {
+  const chave = categoria === "CNPJ" ? operadoraDoPlano(nome) : nomeDoPlano(nome);
+  return { id: `${categoria}|${chave}`, nome: chave, tipo: categoria };
+}
+
 // Troca os campos pelos dados do contrato. Campo sem dado some, sem deixar "·" ou "**" sobrando na linha
 // (ex.: "Olá, *{nome}*!" sem nome vira "Olá!").
 export function preencherMensagemPronta(texto, { cliente, plano, corretor = {} }) {

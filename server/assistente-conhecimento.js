@@ -397,13 +397,13 @@ Para começar, abra **Resgate** e clique em **Conectar meu WhatsApp**. Quem faz 
     id: "mensagens-prontas",
     fortes: [/mensage\w* pronta|texto (pronto|padrao) d[oe] plano|mensagem (do|por) plano|mensagem (de|do) (contrato|plano vendido|ativac)/],
     fracos: [/mensagem|whats|contrato/],
-    resposta: `Em **Mensagens Prontas** você cadastra a mensagem do WhatsApp de cada plano vendido:
+    resposta: `Em **Mensagens Prontas** você cadastra a mensagem do WhatsApp dos planos vendidos:
 
-1. Escolha **Pessoa física** ou **CNPJ** e clique no plano na lista.
+1. Em **Adesão (PF)**, clique no plano: cada um tem a sua mensagem. Em **CNPJ**, clique na operadora (AMIL, SULAMÉRICA…): a mensagem vale para todos os planos CNPJ dela.
 2. Escreva a mensagem (ou clique em **Usar o texto padrão como base**) e clique em **Salvar**. Abaixo aparece como o cliente vai receber.
-3. Em **Contratos Vendidos**, o **balão do WhatsApp** do contrato desse plano já abre essa mensagem.
+3. Em **Contratos Vendidos**, o **balão do WhatsApp** do contrato já abre essa mensagem.
 
-Você pode usar **{nome}** (primeiro nome do cliente), **{plano}**, **{corretor}**, **{empresa}** e **{telefone}**. Plano sem mensagem pronta usa o aviso de plano ativo; **Excluir mensagem** volta para ele.`,
+Cada usuário tem as suas; as do administrador valem como padrão para quem ainda não escreveu a sua. Você pode usar **{nome}** (primeiro nome do cliente), **{plano}**, **{corretor}**, **{empresa}** e **{telefone}**. Sem nenhuma mensagem, vale o aviso de plano ativo.`,
   },
 
   /* ----- aceites ----- */

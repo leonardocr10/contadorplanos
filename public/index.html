@@ -222,17 +222,18 @@
   <section id="v-mensagens" hidden>
     <div class="panel">
       <h2>Mensagens prontas</h2>
-      <p class="note" style="margin:0" data-edita="mensagens" hidden>Escolha o plano na lista e escreva a mensagem dele. Em <b>Contratos vendidos</b>, o botão do WhatsApp abre esta mensagem para o cliente que comprou o plano; plano sem mensagem pronta usa o aviso de plano ativo.</p>
+      <p class="note" style="margin:0" data-edita="mensagens" hidden>Em <b>Adesão (PF)</b>, cada plano tem a sua mensagem; em <b>CNPJ</b>, os planos estão agrupados por operadora, e a mensagem vale para todos os planos dela. Escolha o plano ou a operadora e escreva a sua mensagem. Cada usuário tem as suas; as do administrador valem como padrão para quem ainda não escreveu a sua. Em <b>Contratos vendidos</b>, o botão do WhatsApp abre a mensagem do plano do contrato; sem nenhuma, o aviso de plano ativo.</p>
       <p class="note" style="margin:0" data-so-ve="mensagens" hidden>Mensagens que vão pelo WhatsApp, em <b>Contratos vendidos</b>, para quem comprou cada plano. O seu usuário não altera estas mensagens.</p>
-      <div class="busca-com-limpar"><input id="msg-busca" type="text" placeholder="Buscar plano pelo nome" aria-label="Buscar plano" autocomplete="off"><button type="button" class="btn btn-limpar" data-limpa="msg-busca" title="Limpar busca" aria-label="Limpar busca" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button></div>
+      <div class="busca-com-limpar"><input id="msg-busca" type="text" placeholder="Buscar operadora ou plano" aria-label="Buscar operadora ou plano" autocomplete="off"><button type="button" class="btn btn-limpar" data-limpa="msg-busca" title="Limpar busca" aria-label="Limpar busca" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button></div>
       <div class="cat">
         <nav class="cfg-abas" id="msg-abas" aria-label="Tipo de plano"></nav>
         <div class="cat-mestre">
           <div id="msg-planos" class="cat cat-lista"></div>
           <aside class="cat-detalhe doc-detalhe msg-detalhe" aria-live="polite">
-            <p class="note" id="msg-vazio" style="margin:0">Selecione um plano na lista para ver ou escrever a mensagem dele.</p>
+            <p class="note" id="msg-vazio" style="margin:0">Selecione um plano (ou, em CNPJ, uma operadora) na lista para ver ou escrever a mensagem.</p>
             <div id="msg-plano-tela" class="doc-plano-tela" hidden>
               <div class="doc-plano-topo"><div><h3 id="msg-titulo"></h3><div class="note" id="msg-situacao"></div></div></div>
+              <details class="msg-planos-grupo" id="msg-planos-grupo"></details>
               <div data-edita="mensagens" hidden>
                 <div class="field"><label for="msg-texto">Texto da mensagem</label><textarea id="msg-texto" maxlength="2000" rows="9" spellcheck="true"></textarea></div>
                 <p class="note" style="margin:6px 0 0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{plano}</b>, <b>{corretor}</b> (o seu nome), <b>{empresa}</b> e <b>{telefone}</b>. Para negrito, escreva entre asteriscos: *texto*.</p>

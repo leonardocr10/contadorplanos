@@ -326,6 +326,12 @@ input[type=date]{padding-block:9px;cursor:pointer}
 #msg-planos .catrow{padding:2px 4px;border-radius:8px}
 #msg-planos .cat-nome{padding:6px 8px;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msg-selo{margin:0;flex:none;font-size:10.5px}
+.msg-qtd{margin-left:6px;font-size:11.5px;font-weight:500;color:var(--muted)}
+.msg-planos-grupo{font-size:13px;color:var(--muted)}
+.msg-planos-grupo summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.msg-planos-grupo p{margin:6px 0 0;line-height:1.5}
+.ctr-msg-escolha{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:4px 0 8px}
+.ctr-msg-escolha select{max-width:280px}
 #msg-texto{width:100%;resize:vertical;min-height:180px}
 .msg-detalhe .doc-msg{margin-top:0}
 .doc-so-em{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
