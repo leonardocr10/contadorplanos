@@ -1,6 +1,6 @@
 // Página pública em que o cliente que aceitou a proposta envia os documentos do plano.
 // Ele entra com o telefone e pode parar e continuar depois: cada arquivo é guardado assim que é enviado.
-import { FONTE, esc, moeda } from "./proposta-html.js";
+import { FONTE, esc, logoDoPlano, moeda } from "./proposta-html.js";
 
 export const OUTROS = "Outros documentos";
 
@@ -9,7 +9,7 @@ export const OUTROS = "Outros documentos";
 export const ETAPAS = ["Proposta", "Aceite", "Envio de documentos", "Conclusão"];
 export const etapaDosDocumentos = (concluido) => (concluido ? 4 : 3);
 
-// Paleta HubSaúde: #0B2D6B (marinho), #0D6EFD (azul), #00B5A6 (turquesa), #7CCB00 (verde), #F2F6FA (fundo).
+// Paleta: #0B2D6B (marinho), #0D6EFD (azul), #00B5A6 (turquesa), #7CCB00 (verde), #F2F6FA (fundo).
 // Sucesso, atenção e erro são tons complementares, escurecidos para manter o contraste do texto.
 const CSS = `
 ${FONTE}
@@ -36,10 +36,7 @@ svg{flex:none}
 .topo-dentro{position:relative;max-width:680px;margin:0 auto;padding:12px 16px;display:grid;grid-template-columns:44px 1fr 44px;align-items:center}
 .voltar{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--fundo);color:var(--marinho);text-decoration:none}
 .voltar:hover{background:#E6EDF6}
-.marca{justify-self:center;display:flex;align-items:center;gap:8px;text-decoration:none}
-.marca-nome{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1}
-.marca-nome b{font-weight:800;color:var(--marinho)}
-.marca-nome span{background:linear-gradient(90deg,#0B8F86,#0B6E66);-webkit-background-clip:text;background-clip:text;color:transparent}
+.topo .logo-plano{grid-column:2;justify-self:center;display:block;height:40px;width:auto;max-width:170px;object-fit:contain}
 main{width:100%;max-width:680px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:14px}
 h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em;color:var(--texto);line-height:1.15}
 h2{margin:0;font-size:16px;font-weight:800}
@@ -53,6 +50,8 @@ p{margin:0}
 /* resumo da proposta */
 .resumo{position:relative;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;background:linear-gradient(135deg,#fff 55%,#EAF7F4 85%,#EEF8DE)}
 .resumo-icone{grid-row:span 2;display:grid;place-items:center;width:60px;height:60px;border-radius:18px;background:linear-gradient(145deg,#E8F1FF,#E3F6F3)}
+.resumo-icone.com-logo{width:auto;min-width:52px;max-width:88px;height:52px;padding:0 8px;border-radius:14px;background:#fff;border:1px solid var(--borda)}
+.resumo-icone .logo-plano{display:block;height:24px;width:auto;max-width:70px;object-fit:contain}
 .resumo-plano{min-width:0}
 .rotulo{display:inline-block;padding:2px 9px;border-radius:99px;background:var(--info-bg);color:var(--marinho);font-size:11.5px;font-weight:800}
 .resumo-nome{margin-top:4px;font-size:19px;font-weight:800;color:var(--marinho);line-height:1.2;overflow-wrap:anywhere}
@@ -67,6 +66,8 @@ p{margin:0}
 @media (min-width:520px){
   .resumo{grid-template-columns:auto minmax(0,1fr) auto;padding:18px 20px}
   .resumo-icone{grid-row:auto}
+  .resumo-icone.com-logo{max-width:150px;height:60px;padding:0 12px;border-radius:18px}
+  .resumo-icone .logo-plano{height:34px;max-width:126px}
   .resumo-valor{grid-column:auto;flex-direction:column;align-items:flex-start;gap:6px;padding-left:18px;border-left:1px solid var(--borda)}
 }
 /* progresso */
@@ -168,44 +169,28 @@ input[type=tel]{display:block;width:100%;min-height:54px;margin-top:6px;padding:
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
 
-// Símbolo HubSaúde: três pessoas em volta do coração com a cruz, nas cores da marca.
-const SIMBOLO = `<svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true">
-  <defs>
-    <linearGradient id="hs-azul" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0D6EFD"/><stop offset="1" stop-color="#0B2D6B"/></linearGradient>
-    <linearGradient id="hs-coracao" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14C8F0"/><stop offset=".55" stop-color="#0D6EFD"/><stop offset="1" stop-color="#0B2D6B"/></linearGradient>
-  </defs>
-  <path d="M12.1 23.7A22 22 0 0 1 51.1 22" fill="none" stroke="url(#hs-azul)" stroke-width="7" stroke-linecap="round"/>
-  <path d="M53.7 29.2A22 22 0 0 1 28.2 54.7" fill="none" stroke="#00B5A6" stroke-width="7" stroke-linecap="round"/>
-  <path d="M24.5 53.7A22 22 0 0 1 10.8 27.3" fill="none" stroke="#7CCB00" stroke-width="7" stroke-linecap="round"/>
-  <circle cx="22.4" cy="6.4" r="5.4" fill="#0D6EFD"/>
-  <circle cx="58.6" cy="40" r="4.8" fill="#00B5A6"/>
-  <circle cx="10.6" cy="50.6" r="4.8" fill="#7CCB00"/>
-  <path d="M32 45C22 38 19 33 19 28.3 19 24.2 22 21.6 25.5 21.6c3 0 5 1.6 6.5 4 1.5-2.4 3.5-4 6.5-4 3.5 0 6.5 2.6 6.5 6.7C45 33 42 38 32 45Z" fill="url(#hs-coracao)"/>
-  <path d="M30.2 25.6h3.6v3.6h3.6v3.6h-3.6v3.6h-3.6v-3.6h-3.6v-3.6h3.6Z" fill="#fff"/>
-</svg>`;
-
 const ICONE_PLANO = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0B2D6B" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 17.5s-3.5-2-3.5-4.4A1.9 1.9 0 0 1 12 12a1.9 1.9 0 0 1 3.5 1.1c0 2.4-3.5 4.4-3.5 4.4z" fill="#00B5A6" stroke="#00B5A6"/></svg>`;
 const ICONE_PESSOA = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>`;
 const ICONE_VOLTAR = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`;
 
-const casca = (titulo, corpo, { script = false, voltar = "" } = {}) => `<!doctype html>
+// No alto, a logo da operadora do plano escolhido (a mesma da proposta).
+const casca = (titulo, corpo, { script = false, voltar = "", logo = "" } = {}) => `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#ffffff">
-<title>${esc(titulo)} · HubSaúde</title>
+<title>${esc(titulo)}</title>
 <style>${CSS}</style>
 </head>
 <body>
-<header class="topo">
+${voltar || logo ? `<header class="topo">
   <div class="topo-dentro">
-    ${voltar ? `<a class="voltar" href="${esc(voltar)}" aria-label="Voltar para a proposta">${ICONE_VOLTAR}</a>` : "<span></span>"}
-    <span class="marca" aria-label="HubSaúde">${SIMBOLO}<span class="marca-nome" aria-hidden="true"><b>Hub</b><span>Saúde</span></span></span>
-    <span></span>
+    ${voltar ? `<a class="voltar" href="${esc(voltar)}" aria-label="Voltar para a proposta">${ICONE_VOLTAR}</a>` : ""}
+    ${logo}
   </div>
-</header>
+</header>` : ""}
 <main>
 ${corpo}
 </main>
@@ -221,12 +206,13 @@ const titulo = (proposta) => `<header class="titulo">
   <p class="sub">Envie os documentos para dar continuidade à sua adesão.</p>
 </header>`;
 
-// Resumo da proposta aceita: plano, acomodação e mensalidade escolhidos pelo cliente, e quem é o corretor.
+// Resumo da proposta aceita: logo da operadora (ou o ícone, sem logo), plano, acomodação e mensalidade escolhidos pelo cliente, e quem é o corretor.
 const resumo = (proposta) => {
   const { plano, corretor } = proposta.dados;
+  const logo = logoDoPlano(plano?.nome);
   const nomeCorretor = [primeiroNome(corretor?.nome), corretor?.empresa].filter(Boolean).join(" · ");
   return `<section class="cartao resumo" aria-label="Resumo da sua proposta">
-  <div class="resumo-icone">${ICONE_PLANO}</div>
+  ${logo ? `<div class="resumo-icone com-logo">${logo}</div>` : `<div class="resumo-icone">${ICONE_PLANO}</div>`}
   <div class="resumo-plano">
     <span class="rotulo">Sua proposta</span>
     <div class="resumo-nome">${esc(plano.nome)}</div>
@@ -263,7 +249,7 @@ ${resumo(proposta)}
     <li>Pode parar quando quiser e continuar depois: o que já foi enviado fica guardado.</li>
   </ol>
 </section>
-<p class="centro"><a class="link" href="/p/${esc(proposta.token)}">Voltar para a proposta</a></p>`, { voltar: `/p/${proposta.token}` });
+<p class="centro"><a class="link" href="/p/${esc(proposta.token)}">Voltar para a proposta</a></p>`, { voltar: `/p/${proposta.token}`, logo: logoDoPlano(proposta.dados.plano?.nome) });
 }
 
 // Lista de documentos: o conteúdo é montado no navegador, a partir do estado que o servidor devolve.
@@ -273,5 +259,5 @@ ${resumo(proposta)}
 <div id="app" class="pilha" style="gap:14px" data-base="/p/${esc(proposta.token)}/documentos" data-whatsapp="${esc(whatsapp)}" data-proposta="/p/${esc(proposta.token)}">
   <p class="sub" id="carregando" role="status">Carregando os seus documentos…</p>
   <noscript><div class="aviso">Para enviar os documentos, ative o JavaScript do navegador ou fale com o seu corretor.</div></noscript>
-</div>`, { script: true, voltar: `/p/${proposta.token}` });
+</div>`, { script: true, voltar: `/p/${proposta.token}`, logo: logoDoPlano(proposta.dados.plano?.nome) });
 }

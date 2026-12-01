@@ -65,6 +65,11 @@ test("proposta aceita leva ao envio; sem aceite ou sem telefone conferido, nada 
   const entrada = await (await fetch(url + "/documentos")).text();
   assert.match(entrada, /informe o seu telefone/);
   assert.match(entrada, /mesmo número de WhatsApp/);
+  // No alto, a logo da operadora do plano (PLAM), e não a de outra marca.
+  assert.match(entrada, /<img class="logo-plano" src="\/img\/logo-plam\.png" alt="PLAM">/);
+  assert.ok(!entrada.includes("HubSaúde"));
+  assert.match(entrada, /<div class="resumo-icone com-logo"><img class="logo-plano" src="\/img\/logo-plam\.png"/);
+  assert.equal((await fetch(s.publico + "/img/logo-plam.png")).status, 200);
   // A lista de documentos e os arquivos só aparecem depois do telefone.
   assert.ok(!entrada.includes("documentos-pagina.js"));
   for (const [rota, metodo] of [["/documentos/estado", "GET"], ["/documentos/arquivos", "POST"], ["/documentos/arquivos/x", "DELETE"], ["/documentos/concluir", "POST"]]) {
