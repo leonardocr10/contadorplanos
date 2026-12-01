@@ -584,6 +584,12 @@ const MIGRACOES = [
     if (enf === p.faixas_enf && apto === p.faixas_apto) return;
     db.prepare("UPDATE planos SET faixas_enf = ?, faixas_apto = ?, atualizado_em = ? WHERE id = 'plam-total-cnpj'").run(enf, apto, new Date().toISOString());
   },
+  // Mensagens prontas: o texto do WhatsApp de cada plano vendido, usado na tela Contratos vendidos.
+  `CREATE TABLE IF NOT EXISTS mensagens_prontas (
+     plano_id TEXT PRIMARY KEY,
+     texto TEXT NOT NULL,
+     atualizado_em TEXT NOT NULL
+   );`,
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -1022,7 +1028,23 @@ export class Banco {
 
   excluirPlano(id) {
     this.db.prepare("DELETE FROM documentos_planos WHERE plano_id = ?").run(id);
+    this.db.prepare("DELETE FROM mensagens_prontas WHERE plano_id = ?").run(id);
     return this.db.prepare("DELETE FROM planos WHERE id = ?").run(id).changes > 0;
+  }
+
+  /* ---------- mensagens prontas ---------- */
+  // Todos os planos, na ordem de Planos e valores, cada um com a sua mensagem (vazia se não tiver).
+  mensagensProntas() {
+    const textos = new Map(this.db.prepare("SELECT plano_id, texto, atualizado_em FROM mensagens_prontas").all().map((m) => [m.plano_id, m]));
+    return this.planosResumidos().map((p) => ({ id: p.id, nome: p.nome, tipo: p.categoria, texto: textos.get(p.id)?.texto ?? "", atualizadoEm: textos.get(p.id)?.atualizado_em ?? null }));
+  }
+
+  // Texto vazio apaga a mensagem: o plano volta para a mensagem padrão.
+  salvarMensagemPronta(planoId, texto) {
+    if (!texto) this.db.prepare("DELETE FROM mensagens_prontas WHERE plano_id = ?").run(planoId);
+    else this.db.prepare(`INSERT INTO mensagens_prontas (plano_id, texto, atualizado_em) VALUES (?, ?, ?)
+      ON CONFLICT (plano_id) DO UPDATE SET texto = excluded.texto, atualizado_em = excluded.atualizado_em`).run(planoId, texto, new Date().toISOString());
+    return this.mensagensProntas().find((m) => m.id === planoId) ?? null;
   }
 
   /* ---------- documentos ---------- */

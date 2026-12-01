@@ -321,6 +321,13 @@ input[type=date]{padding-block:9px;cursor:pointer}
 #doc-planos{gap:4px}
 #doc-planos .catrow{padding:2px 4px;border-radius:8px}
 #doc-planos .cat-nome{padding:6px 8px;font-size:13.5px}
+/* Mensagens prontas: a mesma lista de Documentos, com o selo de quem já tem mensagem. */
+#msg-planos{gap:4px}
+#msg-planos .catrow{padding:2px 4px;border-radius:8px}
+#msg-planos .cat-nome{padding:6px 8px;font-size:13.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msg-selo{margin:0;flex:none;font-size:10.5px}
+#msg-texto{width:100%;resize:vertical;min-height:180px}
+.msg-detalhe .doc-msg{margin-top:0}
 .doc-so-em{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
 .empty{color:var(--muted);font-size:14px;text-align:center;padding:30px 10px}
 .phone .foot{padding:14px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line)}

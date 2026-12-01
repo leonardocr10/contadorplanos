@@ -256,7 +256,8 @@ test("reajuste do PLAM TOTAL: troca só os preços que ainda são os da tabela a
   const id = "plam-total-cnpj";
   const voltar = (b, enf) => {
     b.db.prepare("UPDATE planos SET faixas_enf = ?, faixas_apto = ? WHERE id = ?").run(JSON.stringify(enf), JSON.stringify(antigaApto), id);
-    b.db.exec(`PRAGMA user_version = ${b.db.prepare("PRAGMA user_version").get().user_version - 1}`);
+    // Volta para antes do reajuste (a versão 76 é a dele).
+    b.db.exec("PRAGMA user_version = 75");
     b.fechar();
     return new Banco(arq, seed);
   };

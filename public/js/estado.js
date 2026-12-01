@@ -67,7 +67,7 @@ export const toast = (texto, tipo = "aviso") => avisoCentral(texto, tipo);
 export const eAdmin = () => S.eu?.perfil === "admin";
 const ORDEM_NIVEIS = ["nenhum", "ver", "editar"];
 export const pode = (tela, minimo = "ver") => ORDEM_NIVEIS.indexOf(S.eu?.permissoes?.[tela] ?? "nenhum") >= ORDEM_NIVEIS.indexOf(minimo);
-export const VIEWS = ["cotacao", "historico", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "configuracoes", "manual"];
+export const VIEWS = ["cotacao", "historico", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "mensagens", "configuracoes", "manual"];
 // Telas que são parte de outra na permissão (os submenus do Financeiro).
 export const telaDaView = (v) => VIEW_PARA_TELA[v] ?? v;
 // Grupo do menu (Financeiro): os submenus só aparecem com o grupo aberto.

@@ -851,6 +851,18 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.status(204).end();
   });
 
+  /* ---------- mensagens prontas ---------- */
+  // A mensagem de cada plano vale para todos os logins. Quem usa Contratos vendidos também lê, para o WhatsApp.
+  app.get("/api/mensagens-prontas", (req, res) => {
+    if (!pode(req, "mensagens", "ver") && !pode(req, "contratos", "ver")) return res.status(403).json({ erro: "O seu usuário não tem permissão para fazer isso." });
+    res.json(banco.mensagensProntas());
+  });
+
+  app.put("/api/mensagens-prontas/:plano", exige("mensagens", "editar"), (req, res) => {
+    if (!banco.obterPlano(req.params.plano)) throw new ErroNaoEncontrado("Plano não encontrado.");
+    res.json(banco.salvarMensagemPronta(req.params.plano, textoOpc(req.body?.texto, "mensagem", 2000)));
+  });
+
   /* ---------- configuração e backup ---------- */
   // Nome, telefone e corretora são de cada login e vão nas propostas que ele gera.
   app.get("/api/config", (req, res) => res.json(corretorDe(req)));

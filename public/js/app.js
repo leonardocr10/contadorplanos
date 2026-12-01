@@ -4,6 +4,7 @@ import { iniciarCotacao, novaCotacao, renderCotacao } from "./cotacao.js";
 import { iniciarPlanos, renderCat } from "./planos.js";
 import { carregarHistorico, iniciarHistorico, renderHist } from "./historico.js";
 import { carregarResgate, iniciarResgate } from "./resgate.js";
+import { carregarMensagensProntas, iniciarMensagensProntas, renderMensagensProntas } from "./mensagens-prontas.js";
 import { carregarAceites, iniciarAceites, renderAceites } from "./aceites.js";
 import { carregarDocumentos, iniciarDocumentos, renderDocumentos } from "./documentos.js";
 import { atualizarPlanosDoContrato, carregarContratos, conferirDiaDosContratos, iniciarContratos } from "./contratos.js";
@@ -33,6 +34,8 @@ document.querySelectorAll(".tabs button[data-view]").forEach((b) => (b.onclick =
   show(b.dataset.view);
   if (["regras", "comissoes"].includes(b.dataset.view)) carregarFinanceiro();
   if (b.dataset.view === "resgate") carregarResgate({ comWhatsApp: true });
+  if (b.dataset.view === "contratos") carregarMensagensProntas().catch(() => {});
+  if (b.dataset.view === "mensagens") { renderMensagensProntas(); carregarMensagensProntas().catch((e) => toast(e.message, "erro")); }
 }));
 // Nova cotação recomeça do zero na hora, sem recarregar a página; planos e histórico se atualizam ao fundo.
 $("#tab-cot").onclick = async () => {
@@ -268,6 +271,7 @@ async function carregar() {
       verificarAceites(),
       carregarContratos(),
       carregarFinanceiro(),
+      carregarMensagensProntas().catch((e) => (pode("mensagens") ? toast(e.message, "erro") : null)),
     ]);
     const precisaDosPlanos = TELAS_COM_PLANOS.some((t) => pode(t));
     const [status, erroPlanos] = await Promise.all([statusP, planosP]);
@@ -301,6 +305,7 @@ iniciarCotacao();
 iniciarPlanos();
 iniciarHistorico();
 iniciarResgate();
+iniciarMensagensProntas();
 iniciarDocumentos();
 iniciarConfiguracoes();
 iniciarContratos();

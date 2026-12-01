@@ -1,7 +1,8 @@
 // Tela "Contratos vendidos": cadastro dos planos vendidos e o aviso de contato no dia da ativação.
 import { brl, fmtFone, normFone, parseBRL } from "./calculo.js";
 import { $, S, api, avisoCentral, esc, pode, show, toast } from "./estado.js";
-import { linkConversaDireta, mensagemAtivacao } from "./mensagem.js";
+import { linkConversaDireta, mensagemAtivacao, preencherMensagemPronta } from "./mensagem.js";
+import { mensagemProntaDoPlano } from "./mensagens-prontas.js";
 import { ligarVisualizacao } from "./visor-documento.js";
 import { carregarFinanceiro } from "./financeiro.js";
 import { normalizar } from "./filtro-select.js";
@@ -397,7 +398,13 @@ async function tirarDocumento(c, id, botao) {
   }
 }
 
-const textoOriginal = (c) => mensagemAtivacao({ cliente: c.nome, plano: c.plano, corretor: S.cor });
+// A mensagem pronta do plano (tela Mensagens Prontas), ou o aviso de plano ativo quando o plano não tem uma.
+const textoOriginal = (c) => {
+  const pronta = mensagemProntaDoPlano(c.plano);
+  return pronta
+    ? preencherMensagemPronta(pronta, { cliente: c.nome, plano: c.plano, corretor: S.cor })
+    : mensagemAtivacao({ cliente: c.nome, plano: c.plano, corretor: S.cor });
+};
 
 // Abre (ou fecha) a mensagem do contrato para editar antes de mandar.
 function abrirMensagem(c) {

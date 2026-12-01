@@ -153,6 +153,38 @@ export function mensagemAtivacao({ cliente, plano, corretor }) {
   return L.join("\n");
 }
 
+/* ---------- mensagens prontas ---------- */
+// Base para escrever a mensagem pronta de um plano: o mesmo aviso de plano ativo, com os campos.
+export const MENSAGEM_PRONTA_MODELO = [
+  "Olá, *{nome}*! Tudo bem? 😊",
+  "",
+  "Passando para avisar que o seu plano *{plano}* já está ativo.",
+  "",
+  "Se tiver qualquer dúvida sobre carteirinha, rede credenciada ou como usar o plano, é só me chamar por aqui.",
+  "",
+  "*{corretor}*",
+  "{empresa} · {telefone}",
+].join("\n");
+
+// Troca os campos pelos dados do contrato. Campo sem dado some, sem deixar "·" ou "**" sobrando na linha
+// (ex.: "Olá, *{nome}*!" sem nome vira "Olá!").
+export function preencherMensagemPronta(texto, { cliente, plano, corretor = {} }) {
+  const campos = {
+    nome: String(cliente || "").trim().split(/\s+/)[0] || "",
+    plano: String(plano || "").trim(),
+    corretor: String(corretor.nome || "").trim(),
+    empresa: String(corretor.empresa || "").trim(),
+    telefone: String(corretor.fone || "").trim(),
+  };
+  return String(texto || "")
+    .replace(/\{(nome|plano|corretor|empresa|telefone)\}/gi, (_, c) => campos[c.toLowerCase()])
+    .split("\n")
+    .map((l) => l.replace(/\*\*|__/g, "").replace(/^\s*·\s*|\s*·\s*$/g, "").replace(/,\s*!/g, "!").trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 const escHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 export function waHtml(t) {
