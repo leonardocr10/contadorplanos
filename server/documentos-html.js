@@ -58,7 +58,6 @@ p{margin:0}
 /* Uma linha por texto: o que não couber termina em reticências (o texto inteiro fica no title). */
 .uma-linha{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resumo-acom{color:var(--texto);font-size:14.5px;font-weight:600}
-.resumo-sub{color:var(--texto-2);font-size:12.5px;line-height:1.3}
 .resumo-valor{grid-column:2;min-width:0}
 .resumo-corretor{grid-column:1/-1;min-width:0;padding-top:10px;margin-top:6px;border-top:1px solid var(--borda)}
 .mensal{white-space:nowrap}
@@ -210,7 +209,7 @@ const titulo = (proposta) => `<header class="titulo">
   <p class="sub">Envie os documentos para dar continuidade à sua adesão.</p>
 </header>`;
 
-// Resumo da proposta aceita: logo da operadora (ou o ícone, sem logo), plano, acomodação e mensalidade escolhidos pelo cliente, e quem é o corretor.
+// Resumo da proposta aceita: logo da operadora (ou o ícone, sem logo), plano (sem o subtítulo), acomodação e mensalidade escolhidos pelo cliente, e quem é o corretor.
 const resumo = (proposta) => {
   const { plano, corretor } = proposta.dados;
   const logo = logoDoPlano(plano?.nome);
@@ -221,7 +220,6 @@ const resumo = (proposta) => {
     <span class="rotulo">Sua proposta</span>
     <div class="resumo-nome uma-linha" title="${esc(plano.nome)}">${esc(plano.nome)}</div>
     ${proposta.acomodacao ? `<div class="resumo-acom uma-linha">${esc(proposta.acomodacao)}</div>` : ""}
-    ${plano.subtitulo ? `<div class="resumo-sub uma-linha" title="${esc(plano.subtitulo)}">${esc(plano.subtitulo)}</div>` : ""}
   </div>
   <div class="resumo-valor">
     <div class="mensal"><small>Mensalidade</small><strong>${moeda(proposta.valor)}<em>/mês</em></strong></div>

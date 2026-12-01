@@ -69,6 +69,8 @@ test("proposta aceita leva ao envio; sem aceite ou sem telefone conferido, nada 
   assert.match(entrada, /<img class="logo-plano" src="\/img\/logo-plam\.png" alt="PLAM">/);
   assert.ok(!entrada.includes("HubSaúde"));
   assert.match(entrada, /<div class="resumo-icone com-logo"><img class="logo-plano" src="\/img\/logo-plam\.png"/);
+  // Abaixo da acomodação não vai o subtítulo do plano.
+  assert.ok(!entrada.includes("Plam Total Adesão"));
   assert.equal((await fetch(s.publico + "/img/logo-plam.png")).status, 200);
   // A lista de documentos e os arquivos só aparecem depois do telefone.
   assert.ok(!entrada.includes("documentos-pagina.js"));
