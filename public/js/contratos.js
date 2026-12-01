@@ -125,7 +125,7 @@ function linhaDoContrato(c, dia, edita) {
       <td><div class="grade-email">${c.email ? `<a href="mailto:${esc(c.email)}" title="${esc(c.email)}">${esc(c.email)}</a>` : `<span class="vazio" title="Sem e-mail: dá para incluir em Editar">—</span>`}</div></td>
       <td><div class="grade-plano" title="${esc(c.plano)}">${esc(c.plano)}</div></td>
       <td class="grade-valor dir">R$ ${brl(c.valor)}</td>
-      <td class="grade-data">${esc(fmtDia(c.ativacao))}</td>
+      <td class="grade-data"><span class="ctr-data" data-chave="${st.chave}" title="${esc(st.rotulo)}">${esc(fmtDia(c.ativacao))}</span></td>
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`ctr-${c.id}`, `Contrato de ${c.nome}`, paineis)}</td>
     </tr>`;
 }
