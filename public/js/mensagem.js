@@ -164,13 +164,11 @@ export function waHtml(t) {
 export const MENSAGEM_RESGATE_PADRAO = [
   "Olá, {nome}! Tudo bem? 😊",
   "",
-  "Aqui é {corretor}.",
+  "Aqui é {corretor}, especialista em planos de saúde.",
   "",
-  "Há alguns meses fizemos uma cotação do plano de saúde para você.",
+  "Há algum tempo fizemos uma cotação para você. Gostaria de saber se ainda tem interesse em contratar um plano.",
   "",
-  "Ainda tem interesse em um plano de saúde?",
-  "",
-  "Posso refazer a cotação com os valores de hoje, sem compromisso.",
+  "Posso atualizar sua cotação com os valores e condições atuais, buscando a melhor opção para você, sem compromisso!",
 ].join("\n");
 
 const primeiroNomeBonito = (nome) => {

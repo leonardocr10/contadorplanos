@@ -52,7 +52,7 @@ function evolutionFalsa({ estado = "open", semWhatsApp = [], falhar = false } = 
 test("a mensagem usa o primeiro nome do cliente, o plano e o corretor", () => {
   const texto = montarMensagem("", { cliente: "MARIANA ALVES", plano: "AMIL PRATA", corretor: "Ana Souza" });
   assert.ok(texto.startsWith("Olá, Mariana! Tudo bem? 😊"));
-  assert.equal(texto, "Olá, Mariana! Tudo bem? 😊\n\nAqui é Ana Souza.\n\nHá alguns meses fizemos uma cotação do plano de saúde para você.\n\nAinda tem interesse em um plano de saúde?\n\nPosso refazer a cotação com os valores de hoje, sem compromisso.");
+  assert.equal(texto, "Olá, Mariana! Tudo bem? 😊\n\nAqui é Ana Souza, especialista em planos de saúde.\n\nHá algum tempo fizemos uma cotação para você. Gostaria de saber se ainda tem interesse em contratar um plano.\n\nPosso atualizar sua cotação com os valores e condições atuais, buscando a melhor opção para você, sem compromisso!");
   // Quem usar {plano} no próprio texto recebe o plano cotado.
   assert.equal(montarMensagem("Cotação do {plano}", { plano: "AMIL PRATA" }), "Cotação do AMIL PRATA");
   // Sem nome, o cumprimento fica sem a vírgula solta.

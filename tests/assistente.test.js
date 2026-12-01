@@ -108,10 +108,12 @@ test("preço, detalhes e lista de planos", async (t) => {
 });
 
 test("relatório e auditoria", async (t) => {
-  const { pedir, admin, perguntar } = await subir(t);
+  const { banco, pedir, admin, perguntar } = await subir(t);
   await pedir(admin, "/api/contratos", "POST", contrato({ email: "" }));
   await pedir(admin, "/api/contratos", "POST", contrato({ nome: "João de novo", plano: "PLANO QUE NÃO EXISTE", valor: 20 }));
-  await pedir(admin, "/api/cotacoes", "POST", cotacao());
+  const cot = (await pedir(admin, "/api/cotacoes", "POST", cotacao())).dados;
+  // A cotação fica no mês do "hoje" do teste, seja qual for a data do relógio.
+  banco.db.prepare("UPDATE cotacoes SET criado_em = ? WHERE id = ?").run("2026-11-15T12:00:00.000Z", cot.id);
   const rel = await perguntar(admin, "resumo dos contratos");
   assert.match(rel.resposta, /Contratos: \*\*2\*\*/);
   assert.match(rel.resposta, /Valor mensal: \*\*R\$ 370,00\*\*/);
