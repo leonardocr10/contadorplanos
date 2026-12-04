@@ -461,3 +461,18 @@ test("cotação da operadora: tabela de preços, adesão ou CNPJ pelas vidas, es
   assert.match((await perguntar(admin, "preço da amil cnpj para 30 anos")).resposta, /^Os planos CNPJ da Amil são a partir de \d+ vidas/);
   assert.match((await perguntar(admin, "cotações deste mês")).resposta, /cotaç/);
 });
+
+// Conversa: carência de uma operadora sem o plano → pergunta qual; a resposta curta (com erro de digitação) ou o número escolhe.
+test("conversa: carência da operadora pergunta o plano e entende a resposta curta", async (t) => {
+  const { admin, perguntar } = await subir(t);
+  const pergunta = await perguntar(admin, "qual carencia do plano hapvida pf?");
+  assert.match(pergunta.resposta, /^Qual plano da Hapvida pessoa física\? Responda com o número ou parte do nome\.\n\n1\. HAPVIDA/);
+  const id = pergunta.dados.conversaId;
+  const dois = await perguntar(admin, "uebrlandia", id);
+  assert.match(dois.resposta, /^2 planos batem com "uebrlandia"\. Qual deles\?[\s\S]*1\. HAPVIDA PF UBERLÂNDIA\n2\. HAPVIDA PF UBERLÂNDIA PARCIAL/);
+  const carencia = await perguntar(admin, "1", id);
+  assert.match(carencia.resposta, /^\*\*HAPVIDA PF UBERLÂNDIA\*\* \(pessoa física\)[\s\S]*\*\*Carências\*\*/);
+  // Depois da lista de planos da operadora, o nome de um deles abre o plano.
+  const lista = await perguntar(admin, "planos da hapvida");
+  assert.match((await perguntar(admin, "nosso plano uberaba parcial", lista.dados.conversaId)).resposta, /^(\*\*HAPVIDA NOSSO PLANO UBERABA PARCIAL\*\*|\d planos batem)/);
+});

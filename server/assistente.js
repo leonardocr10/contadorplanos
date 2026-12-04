@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { FAIXAS, brl, comIof, faixaDe, lerArea, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "../public/js/calculo.js";
 import { STATUS } from "./db.js";
 import { TEMAS, conhecimentoDoPedido, temaDoPedido } from "./assistente-conhecimento.js";
-import { COM_ACENTO, criarCorretor } from "./assistente-digitacao.js";
+import { COM_ACENTO, criarCorretor, distancia } from "./assistente-digitacao.js";
 
 const MAX_TEXTO = 2000; // tamanho da pergunta
 const LINHAS_POR_TABELA = 30;
@@ -340,7 +340,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     const qtd = `**${plural(itens.length, "plano ativo", "planos ativos")}**${citada ? ` da ${operadoraDe(citada)}` : ""}`;
     if (itens.length <= 20) {
       const linhas = itens.map((p) => [p.nome, p.categoria === "CNPJ" ? "CNPJ" : "PF", p.vidasMinimas ? `a partir de ${p.vidasMinimas}` : "", p.fidelidade ? `${p.fidelidadeMeses || 12} meses` : "—", p.iof ? percentual(p.iof) : "—"]);
-      return resposta(`${qtd}:\n\n${tabela(["Plano", "Tipo", "Vidas", "Fidelidade", "IOF"], linhas)}`, { consultas: ["Planos e Valores"], contexto });
+      return resposta(`${qtd}:\n\n${tabela(["Plano", "Tipo", "Vidas", "Fidelidade", "IOF"], linhas)}`, { consultas: ["Planos e Valores"], contexto, ...(citada ? { estado: { aguardando: "plano", modo: "detalhe", detalhe: "", operadora: citada, ids: idsDe(itens) } } : {}) });
     }
     if (!citada) {
       const porOperadora = Object.values(itens.reduce((m, p) => { const o = operadoraDe(p.nome); (m[o] ??= { o, pf: 0, cnpj: 0 })[p.categoria === "CNPJ" ? "cnpj" : "pf"]++; return m; }, {}))
@@ -411,6 +411,19 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   const curto = (x, n = 45) => (x.length > n ? `${x.slice(0, n - 1).trim()}…` : x);
   const distintivo = (p) => curto(String(p.entidades || "").split("\n")[0].trim() || String(p.subtitulo || "").trim());
   const nomeDistinto = (p, todos) => (todos.filter((x) => x.nome === p.nome).length > 1 && distintivo(p) ? `${p.nome} (${distintivo(p)})` : p.nome);
+
+  // "uberlandia", "o parcial", "uebrlandia": as palavras da resposta que batem com o nome de um dos planos oferecidos.
+  const PALAVRAS_VAZIAS = /^(do|da|de|dos|das|o|a|os|as|e|no|na|um|uma|plano|planos|esse|este|essa|esta|quero|ver|qual|o de|pf|cnpj)$/;
+  function planosDaResposta(t, ids) {
+    const palavras = t.split(" ").filter((w) => w.length >= 3 && !PALAVRAS_VAZIAS.test(w));
+    if (!palavras.length || t.split(" ").length > 5) return [];
+    const ps = ids.map((id) => banco.obterPlano(id)).filter(Boolean);
+    const bate = (w, x) => x === w || (w.length >= 5 && x.length >= 5 && distancia(w, x) <= 2) || (w.length >= 4 && x.startsWith(w));
+    const pontos = ps.map((p) => ({ p, n: palavras.filter((w) => normalizar(p.nome).split(/\s+/).some((x) => bate(w, x))).length }));
+    const maior = Math.max(0, ...pontos.map((x) => x.n));
+    return maior ? pontos.filter((x) => x.n === maior).map((x) => x.p) : [];
+  }
+  const listaNumerada = (ps, comTipo) => ps.map((p, i) => `${i + 1}. ${nomeDistinto(p, ps)}${comTipo ? ` (${p.categoria === "CNPJ" ? "CNPJ" : "PF"})` : ""}`).join("\n");
 
   // Tipo pedido: "adesão/PF" ou "CNPJ". Sem ele: se algum plano CNPJ da operadora aceita as vidas (vidas mínimas de cada plano), pergunta; senão, adesão.
   const categoriaDoTexto = (t) => (/\bcnpj\b|empresa|\bpme\b|\bmei\b/.test(t) ? "CNPJ" : /adesao|\bpf\b|pessoa fisica|individual|familiar/.test(t) ? "PF" : "");
@@ -858,13 +871,19 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     // Plano pedido para as idades já ditas ("preço para 35 e 30 anos" → "qual plano?" → "Amil Prata 30%").
     if (estado.aguardando === "plano" && vePlanos(req) && !/^(como|onde|o que)\b/.test(t)) {
       const comOperadora = estado.operadora && !operadoraCitada(t) ? `${estado.operadora} ${t}` : t;
+      const escolher = (plano) => (estado.modo === "detalhe" ? verPlano(req, estado.detalhe || t, plano) : calcularPreco(req, "", plano, memoria));
       if (/^\d{1,2}$/.test(t) && estado.ids?.length) {
         const plano = banco.obterPlano(estado.ids[Number(t) - 1]);
         if (!plano) return resposta(`Escolha um número de 1 a ${estado.ids.length}.`, { estado });
-        return calcularPreco(req, "", plano, memoria);
+        return escolher(plano);
       }
-      const trocaTipo = estado.operadora && categoriaDoTexto(t) && t.split(" ").length <= 3;
+      const trocaTipo = estado.operadora && estado.modo !== "detalhe" && categoriaDoTexto(t) && t.split(" ").length <= 3;
       if (trocaTipo) return cotarOperadora(req, t, estado.operadora, memoria, categoriaDoTexto(t));
+      if (estado.ids?.length) {
+        const achados = planosDaResposta(t, estado.ids);
+        if (achados.length === 1) return escolher(achados[0]);
+        if (achados.length > 1) return resposta(`${achados.length} planos batem com "${t}". Qual deles? Responda com o número:\n\n${listaNumerada(achados, false)}`, { estado: { ...estado, ids: achados.map((p) => p.id) } });
+      }
       const ps = planosCitados(comOperadora, banco.listarPlanos().filter((p) => p.ativo !== false && (!estado.categoria || (p.categoria === "CNPJ" ? "CNPJ" : "PF") === estado.categoria)));
       if (ps.length === 1) return calcularPreco(req, t, ps[0], memoria);
       if (ps.length > 1 && ps.length <= 8) return resposta(`Encontrei ${ps.length} planos com esse nome. Responda com o número:\n\n${ps.map((p, i) => `${i + 1}. ${nomeDistinto(p, ps)} (${p.categoria === "CNPJ" ? "CNPJ" : "adesão"})`).join("\n")}`, { estado: { ...estado, ids: ps.map((p) => p.id) } });
@@ -976,6 +995,19 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       if (citados.length === 1) {
         if (tem(t, /preco|quanto|custa|valor|calcul|cotar|\bpara\b.*\d/)) return calcularPreco(req, t, citados[0], memoria);
         return verPlano(req, t, citados[0]);
+      }
+    }
+    // "Qual a carência do plano Hapvida PF?": pergunta qual plano (número ou parte do nome) e guarda o que foi perguntado.
+    if (citados.length !== 1 && vePlanos(req) && !listaDeRegistros && !/^como\b/.test(t) && /carencia|copart|\brede\b|hospita|beneficio|area de comercializ|cidades/.test(t)) {
+      const citada = operadoraCitada(t);
+      if (citada) {
+        const cat = categoriaDoTexto(t);
+        const ps = banco.listarPlanos().filter((p) => p.ativo !== false && normalizar(operadoraDe(p.nome)) === citada && (!cat || (p.categoria === "CNPJ" ? "CNPJ" : "PF") === cat)).slice(0, LINHAS_POR_TABELA);
+        if (ps.length === 1) return verPlano(req, t, ps[0]);
+        if (ps.length) {
+          return resposta(`Qual plano da ${operadoraDe(citada)}${cat === "CNPJ" ? " CNPJ" : cat ? " pessoa física" : ""}? Responda com o número ou parte do nome.\n\n${listaNumerada(ps, !cat)}`,
+            { consultas: ["Planos e Valores"], estado: { aguardando: "plano", modo: "detalhe", detalhe: t, operadora: citada, ids: ps.map((p) => p.id) } });
+        }
       }
     }
     // Preço sem o plano: "preço do Amil" (mostra os planos dela) ou "preço para 35 e 30 anos" (pergunta qual).
