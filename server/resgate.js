@@ -4,7 +4,7 @@
 
 import { LIMITE_RESGATE_PADRAO } from "./db.js";
 export {
-  DIAS_RESGATE_PADRAO as DIAS_RESGATE, DIAS_RESGATE_MIN, DIAS_RESGATE_MAX,
+  DIAS_RESGATE_MIN, DIAS_RESGATE_MAX,
   LIMITE_RESGATE_MIN, LIMITE_RESGATE_MAX, INTERVALO_RESGATE_MIN, INTERVALO_RESGATE_MAX,
 } from "./db.js";
 // Padrão de mensagens por dia de quem ainda não mudou.

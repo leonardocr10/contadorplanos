@@ -200,6 +200,16 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   // Palavras que existem de verdade no sistema não são "corrigidas": as do manual, das respostas prontas e
   // as comuns do dia a dia. Os nomes dos clientes e dos planos entram a cada pergunta.
   const COMUNS = "vejo veja quero queria preciso tenho tinha fiz fez faz falta faltam ligar liguei falei falar junto todos todas nome dele dela deles delas ainda agora antes depois sempre nunca outro outra outros outras mesmo mesma cada qual quais onde quando porque pois entao tambem somente apenas primeiro primeira segundo segunda terceiro ultimo ultima foram estao estava sera seria aquele aquela algum alguma nenhum nenhuma tudo nada isso isto aqui saber sabe sobre entre ate desde durante pelos pelas meus minhas seus suas nosso nossa fazer feita feitas feitos novo nova novos novas cadastrado cadastrada quero mostrar".split(" ");
+  // Os planos lidos uma vez por pergunta: o mesmo pedido consulta a lista várias vezes. A resposta é
+  // montada sem esperas (síncrona), então a cópia vale só até o fim dela e some logo depois.
+  let planosDaPergunta = null;
+  const planosDoBanco = () => {
+    if (!planosDaPergunta) {
+      planosDaPergunta = banco.listarPlanos();
+      queueMicrotask(() => { planosDaPergunta = null; });
+    }
+    return planosDaPergunta;
+  };
   const corretor = criarCorretor([...palavras(manual), ...TEMAS.flatMap((x) => palavras(x.resposta)), ...VAZIAS, ...COMUNS]);
   function corrigirPedido(req, texto) {
     const t = normalizar(texto);
@@ -208,7 +218,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       if (pode(req, "historico", "ver")) nomes.push(...cotacoes(req, {}).flatMap((c) => palavras(c.cliente)));
       if (pode(req, "contratos", "ver")) nomes.push(...contratos(req).flatMap((k) => palavras(k.nome)));
     } catch { /* sem nomes, só não protege os nomes */ }
-    const planos = banco.listarPlanos();
+    const planos = planosDoBanco();
     const operadoras = [...new Set(planos.map((p) => normalizar(operadoraDe(p.nome)).split(" ")[0]))];
     return corretor(t, { conhecidas: [...nomes, ...planos.flatMap((p) => palavras(p.nome))], chavesExtras: operadoras });
   }
@@ -233,7 +243,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     },
     planos(req) {
       if (!vePlanos(req)) return { erro: semAcesso("Planos e Valores") };
-      return { itens: banco.listarPlanos().filter((p) => p.ativo !== false) };
+      return { itens: planosDoBanco().filter((p) => p.ativo !== false) };
     },
   };
 
@@ -243,7 +253,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   // Um único plano citado no pedido serve de filtro das listas.
   function planoDoFiltro(req, t) {
     if (!vePlanos(req)) return null;
-    const citados = planosCitados(t, banco.listarPlanos());
+    const citados = planosCitados(t, planosDoBanco());
     return citados.length === 1 ? citados[0] : null;
   }
 
@@ -316,7 +326,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
 
   // A operadora citada no pedido ("amil", "sul america"...), entre as que têm planos cadastrados.
   function operadoraCitada(t) {
-    const operadoras = [...new Set(banco.listarPlanos().map((p) => normalizar(operadoraDe(p.nome))))];
+    const operadoras = [...new Set(planosDoBanco().map((p) => normalizar(operadoraDe(p.nome))))];
     return operadoras.find((o) => new RegExp(`\\b${o.split(" ")[0]}\\b`).test(t) || (o === "sulamerica" && /\bsul\b/.test(t))) ?? null;
   }
 
@@ -428,7 +438,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   /* ----- conversa guiada: as opções (botões) de cada resposta ----- */
   const op = (rotulo, texto = rotulo) => ({ rotulo, texto });
   const MENU = op("Menu", "menu");
-  const operadorasAtivas = () => [...new Set(banco.listarPlanos().filter((p) => p.ativo !== false).map((p) => operadoraDe(p.nome)))];
+  const operadorasAtivas = () => [...new Set(planosDoBanco().filter((p) => p.ativo !== false).map((p) => operadoraDe(p.nome)))];
   // O menu principal, pelo que o login pode usar.
   function menuPrincipal(req) {
     const o = [];
@@ -492,7 +502,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (!idades.length) return resposta(`Para cotar na **${nomeOp}**, diga as idades das pessoas, por exemplo: "35, 32 e 7 anos".`, { estado: { aguardando: "idades", operadora, categoria: categoriaPedida || categoriaDoTexto(t) } });
     const memoriaNova = { idades };
     let categoria = categoriaPedida || categoriaDoTexto(t);
-    const daOperadora = banco.listarPlanos().filter((p) => p.ativo !== false && normalizar(operadoraDe(p.nome)) === operadora);
+    const daOperadora = planosDoBanco().filter((p) => p.ativo !== false && normalizar(operadoraDe(p.nome)) === operadora);
     const cnpjs = daOperadora.filter((p) => p.categoria === "CNPJ");
     const minimoDoCnpj = (p) => p.vidasMinimas || 3; // CNPJ é a partir de 3 vidas, ou do mínimo cadastrado no plano
     const cnpjAceita = cnpjs.some((p) => minimoDoCnpj(p) <= idades.length);
@@ -559,7 +569,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     const achado = (tipo, como, registros, colunas) => { if (registros.length) problemas.push({ tipo, como, registros, colunas }); };
     const hojeIso = hoje();
     const diasAtras = (n) => { const d = new Date(`${hojeIso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-    const todosPlanos = banco.listarPlanos();
+    const todosPlanos = planosDoBanco();
     const nomesDePlanos = new Set(todosPlanos.map((p) => normalizar(p.nome)));
     const idsDePlanos = new Set(todosPlanos.map((p) => p.id));
     if (area === "cotacoes") {
@@ -864,7 +874,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (!ctx || /^(como|onde|o que|qual a diferenca|por que|porque|no sistema|na tela)\b/.test(base)) return null;
     if (/\b(muda|mude|coloca|coloque|passa|passe|marca|marque|deixa|deixe|altera|altere|troca|troque|corrige|corrija|atualiza|atualize|registra|registre|desmarca|desmarque)\b/.test(t)) return null;
     const idades = idadesDoTexto(t);
-    const planos = vePlanos(req) ? planosCitados(t, banco.listarPlanos().filter((p) => p.ativo !== false)) : [];
+    const planos = vePlanos(req) ? planosCitados(t, planosDoBanco().filter((p) => p.ativo !== false)) : [];
     const nomeCitado = /\b(?:da|do|de|dos|das)\s+([a-z][a-z ]{2,})$/.exec(t)?.[1];
     const novaEntidade = entidadeDoTexto(t);
     const temFiltro = periodo || situacaoDoTexto(t) || idades.length || planos.length || (nomeCitado && !NAO_E_NOME.test(nomeCitado))
@@ -945,7 +955,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
         if (achados.length === 1) return escolher(achados[0]);
         if (achados.length > 1) return resposta(`${achados.length} planos batem com "${t}". Qual deles? Responda com o número:\n\n${listaNumerada(achados, false)}`, { estado: { ...estado, ids: achados.map((p) => p.id) } });
       }
-      const ps = planosCitados(comOperadora, banco.listarPlanos().filter((p) => p.ativo !== false && (!estado.categoria || (p.categoria === "CNPJ" ? "CNPJ" : "PF") === estado.categoria)));
+      const ps = planosCitados(comOperadora, planosDoBanco().filter((p) => p.ativo !== false && (!estado.categoria || (p.categoria === "CNPJ" ? "CNPJ" : "PF") === estado.categoria)));
       if (ps.length === 1) return calcularPreco(req, t, ps[0], memoria);
       if (ps.length > 1 && ps.length <= 8) return resposta(`Encontrei ${ps.length} planos com esse nome. Responda com o número:\n\n${ps.map((p, i) => `${i + 1}. ${nomeDistinto(p, ps)} (${p.categoria === "CNPJ" ? "CNPJ" : "adesão"})`).join("\n")}`, { estado: { ...estado, ids: ps.map((p) => p.id) } });
       if (operadoraCitada(t) && !entidadeDoTexto(t.replace(/\bplanos?\b/, ""))) {
@@ -959,7 +969,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       return resposta(`De qual operadora?${memoria.idades?.length ? ` Uso as mesmas idades (${memoria.idades.join(", ")} anos).` : ""}`, { estado: { aguardando: "plano", modo: "preco" } });
     }
     // "E na Amil?" depois de um preço: cota a operadora com as mesmas idades.
-    const soOperadora = /^(e )?(na |no |da |do |pela |pelo )?[a-z ]{2,25}$/.test(t) && t.split(" ").length <= 4 && !/\bplanos?\b|cota[cç]oes|contrat|aceit/.test(t) && !planosCitados(t, banco.listarPlanos().filter((p) => p.ativo !== false)).length ? operadoraCitada(t) : null;
+    const soOperadora = /^(e )?(na |no |da |do |pela |pelo )?[a-z ]{2,25}$/.test(t) && t.split(" ").length <= 4 && !/\bplanos?\b|cota[cç]oes|contrat|aceit/.test(t) && !planosCitados(t, planosDoBanco().filter((p) => p.ativo !== false)).length ? operadoraCitada(t) : null;
     if (soOperadora && memoria.idades?.length && vePlanos(req)) return cotarOperadora(req, "", soOperadora, memoria, estado.categoria || "");
 
     // Resposta a uma escolha pendente ("2") ou às idades pedidas.
@@ -1052,7 +1062,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     const pedeCotacao = /\bcotacao\b|\bcotar\b|\bcota\b|orcamento|simula/.test(t) && !/\bcotacoes\b|historico|enviad|vendid|negocia|perdid|deste mes|esse mes|este mes|mes passado/.test(t)
       && (idadesDoTexto(t).length > 0 || !!operadoraCitada(t) || (/^(quero|preciso|vamos|bora|fazer|faz|faca|nova|gerar|iniciar|comecar|uma)\b/.test(t) && !/\bcomo\b/.test(t)));
     const listaDeRegistros = /contrat|cota[cç]|aceit/.test(t) && !pedeCotacao;
-    const citados = vePlanos(req) && !listaDeRegistros ? planosCitados(t, banco.listarPlanos().filter((p) => p.ativo !== false)) : [];
+    const citados = vePlanos(req) && !listaDeRegistros ? planosCitados(t, planosDoBanco().filter((p) => p.ativo !== false)) : [];
     if (citados.length && !/^como\b/.test(t)) {
       if (citados.length > 1 && citados.length <= 8 && tem(t, /preco|quanto|custa|valor|calcul|cotar|cota\b/)) {
         return resposta(`Encontrei ${citados.length} planos com esse nome. Qual deles?\n\n${citados.map((p) => `- ${p.nome}`).join("\n")}\n\nRepita o pedido com o nome completo.`);
@@ -1067,7 +1077,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       const citada = operadoraCitada(t);
       if (citada) {
         const cat = categoriaDoTexto(t);
-        const ps = banco.listarPlanos().filter((p) => p.ativo !== false && normalizar(operadoraDe(p.nome)) === citada && (!cat || (p.categoria === "CNPJ" ? "CNPJ" : "PF") === cat)).slice(0, LINHAS_POR_TABELA);
+        const ps = planosDoBanco().filter((p) => p.ativo !== false && normalizar(operadoraDe(p.nome)) === citada && (!cat || (p.categoria === "CNPJ" ? "CNPJ" : "PF") === cat)).slice(0, LINHAS_POR_TABELA);
         if (ps.length === 1) return verPlano(req, t, ps[0]);
         if (ps.length) {
           return resposta(`Qual plano da ${operadoraDe(citada)}${cat === "CNPJ" ? " CNPJ" : cat ? " pessoa física" : ""}? Responda com o número ou parte do nome.\n\n${listaNumerada(ps, !cat)}`,
