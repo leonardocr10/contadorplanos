@@ -1,5 +1,6 @@
 // Mensagem do WhatsApp no Modelo A e demais textos (funções puras).
 import { brl, comIof, lines, percentual, planPrices, redeDaCidade, totalVidas } from "./calculo.js";
+import { esc } from "./html.js";
 
 function assinatura(c) {
   const contato = [c.empresa, c.fone].filter(Boolean).join(" · ");
@@ -197,10 +198,9 @@ export function preencherMensagemPronta(texto, { cliente, plano, corretor = {} }
     .trim();
 }
 
-const escHtml = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 export function waHtml(t) {
-  return escHtml(t).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_\n]+)_/g, "$1<i>$2</i>");
+  return esc(t).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_\n]+)_/g, "$1<i>$2</i>");
 }
 
 /* ---------- resgate ---------- */

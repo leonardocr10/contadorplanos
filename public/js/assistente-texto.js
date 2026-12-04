@@ -1,6 +1,6 @@
 // Texto das respostas do assistente: um markdown simples (parágrafos, negrito, listas, títulos e tabelas).
 // Tudo é escapado antes: a resposta da IA nunca vira HTML ou script na tela.
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+import { esc } from "./html.js";
 
 const inline = (t) => esc(t)
   .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")

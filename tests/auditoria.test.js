@@ -6,6 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
+import { esc } from "../public/js/html.js";
+import { esc as escDoServidor } from "../server/proposta-html.js";
+import { markdown } from "../public/js/assistente-texto.js";
+import { waHtml } from "../public/js/mensagem.js";
+import { readFileSync, readdirSync } from "node:fs";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const seed = join(raiz, "dados", "planos.json");
@@ -77,4 +82,19 @@ test("desempenho: o assistente lê a lista de planos do banco uma vez só por pe
   // Um plano alterado aparece já na pergunta seguinte (a cópia não fica guardada entre perguntas).
   const conversa = (await pedir("/api/assistente/mensagens", "POST", { texto: "carências do plam saúde" })).corpo;
   assert.equal(conversa.itens.at(-1).tipo, "assistente");
+});
+
+test("esc: uma versão só, que protege os 5 caracteres do HTML, usada pelas telas e pelo servidor", () => {
+  assert.equal(esc(`<b a="1" b='2'>&</b>`), "&lt;b a=&quot;1&quot; b=&#39;2&#39;&gt;&amp;&lt;/b&gt;");
+  assert.equal(esc(null), "");
+  assert.equal(esc(0), "0");
+  assert.equal(escDoServidor, esc, "as páginas do servidor usam a mesma função");
+  // O assistente e as mensagens do WhatsApp também protegem o apóstrofo.
+  assert.match(markdown("D'Ávila <script>"), /D&#39;Ávila &lt;script&gt;/);
+  assert.match(waHtml("*D'Ávila* <i>"), /<b>D&#39;Ávila<\/b> &lt;i&gt;/);
+  // Nenhuma outra cópia da função escrita à mão no sistema (o xlsx.js escapa o XML da planilha, que é outro formato).
+  const copias = ["public/js", "server"].flatMap((p) => readdirSync(join(raiz, p)).filter((f) => f.endsWith(".js")).map((f) => p + "/" + f))
+    .filter((f) => f !== "public/js/html.js" && f !== "public/js/xlsx.js")
+    .filter((f) => /"&":\s*"&amp;"/.test(readFileSync(join(raiz, f), "utf8")));
+  assert.deepEqual(copias, []);
 });

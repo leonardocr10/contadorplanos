@@ -1,7 +1,8 @@
 // Estado compartilhado entre as telas, chamadas à API e pequenos utilitários de interface.
 import { VIEW_PARA_TELA } from "./telas.js";
 export const $ = (s) => document.querySelector(s);
-export const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+import { esc } from "./html.js";
+export { esc };
 
 export const S = {
   plans: [], loaded: false, dbErr: null,

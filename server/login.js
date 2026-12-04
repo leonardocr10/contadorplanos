@@ -3,13 +3,13 @@
 import express from "express";
 import { createHash, randomBytes } from "node:crypto";
 import { conferirSenha, gerarHash } from "./senhas.js";
+import { esc } from "../public/js/html.js";
 
 const DURACAO_SESSAO = 12 * 60 * 60 * 1000;
 const MAX_FALHAS = 5, ESPERA_FALHAS = 60 * 1000;
 const DURACAO_RECUPERACAO = 60 * 60 * 1000, INTERVALO_RECUPERACAO = 60 * 1000;
 const COOKIE = "cotador_sessao";
 
-const esc =(s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const resumoDoToken = (token) => createHash("sha256").update(String(token)).digest("hex");
 // Com muitas entradas, saem só as que já não valem: limpar tudo zeraria os bloqueios de quem errou a senha.
 export function podar(mapa, aindaVale, maximo = 1000) {
