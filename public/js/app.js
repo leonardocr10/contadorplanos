@@ -13,6 +13,7 @@ import { abrirItem, aplicarPerfil, avatarDoUsuario, carregarUsuarios, iniciarCon
 import { iniciarFiltroSelects } from "./filtro-select.js";
 import { iniciarBorrachas } from "./grade.js";
 import { prepararAssistente } from "./assistente.js";
+import { carregarMensalidades } from "./mensalidades.js";
 
 iniciarFiltroSelects();
 
@@ -30,12 +31,25 @@ definirRender(() => {
 /* ---------- abas ---------- */
 // Financeiro abre e fecha os submenus (Regras de pagamento e Comissões).
 $(".tabs-grupo").onclick = (e) => abrirGrupoDoMenu(e.currentTarget.getAttribute("aria-expanded") !== "true");
+// Clicar no menu (mesmo na tela que já está aberta) busca de novo os dados dela: o que outro usuário, a VPS ou o link
+// do cliente mudou aparece na hora, sem recarregar a página. Nova Cotação tem o próprio clique, logo abaixo.
+const RECARREGAR = {
+  historico: () => carregarHistorico(),
+  aceites: () => (pode("aceites") ? carregarAceites() : null),
+  planos: () => carregarPlanos().then(render),
+  documentos: () => (pode("documentos") ? carregarDocumentos() : null),
+  // As mensagens prontas só preenchem o balão do WhatsApp: se faltarem, o contrato continua aparecendo, sem aviso de erro.
+  contratos: () => Promise.all([carregarContratos(), carregarMensagensProntas().catch(() => {})]),
+  regras: () => carregarFinanceiro(),
+  comissoes: () => carregarFinanceiro(),
+  resgate: () => carregarResgate({ comWhatsApp: true }),
+  mensagens: () => { renderMensagensProntas(); return carregarMensagensProntas(); },
+  configuracoes: () => (S.eu?.perfil === "admin" ? Promise.all([carregarUsuarios(), carregarMensalidades()]) : null),
+};
+const recarregarTela = (view) => Promise.resolve(RECARREGAR[view]?.()).catch((e) => toast(e.message, "erro"));
 document.querySelectorAll(".tabs button[data-view]").forEach((b) => (b.onclick = () => {
   show(b.dataset.view);
-  if (["regras", "comissoes"].includes(b.dataset.view)) carregarFinanceiro();
-  if (b.dataset.view === "resgate") carregarResgate({ comWhatsApp: true });
-  if (b.dataset.view === "contratos") carregarMensagensProntas().catch(() => {});
-  if (b.dataset.view === "mensagens") { renderMensagensProntas(); carregarMensagensProntas().catch((e) => toast(e.message, "erro")); }
+  recarregarTela(b.dataset.view);
 }));
 // Nova cotação recomeça do zero na hora, sem recarregar a página; planos e histórico se atualizam ao fundo.
 $("#tab-cot").onclick = async () => {
