@@ -4,7 +4,7 @@ import { fmtFone } from "./calculo.js";
 import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { MENSAGEM_RESGATE_PADRAO, linkConversaDireta, waHtml } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
-import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, guardarPorPagina, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, guardarPorPagina, mesDeHoje, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
   { chave: "pendente", rotulo: "Na fila", classe: "st-neg" },
@@ -18,7 +18,7 @@ const diaHora = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { 
 
 let dados = null, erro = null, wa = null;
 const CHAVE_POR_PAGINA = "cotador.resgate.porPagina";
-let filtro = "todos", mes = "todos", pagina = 1, ordem = { campo: "cotacao", dir: "asc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
+let filtro = "todos", mes = mesDeHoje(), pagina = 1, ordem = { campo: "cotacao", dir: "asc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 const abertos = new Set();
 
 export async function carregarResgate({ comWhatsApp = false } = {}) {
@@ -210,7 +210,7 @@ export function renderResgate() {
   $("#res-count").textContent = `${todosOsItens.length} ${todosOsItens.length === 1 ? "cliente" : "clientes"}`;
   // O mês do topo é o da última cotação, como no Histórico; vale para os cards e a lista.
   mes = desenharSeletorDeMes($("#res-mes"), todosOsItens.map((r) => mesLocal(r.cotacaoEm)), mes);
-  $("#res-limpar-mes").disabled = mes === "todos";
+  $("#res-limpar-mes").disabled = mes === mesDeHoje();
   const itens = todosOsItens.filter((r) => mes === "todos" || mesLocal(r.cotacaoEm) === mes);
   const quantos = (chave) => itens.filter((r) => r.status === chave).length;
   // O texto só é trocado quando a pessoa não está editando.

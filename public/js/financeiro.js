@@ -5,7 +5,7 @@ import { $, S, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { normalizar } from "./filtro-select.js";
 import { calcularComissao, CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, parcelaDe, rotuloDoSegmento, SEGMENTOS, totalDaRegra } from "./comissao.js";
 import { gerarXlsx } from "./xlsx.js";
-import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, mesDeHoje, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 let corretoras = [], contratos = [], carregado = false, erro = null;
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -313,7 +313,6 @@ function abrirNovaCorretora() {
 /* =================== Comissões =================== */
 const CHAVE_PP_COM = "cotador.comissoes.porPagina";
 // Mês do card "Comissão prevista": começa no mês atual.
-const mesDeHoje = () => { const h = new Date(); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}`; };
 let mesPagamento = mesDeHoje();
 let buscaCom = "", filtroCom = "todos", corretoraCom = "todas", paginaCom = 1, ordemCom = { campo: "ativacao", dir: "desc" }, porPaginaCom = lerPorPagina(CHAVE_PP_COM);
 let abertoCom = null, rascunho = null;

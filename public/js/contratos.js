@@ -7,11 +7,9 @@ import { ligarVisualizacao } from "./visor-documento.js";
 import { carregarFinanceiro } from "./financeiro.js";
 import { normalizar } from "./filtro-select.js";
 import { travarFone } from "./fone.js";
-import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, lerPorPagina, mesDeHoje, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
-let contratos = [], carregados = false, erro = null, filtro = "todos", mes = "todos";
-const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-const nomeDoMes = (aaaamm) => `${MESES[Number(aaaamm.slice(5, 7)) - 1]} de ${aaaamm.slice(0, 4)}`;
+let contratos = [], carregados = false, erro = null, filtro = "todos", mes = mesDeHoje();
 // Mensagem do WhatsApp aberta para edição: { id do contrato, texto }.
 let mensagem = null;
 // Contrato com a lista de documentos aberta.
@@ -134,14 +132,9 @@ function renderContratos() {
   if (!pode("contratos")) return;
   avisar();
   const dia = hoje();
-  // Meses que têm contrato, do mais recente para o mais antigo, com a quantidade de cada um.
-  const meses = [...new Set(contratos.map((c) => c.ativacao.slice(0, 7)))].sort().reverse();
-  if (mes !== "todos" && !meses.includes(mes)) mes = "todos";
-  const selMes = $("#ctr-mes");
-  const opcoesMes = `<option value="todos" data-icone="todos">Todos os meses</option>${meses.length ? `<optgroup label="Meses">${meses.map((m) => `<option value="${m}" data-selo="${contratos.filter((c) => c.ativacao.startsWith(m)).length}">${nomeDoMes(m)}</option>`).join("")}</optgroup>` : ""}`;
-  if (selMes.dataset.opcoes !== opcoesMes) { selMes.innerHTML = opcoesMes; selMes.dataset.opcoes = opcoesMes; }
-  selMes.value = mes;
-  $("#ctr-limpar-mes").disabled = mes === "todos";
+  // Mês atual e os meses que têm contrato, com a quantidade de cada um.
+  mes = desenharSeletorDeMes($("#ctr-mes"), contratos.map((c) => c.ativacao.slice(0, 7)), mes);
+  $("#ctr-limpar-mes").disabled = mes === mesDeHoje();
   // Cards com a quantidade de cada situação, no mês escolhido no topo; clicar filtra a grade.
   const doMes = contratos.filter((c) => mes === "todos" || c.ativacao.startsWith(mes));
   const quantos = (k) => doMes.filter((c) => situacao(c, dia).chave === k).length;
@@ -491,7 +484,8 @@ async function salvar(e) {
     contratos = [novo, ...contratos];
     destaque = novo.id;
     filtro = "todos";
-    if (mes !== "todos" && !novo.ativacao.startsWith(mes)) mes = "todos";
+    // Contrato de outro mês: a grade vai para o mês da ativação dele, para ele aparecer destacado.
+    if (mes !== "todos" && !novo.ativacao.startsWith(mes)) mes = novo.ativacao.slice(0, 7);
     pagina = 1;
     avisoCentral(d.ativacao <= hoje() ? "Contrato cadastrado. O plano já está ativo: entre em contato com o cliente" : `Contrato cadastrado. No dia ${fmtDia(d.ativacao)} o sistema avisa para entrar em contato`);
     limparFormulario();

@@ -162,16 +162,25 @@ export function desenharSeletorDeDia(sel, diasDosItens, mes, atual) {
   sel.title = mes === "todos" ? "Escolha um mês para filtrar por dia" : "";
   return valido;
 }
-// Preenche o seletor de mês com os meses que têm itens (mais recente primeiro) e a quantidade de cada um.
-// Devolve o mês que continua valendo ("todos" quando o escolhido sumiu da lista).
+// "aaaa-mm" de hoje, no relógio de quem usa. Todo filtro de mês começa nele.
+export function mesDeHoje() {
+  const h = new Date();
+  return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}`;
+}
+// Preenche o seletor de mês com o mês atual (mesmo sem itens) e os meses que têm itens, do mais recente para o mais
+// antigo, com a quantidade de cada um. Devolve o mês que continua valendo (o atual quando o escolhido sumiu da lista).
+// A borracha do seletor (data-limpa) volta ao mês atual, e não a todos os meses.
 export function desenharSeletorDeMes(sel, mesesDosItens, atual) {
-  const contagem = new Map();
+  const hoje = mesDeHoje();
+  const contagem = new Map([[hoje, 0]]);
   for (const m of mesesDosItens) if (m) contagem.set(m, (contagem.get(m) ?? 0) + 1);
   const meses = [...contagem.keys()].sort().reverse();
-  const valido = atual === "todos" || contagem.has(atual) ? atual : "todos";
-  const html = `<option value="todos" data-icone="todos">Todos os meses</option>${meses.length ? `<optgroup label="Meses">${meses.map((m) => `<option value="${m}" data-selo="${contagem.get(m)}">${nomeDoMes(m)}</option>`).join("")}</optgroup>` : ""}`;
+  const valido = atual === "todos" || contagem.has(atual) ? atual : hoje;
+  const html = `<option value="todos" data-icone="todos">Todos os meses</option><optgroup label="Meses">${meses.map((m) => `<option value="${m}" data-selo="${contagem.get(m)}">${nomeDoMes(m)}${m === hoje ? " (atual)" : ""}</option>`).join("")}</optgroup>`;
   if (sel.dataset.opcoes !== html) { sel.innerHTML = html; sel.dataset.opcoes = html; }
   sel.value = valido;
+  const borracha = document.querySelector(`[data-limpa="${sel.id}"]`);
+  if (borracha) borracha.dataset.padrao = hoje;
   return valido;
 }
 

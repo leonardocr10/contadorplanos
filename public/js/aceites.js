@@ -3,7 +3,7 @@ import { brl, fmtFone } from "./calculo.js";
 import { $, S, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { copiarTexto } from "./cotacao.js";
 import { normalizar } from "./filtro-select.js";
-import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, mesLocal, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, mesDeHoje, mesLocal, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 import { carregarContratos, ehPdf, esquecerArquivo, fmtTamanho, miniaturaPronta, mostrarMiniaturas } from "./contratos.js";
 import { ligarVisualizacao } from "./visor-documento.js";
 import { linkConversaDireta, mensagemDocumentos, mensagemPropostaEnviada } from "./mensagem.js";
@@ -45,7 +45,7 @@ const SITUACOES = [
 const ORDEM_SITUACAO = Object.fromEntries(SITUACOES.map((s, i) => [s.chave, i]));
 const CHAVE_POR_PAGINA = "cotador.aceites.porPagina";
 
-let busca = "", filtroSituacao = "todos", mesAceite = "todos", pagina = 1, ordem = { campo: "aceito", dir: "desc" }, excluindo = null;
+let busca = "", filtroSituacao = "todos", mesAceite = mesDeHoje(), pagina = 1, ordem = { campo: "aceito", dir: "desc" }, excluindo = null;
 let porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
 const emailDe = (a) => a.contatoCliente?.email || "";
@@ -120,7 +120,7 @@ export function renderAceites() {
 
   // Cards com a quantidade de cada situação, no mês do aceite escolhido no topo; clicar filtra a grade.
   mesAceite = desenharSeletorDeMes($("#ace-mes"), aceites.map((a) => mesLocal(a.aceitoEm)), mesAceite);
-  $("#ace-limpar-mes").disabled = mesAceite === "todos";
+  $("#ace-limpar-mes").disabled = mesAceite === mesDeHoje();
   const doMes = doMesAceite();
   const quantos = (k) => doMes.filter((a) => situacao(a).chave === k).length;
   desenharCards($("#ace-cards"), [{ chave: "todos", rotulo: "Todos", qtd: doMes.length }, ...SITUACOES.map((s) => ({ ...s, qtd: quantos(s.chave) }))], filtroSituacao, (chave) => {
