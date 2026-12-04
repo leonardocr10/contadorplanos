@@ -351,7 +351,7 @@ test("memória da conversa: continua os filtros, guarda as idades e usa o client
   assert.match(p3.resposta, /PLAMEDH\*\* para 1 pessoa \(40 anos\)/);
   // Preço sem plano: pergunta qual e não pede as idades de novo.
   const semPlano = await perguntar(admin, "quanto custa para 30 e 28 anos?");
-  assert.match(semPlano.resposta, /^Para 2 pessoas \(30, 28 anos\), qual plano\?/);
+  assert.match(semPlano.resposta, /^Para 2 pessoas \(30, 28 anos\), qual operadora ou plano\?/);
   const escolhido = await perguntar(admin, "Plamedh", semPlano.dados.conversaId);
   assert.match(escolhido.resposta, /PLAMEDH\*\* para 2 pessoas \(30, 28 anos\)/);
   // "coloca ela em negociação": a cliente da lista anterior.
@@ -440,4 +440,24 @@ test("perguntas reais: planos vendidos são contratos, sim ou não, períodos, a
   assert.match(cidade.resposta, /^\*\*\d+ planos ativos\*\*, de \d+ operadoras:\n\n\| Operadora \| PF \| CNPJ \|/);
   assert.equal(cidade.itens[1].texto, "Planos e Valores");
   assert.match((await perguntar(admin, "planos da amil")).resposta, /^\*\*\d+ planos ativos\*\* da Amil:\n\n\*\*Pessoa física \(\d+\)\*\*: AMIL /);
+});
+
+// Cotação de uma operadora: calcula todos os planos dela; adesão até 2 vidas, a partir de 3 pergunta adesão ou CNPJ.
+test("cotação da operadora: tabela de preços, adesão ou CNPJ pelas vidas, escolha pelo número", async (t) => {
+  const { admin, perguntar } = await subir(t);
+  const sula = await perguntar(admin, "Preço do Sulamerica para duas vidas 18 e 45");
+  assert.match(sula.resposta, /^\*\*SulAmérica · adesão\*\* para 2 pessoas \(18, 45 anos\), total por mês/);
+  assert.match(sula.resposta, /\| 1 \| SULAMÉRICA DIRETO NACIONAL \(ANAPROLIE/);
+  assert.match((await perguntar(admin, "2", sula.dados.conversaId)).resposta, /\*\*SULAMÉRICA DIRETO NACIONAL\*\* para 2 pessoas \(18, 45 anos\)/);
+
+  const amil = await perguntar(admin, "quero uma cotação do plano amil para uma pessoa de 18 anos");
+  assert.match(amil.resposta, /^\*\*Amil · adesão\*\* para 1 pessoa \(18 anos\)/, "cotação não é a lista do Histórico");
+  assert.ok(!amil.itens.some((i) => i.texto === "Histórico de cotações"));
+
+  const tres = await perguntar(admin, "cotação da amil para 35, 32 e 7 anos");
+  assert.match(tres.resposta, /A cotação é \*\*adesão\*\* \(pessoa física\) ou \*\*CNPJ\*\*\?/);
+  assert.match((await perguntar(admin, "cnpj", tres.dados.conversaId)).resposta, /^\*\*Amil · CNPJ\*\* para 3 pessoas/);
+  assert.match((await perguntar(admin, "e na unimed?", tres.dados.conversaId)).resposta, /^\*\*Unimed · CNPJ\*\* para 3 pessoas/);
+  assert.match((await perguntar(admin, "preço da amil cnpj para 30 anos")).resposta, /^Os planos CNPJ da Amil são a partir de \d+ vidas/);
+  assert.match((await perguntar(admin, "cotações deste mês")).resposta, /cotaç/);
 });

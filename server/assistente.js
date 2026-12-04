@@ -407,6 +407,51 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     return resposta(`${lembrete}**${plano.nome}** para ${plural(idades.length, "pessoa", "pessoas")} (${idades.join(", ")} anos):\n\n${tabela(["Faixa", "Pessoas", "Enfermaria", "Apartamento"], linhas)}${extras ? `\n\n${extras}` : ""}\n\nPara comparar, pergunte por outro plano ("e no Amil Prata 30%?"): eu uso as mesmas idades.`, { consultas: ["Cálculo de preço"], contexto, memoria: memoriaNova });
   }
 
+  // Planos com o mesmo nome (tabelas de entidades diferentes): a entidade ou o subtítulo, curto, separa um do outro.
+  const curto = (x, n = 45) => (x.length > n ? `${x.slice(0, n - 1).trim()}…` : x);
+  const distintivo = (p) => curto(String(p.entidades || "").split("\n")[0].trim() || String(p.subtitulo || "").trim());
+  const nomeDistinto = (p, todos) => (todos.filter((x) => x.nome === p.nome).length > 1 && distintivo(p) ? `${p.nome} (${distintivo(p)})` : p.nome);
+
+  // Tipo pedido: "adesão/PF" ou "CNPJ". Sem ele: se algum plano CNPJ da operadora aceita as vidas (vidas mínimas de cada plano), pergunta; senão, adesão.
+  const categoriaDoTexto = (t) => (/\bcnpj\b|empresa|\bpme\b|\bmei\b/.test(t) ? "CNPJ" : /adesao|\bpf\b|pessoa fisica|individual|familiar/.test(t) ? "PF" : "");
+
+  // "Preço da SulAmérica para 18 e 45": o total de cada plano da operadora, do mais barato ao mais caro.
+  function cotarOperadora(req, t, operadora, memoria = {}, categoriaPedida = "") {
+    if (!vePlanos(req)) return resposta(semAcesso("Planos e Valores"));
+    const ditas = idadesDoTexto(t);
+    const idades = ditas.length ? ditas : memoria.idades ?? [];
+    const nomeOp = operadoraDe(operadora);
+    if (!idades.length) return resposta(`Para cotar na **${nomeOp}**, diga as idades das pessoas, por exemplo: "35, 32 e 7 anos".`, { estado: { aguardando: "idades", operadora, categoria: categoriaPedida || categoriaDoTexto(t) } });
+    const memoriaNova = { idades };
+    let categoria = categoriaPedida || categoriaDoTexto(t);
+    const daOperadora = banco.listarPlanos().filter((p) => p.ativo !== false && normalizar(operadoraDe(p.nome)) === operadora);
+    const cnpjs = daOperadora.filter((p) => p.categoria === "CNPJ");
+    const cnpjAceita = cnpjs.some((p) => (p.vidasMinimas || 1) <= idades.length);
+    const temAdesao = daOperadora.some((p) => p.categoria !== "CNPJ");
+    if (!categoria && !(cnpjAceita && temAdesao)) categoria = cnpjAceita ? "CNPJ" : "PF";
+    if (!categoria) {
+      return resposta(`São ${plural(idades.length, "vida", "vidas")} (${idades.join(", ")} anos). A cotação é **adesão** (pessoa física) ou **CNPJ**?`, { estado: { aguardando: "categoria", operadora }, memoria: memoriaNova });
+    }
+    const minimoCnpj = Math.min(...cnpjs.map((p) => p.vidasMinimas || 1));
+    if (categoria === "CNPJ" && cnpjs.length && !cnpjAceita) return resposta(`Os planos CNPJ da ${nomeOp} são a partir de ${plural(minimoCnpj, "vida", "vidas")}, e você passou ${plural(idades.length, "pessoa", "pessoas")}. Para ${idades.length === 1 ? "ela" : "elas"}, a cotação é por **adesão**: peça "preço da ${nomeOp} por adesão".`, { memoria: memoriaNova });
+    const vidas = Array(10).fill(0);
+    for (const i of idades) vidas[faixaDe(i)]++;
+    const planos = daOperadora.filter((p) => (p.categoria === "CNPJ" ? "CNPJ" : "PF") === categoria);
+    const comIofOuNao = (p, v) => (v == null ? null : comIof(p.iof, v)?.total ?? v);
+    const linhas = planos.map((p) => ({ p, v: planPrices(p, vidas, {}) }))
+      .filter(({ v }) => !v.minimo && !v.maximo && (v.enf != null || v.apto != null))
+      .map(({ p, v }) => ({ p, enf: comIofOuNao(p, v.enf), apto: comIofOuNao(p, v.apto) }))
+      .sort((a, b) => (a.enf ?? a.apto) - (b.enf ?? b.apto));
+    const rotuloTipo = categoria === "CNPJ" ? "CNPJ" : "adesão";
+    const estado = { aguardando: "plano", operadora, categoria, ids: linhas.slice(0, LINHAS_POR_TABELA).map((x) => x.p.id) };
+    if (!linhas.length) return resposta(`Não encontrei planos ${rotuloTipo} da ${nomeOp} com preço para ${plural(idades.length, "pessoa", "pessoas")} (${idades.join(", ")} anos).`, { consultas: ["Cálculo de preço"], memoria: memoriaNova });
+    const temIof = linhas.some((x) => x.p.iof), temTaxa = linhas.some((x) => x.p.taxa);
+    const tabelaPrecos = tabela(["#", "Plano", "Enfermaria", "Apartamento"], linhas.slice(0, LINHAS_POR_TABELA).map((x, i) => [i + 1, nomeDistinto(x.p, linhas.map((y) => y.p)), x.enf != null ? moeda(x.enf) : "—", x.apto != null ? moeda(x.apto) : "—"]));
+    const notas = [temIof && "Valores já com IOF.", temTaxa && "Alguns planos cobram taxa associativa à parte.", linhas.length > LINHAS_POR_TABELA && `Mostrei os ${LINHAS_POR_TABELA} mais baratos de ${linhas.length}.`].filter(Boolean).join(" ");
+    const outro = categoria === "PF" && cnpjAceita ? ' Para CNPJ, diga "cnpj".' : categoria === "CNPJ" && temAdesao ? ' Para adesão, diga "adesão".' : "";
+    return resposta(`**${nomeOp} · ${rotuloTipo}** para ${plural(idades.length, "pessoa", "pessoas")} (${idades.join(", ")} anos), total por mês, do mais barato ao mais caro:\n\n${tabelaPrecos}${notas ? `\n\n${notas}` : ""}\n\nPara ver um plano faixa a faixa, responda com o número ou o nome dele.${outro}`, { consultas: ["Cálculo de preço"], estado, memoria: memoriaNova });
+  }
+
   /* ----- relatórios ----- */
   function relatorio(req, t, periodo) {
     const entidade = entidadeDoRelatorio(t);
@@ -813,14 +858,26 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     // Plano pedido para as idades já ditas ("preço para 35 e 30 anos" → "qual plano?" → "Amil Prata 30%").
     if (estado.aguardando === "plano" && vePlanos(req) && !/^(como|onde|o que)\b/.test(t)) {
       const comOperadora = estado.operadora && !operadoraCitada(t) ? `${estado.operadora} ${t}` : t;
-      const ps = planosCitados(comOperadora, banco.listarPlanos().filter((p) => p.ativo !== false));
+      if (/^\d{1,2}$/.test(t) && estado.ids?.length) {
+        const plano = banco.obterPlano(estado.ids[Number(t) - 1]);
+        if (!plano) return resposta(`Escolha um número de 1 a ${estado.ids.length}.`, { estado });
+        return calcularPreco(req, "", plano, memoria);
+      }
+      const trocaTipo = estado.operadora && categoriaDoTexto(t) && t.split(" ").length <= 3;
+      if (trocaTipo) return cotarOperadora(req, t, estado.operadora, memoria, categoriaDoTexto(t));
+      const ps = planosCitados(comOperadora, banco.listarPlanos().filter((p) => p.ativo !== false && (!estado.categoria || (p.categoria === "CNPJ" ? "CNPJ" : "PF") === estado.categoria)));
       if (ps.length === 1) return calcularPreco(req, t, ps[0], memoria);
-      if (ps.length > 1 && ps.length <= 8) return resposta(`Encontrei ${ps.length} planos com esse nome. Qual deles?\n\n${ps.map((p) => `- ${p.nome}`).join("\n")}`, { estado });
+      if (ps.length > 1 && ps.length <= 8) return resposta(`Encontrei ${ps.length} planos com esse nome. Responda com o número:\n\n${ps.map((p, i) => `${i + 1}. ${nomeDistinto(p, ps)} (${p.categoria === "CNPJ" ? "CNPJ" : "adesão"})`).join("\n")}`, { estado: { ...estado, ids: ps.map((p) => p.id) } });
       if (operadoraCitada(t) && !entidadeDoTexto(t.replace(/\bplanos?\b/, ""))) {
+        if (memoria.idades?.length || idadesDoTexto(t).length) return cotarOperadora(req, t, operadoraCitada(t), memoria, categoriaDoTexto(t) || estado.categoria || "");
         const lista = listarPlanos(req, t);
         return resposta(`Qual destes? Responda com o nome do plano.\n\n${lista.texto}`, { consultas: lista.consultas, estado });
       }
     }
+
+    // "E na Amil?" depois de um preço: cota a operadora com as mesmas idades.
+    const soOperadora = /^(e )?(na |no |da |do |pela |pelo )?[a-z ]{2,25}$/.test(t) && t.split(" ").length <= 4 && !/\bplanos?\b|cota[cç]oes|contrat|aceit/.test(t) && !planosCitados(t, banco.listarPlanos().filter((p) => p.ativo !== false)).length ? operadoraCitada(t) : null;
+    if (soOperadora && memoria.idades?.length && vePlanos(req)) return cotarOperadora(req, "", soOperadora, memoria, estado.categoria || "");
 
     // Resposta a uma escolha pendente ("2") ou às idades pedidas.
     if (estado.aguardando === "escolha" && /^\d{1,2}$/.test(t)) {
@@ -831,6 +888,8 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       if (p.tipo === "contato") return acaoContato(req, conversa, p.texto, id);
       if (p.tipo === "contrato") return acaoAtualizarContrato(req, conversa, p.texto, p.original, id, p.campo, p.valor);
     }
+    if (estado.aguardando === "categoria" && categoriaDoTexto(t)) return cotarOperadora(req, "", estado.operadora, memoria, categoriaDoTexto(t));
+    if (estado.aguardando === "idades" && estado.operadora && idadesDoTexto(`para ${t}`).length) return cotarOperadora(req, `para ${t}`, estado.operadora, {}, estado.categoria || categoriaDoTexto(t));
     if (estado.aguardando === "idades" && idadesDoTexto(`para ${t}`).length && !entidadeDoTexto(t)) {
       const plano = banco.obterPlano(estado.planoId);
       if (plano) return calcularPreco(req, `para ${t}`, plano);
@@ -906,7 +965,9 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     }
 
     // Planos: preço, detalhes ou lista. Pedido de contratos, cotações ou aceites usa o plano só como filtro da lista.
-    const listaDeRegistros = /contrat|cota[cç]|aceit/.test(t);
+    const pedeCotacao = /\bcotacao\b|\bcotar\b|\bcota\b|orcamento|simula/.test(t) && !/\bcotacoes\b|historico|enviad|vendid|negocia|perdid|deste mes|esse mes|este mes|mes passado/.test(t)
+      && (idadesDoTexto(t).length > 0 || !!operadoraCitada(t));
+    const listaDeRegistros = /contrat|cota[cç]|aceit/.test(t) && !pedeCotacao;
     const citados = vePlanos(req) && !listaDeRegistros ? planosCitados(t, banco.listarPlanos().filter((p) => p.ativo !== false)) : [];
     if (citados.length && !/^como\b/.test(t)) {
       if (citados.length > 1 && citados.length <= 8 && tem(t, /preco|quanto|custa|valor|calcul|cotar|cota\b/)) {
@@ -919,17 +980,18 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     }
     // Preço sem o plano: "preço do Amil" (mostra os planos dela) ou "preço para 35 e 30 anos" (pergunta qual).
     // As idades ditas ficam guardadas para a resposta.
-    const pedePreco = tem(t, /preco|quanto custa|quanto fica|quanto sai|valor do|valor de|calcul|cotar/);
+    const pedePreco = pedeCotacao || tem(t, /preco|quanto custa|quanto fica|quanto sai|valor do|valor de|calcul|cotar/);
     if (!citados.length && pedePreco && !/^como\b/.test(t) && !listaDeRegistros) {
       const idades = idadesDoTexto(t);
       const novaMemoria = idades.length ? { idades } : {};
       const citada = operadoraCitada(t);
       if (citada) {
+        if (idades.length || memoria.idades?.length || pedeCotacao) return cotarOperadora(req, t, citada, memoria);
         const lista = listarPlanos(req, t);
         return resposta(`Qual plano da ${operadoraDe(citada)}? Responda só com o nome (ex.: "Prata 30%").${idades.length || memoria.idades ? ` Uso as idades ${(idades.length ? idades : memoria.idades).join(", ")} anos.` : ""}\n\n${lista.texto}`, { consultas: lista.consultas, estado: { aguardando: "plano", operadora: citada }, memoria: novaMemoria });
       }
       if (idades.length && vePlanos(req)) {
-        return resposta(`Para ${plural(idades.length, "pessoa", "pessoas")} (${idades.join(", ")} anos), qual plano? Responda com o nome, por exemplo "Plamedh" ou "Amil Prata 30%".`, { estado: { aguardando: "plano" }, memoria: novaMemoria });
+        return resposta(`Para ${plural(idades.length, "pessoa", "pessoas")} (${idades.join(", ")} anos), qual operadora ou plano? Responda com o nome, por exemplo "Amil", "SulAmérica" ou "Amil Prata 30%".`, { estado: { aguardando: "plano" }, memoria: novaMemoria });
       }
     }
 
