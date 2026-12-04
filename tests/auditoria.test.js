@@ -71,6 +71,9 @@ test("desempenho: o assistente lê a lista de planos do banco uma vez só por pe
     assert.equal((await pedir("/api/assistente/mensagens", "POST", { texto })).status, 200);
     assert.ok(leituras <= 1, `"${texto}": ${leituras} leituras`);
   }
+  // "Precisa de atenção" abre a conferência dos dados (antes caía em "não entendi").
+  const atencao = (await pedir("/api/assistente/mensagens", "POST", { texto: "o que precisa de atenção?" })).corpo.itens.at(-1);
+  assert.doesNotMatch(atencao.texto, /Não entendi|Ainda não sei/);
   // Um plano alterado aparece já na pergunta seguinte (a cópia não fica guardada entre perguntas).
   const conversa = (await pedir("/api/assistente/mensagens", "POST", { texto: "carências do plam saúde" })).corpo;
   assert.equal(conversa.itens.at(-1).tipo, "assistente");

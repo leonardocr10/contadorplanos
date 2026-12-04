@@ -1049,7 +1049,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     }
 
     // Auditoria e relatórios.
-    if (tem(t, /audit|inconsist|duplicad|incomplet|problema|\berros?\b|irregular|conferir os|verifica(r)? (os|as|meus|minhas)/) && !/^como\b/.test(t)) return auditoria(req, t);
+    if (tem(t, /audit|inconsist|duplicad|incomplet|problema|\berros?\b|irregular|conferir os|verifica(r)? (os|as|meus|minhas)|precisa\w* de atencao|\batencao\b/) && !/^como\b/.test(t)) return auditoria(req, t);
     if (tem(t, /relatorio|resumo|indicador|estatistic|quantos|quantas|conversao|total de|desempenho|balanco|quanto (eu |nos |a gente )?(vendi|vendeu|vendemos|faturei|faturou|faturamos)|valor total|total vendido/)) {
       // "quantas mensagens o resgate manda por dia" é dúvida de uso, não relatório.
       const tema = /resgate|whats|mensage|vidas|faixas?\b/.test(t) && !periodo ? temaDoPedido(t) : null;
