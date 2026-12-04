@@ -142,13 +142,13 @@ test("dúvidas de uso têm resposta curta e em passos, não o texto do manual", 
   assert.match((await perguntar(admin, "o que significa compulsória?")).resposta, /\*\*Compulsório\*\*/);
   // "quantas" não vira relatório quando a dúvida é do resgate.
   assert.match((await perguntar(admin, "quantas mensagens o resgate manda por dia?")).resposta, /Mensagens por dia/);
-  // Sem resposta pronta: só as frases do manual que tratam do pedido, e onde ler o resto.
+  // Sem resposta pronta: só as frases que tratam do pedido, sem mandar ler o manual.
   const fila = await perguntar(admin, "como funciona a fila?");
-  assert.match(fila.resposta, /^Sobre isso, o que importa é:/);
-  assert.match(fila.resposta, /em \*\*Histórico e Resgate > Resgate\*\*\.$/);
+  assert.match(fila.resposta, /^Sobre isso \(Histórico e Resgate > Resgate\):/);
+  assert.ok(!/manual/i.test(fila.resposta));
   assert.ok(fila.resposta.split("\n").filter((l) => l.startsWith("- ")).length <= 3);
   const nada = await perguntar(admin, "como faço um bolo de cenoura?");
-  assert.match(nada.resposta, /Não achei uma resposta para isso/);
+  assert.match(nada.resposta, /^Ainda não sei responder isso[\s\S]*Escolha uma opção/);
   // Listas e ações continuam como antes.
   assert.match((await perguntar(admin, "contratos com contato pendente")).resposta, /contato pendente/);
 });
@@ -158,7 +158,7 @@ test("resposta com dados termina com o caminho na tela em uma linha, e \"como ve
   const c = (await pedir(admin, "/api/cotacoes", "POST", cotacao())).dados;
   await pedir(admin, `/api/cotacoes/${c.id}`, "PATCH", { status: "Em Negociação" });
   const lista = await perguntar(admin, "ver o historico de cotações q estão em negociação");
-  assert.match(lista.resposta, /\n\n\*\*Na tela:\*\* abra \*\*Histórico\*\* no menu → clique no card \*\*Em Negociação\*\*, no topo\. Para o passo a passo, pergunte "como vejo\?"\.$/);
+  assert.match(lista.resposta, /\n\n\*\*Na tela:\*\* abra \*\*Histórico\*\* no menu → clique no card \*\*Em Negociação\*\*, no topo\.$/);
   const comoVejo = await perguntar(admin, "como vejo?", lista.dados.conversaId);
   assert.match(comoVejo.resposta, /^Para ver no sistema:\n\n1\. Abra \*\*Histórico\*\*/);
   assert.match(comoVejo.resposta, /card \*\*Em Negociação\*\*/);
@@ -368,7 +368,7 @@ test("perguntas de volta, limites claros e saudação pelo nome", async (t) => {
   assert.match((await perguntar(admin, "quem sou eu?")).resposta, /Você está como \*\*chefe\*\* \(administrador\)/);
   // "Não entendi" não repete a mesma lista: na segunda vez é curto, na terceira avisa que registrou.
   const a = await perguntar(admin, "xpto zzz");
-  assert.match(a.resposta, /^Não entendi o pedido\. Eu entendo/);
+  assert.match(a.resposta, /^Não entendi esse pedido\. Escolha uma das opções abaixo/);
   const b = await perguntar(admin, "blablabla qwerty", a.dados.conversaId);
   assert.match(b.resposta, /^Ainda não entendi/);
   const c = await perguntar(admin, "asdf ghjk", a.dados.conversaId);
@@ -475,4 +475,33 @@ test("conversa: carência da operadora pergunta o plano e entende a resposta cur
   // Depois da lista de planos da operadora, o nome de um deles abre o plano.
   const lista = await perguntar(admin, "planos da hapvida");
   assert.match((await perguntar(admin, "nosso plano uberaba parcial", lista.dados.conversaId)).resposta, /^(\*\*HAPVIDA NOSSO PLANO UBERABA PARCIAL\*\*|\d planos batem)/);
+});
+
+// Conversa guiada: cada resposta traz as opções (botões) do próximo passo; o botão mostra o rótulo e envia o pedido.
+test("conversa guiada: menu, cotação passo a passo com botões e não entendi com opções", async (t) => {
+  const { admin, perguntar, pedir } = await subir(t);
+  const botoes = (r) => r.itens.filter((i) => i.tipo === "assistente").at(-1)?.opcoes ?? [];
+  const oi = await perguntar(admin, "oi");
+  assert.deepEqual(botoes(oi).slice(0, 2).map((o) => o.rotulo), ["Fazer uma cotação", "Ver planos"]);
+  const id = oi.dados.conversaId;
+  const operadora = await perguntar(admin, "quero fazer uma cotação", id);
+  assert.match(operadora.resposta, /^Vamos cotar\. De qual operadora\?/);
+  assert.ok(botoes(operadora).some((o) => o.rotulo === "Amil"));
+  assert.match((await perguntar(admin, "Amil", id)).resposta, /^Para cotar na \*\*Amil\*\*, diga as idades/);
+  const tipo = await perguntar(admin, "35, 32 e 7", id);
+  assert.deepEqual(botoes(tipo).map((o) => o.rotulo), ["Adesão", "CNPJ", "Menu"]);
+  const tabela = await perguntar(admin, "adesão", id);
+  assert.match(tabela.resposta, /^\*\*Amil · adesão\*\* para 3 pessoas/);
+  assert.equal(botoes(tabela)[0].texto, "1", "os planos da tabela viram botões");
+  // O botão clicado aparece com o rótulo, e o pedido é o número.
+  const r = await pedir(admin, "/api/assistente/mensagens", "POST", { conversaId: id, texto: "1", exibir: botoes(tabela)[0].rotulo });
+  const itens = r.dados.itens;
+  assert.equal(itens.filter((i) => i.tipo === "usuario").at(-1).texto, botoes(tabela)[0].rotulo);
+  assert.ok(botoes({ itens }).some((o) => o.rotulo === "Carências"));
+  assert.match((await perguntar(admin, "carências", id)).resposta, /\*\*Carências\*\*/, "carências do plano anterior");
+  // CNPJ só a partir de 3 vidas: com 1 pessoa, vai direto para adesão.
+  assert.match((await perguntar(admin, "cotação da hapvida para 30 anos")).resposta, /^\*\*Hapvida · adesão\*\* para 1 pessoa/);
+  const nada = await perguntar(admin, "xpto zzz");
+  assert.ok(botoes(nada).some((o) => o.rotulo === "Fazer uma cotação"), "não entendeu: mostra o menu");
+  assert.ok(!/manual/i.test(nada.resposta));
 });

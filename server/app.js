@@ -1119,7 +1119,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.status(204).end();
   });
   app.post("/api/assistente/mensagens", exigeAssistente, (req, res) => {
-    res.json(assistente.perguntar(req, { conversaId: req.body?.conversaId, texto: req.body?.texto }));
+    res.json(assistente.perguntar(req, { conversaId: req.body?.conversaId, texto: req.body?.texto, exibir: req.body?.exibir }));
   });
   app.post("/api/assistente/acoes/:id/confirmar", exigeAssistente, (req, res) => res.json(assistente.confirmarAcao(req, req.params.id)));
   app.post("/api/assistente/acoes/:id/resultado", exigeAssistente, (req, res) => {

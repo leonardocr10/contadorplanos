@@ -8,14 +8,18 @@ import { carregarHistorico } from "./historico.js";
 import { carregarContratos } from "./contratos.js";
 
 const ICONE = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>`;
+// Início da conversa: as mesmas opções do menu do assistente (rótulo do botão, pedido enviado).
 const SUGESTOES = [
-  "Contratos que ativam este mês",
-  "Audite meus contratos",
-  "Preço do Plam Saúde para 35, 32 e 7 anos",
-  "Resumo das cotações deste mês",
-  "Como cadastro um contrato?",
-  "O que você sabe fazer?",
+  ["Fazer uma cotação", "quero fazer uma cotação"],
+  ["Ver planos", "ver planos"],
+  ["Minhas cotações", "cotações deste mês"],
+  ["Contratos", "contratos deste mês"],
+  ["Aceites", "aceites deste mês"],
+  ["Resumo do mês", "resumo das cotações deste mês"],
+  ["Procurar erros", "auditoria geral"],
+  ["Como funciona o sistema", "como funciona o sistema"],
 ];
+const botaoOpcao = (rotulo, texto) => `<button type="button" class="assist-opcao" data-texto="${esc(texto)}">${esc(rotulo)}</button>`;
 
 const A = { aberta: false, conversaId: null, itens: [], enviando: false, status: null, vendoConversas: false, comentando: null };
 const POLEGAR = (baixo) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${baixo ? ' style="transform:scaleY(-1)"' : ""}><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>`;
@@ -68,9 +72,13 @@ function baixarTabela(div) {
 /* ---------- janela ---------- */
 const SITUACOES = { pendente: "Aguardando a sua confirmação", confirmando: "Executando…", concluida: "Feito", falhou: "Não foi feito", cancelada: "Cancelada", expirada: "Expirou" };
 
-function itemHtml(it) {
+function itemHtml(it, ultimo) {
   if (it.tipo === "usuario") return `<div class="assist-msg assist-eu">${esc(it.texto).replace(/\n/g, "<br>")}</div>`;
-  if (it.tipo === "assistente") return `<div class="assist-resposta"><div class="assist-msg assist-ia">${markdown(it.texto)}</div>${avaliacaoHtml(it)}</div>`;
+  if (it.tipo === "assistente") {
+    // As opções valem só na última resposta: são o próximo passo da conversa.
+    const opcoes = ultimo && it.opcoes?.length ? `<div class="assist-opcoes">${it.opcoes.map((o) => botaoOpcao(o.rotulo, o.texto)).join("")}</div>` : "";
+    return `<div class="assist-resposta"><div class="assist-msg assist-ia">${markdown(it.texto)}</div>${opcoes}${avaliacaoHtml(it)}</div>`;
+  }
   if (it.tipo === "consulta") return `<div class="assist-consulta">Consultou: ${esc(it.texto)}</div>`;
   if (it.tipo === "nota") return `<div class="assist-nota">${esc(it.texto)}</div>`;
   if (it.tipo === "acao") {
@@ -96,8 +104,8 @@ function pintar() {
   const itens = A.itens.filter((it, i, l) => !(it.tipo === "consulta" && l[i - 1]?.tipo === "consulta" && l[i - 1].texto === it.texto));
   const vazio = !itens.length && !A.enviando;
   el.mensagens.innerHTML = vazio
-    ? `<div class="assist-vazio"><p>Olá! Eu consulto as suas cotações, contratos, aceites e planos, calculo preços, faço auditorias e relatórios e explico como usar o sistema.</p><div class="assist-sugestoes">${SUGESTOES.map((s) => `<button type="button" class="assist-sugestao">${esc(s)}</button>`).join("")}</div><p class="note">O assistente funciona aqui no cotador: nenhum dado sai do sistema. Alterações só acontecem quando você confirma.</p></div>`
-    : itens.map(itemHtml).join("") + (A.enviando ? `<div class="assist-pensando" role="status"><span></span><span></span><span></span> Consultando o sistema…</div>` : "");
+    ? `<div class="assist-vazio"><p>Olá! Eu consulto as suas cotações, contratos, aceites e planos, calculo preços, faço auditorias e relatórios e explico como usar o sistema.</p><p>O que você quer fazer?</p><div class="assist-opcoes">${SUGESTOES.map(([r, t]) => botaoOpcao(r, t)).join("")}</div><p class="note">O assistente funciona aqui no cotador: nenhum dado sai do sistema. Alterações só acontecem quando você confirma.</p></div>`
+    : itens.map((it, i) => itemHtml(it, i === itens.length - 1 && !A.enviando)).join("") + (A.enviando ? `<div class="assist-pensando" role="status"><span></span><span></span><span></span> Consultando o sistema…</div>` : "");
   el.mensagens.scrollTop = el.mensagens.scrollHeight;
 }
 
@@ -124,16 +132,16 @@ function fechar() {
   el.botao.focus();
 }
 
-async function enviar(texto) {
+async function enviar(texto, exibir = "") {
   const pergunta = String(texto ?? "").trim();
   if (!pergunta || A.enviando) return;
   A.enviando = true;
   A.comentando = null;
-  A.itens = [...A.itens, { tipo: "usuario", texto: pergunta }];
+  A.itens = [...A.itens, { tipo: "usuario", texto: exibir || pergunta }];
   el.texto.value = "";
   pintar();
   try {
-    const r = await api("/api/assistente/mensagens", { metodo: "POST", json: { conversaId: A.conversaId, texto: pergunta } });
+    const r = await api("/api/assistente/mensagens", { metodo: "POST", json: { conversaId: A.conversaId, texto: pergunta, ...(exibir ? { exibir } : {}) } });
     A.conversaId = r.conversaId;
     A.itens = r.itens;
   } catch (e) {
@@ -292,7 +300,7 @@ function montar() {
   el.mensagens.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.classList.contains("assist-sugestao")) enviar(b.textContent);
+    if (b.classList.contains("assist-opcao")) enviar(b.dataset.texto, b.textContent);
     else if (b.dataset.confirmar) confirmarAcao(b.dataset.confirmar, b);
     else if (b.dataset.cancelar) cancelarAcao(b.dataset.cancelar);
     else if (b.hasAttribute("data-baixar")) baixarTabela(b.closest(".assist-tabela"));
