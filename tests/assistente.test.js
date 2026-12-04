@@ -35,7 +35,7 @@ async function subir(t) {
   };
   const admin = await entrar("chefe", SENHA_ADMIN);
   const criarUsuario = async (login, permissoes) => {
-    await pedir(admin, "/api/usuarios", "POST", { login, email: `${login}@exemplo.com`, senha: "senha-do-corretor", permissoes });
+    await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login, email: `${login}@exemplo.com`, senha: "senha-do-corretor", permissoes });
     return entrar(login, "senha-do-corretor");
   };
   // Pergunta e devolve o texto da última resposta, a conversa e os itens.

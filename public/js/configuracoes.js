@@ -86,7 +86,7 @@ function renderUsuarios() {
     // Na lista, só o nome; o login e o e-mail aparecem ao passar o mouse.
     const dica = [`Login: ${u.login}`, u.email || "Sem e-mail"].join(" · ");
     return `<tr data-id="${esc(u.id)}" class="${u.ativo ? "" : "usr-inativo"}">
-      <td><div class="usr-quem" title="${esc(dica)}"><span class="usr-avatar" aria-hidden="true">${avatarDoUsuario(u)}</span><b>${esc(u.nome || u.login)}</b>${proprio ? " <span class=\"usr-voce\">(você)</span>" : ""}</div></td>
+      <td><div class="usr-quem" title="${esc(dica)}"><span class="usr-avatar" aria-hidden="true">${avatarDoUsuario(u)}</span><div><b>${esc(u.nome || u.login)}</b>${proprio ? " <span class=\"usr-voce\">(você)</span>" : ""}${u.nome ? "" : '<small class="usr-sem-nome">Sem nome completo: clique em Editar</small>'}</div></div></td>
       <td><span class="usr-selo ${u.perfil}">${PERFIS[u.perfil]}</span>${u.ativo ? "" : '<span class="usr-selo desativado">Desativado</span>'}</td>
       <td><div class="usr-chips">${chipsDeAcesso(u)}</div></td>
       <td><div class="usr-acoes">
@@ -134,6 +134,7 @@ function abrirGaveta(u = null) {
   $("#usr-form").reset();
   $("#usr-titulo").textContent = u ? "Editar usuário" : "Novo usuário";
   $("#usr-salvar").textContent = u ? "Salvar alterações" : "Criar usuário";
+  $("#usr-nome").value = u?.nome ?? "";
   $("#usr-login").value = u?.login ?? "";
   $("#usr-login").disabled = !!u;
   $("#usr-email").value = u?.email ?? "";
@@ -158,6 +159,13 @@ const mostrarAcesso = () => ($("#usr-acesso").hidden = perfilEscolhido() === "ad
 async function salvarGaveta(e) {
   e.preventDefault();
   const perfil = perfilEscolhido(), email = $("#usr-email").value.trim(), senha = $("#usr-senha").value;
+  const nome = $("#usr-nome").value.trim().replace(/\s+/g, " ");
+  // Nome e sobrenome: é por ele que se sabe quem é cada login.
+  if (nome.split(" ").filter(Boolean).length < 2) {
+    toast("Informe o nome completo do usuário (nome e sobrenome).", "erro");
+    $("#usr-nome").focus();
+    return;
+  }
   const permissoes = perfil === "admin" ? {} : { permissoes: lerPermissoes() };
   // Resposta imediata na tela enquanto o servidor grava.
   const botao = $("#usr-salvar"), rotulo = botao.textContent;
@@ -170,11 +178,12 @@ async function salvarGaveta(e) {
         ...permissoes,
         ...(perfil !== editando.perfil ? { perfil } : {}),
         ...(email !== editando.email ? { email } : {}),
+        ...(nome !== (editando.nome ?? "") ? { nome } : {}),
         ...(senha ? { senha } : {}),
       } });
-      if (editando.id === eu?.id) { eu.email = email.toLowerCase(); $("#c-email").value = eu.email; }
+      if (editando.id === eu?.id) { eu.email = email.toLowerCase(); $("#c-email").value = eu.email; eu.nome = salvo.nome; $("#c-nome").value = eu.nome; }
     } else {
-      salvo = await api("/api/usuarios", { metodo: "POST", json: { login: $("#usr-login").value, email, senha, perfil, ...permissoes } });
+      salvo = await api("/api/usuarios", { metodo: "POST", json: { nome, login: $("#usr-login").value, email, senha, perfil, ...permissoes } });
     }
     // O servidor já devolve o usuário salvo: a lista é atualizada sem pedir tudo de novo.
     usuarios = [...usuarios.filter((u) => u.id !== salvo.id), salvo]

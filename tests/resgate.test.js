@@ -298,7 +298,7 @@ test("pela API, cada login vê só o próprio resgate, ajusta a mensagem e conec
     return { status: r.status, corpo: await r.json().catch(() => null) };
   };
   const admin = await entrar("chefe", "senha-do-admin-1");
-  await pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "c@exemplo.com", senha: "senha-do-corretor" });
+  await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "c@exemplo.com", senha: "senha-do-corretor" });
   const corretor = await entrar("corretor1", "senha-do-corretor");
   const idDe = async (cookie) => (await pedir(cookie, "/api/eu")).corpo.id;
   const idCorretor = await idDe(corretor);

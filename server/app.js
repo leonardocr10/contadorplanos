@@ -237,6 +237,14 @@ function validarLogin(v) {
   return login;
 }
 
+// Nome completo do usuário: controle de quem é cada login. Nome e sobrenome, só letras.
+function validarNomeCompleto(v) {
+  const nome = String(v ?? "").trim().replace(/\s+/g, " ");
+  const partes = nome.split(" ").filter((p) => /\p{L}/u.test(p));
+  if (nome.length > 120 || partes.length < 2 || !/^[\p{L}' .-]+$/u.test(nome)) throw new ErroEntrada("Informe o nome completo do usuário (nome e sobrenome).");
+  return nome;
+}
+
 function validarSenha(v) {
   if (typeof v !== "string" || v.length < 8 || v.length > 200) throw new ErroEntrada("A senha precisa ter pelo menos 8 caracteres.");
   return v;
@@ -932,6 +940,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.post("/api/usuarios", soAdmin, async (req, res) => {
     const b = req.body ?? {};
+    const nome = validarNomeCompleto(b.nome);
     const novoLogin = validarLogin(b.login);
     const loginLivre = () => { if (banco.obterUsuarioPorLogin(novoLogin)) throw new ErroEntrada("Já existe um usuário com este login."); };
     loginLivre();
@@ -942,7 +951,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     // Outro pedido pode ter usado o mesmo login ou e-mail enquanto a senha era calculada.
     loginLivre();
     const email = emailLivre(b.email);
-    res.status(201).json(banco.criarUsuario({ login: novoLogin, email, senhaHash, perfil, permissoes }));
+    res.status(201).json(banco.criarUsuario({ login: novoLogin, nome, email, senhaHash, perfil, permissoes }));
   });
 
   app.put("/api/usuarios/:id", soAdmin, async (req, res) => {
@@ -961,12 +970,13 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (perdeAdmin && banco.contarAdminsAtivos() <= 1) throw new ErroEntrada("O sistema precisa de pelo menos um administrador ativo.");
     // Valida tudo antes de gravar, para um erro não deixar a alteração pela metade.
     const email = b.email === undefined ? undefined : emailLivre(b.email, alvo.id);
+    const nome = b.nome === undefined ? undefined : validarNomeCompleto(b.nome);
     const permissoes = b.permissoes === undefined ? undefined : validarPermissoes(b.permissoes);
     if (hash !== undefined) {
       banco.alterarSenhaDoUsuario(alvo.id, hash);
       if (req.usuario?.id === alvo.id) login.manterSessao(req.tokenDaSessao, hash);
     }
-    if (email !== undefined) banco.atualizarDadosDoUsuario(alvo.id, { email });
+    if (email !== undefined || nome !== undefined) banco.atualizarDadosDoUsuario(alvo.id, { email, nome });
     res.json(banco.alterarAcessoDoUsuario(alvo.id, { perfil, ativo, permissoes }));
   });
 

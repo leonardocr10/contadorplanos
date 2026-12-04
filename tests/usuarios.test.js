@@ -40,7 +40,7 @@ const pedido = { planos: ["plam-saude-pf"], vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0
 test("cada usuário troca e remove a própria foto, e o arquivo antigo é apagado", async (t) => {
   const { base, entrar, pedir } = await subir(t);
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
-  await pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "c@exemplo.com", senha: "senha-do-corretor" });
+  await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "c@exemplo.com", senha: "senha-do-corretor" });
   const comum = (await entrar("corretor1", "senha-do-corretor")).cookie;
   const enviar = (cookie, corpo, tipo = "image/jpeg") => fetch(base + "/api/eu/foto", { method: "POST", redirect: "manual", headers: { cookie, "Content-Type": tipo }, body: corpo });
   const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]);
@@ -110,7 +110,7 @@ test("login e senha errados são recusados, com o mesmo aviso", async (t) => {
 test("usuário comum não acessa o que é do administrador", async (t) => {
   const { entrar, pedir } = await subir(t);
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
-  const criado = await pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor", perfil: "usuario" });
+  const criado = await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor", perfil: "usuario" });
   assert.equal(criado.status, 201);
   assert.equal(JSON.stringify(await criado.json()).includes("hash"), false);
   const comum = (await entrar("corretor1", "senha-do-corretor")).cookie;
@@ -127,9 +127,9 @@ test("nome, telefone e corretora são de cada login e vão na proposta dele", as
   const { entrar, pedir } = await subir(t);
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
   await pedir(admin, "/api/config", "PUT", { nome: "Dono", fone: "3411", empresa: "Matriz" });
-  await pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" });
+  await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" });
   const comum = (await entrar("corretor1", "senha-do-corretor")).cookie;
-  assert.deepEqual(await (await pedir(comum, "/api/config")).json(), { nome: "", fone: "", empresa: "" });
+  assert.deepEqual(await (await pedir(comum, "/api/config")).json(), { nome: "Corretor de Teste", fone: "", empresa: "" }, "o nome vem do cadastro do usuário");
   await pedir(comum, "/api/config", "PUT", { nome: "Corretor Um", fone: "3422", empresa: "Filial" });
   assert.equal((await (await pedir(admin, "/api/config")).json()).nome, "Dono");
   const pagina = async (c) => (await (await pedir(c, "/api/propostas/previa", "POST", pedido)).json()).paginas[0].html;
@@ -141,7 +141,7 @@ test("nome, telefone e corretora são de cada login e vão na proposta dele", as
 test("entrar de novo com o mesmo login derruba o acesso anterior, e só o dele", async (t) => {
   const { base, entrar, pedir } = await subir(t);
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
-  await pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" });
+  await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" });
   const primeiro = (await entrar("corretor1", "senha-do-corretor")).cookie;
   assert.equal((await pedir(primeiro, "/api/eu")).status, 200);
   // Senha errada não derruba ninguém.
@@ -177,11 +177,11 @@ test("troca a própria senha conferindo a atual, e continua conectado", async (t
 test("o administrador redefine, desativa e exclui, e o acesso cai na hora", async (t) => {
   const { entrar, pedir } = await subir(t);
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
-  const u = await (await pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" })).json();
+  const u = await (await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" })).json();
   let comum = (await entrar("corretor1", "senha-do-corretor")).cookie;
-  assert.equal((await pedir(admin, "/api/usuarios", "POST", { login: "CORRETOR1", email: "corretor1@exemplo.com", senha: "outra-senha-boa" })).status, 400);
-  assert.equal((await pedir(admin, "/api/usuarios", "POST", { login: "a b", email: "ab@exemplo.com", senha: "outra-senha-boa" })).status, 400);
-  assert.equal((await pedir(admin, "/api/usuarios", "POST", { login: "novo", email: "novo@exemplo.com", senha: "curta" })).status, 400);
+  assert.equal((await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "CORRETOR1", email: "corretor1@exemplo.com", senha: "outra-senha-boa" })).status, 400);
+  assert.equal((await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "a b", email: "ab@exemplo.com", senha: "outra-senha-boa" })).status, 400);
+  assert.equal((await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "novo", email: "novo@exemplo.com", senha: "curta" })).status, 400);
 
   await pedir(admin, `/api/usuarios/${u.id}`, "PUT", { senha: "senha-redefinida" });
   assert.equal((await pedir(comum, "/api/eu")).status, 401);
@@ -200,7 +200,7 @@ test("o administrador redefine, desativa e exclui, e o acesso cai na hora", asyn
 test("usuário não é excluído, só desativado, e os contratos e documentos dele ficam guardados", async (t) => {
   const { base, banco, entrar, pedir } = await subir(t);
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
-  const u = await (await pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" })).json();
+  const u = await (await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" })).json();
   let comum = (await entrar("corretor1", "senha-do-corretor")).cookie;
   const c = await (await pedir(comum, "/api/contratos", "POST", { nome: "Maria", fone: "34999991111", plano: "AMIL OURO", valor: 300, ativacao: "2026-11-20" })).json();
   await fetch(`${base}/api/contratos/${c.id}/arquivos`, { method: "POST", headers: { cookie: comum, "Content-Type": "application/pdf", "X-Nome-Arquivo": "rg.pdf" }, body: Buffer.from("%PDF-1.4\nrg") });
@@ -233,7 +233,7 @@ async function doisCorretores(t, preparar, linkPublico) {
   const ctx = await subir(t, undefined, preparar, linkPublico);
   const admin = (await ctx.entrar("chefe", SENHA_ADMIN)).cookie;
   const criar = async (login) => {
-    await ctx.pedir(admin, "/api/usuarios", "POST", { login, email: `${login}@exemplo.com`, senha: "senha-do-corretor" });
+    await ctx.pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login, email: `${login}@exemplo.com`, senha: "senha-do-corretor" });
     return (await ctx.entrar(login, "senha-do-corretor")).cookie;
   };
   return { ...ctx, admin, um: await criar("corretor1"), dois: await criar("corretor2") };
@@ -349,16 +349,16 @@ const EMAIL_LINK = () => ({ estado: "ativo", url: "http://exemplo:9090", local: 
 test("novo usuário precisa de e-mail válido e que ainda não exista", async (t) => {
   const { pedir, entrar } = await subir(t);
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
-  const criar = (extra) => pedir(admin, "/api/usuarios", "POST", { login: "novo.um", senha: "senha-boa-1234", ...extra });
+  const criar = (extra) => pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "novo.um", senha: "senha-boa-1234", ...extra });
   assert.equal((await criar({})).status, 400);
   assert.equal((await criar({ email: "sem-arroba" })).status, 400);
   const ok = await criar({ email: "Novo@Exemplo.com" });
   assert.equal(ok.status, 201);
   const u = await ok.json();
   assert.equal(u.email, "novo@exemplo.com");
-  assert.equal((await pedir(admin, "/api/usuarios", "POST", { login: "novo.dois", email: "NOVO@exemplo.com", senha: "senha-boa-1234" })).status, 400);
+  assert.equal((await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "novo.dois", email: "NOVO@exemplo.com", senha: "senha-boa-1234" })).status, 400);
   // Dois pedidos iguais ao mesmo tempo: um cria, o outro recebe o aviso, sem erro no servidor.
-  const juntos = await Promise.all([1, 2].map(() => pedir(admin, "/api/usuarios", "POST", { login: "ao.mesmo.tempo", email: "juntos@exemplo.com", senha: "senha-boa-1234" })));
+  const juntos = await Promise.all([1, 2].map(() => pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "ao.mesmo.tempo", email: "juntos@exemplo.com", senha: "senha-boa-1234" })));
   assert.deepEqual(juntos.map((r) => r.status).sort(), [201, 400]);
   // O usuário e o administrador alteram o e-mail, sem repetir o de outro.
   const comum = (await entrar("novo.um", "senha-boa-1234")).cookie;
@@ -379,7 +379,7 @@ async function comRecuperacao(t) {
   const enviados = [];
   const ctx = await subir(t, undefined, undefined, EMAIL_LINK, async (m) => { enviados.push(m); });
   const admin = (await ctx.entrar("chefe", SENHA_ADMIN)).cookie;
-  await ctx.pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "corretor@exemplo.com", senha: "senha-do-corretor" });
+  await ctx.pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "corretor@exemplo.com", senha: "senha-do-corretor" });
   const formulario = (rota, dados) => fetch(ctx.base + rota, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(dados) });
   return { ...ctx, admin, enviados, formulario };
 }
@@ -468,7 +468,7 @@ test("o envio funciona de verdade por SMTP", async (t) => {
 async function comPermissoes(t, permissoes) {
   const ctx = await subir(t, undefined, undefined, EMAIL_LINK);
   const admin = (await ctx.entrar("chefe", SENHA_ADMIN)).cookie;
-  await ctx.pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "c@exemplo.com", senha: "senha-do-corretor", permissoes });
+  await ctx.pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "c@exemplo.com", senha: "senha-do-corretor", permissoes });
   return { ...ctx, admin, comum: (await ctx.entrar("corretor1", "senha-do-corretor")).cookie };
 }
 
@@ -633,7 +633,7 @@ test("cada login vê e altera só as próprias corretoras e regras de comissão;
   const { pedir, entrar } = ctx;
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
   const permissoes = { cotacao: "editar", planos: "ver", documentos: "ver", historico: "editar", aceites: "editar", contratos: "editar", financeiro: "editar" };
-  await pedir(admin, "/api/usuarios", "POST", { login: "corretor1", email: "c1@exemplo.com", senha: "senha-do-corretor", permissoes });
+  await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "c1@exemplo.com", senha: "senha-do-corretor", permissoes });
   const um = (await entrar("corretor1", "senha-do-corretor")).cookie;
   const nomes = async (cookie) => (await (await pedir(cookie, "/api/financeiro/corretoras")).json()).map((c) => c.nome);
   // A corretora sem dono, de antes da separação, vai para o administrador que abrir o Financeiro.
@@ -786,4 +786,22 @@ test("desempenho: o Histórico filtra o dono no banco e usa os índices de dono 
   // Cada login só recebe as próprias, já filtradas no banco.
   assert.equal((await (await pedir(um, "/api/cotacoes")).json()).length, 5);
   assert.equal((await (await pedir(dois, "/api/cotacoes")).json()).length, 1);
+});
+
+// Controle: todo login novo tem o nome completo de quem vai usar.
+test("usuário novo exige nome completo; a edição troca o nome e não aceita só o primeiro nome", async (t) => {
+  const { entrar, pedir } = await subir(t);
+  const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
+  for (const nome of [undefined, "", "Maria", "  Maria   ", "Maria 123"]) {
+    const r = await pedir(admin, "/api/usuarios", "POST", { nome, login: "maria", email: "m@exemplo.com", senha: "senha-da-maria" });
+    assert.equal(r.status, 400, String(nome));
+    assert.match((await r.json()).erro, /nome completo/);
+  }
+  const ok = await pedir(admin, "/api/usuarios", "POST", { nome: "  Maria   Aparecida d'Ávila ", login: "maria", email: "m@exemplo.com", senha: "senha-da-maria" });
+  assert.equal(ok.status, 201);
+  const criado = await ok.json();
+  assert.equal(criado.nome, "Maria Aparecida d'Ávila");
+  assert.equal((await pedir(admin, `/api/usuarios/${criado.id}`, "PUT", { nome: "Maria" })).status, 400);
+  const editado = await (await pedir(admin, `/api/usuarios/${criado.id}`, "PUT", { nome: "Maria Souza" })).json();
+  assert.equal(editado.nome, "Maria Souza");
 });

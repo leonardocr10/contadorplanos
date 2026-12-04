@@ -529,7 +529,7 @@ A **calculadora** da linha mostra cada pagamento e deixa mudar o percentual só 
     fracos: [/usuario|login/],
     resposta: `Usuários ficam em **Configurações > Usuários** (só o administrador):
 
-1. **Novo usuário** cria o login com e-mail, senha inicial e perfil.
+1. **Novo usuário** cria o login com nome completo (nome e sobrenome, obrigatório), e-mail, senha inicial e perfil.
 2. Clique em cada tela, na linha dele, para dar **edição**, **só visualização** ou **sem acesso**.
 3. **Desativar** bloqueia o login, mas guarda as cotações, os contratos e os documentos. **Ativar** libera de novo.`,
   },

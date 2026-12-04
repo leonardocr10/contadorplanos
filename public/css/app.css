@@ -104,6 +104,7 @@ h2{font-family:var(--display);font-weight:600;font-size:19px;margin:0}
 .usr-quem{display:flex;gap:10px;align-items:center;min-width:0;white-space:nowrap}
 .usr-quem>div{min-width:0;overflow-wrap:anywhere}
 .usr-quem small{display:block;font-size:13px;color:var(--muted)}
+.usr-quem small.usr-sem-nome{color:var(--st-amarelo);white-space:normal}
 .usr-voce{color:var(--muted)}
 .usr-avatar{flex:none;display:grid;place-items:center;width:30px;height:30px;font-size:13px;border-radius:50%;background:var(--accent-soft);color:var(--pine);font-weight:700}
 .usr-avatar{overflow:hidden}

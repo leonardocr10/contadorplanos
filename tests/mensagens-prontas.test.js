@@ -27,7 +27,7 @@ async function subir(t) {
   const admin = await entrar("chefe", SENHA_ADMIN);
   // Cria um corretor com as permissões pedidas (as outras telas ficam sem acesso).
   const corretor = async (login, permissoes) => {
-    await pedir(admin, "/api/usuarios", "POST", { login, email: `${login}@exemplo.com`, senha: "senha-do-corretor" });
+    await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login, email: `${login}@exemplo.com`, senha: "senha-do-corretor" });
     const u = (await (await pedir(admin, "/api/usuarios")).json()).find((x) => x.login === login);
     const nenhum = Object.fromEntries(Object.keys(u.permissoes).map((k) => [k, "nenhum"]));
     assert.equal((await pedir(admin, `/api/usuarios/${u.id}`, "PUT", { permissoes: { ...nenhum, ...permissoes } })).status, 200);
