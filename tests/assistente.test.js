@@ -78,7 +78,8 @@ test("consultas em português usam os dados reais de cada login", async (t) => {
   assert.match(mes.resposta, /Encontrei \*\*1 contrato\*\* com ativação neste mês, somando \*\*R\$ 350,00\*\*/);
   assert.ok(mes.resposta.includes("João Silva") && !mes.resposta.includes("Pedro Souza"));
   const pendente = await perguntar(ana, "contratos com contato pendente");
-  assert.match(pendente.resposta, /2 contratos/);
+  assert.match(pendente.resposta, /Encontrei \*\*1 contrato\*\* com contato pendente/);
+  assert.ok(pendente.resposta.includes("João Silva") && !pendente.resposta.includes("Pedro Souza"), "o que ainda vai ativar não está pendente");
 
   const negociacao = await perguntar(ana, "cotações em negociação");
   assert.match(negociacao.resposta, /Não encontrei cotações na situação Em Negociação/);
@@ -152,12 +153,12 @@ test("dúvidas de uso têm resposta curta e em passos, não o texto do manual", 
   assert.match((await perguntar(admin, "contratos com contato pendente")).resposta, /contato pendente/);
 });
 
-test("resposta com dados ensina o caminho na tela, e \"como vejo?\" usa o assunto anterior", async (t) => {
+test("resposta com dados termina com o caminho na tela em uma linha, e \"como vejo?\" dá o passo a passo do assunto anterior", async (t) => {
   const { pedir, admin, perguntar } = await subir(t);
   const c = (await pedir(admin, "/api/cotacoes", "POST", cotacao())).dados;
   await pedir(admin, `/api/cotacoes/${c.id}`, "PATCH", { status: "Em Negociação" });
   const lista = await perguntar(admin, "ver o historico de cotações q estão em negociação");
-  assert.match(lista.resposta, /\*\*Como ver no sistema\*\*\n\n1\. Abra \*\*Histórico\*\* no menu\.\n2\. Clique no card \*\*Em Negociação\*\*/);
+  assert.match(lista.resposta, /\n\n\*\*Na tela:\*\* abra \*\*Histórico\*\* no menu → clique no card \*\*Em Negociação\*\*, no topo\. Para o passo a passo, pergunte "como vejo\?"\.$/);
   const comoVejo = await perguntar(admin, "como vejo?", lista.dados.conversaId);
   assert.match(comoVejo.resposta, /^Para ver no sistema:\n\n1\. Abra \*\*Histórico\*\*/);
   assert.match(comoVejo.resposta, /card \*\*Em Negociação\*\*/);
@@ -412,4 +413,31 @@ test("aprendizado: lacunas e avaliações vão para o painel; só a resposta apr
   // Editar volta para revisão.
   await pedir(admin, `/api/assistente/conhecimento/${novo.id}`, "PUT", { perguntas: k.perguntas, resposta: "Outro texto." });
   assert.equal((await pedir(admin, "/api/assistente/painel")).dados.conhecimento.find((x) => x.id === novo.id).situacao, "pendente");
+});
+
+// Perguntas que os usuários fizeram de verdade e que o assistente errava (avaliadas com nota negativa).
+test("perguntas reais: planos vendidos são contratos, sim ou não, períodos, abreviações e listas curtas", async (t) => {
+  const { pedir, admin, perguntar } = await subir(t);
+  await pedir(admin, "/api/contratos", "POST", contrato({ ativacao: "2026-12-10" }));
+  await pedir(admin, "/api/contratos", "POST", contrato({ nome: "Pedro Lima", fone: "34977776666", ativacao: "2026-11-10" }));
+
+  const ativar = await perguntar(admin, "Tenho planos para ativar em dezembro?");
+  assert.match(ativar.resposta, /^\*\*Sim\.\*\* Encontrei \*\*1 contrato\*\* com ativação em dezembro de 2026, aguardando ativação/);
+  assert.ok(ativar.resposta.includes("| Aguardando ativação |"), "a situação é a da tela");
+  assert.equal(ativar.itens[1].texto, "Contratos Vendidos", "consulta os contratos, não o cadastro de planos");
+  assert.match((await perguntar(admin, "Tenho planos vendidos com data de ativação em janeiro?")).resposta, /^\*\*Não\.\*\* Não encontrei contratos com ativação em janeiro/);
+  assert.match((await perguntar(admin, "tem algum contato pendente?")).resposta, /^\*\*Sim\.\*\* Encontrei \*\*1 contrato\*\* com contato pendente[\s\S]*Pedro Lima \|/);
+  assert.match((await perguntar(admin, "quais clientes ativam semana que vem?")).resposta, /com ativação na próxima semana[\s\S]*João Silva/);
+  assert.match((await perguntar(admin, "quanto vendi este mês?")).resposta, /^\*\*Resumo dos contratos neste mês\*\*\n\n- Contratos: \*\*1\*\*/, "vendi não é corrigido para venda");
+  assert.match((await perguntar(admin, "q contratos ativam hj")).resposta, /^Não encontrei contratos com ativação hoje\.$/);
+
+  assert.match((await perguntar(admin, "m explique o sistema")).resposta, /^O cotador acompanha a venda do começo ao fim/);
+  assert.match((await perguntar(admin, "me ajude a fzaer uma cotação")).resposta, /^Corrigi a digitação: fzaer → \*\*fazer\*\*\.\n\nPara fazer uma cotação/);
+  assert.match((await perguntar(admin, "ver o historico dos planos")).resposta, /^Você quer ver os \*\*planos vendidos\*\* \(Contratos Vendidos\) ou as \*\*cotações enviadas\*\*/);
+
+  // Lista de planos objetiva: o resumo por operadora, ou os nomes da operadora citada. "Vendidos em" uma cidade é o cadastro.
+  const cidade = await perguntar(admin, "planos vendidos em uberlandia");
+  assert.match(cidade.resposta, /^\*\*\d+ planos ativos\*\*, de \d+ operadoras:\n\n\| Operadora \| PF \| CNPJ \|/);
+  assert.equal(cidade.itens[1].texto, "Planos e Valores");
+  assert.match((await perguntar(admin, "planos da amil")).resposta, /^\*\*\d+ planos ativos\*\* da Amil:\n\n\*\*Pessoa física \(\d+\)\*\*: AMIL /);
 });

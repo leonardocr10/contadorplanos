@@ -75,6 +75,9 @@ export function secoesDoManual(texto) {
 }
 
 /* ---------- entendimento do pedido ---------- */
+// Abreviações de quem digita rápido ("q", "vc", "hj", "m explica").
+const ABREVIACOES = { q: "que", oq: "o que", vc: "voce", vcs: "voces", pq: "porque", tb: "tambem", tbm: "tambem", hj: "hoje", qto: "quanto", qnt: "quanto", qnto: "quanto", qts: "quantos", qnts: "quantos", qtas: "quantas", qtd: "quantidade", msg: "mensagem", msgs: "mensagens", cot: "cotacao", ctt: "contato", obg: "obrigado", vlw: "valeu", td: "tudo", tds: "todos", n: "nao", ñ: "nao" };
+export const expandirAbreviacoes = (t) => t.replace(/(^|\s)m(?=\s)/, "$1me").replace(/(^|\s)([a-zñ]{1,5})(?=\s|$)/g, (x, antes, p) => (ABREVIACOES[p] ? antes + ABREVIACOES[p] : x));
 const tem = (t, ...padroes) => padroes.some((p) => (p instanceof RegExp ? p.test(t) : t.includes(p)));
 const MESES = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
@@ -91,6 +94,15 @@ export function periodoDoTexto(t, hojeIso) {
   if (datas.length === 1) return { de: datas[0], ate: datas[0], nome: `em ${dataBR(datas[0])}` };
   if (tem(t, /\bhoje\b/)) return { de: hojeIso, ate: hojeIso, nome: "hoje" };
   if (tem(t, /\bontem\b/)) { const o = iso(a, m, d - 1); return { de: o, ate: o, nome: "ontem" }; }
+  if (tem(t, /\bamanha\b/)) { const o = iso(a, m, d + 1); return { de: o, ate: o, nome: "amanhã" }; }
+  // Semana de segunda a domingo; "semana que vem" e "semana passada" antes de "na semana".
+  const segunda = d - ((new Date(Date.UTC(a, m - 1, d)).getUTCDay() + 6) % 7);
+  if (tem(t, /semana que vem|proxima semana/)) return { de: iso(a, m, segunda + 7), ate: iso(a, m, segunda + 13), nome: "na próxima semana" };
+  if (tem(t, /semana passada|ultima semana/)) return { de: iso(a, m, segunda - 7), ate: iso(a, m, segunda - 1), nome: "na semana passada" };
+  const proximos = /\bproximos (\d{1,3}) dias\b/.exec(t)?.[1];
+  if (proximos) return { de: hojeIso, ate: iso(a, m, d + Number(proximos)), nome: `nos próximos ${proximos} dias` };
+  const ultimos = /\bultimos (\d{1,3}) dias\b/.exec(t)?.[1];
+  if (ultimos) return { de: iso(a, m, d - Number(ultimos)), ate: hojeIso, nome: `nos últimos ${ultimos} dias` };
   if (tem(t, /(esta|essa|nesta|nessa|desta|dessa|da|na) semana|semana atual/)) {
     const dia = new Date(Date.UTC(a, m - 1, d)).getUTCDay();
     return { de: iso(a, m, d - ((dia + 6) % 7)), ate: iso(a, m, d - ((dia + 6) % 7) + 6), nome: "nesta semana" };
@@ -118,14 +130,24 @@ const SITUACOES = [
 ];
 const situacaoDoTexto = (t) => SITUACOES.find((s) => s.padrao.test(t))?.valor ?? null;
 const ENTIDADES = [
-  { tipo: "contratos", padrao: /contrat|vendid|ativac|ativam|ativa(r|ndo)?\b|pos.?venda|clientes? ativ/ },
+  { tipo: "contratos", padrao: /contrat|vendid|ativac|ativam|ativa(r|ndo)?\b|pos.?venda|clientes? ativ|contato (pendente|feito|a fazer)|entrar em contato|sem contato/ },
   { tipo: "aceites", padrao: /aceit|documentos? (do|dos) client/ },
   { tipo: "planos", padrao: /\bplanos?\b|operadora|tabela de preco|carencia|coparticipa|rede (credenciada|hospital)/ },
   { tipo: "cotacoes", padrao: /cota[cç]|historico|propostas? enviad|negocia|negativ/ },
 ];
+// Cidades da área de comercialização que o assistente reconhece ("planos vendidos em Uberaba").
+const CIDADES = "uberlandia|uberaba|araguari|ituiutaba|patos de minas|araxa|belo horizonte|monte carmelo|patrocinio|frutal|tupaciguara|prata";
+// "Planos vendidos", "planos para ativar", "planos com ativação em dezembro": são os contratos (o que foi vendido),
+// não o cadastro de planos. "Planos vendidos em Uberaba" e "em quais cidades é vendido" continuam sendo do cadastro.
+const PLANO_VENDIDO = /vendid|\bvendi\b|vendeu|vendemos|fechad|ativac|\bativar\b|ativam|ativou|ativando|ativa em/;
+const planoQueFoiVendido = (t) => /\bplanos?\b/.test(t) && PLANO_VENDIDO.test(t) && !/cota[cç]|aceit/.test(t)
+  && !new RegExp(`vendid\\w* (em|para) (${CIDADES})\\b|cidades|onde (e|sao) vendid|area de comercializ`).test(t);
 // A palavra explícita (contrato, cotação, aceite, plano) vale mais que as parecidas ("vendidos", "ativam").
 const EXPLICITAS = [["contratos", /contrat/], ["cotacoes", /cota[cç]/], ["aceites", /aceit/], ["planos", /\bplanos?\b/]];
-const entidadeDoTexto = (t) => EXPLICITAS.find(([, p]) => p.test(t))?.[0] ?? ENTIDADES.find((e) => e.padrao.test(t))?.tipo ?? null;
+// Relatório de vendas ("quanto vendi", "faturamento") é dos contratos; sem assunto, das cotações.
+const entidadeDoRelatorio = (t) => (/\bvendas?\b|\bvendi\b|vendeu|vendemos|fechei|fatur/.test(t) && !/cota[cç]/.test(t) ? "contratos" : entidadeDoTexto(t) ?? "cotacoes");
+const entidadeDoTexto = (t) => (planoQueFoiVendido(t) ? "contratos" : null)
+  ?? EXPLICITAS.find(([, p]) => p.test(t))?.[0] ?? ENTIDADES.find((e) => e.padrao.test(t))?.tipo ?? null;
 
 // Quem o pedido cita: um telefone ou um nome que bate com os registros.
 function candidatosPorNome(t, registros, nomeDe, foneDe) {
@@ -201,7 +223,9 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     },
     contratos(req, { periodo = null, contato = "" } = {}) {
       if (!pode(req, "contratos", "ver")) return { erro: semAcesso("Contratos Vendidos") };
-      return { itens: contratos(req).filter((k) => entre(k.ativacao, periodo?.de, periodo?.ate) && (!contato || (contato === "feito") === !!k.contatoEm)) };
+      // Como na tela: pendente é o que já ativou e ainda não teve contato; o que ainda vai ativar está aguardando.
+      const situacao = (k) => (k.contatoEm ? "feito" : k.ativacao <= hoje() ? "pendente" : "aguardando");
+      return { itens: contratos(req).filter((k) => entre(k.ativacao, periodo?.de, periodo?.ate) && (!contato || situacao(k) === contato)) };
     },
     aceites(req) {
       if (!pode(req, "aceites", "ver")) return { erro: semAcesso("Aceites") };
@@ -253,7 +277,9 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   }
 
   function listarContratos(req, t, periodo) {
-    const contato = tem(t, /contato.{0,20}(pendente|nao feito|sem contato|falta)|sem contato|ainda nao (liguei|falei)/) ? "pendente" : tem(t, /contato.{0,10}feito/) ? "feito" : "";
+    const contato = tem(t, /contato.{0,20}(pendente|nao feito|sem contato|falta|a fazer)|sem contato|entrar em contato|ainda nao (liguei|falei)/) ? "pendente"
+      : tem(t, /contato.{0,10}feito/) ? "feito"
+      : tem(t, /para ativar|a ativar|vao ativar|irao ativar|ainda (nao|vao) ativ|aguardando( a)? ativ|falta(m)? ativar|ainda nao ativ/) ? "aguardando" : "";
     const r = consultas.contratos(req, { periodo, contato });
     if (r.erro) return resposta(r.erro);
     const porNome = filtrarPorNome(t, r.itens.sort((a, b) => a.ativacao.localeCompare(b.ativacao)), (k) => k.nome, (k) => k.fone);
@@ -264,12 +290,12 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     const plano = planoDoFiltro(req, t);
     if (plano) itens = itens.filter((k) => normalizar(k.plano) === normalizar(plano.nome));
     const contexto = { tipo: "contratos", periodo, contato, semEmail, nome: porNome.nome, planoId: plano?.id ?? null, ids: idsDe(itens) };
-    const filtro = [porNome.nome && `de ${porNome.nome.replace(/\b\w/g, (l) => l.toUpperCase())}`, periodo && `com ativação ${periodo.nome}`, contato && `com contato ${contato}`, semEmail && "sem e-mail", plano && `do plano ${plano.nome}`].filter(Boolean).join(", ");
+    const filtro = [porNome.nome && `de ${porNome.nome.replace(/\b\w/g, (l) => l.toUpperCase())}`, periodo && `com ativação ${periodo.nome}`, contato && (contato === "aguardando" ? "aguardando ativação" : `com contato ${contato}`), semEmail && "sem e-mail", plano && `do plano ${plano.nome}`].filter(Boolean).join(", ");
     if (!itens.length) return resposta(`Não encontrei contratos${filtro ? ` ${filtro}` : ""}.${porNome.nomeSemResultado ? ` Nenhum cliente com o nome "${porNome.nomeSemResultado}".` : ""}`, { consultas: ["Contratos Vendidos"], contexto });
     const total = itens.reduce((s, k) => s + k.valor, 0);
-    const linhas = itens.slice(0, LINHAS_POR_TABELA).map((k) => [k.nome, fone(k.fone), k.plano, moeda(k.valor), dataBR(k.ativacao), k.contatoEm ? "Feito" : "Pendente"]);
+    const linhas = itens.slice(0, LINHAS_POR_TABELA).map((k) => [k.nome, fone(k.fone), k.plano, moeda(k.valor), dataBR(k.ativacao), k.contatoEm ? "Contato feito" : k.ativacao <= hoje() ? "Entrar em contato" : "Aguardando ativação"]);
     const corte = itens.length > LINHAS_POR_TABELA ? `\n\nMostrando ${LINHAS_POR_TABELA} de ${itens.length}.` : "";
-    return resposta(`Encontrei **${plural(itens.length, "contrato", "contratos")}**${filtro ? ` ${filtro}` : ""}, somando **${moeda(Math.round(total * 100) / 100)}** por mês:\n\n${tabela(["Cliente", "Telefone", "Plano", "Valor", "Ativação", "Contato"], linhas)}${corte}`, { consultas: ["Contratos Vendidos"], contexto });
+    return resposta(`Encontrei **${plural(itens.length, "contrato", "contratos")}**${filtro ? ` ${filtro}` : ""}, somando **${moeda(Math.round(total * 100) / 100)}** por mês:\n\n${tabela(["Cliente", "Telefone", "Plano", "Valor", "Ativação", "Situação"], linhas)}${corte}`, { consultas: ["Contratos Vendidos"], contexto });
   }
 
   function listarAceites(req, t, periodo) {
@@ -303,7 +329,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     else if (tem(t, /\bpf\b|pessoa fisica|individual|familiar|adesao/)) { itens = itens.filter((p) => p.categoria === "PF"); filtros.push("pessoa fisica"); }
     const citada = operadoraCitada(t);
     if (citada) { itens = itens.filter((p) => normalizar(operadoraDe(p.nome)) === citada); filtros.push(citada); }
-    const cidade = /\b(?:em|de|vendidos? em|para)\s+(uberlandia|uberaba|araguari|ituiutaba|patos de minas|araxa|belo horizonte|monte carmelo|patrocinio|frutal|tupaciguara|prata)\b/.exec(t)?.[1];
+    const cidade = new RegExp(`\\b(?:em|de|vendidos? em|para)\\s+(${CIDADES})\\b`).exec(t)?.[1];
     if (cidade) { itens = itens.filter((p) => vendidoEm(p, "MG", cidade)); filtros.push(`em ${cidade}`); }
     if (tem(t, /\biof\b/)) { itens = itens.filter((p) => p.iof); filtros.push("iof"); }
     if (tem(t, /fidelidade/) && !tem(t, /sem fidelidade/)) { itens = itens.filter((p) => p.fidelidade); filtros.push("com fidelidade"); }
@@ -311,9 +337,20 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (tem(t, /taxa associativa/)) { itens = itens.filter((p) => p.taxa); filtros.push("taxa associativa"); }
     const contexto = { tipo: "planos", filtros };
     if (!itens.length) return resposta("Não encontrei planos com esse filtro.", { consultas: ["Planos e Valores"], contexto });
-    const linhas = itens.slice(0, 60).map((p) => [p.nome, p.categoria === "CNPJ" ? "CNPJ" : "PF", p.vidasMinimas ? `a partir de ${p.vidasMinimas}` : "", p.fidelidade ? `${p.fidelidadeMeses || 12} meses` : "—", p.iof ? percentual(p.iof) : "—"]);
-    const corte = itens.length > 60 ? `\n\nMostrando 60 de ${itens.length}. Cite a operadora ou o tipo (PF ou CNPJ) para filtrar.` : "";
-    return resposta(`Encontrei **${plural(itens.length, "plano", "planos")}** ativos:\n\n${tabela(["Plano", "Tipo", "Vidas", "Fidelidade", "IOF"], linhas)}${corte}`, { consultas: ["Planos e Valores"], contexto });
+    const qtd = `**${plural(itens.length, "plano ativo", "planos ativos")}**${citada ? ` da ${operadoraDe(citada)}` : ""}`;
+    if (itens.length <= 20) {
+      const linhas = itens.map((p) => [p.nome, p.categoria === "CNPJ" ? "CNPJ" : "PF", p.vidasMinimas ? `a partir de ${p.vidasMinimas}` : "", p.fidelidade ? `${p.fidelidadeMeses || 12} meses` : "—", p.iof ? percentual(p.iof) : "—"]);
+      return resposta(`${qtd}:\n\n${tabela(["Plano", "Tipo", "Vidas", "Fidelidade", "IOF"], linhas)}`, { consultas: ["Planos e Valores"], contexto });
+    }
+    if (!citada) {
+      const porOperadora = Object.values(itens.reduce((m, p) => { const o = operadoraDe(p.nome); (m[o] ??= { o, pf: 0, cnpj: 0 })[p.categoria === "CNPJ" ? "cnpj" : "pf"]++; return m; }, {}))
+        .sort((a, b) => b.pf + b.cnpj - (a.pf + a.cnpj));
+      return resposta(`${qtd}, de ${plural(porOperadora.length, "operadora", "operadoras")}:\n\n${tabela(["Operadora", "PF", "CNPJ"], porOperadora.map((x) => [x.o, x.pf || "—", x.cnpj || "—"]))}\n\nPara ver os planos, cite a operadora: "planos da Amil" ou "planos CNPJ da Unimed".`, { consultas: ["Planos e Valores"], contexto });
+    }
+    const nomes = (cat) => itens.filter((p) => (p.categoria === "CNPJ") === (cat === "CNPJ")).map((p) => p.nome);
+    const blocos = [["PF", "Pessoa física"], ["CNPJ", "CNPJ"]].map(([cat, rotulo]) => [rotulo, nomes(cat)]).filter(([, n]) => n.length)
+      .map(([rotulo, n]) => `**${rotulo} (${n.length})**: ${n.join(" · ")}`);
+    return resposta(`${qtd}:\n\n${blocos.join("\n\n")}\n\nPara detalhes, cite o plano: "carências do ${itens[0].nome.toLowerCase()}".`, { consultas: ["Planos e Valores"], contexto });
   }
 
   function verPlano(req, t, plano) {
@@ -372,7 +409,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
 
   /* ----- relatórios ----- */
   function relatorio(req, t, periodo) {
-    const entidade = tem(t, /\bvendas?\b|vendi\b|fechei|faturamento/) && !/cota[cç]/.test(t) ? "contratos" : entidadeDoTexto(t) ?? "cotacoes";
+    const entidade = entidadeDoRelatorio(t);
     const titulo = periodo ? ` ${periodo.nome}` : "";
     const contagem = (itens, chave) => Object.entries(itens.reduce((m, x) => ((m[chave(x)] = (m[chave(x)] || 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
     if (entidade === "contratos") {
@@ -486,7 +523,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   /* ----- onde ver na tela ----- */
   // O caminho no sistema para o que o usuário pediu (ou para a lista que o assistente acabou de mostrar).
   // Vai no fim de toda resposta com dados e responde "como vejo isso?".
-  function passosNaTela(tipo, t, periodo) {
+  function listaDePassos(tipo, t, periodo) {
     const situacao = situacaoDoTexto(t);
     const p = [];
     if (tipo === "cotacoes") {
@@ -498,14 +535,17 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       p.push("O **olho** da linha abre todas as cotações do cliente.");
       if (situacao === "Vendida") p.push("As vendas também ficam em **Contratos Vendidos**, com a data de ativação.");
     } else if (tipo === "contratos") {
-      const card = /contato (pendente|a fazer)|entrar em contato|sem contato/.test(t) ? "Entrar em contato" : /aguard|ainda nao ativ|vao ativar/.test(t) ? "Aguardando ativação" : /contato feito/.test(t) ? "Contato feito" : null;
+      const card = /contato (pendente|a fazer)|entrar em contato|sem contato/.test(t) ? "Entrar em contato" : /aguard|ainda nao ativ|vao ativar|para ativar|a ativar|falta(m)? ativar/.test(t) ? "Aguardando ativação" : /contato feito/.test(t) ? "Contato feito" : null;
       p.push("Abra **Contratos Vendidos** no menu.");
       if (/ativac|ativa\b|ativou/.test(t) && !card) {
         p.push("Em **Mês de ativação**, no topo, escolha **Todos os meses** (ou o mês, se souber).");
         p.push("Ache o cliente na lista: a data fica na coluna **Ativação**. Clicar no título da coluna ordena por data.");
+      } else if (card) {
+        p.push(`Clique no card **${card}**.`);
+        p.push("Em **Mês de ativação**, no topo, escolha o mês (ou **Todos os meses**).");
       } else {
         p.push("Em **Mês de ativação**, no topo, escolha o mês.");
-        p.push(card ? `Clique no card **${card}**.` : "Os cards (Entrar em contato, Aguardando ativação, Contato feito) filtram a lista.");
+        p.push("Os cards (Entrar em contato, Aguardando ativação, Contato feito) filtram a lista.");
       }
     } else if (tipo === "aceites") {
       p.push("Abra **Aceites** no menu.");
@@ -520,7 +560,17 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       p.push("Abra **Planos e Valores** no menu.");
       p.push("Escolha **Pessoa física** ou **CNPJ** e clique no plano: aparecem os preços, as carências, a coparticipação, a rede e a área de comercialização.");
     } else return null;
-    return p.map((x, i) => `${i + 1}. ${x}`).join("\n");
+    return p;
+  }
+  function passosNaTela(tipo, t, periodo) {
+    const p = listaDePassos(tipo, t, periodo);
+    return p ? p.map((x, i) => `${i + 1}. ${x}`).join("\n") : null;
+  }
+  // O caminho em uma linha, no fim das respostas com dados: os dois primeiros passos ("abra X → clique em Y").
+  function caminhoCurto(tipo, t, periodo) {
+    const p = listaDePassos(tipo, t, periodo);
+    if (!p) return null;
+    return p.slice(0, 2).map((x) => x.split(/:\s/)[0].replace(/\.$/, "").replace(/^./, (l) => l.toLowerCase())).join(" → ");
   }
   function ondeVer(tipo, t, periodo) {
     const passos = passosNaTela(tipo, t, periodo);
@@ -736,7 +786,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (!novaEntidade) partes.push(PALAVRA_DA_ENTIDADE[ctx.tipo]);
     if (!limpar) {
       if (ctx.tipo === "cotacoes" && ctx.situacao && !situacaoDoTexto(t)) partes.push(normalizar(ctx.situacao));
-      if (ctx.tipo === "contratos" && ctx.contato && !/contato/.test(t)) partes.push(`contato ${ctx.contato}`);
+      if (ctx.tipo === "contratos" && ctx.contato && !/contato|ativ/.test(t)) partes.push(ctx.contato === "aguardando" ? "aguardando ativacao" : `contato ${ctx.contato}`);
       if (ctx.semEmail && !/e-?mail/.test(t)) partes.push("sem email");
       if (ctx.semDocs && !/documento/.test(t)) partes.push("sem documentos");
       if (ctx.planoId && !planos.length) { const p = banco.obterPlano(ctx.planoId); if (p) partes.push(`do ${normalizar(p.nome)}`); }
@@ -755,7 +805,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   }
 
   function responder(req, conversa, original, profundidade = 0) {
-    const t = normalizar(original).replace(/[?!.;]+$/, "").trim();
+    const t = expandirAbreviacoes(normalizar(original).replace(/[?!.;]+$/, "").trim());
     const periodo = periodoDoTexto(t, hoje());
     const estado = conversa.estado ?? {};
     const memoria = estado.memoria ?? {};
@@ -847,11 +897,11 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
 
     // Auditoria e relatórios.
     if (tem(t, /audit|inconsist|duplicad|incomplet|problema|\berros?\b|irregular|conferir os|verifica(r)? (os|as|meus|minhas)/) && !/^como\b/.test(t)) return auditoria(req, t);
-    if (tem(t, /relatorio|resumo|indicador|estatistic|quantos|quantas|conversao|total de|desempenho|balanco/)) {
+    if (tem(t, /relatorio|resumo|indicador|estatistic|quantos|quantas|conversao|total de|desempenho|balanco|quanto (eu |nos |a gente )?(vendi|vendeu|vendemos|faturei|faturou|faturamos)|valor total|total vendido/)) {
       // "quantas mensagens o resgate manda por dia" é dúvida de uso, não relatório.
       const tema = /resgate|whats|mensage|vidas|faixas?\b/.test(t) && !periodo ? temaDoPedido(t) : null;
       if (tema) return resposta(tema.resposta, { consultas: ["Manual de uso"] });
-      const tipo = tem(t, /\bvendas?\b|vendi\b|fechei|faturamento/) && !/cota[cç]/.test(t) ? "contratos" : entidadeDoTexto(t) ?? "cotacoes";
+      const tipo = entidadeDoRelatorio(t);
       return { ...relatorio(req, t, periodo), contexto: { tipo, periodo, relatorio: true } };
     }
 
@@ -892,6 +942,11 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if ((comoFazer.test(t) || /^(posso|consigo|da pra|tem como|e possivel)\b/.test(t)) && !periodo) {
       const tema = temaDoPedido(t);
       if (tema) return resposta(tema.resposta, { consultas: ["Manual de uso"] });
+    }
+
+    // "Histórico dos planos": vendidos ou cotados? Pergunta em vez de chutar.
+    if (/historico/.test(t) && /\bplanos?\b/.test(t) && !/cota[cç]|contrat|aceit|vendid|ativ/.test(t)) {
+      return resposta('Você quer ver os **planos vendidos** (Contratos Vendidos) ou as **cotações enviadas** (Histórico)? Responda "planos vendidos" ou "cotações".');
     }
 
     // Listas.
@@ -958,6 +1013,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     usoRecente.set(quem, recentes);
   }
 
+  const SIM_OU_NAO = /^(eu )?(ja )?(tenho|tem|temos|teve|tive|existe|existem|ha|algum|alguma|possuo|consta)\b/;
   function perguntar(req, { conversaId, texto }) {
     const pergunta = String(texto ?? "").trim();
     if (!pergunta) throw new ErroAssistente(400, "Escreva a sua pergunta.");
@@ -994,10 +1050,11 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     // Resposta com dados termina com o caminho para ver o mesmo na tela (menos em ações e perguntas de volta).
     const tipoDoAssunto = r.consultas.map((c) => ASSUNTO_DA_CONSULTA[c]).find(Boolean);
     const pedidoEntendido = r.entendido ?? t;
-    if (tipoDoAssunto && !r.acaoId && !r.estado?.aguardando && !/^(nao encontrei|qual |o seu login|para \d)/i.test(normalizar(r.texto))) {
-      const passos = passosNaTela(tipoDoAssunto, pedidoEntendido, periodoDoTexto(pedidoEntendido, hoje()));
-      if (passos) r = { ...r, texto: `${r.texto}\n\n**Como ver no sistema**\n\n${passos}` };
+    if (tipoDoAssunto && !r.acaoId && !r.estado?.aguardando && !/^(nao encontrei|nenhum|nenhuma|qual |voce quer|o seu login|para \d)/i.test(normalizar(r.texto))) {
+      const caminho = caminhoCurto(tipoDoAssunto, pedidoEntendido, periodoDoTexto(pedidoEntendido, hoje()));
+      if (caminho) r = { ...r, texto: `${r.texto}\n\n**Na tela:** ${caminho}. Para o passo a passo, pergunte "como vejo?".` };
     }
+    if (SIM_OU_NAO.test(t) && Array.isArray(r.contexto?.ids) && !r.acaoId) r = { ...r, texto: `**${r.contexto.ids.length ? "Sim" : "Não"}.** ${r.texto}` };
     if (trocas.length) r = { ...r, texto: `Corrigi a digitação: ${trocas.map(([de, para]) => `${de} → **${COM_ACENTO[para] ?? para}**`).join(", ")}.\n\n${r.texto}` };
     conversa.itens.push({ tipo: "usuario", texto: pergunta });
     for (const c of [...new Set(r.consultas)]) conversa.itens.push({ tipo: "consulta", texto: c });

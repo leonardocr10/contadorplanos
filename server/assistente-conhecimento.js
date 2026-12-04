@@ -8,7 +8,7 @@
 export const TEMAS = [
   {
     id: "visao-geral",
-    fortes: [/como funciona o (sistema|cotador)|(o que e|para que serve|pra que serve) o (sistema|cotador)|por onde (eu )?comeco|fluxo da venda|passo a passo da venda/],
+    fortes: [/como funciona o (sistema|cotador)|(o que e|para que serve|pra que serve) o (sistema|cotador)|por onde (eu )?comeco|fluxo da venda|passo a passo da venda|(explica|explique|explicar|explicacao|resum\w*|apresent\w*) (como funciona )?(o |do )?(sistema|cotador)|me ajud\w* (a |com )?(usar |entender )?o (sistema|cotador)|^(sistema|cotador)$/],
     fracos: [],
     resposta: `O cotador acompanha a venda do começo ao fim, em quatro passos:
 
