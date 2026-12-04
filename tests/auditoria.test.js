@@ -25,7 +25,7 @@ async function subir(t, preparar) {
   return { banco, pedir };
 }
 
-test("integridade: excluir o contrato tira a ligação da cotação que o gerou, sem mudar a situação dela", async (t) => {
+test("integridade: excluir o contrato tira a ligação da cotação que o gerou e ela volta para Em Negociação", async (t) => {
   const { banco, pedir } = await subir(t);
   const cot = (await pedir("/api/cotacoes", "POST", { fone: "34999990000", cliente: "Maria", tipo: "PF", idades: "", vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "plam-saude-pf", nome: "PLAM SAÚDE", enf: 1, apto: 2 }], mensagem: "Olá" })).corpo;
   const venda = (await pedir(`/api/cotacoes/${cot.id}/contrato`, "POST", { nome: "Maria", fone: "34999990000", plano: "PLAM SAÚDE", valor: 300, ativacao: "2026-12-10" })).corpo;
@@ -34,10 +34,30 @@ test("integridade: excluir o contrato tira a ligação da cotação que o gerou,
     + banco.db.prepare("SELECT COUNT(*) n FROM propostas WHERE contrato_id IS NOT NULL AND contrato_id NOT IN (SELECT id FROM contratos)").get().n;
   assert.equal(orfas, 0, "nenhuma cotação ou aceite aponta para contrato apagado");
   const depois = (await pedir("/api/cotacoes")).corpo.find((c) => c.id === cot.id);
-  assert.equal(depois.status, "Vendida", "a situação continua a mesma");
+  assert.equal(depois.status, "Em Negociação", "sem contrato, a venda não existe mais");
   assert.equal(depois.emContratos, false);
   // A venda pode ser refeita.
   assert.equal((await pedir(`/api/cotacoes/${cot.id}/contrato`, "POST", { nome: "Maria", fone: "34999990000", plano: "PLAM SAÚDE", valor: 300, ativacao: "2026-12-10" })).status, 201);
+  assert.equal((await pedir("/api/cotacoes")).corpo.find((c) => c.id === cot.id).status, "Vendida");
+});
+
+test("excluir o contrato só mexe na cotação Vendida que o gerou; Negativa pelo Histórico continua Negativa", async (t) => {
+  const { banco, pedir } = await subir(t);
+  const nova = async (cliente, fone) => (await pedir("/api/cotacoes", "POST", { fone, cliente, tipo: "PF", idades: "", vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "plam-saude-pf", nome: "PLAM SAÚDE", enf: 1, apto: 2 }], mensagem: "Olá" })).corpo;
+  const vender = async ({ id, cliente, fone }) => (await pedir(`/api/cotacoes/${id}/contrato`, "POST", { nome: cliente, fone, plano: "PLAM SAÚDE", valor: 300, ativacao: "2026-12-10" })).corpo;
+  // Outra cotação Vendida, com contrato próprio: não muda quando o contrato da primeira sai.
+  const a = await nova("Ana", "34999990001"), b = await nova("Bia", "34999990002");
+  const va = await vender(a);
+  assert.ok((await vender(b)).contratoId);
+  assert.equal((await pedir(`/api/contratos/${va.contratoId}`, "DELETE")).status, 204);
+  const lista = (await pedir("/api/cotacoes")).corpo;
+  assert.equal(lista.find((c) => c.id === a.id).status, "Em Negociação");
+  assert.equal(lista.find((c) => c.id === b.id).status, "Vendida");
+  // Saindo de Vendida pelo Histórico, vale a situação escolhida (o contrato sai junto).
+  const r = (await pedir(`/api/cotacoes/${b.id}`, "PATCH", { status: "Negativa" })).corpo;
+  assert.equal(r.status, "Negativa");
+  assert.equal(r.contratoRemovido, true);
+  assert.equal(banco.db.prepare("SELECT COUNT(*) n FROM contratos").get().n, 0);
 });
 
 test("desempenho: o assistente lê a lista de planos do banco uma vez só por pergunta", async (t) => {

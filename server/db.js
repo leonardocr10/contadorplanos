@@ -1455,13 +1455,14 @@ export class Banco {
   }
 
   // O contrato e os documentos dele saem juntos: nunca fica documento sem contrato no banco. A cotação e o aceite
-  // que geraram o contrato deixam de apontar para ele (a situação da cotação não muda).
+  // que geraram o contrato deixam de apontar para ele, e a cotação que estava Vendida volta para Em Negociação
+  // (sem contrato, a venda não existe mais). Saindo de Vendida pelo Histórico, mudarStatus grava em seguida a situação escolhida.
   excluirContrato(id) {
     let apagou = false;
     this.db.exec("BEGIN");
     try {
       this.db.prepare("DELETE FROM contratos_arquivos WHERE contrato_id = ?").run(id);
-      this.db.prepare("UPDATE cotacoes SET contrato_id = NULL WHERE contrato_id = ?").run(id);
+      this.db.prepare("UPDATE cotacoes SET status = CASE status WHEN 'Vendida' THEN 'Em Negociação' ELSE status END, contrato_id = NULL WHERE contrato_id = ?").run(id);
       this.db.prepare("UPDATE propostas SET contrato_id = NULL WHERE contrato_id = ?").run(id);
       apagou = this.db.prepare("DELETE FROM contratos WHERE id = ?").run(id).changes > 0;
       this.db.exec("COMMIT");

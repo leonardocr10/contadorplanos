@@ -476,7 +476,9 @@ Atenção: o valor é a **mensalidade total**. A comissão é calculada sobre el
 
 - **Mês de ativação**, no topo, escolhe o mês da lista.
 - **Cards**: Todos, Entrar em contato, Aguardando ativação e Contato feito. Clique para filtrar.
-- Na linha: **balão** (WhatsApp), **visto** (contato feito), **documentos**, **lápis** (editar) e **lixeira** (excluir, apaga também os documentos).`,
+- Na linha: **balão** (WhatsApp), **visto** (contato feito), **documentos**, **lápis** (editar) e **lixeira** (excluir, apaga também os documentos).
+
+Se o contrato veio de uma venda no **Histórico**, excluir volta aquela cotação para **Em Negociação**.`,
   },
 
   /* ----- financeiro ----- */

@@ -726,12 +726,12 @@ test("Histórico: a venda leva o cliente para Contratos Vendidos e deixa a cota�
   const outra = await (await pedir(um, "/api/cotacoes", "POST", cotacao({ mensagem: "Outra" }))).json();
   assert.equal(outra.emContratos, true);
   assert.equal((await pedir(um, `/api/cotacoes/${outra.id}/contrato`, "POST", venda)).status, 409);
-  // Trocar o telefone no contrato não solta o cliente; excluir o contrato libera de novo.
+  // Trocar o telefone no contrato não solta o cliente; excluir o contrato libera de novo e a cotação volta para Em Negociação.
   assert.equal((await pedir(um, `/api/contratos/${corpo.contratoId}`, "PUT", { ...venda, fone: "34988887777" })).status, 200);
   assert.ok((await lista()).every((x) => x.emContratos));
   assert.equal((await pedir(um, `/api/contratos/${corpo.contratoId}`, "DELETE")).status, 204);
   assert.ok((await lista()).every((x) => !x.emContratos));
-  assert.equal((await lista()).find((x) => x.id === c.id).status, "Vendida");
+  assert.equal((await lista()).find((x) => x.id === c.id).status, "Em Negociação");
 });
 
 test("Histórico: vender pede edição no Histórico e em Contratos Vendidos", async (t) => {
