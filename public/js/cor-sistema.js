@@ -6,10 +6,16 @@
   const CHAVE = "cotador.cor", CHAVE_TEMA = "cotador.tema";
   const CORES = [
     { valor: "verde", nome: "Verde", amostra: "#0f9d4f" },
-    { valor: "rosa", nome: "Rosa", amostra: "#d6336c" },
-    { valor: "azul", nome: "Azul", amostra: "#2f6fd6" },
     { valor: "verde-agua", nome: "Verde-água", amostra: "#0f8a7c" },
+    { valor: "oliva", nome: "Oliva", amostra: "#5a761c" },
+    { valor: "azul", nome: "Azul", amostra: "#2f6fd6" },
+    { valor: "azul-marinho", nome: "Azul-marinho", amostra: "#23468f" },
+    { valor: "roxo", nome: "Roxo", amostra: "#7048c8" },
+    { valor: "rosa", nome: "Rosa", amostra: "#d6336c" },
+    { valor: "vermelho", nome: "Vermelho", amostra: "#c93636" },
     { valor: "laranja", nome: "Laranja", amostra: "#c4570c" },
+    { valor: "mostarda", nome: "Mostarda", amostra: "#8f6800" },
+    { valor: "marrom", nome: "Marrom", amostra: "#8b5a35" },
     { valor: "grafite", nome: "Grafite", amostra: "#5b6270" },
   ];
   // Automático segue o tema do aparelho (claro ou escuro).

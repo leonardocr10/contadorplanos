@@ -9,7 +9,8 @@ const ler = (...p) => readFileSync(join(raiz, ...p), "utf8");
 test("cor do sistema: cada cor tem as regras claras e escuras, e a escolha fica no alto do menu", () => {
   const script = ler("public", "js", "cor-sistema.js"), css = ler("public", "css", "app.css"), pagina = ler("public", "index.html");
   const cores = [...script.matchAll(/valor: "([a-z-]+)", nome: "[^"]+", amostra/g)].map((m) => m[1]);
-  assert.deepEqual(cores, ["verde", "rosa", "azul", "verde-agua", "laranja", "grafite"]);
+  assert.deepEqual(cores, ["verde", "verde-agua", "oliva", "azul", "azul-marinho", "roxo", "rosa", "vermelho", "laranja", "mostarda", "marrom", "grafite"]);
+  assert.ok(cores.length >= 10, "pelo menos 10 cores");
   // O verde é o padrão do :root; as outras têm a versão clara, a do tema escuro do aparelho e a do tema escuro escolhido.
   for (const cor of cores.slice(1)) {
     assert.ok(css.includes(`:root[data-cor="${cor}"]{--accent:`), cor);

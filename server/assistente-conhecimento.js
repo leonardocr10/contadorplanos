@@ -147,7 +147,7 @@ O link chega no e-mail do seu cadastro e só funciona uma vez. Se o e-mail estiv
     fracos: [/paleta|lua|sol/],
     resposta: `No topo do menu lateral:
 
-- O ícone da **paleta** troca a cor do sistema (verde, rosa, azul, verde-água, laranja ou grafite).
+- O ícone da **paleta** troca a cor do sistema (verde, verde-água, oliva, azul, azul-marinho, roxo, rosa, vermelho, laranja, mostarda, marrom ou grafite).
 - O ícone da **lua** (ou do sol) alterna entre o tema claro e o escuro.
 
 A escolha fica guardada no seu navegador.`,

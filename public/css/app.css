@@ -34,18 +34,36 @@
 :root[data-cor="verde-agua"]{--accent:#0f8a7c; --accent-ink:#ffffff; --accent-soft:#def5f2; --pine:#0b6158; --pine-ink:#ffffff}
 :root[data-cor="laranja"]{--accent:#c4570c; --accent-ink:#ffffff; --accent-soft:#fdeedf; --pine:#8f3f07; --pine-ink:#ffffff}
 :root[data-cor="grafite"]{--accent:#5b6270; --accent-ink:#ffffff; --accent-soft:#eceef1; --pine:#363b45; --pine-ink:#ffffff}
+:root[data-cor="oliva"]{--accent:#5a761c; --accent-ink:#ffffff; --accent-soft:#ecf2dc; --pine:#3f5314; --pine-ink:#ffffff}
+:root[data-cor="azul-marinho"]{--accent:#23468f; --accent-ink:#ffffff; --accent-soft:#e2e8f5; --pine:#162f63; --pine-ink:#ffffff}
+:root[data-cor="roxo"]{--accent:#7048c8; --accent-ink:#ffffff; --accent-soft:#eee8fa; --pine:#4f2f99; --pine-ink:#ffffff}
+:root[data-cor="vermelho"]{--accent:#c93636; --accent-ink:#ffffff; --accent-soft:#fde6e6; --pine:#952222; --pine-ink:#ffffff}
+:root[data-cor="mostarda"]{--accent:#8f6800; --accent-ink:#ffffff; --accent-soft:#f8efd6; --pine:#664a00; --pine-ink:#ffffff}
+:root[data-cor="marrom"]{--accent:#8b5a35; --accent-ink:#ffffff; --accent-soft:#f3e9e0; --pine:#603d22; --pine-ink:#ffffff}
 @media (prefers-color-scheme:dark){
   :root[data-cor="rosa"]:not([data-theme="light"]){--accent:#f06595; --accent-ink:#1a0610; --accent-soft:#3a1824; --pine:#f7a8c4; --pine-ink:#1a0610}
   :root[data-cor="azul"]:not([data-theme="light"]){--accent:#5b9bf0; --accent-ink:#06111f; --accent-soft:#172a44; --pine:#a9c8f7; --pine-ink:#06111f}
   :root[data-cor="verde-agua"]:not([data-theme="light"]){--accent:#2cc3b0; --accent-ink:#04140f; --accent-soft:#123430; --pine:#8ee0d5; --pine-ink:#04140f}
   :root[data-cor="laranja"]:not([data-theme="light"]){--accent:#f08c3c; --accent-ink:#1c0d02; --accent-soft:#3a2414; --pine:#f7c08f; --pine-ink:#1c0d02}
   :root[data-cor="grafite"]:not([data-theme="light"]){--accent:#a3aab8; --accent-ink:#0f1114; --accent-soft:#262a31; --pine:#d3d7de; --pine-ink:#0f1114}
+  :root[data-cor="oliva"]:not([data-theme="light"]){--accent:#a3c55a; --accent-ink:#0f1504; --accent-soft:#26301a; --pine:#cfe3a3; --pine-ink:#0f1504}
+  :root[data-cor="azul-marinho"]:not([data-theme="light"]){--accent:#7f9fe0; --accent-ink:#07101f; --accent-soft:#18233a; --pine:#bccbf0; --pine-ink:#07101f}
+  :root[data-cor="roxo"]:not([data-theme="light"]){--accent:#a98bf0; --accent-ink:#120a24; --accent-soft:#2a2140; --pine:#d2c3f7; --pine-ink:#120a24}
+  :root[data-cor="vermelho"]:not([data-theme="light"]){--accent:#f27272; --accent-ink:#1f0606; --accent-soft:#3a1a1a; --pine:#f8b0b0; --pine-ink:#1f0606}
+  :root[data-cor="mostarda"]:not([data-theme="light"]){--accent:#e0b43c; --accent-ink:#1a1300; --accent-soft:#33290f; --pine:#f0d78f; --pine-ink:#1a1300}
+  :root[data-cor="marrom"]:not([data-theme="light"]){--accent:#c99a72; --accent-ink:#1a0f06; --accent-soft:#33261b; --pine:#e6c9ad; --pine-ink:#1a0f06}
 }
 :root[data-theme="dark"][data-cor="rosa"]{--accent:#f06595; --accent-ink:#1a0610; --accent-soft:#3a1824; --pine:#f7a8c4; --pine-ink:#1a0610}
 :root[data-theme="dark"][data-cor="azul"]{--accent:#5b9bf0; --accent-ink:#06111f; --accent-soft:#172a44; --pine:#a9c8f7; --pine-ink:#06111f}
 :root[data-theme="dark"][data-cor="verde-agua"]{--accent:#2cc3b0; --accent-ink:#04140f; --accent-soft:#123430; --pine:#8ee0d5; --pine-ink:#04140f}
 :root[data-theme="dark"][data-cor="laranja"]{--accent:#f08c3c; --accent-ink:#1c0d02; --accent-soft:#3a2414; --pine:#f7c08f; --pine-ink:#1c0d02}
 :root[data-theme="dark"][data-cor="grafite"]{--accent:#a3aab8; --accent-ink:#0f1114; --accent-soft:#262a31; --pine:#d3d7de; --pine-ink:#0f1114}
+:root[data-theme="dark"][data-cor="oliva"]{--accent:#a3c55a; --accent-ink:#0f1504; --accent-soft:#26301a; --pine:#cfe3a3; --pine-ink:#0f1504}
+:root[data-theme="dark"][data-cor="azul-marinho"]{--accent:#7f9fe0; --accent-ink:#07101f; --accent-soft:#18233a; --pine:#bccbf0; --pine-ink:#07101f}
+:root[data-theme="dark"][data-cor="roxo"]{--accent:#a98bf0; --accent-ink:#120a24; --accent-soft:#2a2140; --pine:#d2c3f7; --pine-ink:#120a24}
+:root[data-theme="dark"][data-cor="vermelho"]{--accent:#f27272; --accent-ink:#1f0606; --accent-soft:#3a1a1a; --pine:#f8b0b0; --pine-ink:#1f0606}
+:root[data-theme="dark"][data-cor="mostarda"]{--accent:#e0b43c; --accent-ink:#1a1300; --accent-soft:#33290f; --pine:#f0d78f; --pine-ink:#1a1300}
+:root[data-theme="dark"][data-cor="marrom"]{--accent:#c99a72; --accent-ink:#1a0f06; --accent-soft:#33261b; --pine:#e6c9ad; --pine-ink:#1a0f06}
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -53,11 +71,11 @@
 .cor-sistema:not([hidden]){display:flex;flex-direction:column;gap:2px;position:absolute;top:48px;left:12px;right:12px;z-index:30;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:0 10px 28px rgba(0,0,0,.14)}
 .cor-titulo{font-weight:700;color:var(--ink)}
 .cor-nome{font-size:13px;color:var(--muted)}
-.cor-opcoes{display:flex;flex-wrap:wrap;gap:12px;margin:6px 0 4px}
-.cor-opcao{position:relative;width:32px;height:32px;border-radius:50%;background:var(--amostra);cursor:pointer;box-shadow:0 0 0 2px var(--surface),0 0 0 3px transparent;transition:box-shadow .15s}
+.cor-opcoes{display:flex;flex-wrap:wrap;gap:9px;margin:6px 0 4px}
+.cor-opcao{position:relative;width:24px;height:24px;border-radius:50%;background:var(--amostra);cursor:pointer;box-shadow:0 0 0 2px var(--surface),0 0 0 3px transparent;transition:box-shadow .15s}
 .cor-opcao input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
 .cor-opcao:has(input:checked){box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--amostra)}
-.cor-opcao:has(input:checked)::after{content:"";position:absolute;left:11px;top:8px;width:7px;height:12px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.cor-opcao:has(input:checked)::after{content:"";position:absolute;left:8.5px;top:5.5px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .cor-opcao:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:4px}body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
 .wrap{max-width:1240px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
