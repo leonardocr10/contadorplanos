@@ -10,23 +10,26 @@
   --danger:#b4232a; --danger-soft:#fbe9ea; --scrim:rgba(8,28,21,.55);
   /* Cores de situação (cards, selos, contato feito): fixas, não mudam com a cor do sistema. */
   --st-verde:#0f9d4f; --st-azul:#3b82c4; --st-amarelo:#c98a0b; --st-pinho:#0b5a45;
-  --chat-bg:#efe7dc; --wa-bar:#0b5a45; --wa-soft:#e2f4e9; --wa-bar-ink:#f3f6f3; --bubble:#d9fdd3; --bubble-ink:#111b21; --bubble-meta:#667781;
+  /* Prévia do WhatsApp: a faixa do topo segue a cor do sistema; o fundo do chat e os balões ficam com a cara do WhatsApp. */
+  --chat-bg:#efe7dc; --wa-bar:var(--pine); --wa-soft:var(--accent-soft); --wa-bar-ink:var(--pine-ink); --bubble:#d9fdd3; --bubble-ink:#111b21; --bubble-meta:#667781;
   --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
   --body:"Figtree",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 }
+/* Tema escuro: fundo e cartões neutros (sem puxar para o verde, para combinar com qualquer cor do sistema), bordas e
+   textos secundários mais visíveis, e a faixa da prévia num tom escuro da cor do sistema. Valem o do aparelho e o escolhido. */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0c1613; --surface:#13211c; --ink:#e4efe9; --muted:#93a89f; --line:#263a32;
+  --bg:#0b0e11; --surface:#1c2127; --ink:#eef1f4; --muted:#b0b9c2; --line:#4a535e;
   --accent:#27c06c; --accent-ink:#04150c; --accent-soft:#163428; --pine:#7fd8ad; --pine-ink:#04150c;
-  --danger:#ff7b82; --danger-soft:#3a1a1d; --scrim:rgba(0,0,0,.65);
-  --st-verde:#27c06c; --st-pinho:#7fd8ad;
-  --chat-bg:#0b141a; --wa-bar:#7fd8ad; --wa-soft:#163428; --wa-bar-ink:#0c1613; --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}}
+  --danger:#ff8a8f; --danger-soft:#3a1d20; --scrim:rgba(0,0,0,.7);
+  --st-verde:#3ccf7e; --st-azul:#6aa8e8; --st-amarelo:#e0a92e; --st-pinho:#7fd8ad;
+  --chat-bg:#0b141a; --wa-bar:var(--accent-soft); --wa-soft:var(--accent); --wa-bar-ink:var(--ink); --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0c1613; --surface:#13211c; --ink:#e4efe9; --muted:#93a89f; --line:#263a32;
+  --bg:#0b0e11; --surface:#1c2127; --ink:#eef1f4; --muted:#b0b9c2; --line:#4a535e;
   --accent:#27c06c; --accent-ink:#04150c; --accent-soft:#163428; --pine:#7fd8ad; --pine-ink:#04150c;
-  --danger:#ff7b82; --danger-soft:#3a1a1d; --scrim:rgba(0,0,0,.65);
-  --st-verde:#27c06c; --st-pinho:#7fd8ad;
-  --chat-bg:#0b141a; --wa-bar:#7fd8ad; --wa-soft:#163428; --wa-bar-ink:#0c1613; --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}
+  --danger:#ff8a8f; --danger-soft:#3a1d20; --scrim:rgba(0,0,0,.7);
+  --st-verde:#3ccf7e; --st-azul:#6aa8e8; --st-amarelo:#e0a92e; --st-pinho:#7fd8ad;
+  --chat-bg:#0b141a; --wa-bar:var(--accent-soft); --wa-soft:var(--accent); --wa-bar-ink:var(--ink); --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}
 
 /* Cor do sistema escolhida em Meus dados (ver js/cor-sistema.js). Sem escolha, fica o verde acima. */
 :root[data-cor="rosa"]{--accent:#d6336c; --accent-ink:#ffffff; --accent-soft:#fce4ec; --pine:#9c1f4c; --pine-ink:#ffffff}

@@ -24,6 +24,9 @@ test("cor do sistema: cada cor tem as regras claras e escuras, e a escolha fica 
   assert.ok(script.includes('aplicarTema(temaAtual() === "dark" ? "light" : "dark")'));
   assert.ok(css.includes(':root[data-theme="dark"]{') && css.includes(':root:not([data-theme="light"])'));
   assert.ok(pagina.indexOf('id="menu-tema"') < pagina.indexOf("<h1"));
-  // A prévia do WhatsApp não muda de cor.
+  // A faixa "Cliente" da prévia do WhatsApp segue a cor do sistema, no claro e no escuro; o chat e os balões não mudam.
   assert.ok(css.includes(".phone .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--wa-bar)"));
+  assert.ok(css.includes("--wa-bar:var(--pine);"));
+  assert.equal(css.split("--wa-bar:var(--accent-soft);").length - 1, 2, "os dois blocos do tema escuro");
+  assert.ok(css.includes("--chat-bg:#efe7dc;") && css.includes("--bubble:#d9fdd3;"));
 });
