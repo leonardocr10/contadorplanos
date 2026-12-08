@@ -180,8 +180,10 @@ function renderContratos() {
         await navigator.clipboard.writeText(campo.value);
         avisoCentral("Mensagem copiada com sucesso");
       } catch {
+        // Em endereço http, como o da VPS, só a cópia antiga funciona.
         campo.select();
-        toast("Não deu para copiar sozinho: o texto ficou selecionado, use Ctrl+C.", "erro");
+        if (document.execCommand("copy")) avisoCentral("Mensagem copiada com sucesso");
+        else toast("Não deu para copiar sozinho: o texto ficou selecionado, use Ctrl+C.", "erro");
       }
     };
     painel.querySelector("[data-msg-original]").onclick = () => {

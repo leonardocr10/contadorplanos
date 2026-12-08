@@ -852,11 +852,12 @@ export function iniciarCotacao() {
   $("#copy").onclick = async () => {
     if (!currentMsg()) { toast("Escolha um plano primeiro"); return; }
     const t = currentMsg();
-    try {
-      await navigator.clipboard.writeText(t);
+    // Em endereço http, como o da VPS, o navegador não oferece a área de transferência moderna:
+    // copiarTexto usa a cópia antiga, que funciona ali. Só se as duas falharem o texto fica selecionado.
+    if (await copiarTexto(t)) {
       const ok = await salvar();
       toast(ok ? "Mensagem copiada e salva no histórico" : `Mensagem copiada. ${AVISO_SEM_DADOS}`, ok ? "sucesso" : "aviso");
-    } catch {
+    } else {
       $("#raw").open = true;
       const ta = $("#rawtxt");
       ta.value = t;
