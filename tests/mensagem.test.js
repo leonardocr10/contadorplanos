@@ -15,7 +15,7 @@ const montar = (ids, idades, extra = {}) => buildMsg({ items: ids.map(plano), vi
 
 test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
   // O texto da coparticipação vem do cadastro do plano; aqui usa o do modelo.
-  const msg = buildMsg({ items: [{ ...plano("plam-saude-pf"), copartTexto: COPART_MODELO }], vidas: idadesParaVidas("7"), over: {}, nome: "Maria", corretor: CORRETOR, opts: OPTS });
+  const msg = buildMsg({ items: [{ ...plano("plam-saude-pf"), copartTexto: COPART_MODELO }], vidas: idadesParaVidas("7, 20"), over: {}, nome: "Maria", corretor: CORRETOR, opts: OPTS, cidade: "Uberlândia" });
   assert.equal(msg, [
     "Olá, *Maria*! Tudo bem? 😊",
     "Preparamos esta proposta para que você conheça as condições do plano *PLAM SAÚDE*.",
@@ -24,18 +24,19 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
     "🏥 *PLAM SAÚDE*",
     "_Plam Total Adesão – plano com coparticipação_",
     "",
-    "💰 *Valor da mensalidade em R$* (1 vida)",
-    "```",
-    "FAIXA QTD    ENF.    APTO",
-    "-".repeat(25),
-    "0-18    1  173,03  271,74",
-    "-".repeat(25),
-    "TOTAL   1  173,03  271,74",
-    "```",
+    "💰 *Mensalidade* (2 vidas)",
+    "",
+    "🛏️ *Enfermaria¹*: *R$ 396,81*",
+    "   • 0 a 18 anos (1): R$ 173,03",
+    "   • 19 a 23 anos (1): R$ 223,78",
+    "",
+    "🏨 *Apartamento²*: *R$ 597,81*",
+    "   • 0 a 18 anos (1): R$ 271,74",
+    "   • 19 a 23 anos (1): R$ 326,07",
     "",
     "➕ R$ 7,00 de taxa associativa",
     "",
-    "🏨 *Rede Credenciada*",
+    "🏨 *Rede Credenciada em Uberlândia*",
     "• Hospital de Clínicas do Triângulo",
     "• Hospital Santa Marta",
     "• Hospital Madrecor",
@@ -46,8 +47,8 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
     "❓ *Como funciona a coparticipação?*",
     COPART_MODELO,
     "",
-    "_*Enfermaria: acomodação compartilhada._",
-    "_*Apartamento: acomodação individual._",
+    "_¹ Enfermaria: quarto compartilhado._",
+    "_² Apartamento: quarto individual._",
     "",
     "📎 As tabelas de coparticipação e carência seguem na imagem.",
     "",
@@ -58,40 +59,44 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
 
 test("teste 2: idades 35, 32 e 7", () => {
   const msg = montar(["plam-saude-pf"], "35, 32, 7");
-  for (const f of ["\n0-18 ", "\n29-33 ", "\n34-38 "]) assert.ok(msg.includes(f), f);
-  // O total cabe: fica na última linha da tabela, sem as linhas em negrito.
-  assert.match(msg, /\n-+\nTOTAL +3 +769,76 +1\.198,87\n```/);
-  assert.ok(!msg.includes("Total Enfermaria") && !msg.includes("Total Apartamento"));
-  // Os valores ficam alinhados pela vírgula.
-  const bloco = msg.match(/```([\s\S]*?)```/)[1].split("\n");
-  assert.equal(new Set(bloco.filter((l) => /\d,\d\d$/.test(l)).map((l) => l.lastIndexOf(","))).size, 1);
-  assert.ok(!msg.includes("▫️"));
+  assert.ok(msg.includes("💰 *Mensalidade* (3 vidas)"));
+  assert.ok(msg.includes("🛏️ *Enfermaria¹*: *R$ 769,76*\n   • 0 a 18 anos (1): "));
+  assert.ok(msg.includes("🏨 *Apartamento²*: *R$ 1.198,87*"));
+  for (const f of ["   • 29 a 33 anos (1): R$ ", "   • 34 a 38 anos (1): R$ "]) assert.equal(msg.split(f).length, 3, f);
+  assert.ok(!msg.includes("```") && !msg.includes("Total Enfermaria"));
 });
 
 test("teste 3: duas pessoas na mesma faixa: a linha traz o valor da tabela e o total, a soma das duas", () => {
   const msg = montar(["plam-saude-pf"], "25, 26");
-  assert.match(msg, /\n24-28 +2 +250,64 +375,01\n-+\nTOTAL +2 +501,28 +750,02\n```/);
+  assert.ok(msg.includes("🛏️ *Enfermaria¹*: *R$ 501,28*\n   • 24 a 28 anos (2): R$ 250,64\n"));
+  assert.ok(msg.includes("🏨 *Apartamento²*: *R$ 750,02*\n   • 24 a 28 anos (2): R$ 375,01\n"));
 });
 
-test("a tabela de valores cabe na tela do celular (até 27 letras por linha), mesmo com muitas vidas", () => {
-  // O caso do print: 12 vidas, com 5 de 59 anos ou mais e totais acima de R$ 10.000.
+test("muitas vidas: cada faixa numa linha curta, e 59+ anos", () => {
   const msg = montar(["amil-prata-mg1-total"], "5, 6, 25, 40, 45, 50, 55, 60, 61, 62, 63, 70");
-  const bloco = msg.match(/```([\s\S]*?)```/)[1].split("\n");
-  // As crases ficam sozinhas na linha: no celular elas contam na largura e quebravam o cabeçalho.
-  assert.equal(bloco[0], "");
-  assert.equal(bloco.at(-1), "");
-  for (const l of bloco) assert.ok([...l].length <= 27, l);
-  assert.match(msg, /\n59\+ +5 +1\.647,31 +1\.828,37\n/);
-  // Com o total na tabela a linha passaria de 28 letras: ele fica fora, em negrito.
-  assert.ok(!bloco.some((l) => l.startsWith("TOTAL")));
-  assert.ok(msg.includes("```\n\n✅ *Total Enfermaria: R$ 12.111,97*\n✅ *Total Apartamento: R$ 13.443,33*"));
-  assert.ok(msg.includes("💰 *Valor da mensalidade em R$* (12 vidas)"));
+  assert.ok(msg.includes("💰 *Mensalidade* (12 vidas)"));
+  assert.ok(msg.includes("🛏️ *Enfermaria¹*: *R$ 12.111,97*"));
+  assert.ok(msg.includes("🏨 *Apartamento²*: *R$ 13.443,33*"));
+  assert.ok(msg.includes("   • 59+ anos (5): R$ 1.647,31\n"));
+  assert.ok(msg.includes("   • 59+ anos (5): R$ 1.828,37\n"));
+  // Linhas dos valores curtas o bastante para não quebrar no celular (medido: até ~260 px em 17 px).
+  const valores = msg.split("\n").filter((l) => /anos \(\d+\)|\*(Enfermaria|Apartamento)[¹²]?\*:/.test(l));
+  assert.equal(valores.length, 16);
+  for (const l of valores) assert.ok([...l].length <= 34, l);
 });
 
 test("teste 4: AMIL PLATINUM R1 só com apartamento e com benefícios", () => {
   const msg = montar(["amil-platinum-r1-total"], "40");
-  assert.ok(!msg.includes("ENF.") && /```\nFAIXA +QTD +APTO\n/.test(msg) && !msg.includes("Total Enfermaria") && !msg.includes("—"));
+  assert.ok(!msg.includes("Enfermaria") && !msg.includes("—"));
+  // Só uma acomodação: a nota dela é a ¹.
+  assert.ok(msg.includes("🏨 *Apartamento¹*: *R$ ") && msg.includes("\n_¹ Apartamento: quarto individual._\n"));
   assert.ok(msg.includes("🎁 *Benefícios do plano*"));
+});
+
+test("sem a legenda das acomodações, sem índices e sem notas", () => {
+  const msg = montar(["plam-saude-pf"], "35", { opts: { ...OPTS, acom: false } });
+  assert.ok(msg.includes("🛏️ *Enfermaria*: *R$ ") && msg.includes("🏨 *Apartamento*: *R$ "));
+  assert.ok(!msg.includes("¹") && !msg.includes("²") && !msg.includes("quarto compartilhado"));
 });
 
 test("teste 5: dois planos", () => {
@@ -118,7 +123,7 @@ test("teste 6: sem nome e sem Meus dados", () => {
 test("regras: sem idades, assinatura parcial, sem link, sem descrição e sem linhas sobrando", () => {
   const p = plano("plam-saude-pf");
   const semIdades = montar(["plam-saude-pf"], "", { over: { [p.id]: { enf: 100, apto: 200 } } });
-  assert.ok(semIdades.includes("✅ *Enfermaria: R$ 100,00*") && semIdades.includes("✅ *Apartamento: R$ 200,00*"));
+  assert.ok(semIdades.includes("🛏️ *Enfermaria¹*: *R$ 100,00*\n\n🏨 *Apartamento²*: *R$ 200,00*\n"));
   const vazio = buildMsg({ items: [{ ...p, faixasEnf: null, faixasApto: null, enfermaria: null, apartamento: null }], vidas: Array(10).fill(0), over: {}, nome: "", corretor: {}, opts: OPTS });
   assert.ok(vazio.includes("• Valores sob consulta"));
   assert.ok(montar(["plam-saude-pf"], "35", { corretor: { nome: "D", fone: "1" } }).endsWith("*D*\n1"));

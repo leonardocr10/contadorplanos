@@ -19,63 +19,22 @@ function blocoIof(L, iof, v) {
   if (apto) L.push(`✅ *Total Apartamento com IOF: R$ ${brl(apto.total)}*`);
 }
 
-// No WhatsApp, o texto entre crases triplas aparece em letra de largura fixa: as colunas ficam alinhadas.
-const CRASES = "```";
-const largura = (s) => [...s].length;
-const aEsquerda = (s, n) => s + " ".repeat(Math.max(0, n - largura(s)));
-const aDireita = (s, n) => " ".repeat(Math.max(0, n - largura(s))) + s;
+// Faixa com "anos": "0 a 18 anos" e, para caber no celular, "59+ anos".
+const faixaPorExtenso = (f) => String(f).replace(/^(\d+)\s*ou mais$/i, "$1+ anos").replace(/^(\d+\s*a\s*\d+)$/, "$1 anos");
 
-// No celular o bloco de largura fixa cabe só umas 30 letras por linha (menos em telas pequenas): passando disso, o
-// WhatsApp quebra a linha e a tabela se desmancha. Por isso a tabela é enxuta: "0-18" e "59+" nas faixas, "QTD" de
-// vidas, valores sem "R$" (o título diz que são em reais) e as acomodações abreviadas.
-// O total entra na tabela, na última linha, quando cabe; quando os totais deixariam a linha comprida demais, ele fica
-// fora da tabela, em negrito.
-const LARGURA_CELULAR = 26;
-const LARGURA_COM_TOTAL = 28;
-const faixaCurta = (f) => String(f).replace(/^(\d+)\s*a\s*(\d+)$/, "$1-$2").replace(/^(\d+)\s*ou mais$/i, "$1+");
-
-// Valores por faixa como tabela: faixa, quantidade de vidas e o valor de tabela de cada acomodação (o de uma pessoa,
-// mesmo com várias vidas na faixa); a soma de todas as vidas vem no total. Os valores ficam alinhados pela vírgula.
-// Devolve as linhas do bloco e se o total foi na tabela.
-export function tabelaDeValores(v) {
-  const acomodacoes = [v.enf != null && { titulo: "ENF.", chave: "enf", total: v.enf }, v.apto != null && { titulo: "APTO", chave: "apto", total: v.apto }].filter(Boolean);
-  const valor = (l, chave) => (l[chave] != null ? brl(l[chave]) : "–");
-  const cabecalho = ["FAIXA", "QTD", ...acomodacoes.map((a) => a.titulo)];
-  const linhas = v.linhas.map((l) => [faixaCurta(l.faixa), String(l.n), ...acomodacoes.map((a) => valor(l, a.chave))]);
-  const total = ["TOTAL", String(v.linhas.reduce((s, l) => s + l.n, 0)), ...acomodacoes.map((a) => brl(a.total))];
-  const montarTabela = (comTotal) => {
-    const tabela = [cabecalho, ...linhas, ...(comTotal ? [total] : [])];
-    const larguras = cabecalho.map((_, k) => Math.max(...tabela.map((r) => largura(r[k]))));
-    const montar = (r, espaco) => [aEsquerda(r[0], larguras[0]), aDireita(r[1], larguras[1]), ...r.slice(2).map((x, k) => aDireita(x, larguras[k + 2]))]
-      .map((x, k) => (k ? (k > 1 ? espaco : " ") : "") + x).join("").trimEnd();
-    // Dois espaços entre os valores quando cabe; senão, um.
-    const espaco = Math.max(...tabela.map((r) => largura(montar(r, "  ")))) <= LARGURA_CELULAR ? "  " : " ";
-    const [cab, ...corpo] = tabela.map((r) => montar(r, espaco));
-    const traco = "-".repeat(Math.max(...[cab, ...corpo].map(largura)));
-    // As crases ficam em linhas próprias: no celular o WhatsApp conta as três crases na largura da linha.
-    const bloco = comTotal ? [cab, traco, ...corpo.slice(0, -1), traco, corpo.at(-1)] : [cab, traco, ...corpo];
-    return { linhas: [CRASES, ...bloco, CRASES], larguraMaxima: largura(traco), comTotal };
-  };
-  const comTotal = montarTabela(true);
-  return comTotal.larguraMaxima <= LARGURA_COM_TOTAL ? comTotal : montarTabela(false);
+// Uma acomodação: o total do mês em negrito e, embaixo, cada faixa com o número de vidas e o valor de tabela de uma
+// pessoa (a soma de todas as vidas é o total). O índice (¹ ou ²) remete à nota do fim, que explica a acomodação.
+function blocoAcomodacao(L, v, { emoji, nome, chave, nota }) {
+  L.push("", `${emoji} *${nome}${nota}*: *R$ ${brl(v[chave])}*`);
+  for (const l of v.linhas) if (l[chave] != null) L.push(`   • ${faixaPorExtenso(l.faixa)} (${l.n}): R$ ${brl(l[chave])}`);
 }
 
-function blocoValores(L, v, vidas) {
+function blocoValores(L, v, vidas, indices) {
   const tv = totalVidas(vidas);
-  const tabela = v.porFaixa && v.linhas.length && (v.enf != null || v.apto != null);
-  L.push("", `💰 *Valor da mensalidade${tabela ? " em R$" : ""}* (${tv} ${tv === 1 ? "vida" : "vidas"}${v.tabelaVidas ? ` · preço para empresas de ${v.tabelaVidas}` : ""})`);
-  if (tabela) {
-    const t = tabelaDeValores(v);
-    L.push(...t.linhas);
-    if (t.comTotal) return;
-    L.push("");
-    if (v.enf != null) L.push(`✅ *Total Enfermaria: R$ ${brl(v.enf)}*`);
-    if (v.apto != null) L.push(`✅ *Total Apartamento: R$ ${brl(v.apto)}*`);
-    return;
-  }
-  if (v.enf == null && v.apto == null) L.push("• Valores sob consulta");
-  if (v.enf != null) L.push(`✅ *Enfermaria: R$ ${brl(v.enf)}*`);
-  if (v.apto != null) L.push(`✅ *Apartamento: R$ ${brl(v.apto)}*`);
+  L.push("", `💰 *Mensalidade* (${tv} ${tv === 1 ? "vida" : "vidas"}${v.tabelaVidas ? ` · preço para empresas de ${v.tabelaVidas}` : ""})`);
+  if (v.enf == null && v.apto == null) return L.push("• Valores sob consulta");
+  if (v.enf != null) blocoAcomodacao(L, v, { emoji: "🛏️", nome: "Enfermaria", chave: "enf", nota: indices.enf });
+  if (v.apto != null) blocoAcomodacao(L, v, { emoji: "🏨", nome: "Apartamento", chave: "apto", nota: indices.apto });
 }
 
 export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = "" }) {
@@ -85,23 +44,30 @@ export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = ""
     nome ? `Olá, *${nome}*! Tudo bem? 😊` : "Olá! Tudo bem? 😊",
     `Preparamos esta proposta para que você conheça as condições do${items.length > 1 ? "s planos" : " plano"} ${listaDeNomes(nomes)}.`,
   ];
-  for (const p of items) {
+  // Notas de rodapé só das acomodações que aparecem nos valores, numeradas na ordem (¹, ²).
+  const precos = items.map((p) => planPrices(p, vidas, over));
+  const notas = [
+    precos.some((v) => v.enf != null) && { chave: "enf", texto: "Enfermaria: quarto compartilhado." },
+    precos.some((v) => v.apto != null) && { chave: "apto", texto: "Apartamento: quarto individual." },
+  ].filter(Boolean).map((n, i) => ({ ...n, indice: opts.acom ? "¹²"[i] : "" }));
+  const indices = Object.fromEntries(notas.map((n) => [n.chave, n.indice]));
+  items.forEach((p, k) => {
     L.push("", SEPARADOR, `🏥 *${p.nome}*`);
     if (p.subtitulo) L.push(`_${p.subtitulo}_`);
-    const v = planPrices(p, vidas, over);
-    blocoValores(L, v, vidas);
-    // Linha em branco entre a tabela de valores e o que vem logo abaixo dela (IOF, taxa, odonto).
-    const fimDaTabela = L.length;
-    blocoIof(L, p.iof, v);
-    if (p.taxa) L.push(`➕ R$ ${brl(p.taxa)} de taxa associativa`);
-    if (p.odonto) L.push("🦷 12 meses de plano odontológico incluso");
-    if (L.length > fimDaTabela && L[fimDaTabela - 1].endsWith(CRASES)) L.splice(fimDaTabela, 0, "");
+    const v = precos[k];
+    blocoValores(L, v, vidas, indices);
+    // IOF, taxa e odonto ficam juntos, separados dos valores por uma linha em branco.
+    const extras = [];
+    blocoIof(extras, p.iof, v);
+    if (p.taxa) extras.push(`➕ R$ ${brl(p.taxa)} de taxa associativa`);
+    if (p.odonto) extras.push("🦷 12 meses de plano odontológico incluso");
+    if (extras.length) L.push("", ...extras);
     if (p.mostrarExtras && lines(p.extras).length) L.push("", "🎁 *Benefícios do plano*", ...lines(p.extras));
     const rede = redeDaCidade(p, cidade);
     if (opts.rede && rede.length) L.push("", `🏨 *Rede Credenciada${cidade ? ` em ${cidade}` : ""}*`, ...rede.map((h) => `• ${h}`));
     if (p.mostrarObservacao && p.descricao) L.push("", "📝 *Observação*", p.descricao);
     if (p.fidelidade) L.push("", `⚠️ *Prazo de fidelidade de ${p.fidelidadeMeses || 12} meses para contratação via CNPJ*`);
-  }
+  });
   L.push(SEPARADOR);
   // O texto traz os valores da tabela: com textos diferentes, cada plano mostra o seu.
   const copart = opts.copart ? items.map((p) => ({ nome: p.nome, texto: (p.copartTexto || "").trim() })).filter((c) => c.texto) : [];
@@ -110,7 +76,7 @@ export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = ""
     if (new Set(copart.map((c) => c.texto)).size === 1) L.push(copart[0].texto);
     else copart.forEach((c, i) => L.push(...(i ? [""] : []), `*${c.nome}*`, c.texto));
   }
-  if (opts.acom) L.push("", "_*Enfermaria: acomodação compartilhada._", "_*Apartamento: acomodação individual._");
+  if (opts.acom && notas.length) L.push("", ...notas.map((n) => `_${n.indice} ${n.texto}_`));
   L.push("", `📎 As tabelas de coparticipação e carência seguem na${items.length > 1 ? "s imagens" : " imagem"}.`);
   const sig = assinatura(corretor);
   if (sig.length) L.push("", ...sig);
