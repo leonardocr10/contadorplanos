@@ -28,5 +28,20 @@
     };
     menu.addEventListener("mouseleave", () => menu.classList.remove("saindo-do-mouse"));
     pintar();
+
+    // No celular o menu é uma faixa que rola para o lado: a tela aberta fica sempre à vista nela.
+    const faixa = menu.querySelector(".tabs");
+    const celular = matchMedia("(max-width:900px)");
+    const mostrarAtiva = () => {
+      const ativa = faixa?.querySelector('[aria-selected="true"]');
+      if (!celular.matches || !ativa) return;
+      const f = faixa.getBoundingClientRect(), b = ativa.getBoundingClientRect();
+      if (b.left < f.left + 8 || b.right > f.right - 8) faixa.scrollLeft += b.left - f.left - 8;
+    };
+    if (faixa) {
+      new MutationObserver(mostrarAtiva).observe(faixa, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
+      celular.addEventListener("change", mostrarAtiva);
+      requestAnimationFrame(mostrarAtiva);
+    }
   });
 })();

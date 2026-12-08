@@ -5,27 +5,27 @@
 @font-face{font-family:"Bricolage Grotesque";font-style:normal;font-display:swap;font-weight:200 800;src:url(../fonts/bricolage-grotesque-latin-ext-wght-normal.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 /* Cores e medidas do sistema. Na Nova cotação, o formulário fica à esquerda e a prévia do WhatsApp à direita; no celular, um embaixo do outro. */
 :root{
-  --bg:#f3f6f3; --surface:#ffffff; --ink:#0f2a22; --muted:#5b6f67; --line:#d9e3dd;
+  --bg:#f5f6f8; --surface:#ffffff; --ink:#111827; --muted:#5f6878; --line:#e5e7eb;
   --accent:#0f9d4f; --accent-ink:#ffffff; --accent-soft:#e2f4e9; --pine:#0b5a45; --pine-ink:#ffffff;
-  --danger:#b4232a; --danger-soft:#fbe9ea; --scrim:rgba(8,28,21,.55);
+  --danger:#c8322b; --danger-soft:#fdeceb; --scrim:rgba(15,23,42,.42);
   /* Cores de situação (cards, selos, contato feito): fixas, não mudam com a cor do sistema. */
   --st-verde:#0f9d4f; --st-azul:#3b82c4; --st-amarelo:#c98a0b; --st-pinho:#0b5a45;
   /* Prévia do WhatsApp: a faixa do topo segue a cor do sistema; o fundo do chat e os balões ficam com a cara do WhatsApp. */
   --chat-bg:#efe7dc; --wa-bar:var(--pine); --wa-soft:var(--accent-soft); --wa-bar-ink:var(--pine-ink); --bubble:#d9fdd3; --bubble-ink:#111b21; --bubble-meta:#667781;
-  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --display:"Figtree",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --body:"Figtree",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
 }
 /* Tema escuro: fundo e cartões neutros (sem puxar para o verde, para combinar com qualquer cor do sistema), bordas e
    textos secundários mais visíveis, e a faixa da prévia num tom escuro da cor do sistema. Valem o do aparelho e o escolhido. */
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0b0e11; --surface:#1c2127; --ink:#eef1f4; --muted:#b0b9c2; --line:#4a535e;
+  --bg:#0d1014; --surface:#171b21; --ink:#eef1f4; --muted:#a9b2bd; --line:#2d343d;
   --accent:#27c06c; --accent-ink:#04150c; --accent-soft:#163428; --pine:#7fd8ad; --pine-ink:#04150c;
   --danger:#ff8a8f; --danger-soft:#3a1d20; --scrim:rgba(0,0,0,.7);
   --st-verde:#3ccf7e; --st-azul:#6aa8e8; --st-amarelo:#e0a92e; --st-pinho:#7fd8ad;
   --chat-bg:#0b141a; --wa-bar:var(--accent-soft); --wa-soft:var(--accent); --wa-bar-ink:var(--ink); --bubble:#005c4b; --bubble-ink:#e9edef; --bubble-meta:#8fb3aa; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0b0e11; --surface:#1c2127; --ink:#eef1f4; --muted:#b0b9c2; --line:#4a535e;
+  --bg:#0d1014; --surface:#171b21; --ink:#eef1f4; --muted:#a9b2bd; --line:#2d343d;
   --accent:#27c06c; --accent-ink:#04150c; --accent-soft:#163428; --pine:#7fd8ad; --pine-ink:#04150c;
   --danger:#ff8a8f; --danger-soft:#3a1d20; --scrim:rgba(0,0,0,.7);
   --st-verde:#3ccf7e; --st-azul:#6aa8e8; --st-amarelo:#e0a92e; --st-pinho:#7fd8ad;
@@ -1178,3 +1178,201 @@ a.ctr-doc-mini:hover{border-color:var(--accent)}
 .ia-previa{max-width:100%;min-height:44px}
 .ia-teste{display:flex;gap:8px}
 .ia-teste input{flex:1}
+
+/* ============================================================================================
+   Identidade visual (dez/2026): uma camada só de acabamento, que vale para todas as telas.
+   Tokens de raio, sombra e foco, e o mesmo desenho de botões, campos, cartões, tabelas, menu,
+   janelas e avisos. Só aparência: nenhum campo, botão ou fluxo muda de função.
+   Estados (passar o mouse, foco) usam :where() para não vencer os ajustes próprios de cada tela.
+   ============================================================================================ */
+:root{
+  --line-strong:#d5dae1; --hover:#f2f4f7;
+  --r-sm:8px; --r:10px; --r-lg:14px; --r-xl:18px;
+  --sh-xs:0 1px 2px rgba(16,24,40,.05);
+  --sh-sm:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.04);
+  --sh-md:0 8px 20px -6px rgba(16,24,40,.12),0 2px 6px -2px rgba(16,24,40,.06);
+  --sh-lg:0 24px 56px -12px rgba(16,24,40,.24),0 6px 16px -6px rgba(16,24,40,.10);
+  --ring:0 0 0 4px color-mix(in srgb,var(--accent) 20%,transparent);
+  --ease:cubic-bezier(.2,.7,.3,1);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --line-strong:#3b434e; --hover:#1f252c;
+  --sh-xs:0 1px 2px rgba(0,0,0,.35); --sh-sm:0 1px 3px rgba(0,0,0,.4);
+  --sh-md:0 10px 24px -6px rgba(0,0,0,.55); --sh-lg:0 28px 60px -12px rgba(0,0,0,.7);
+  --ring:0 0 0 4px color-mix(in srgb,var(--accent) 28%,transparent)}}
+:root[data-theme="dark"]{
+  --line-strong:#3b434e; --hover:#1f252c;
+  --sh-xs:0 1px 2px rgba(0,0,0,.35); --sh-sm:0 1px 3px rgba(0,0,0,.4);
+  --sh-md:0 10px 24px -6px rgba(0,0,0,.55); --sh-lg:0 28px 60px -12px rgba(0,0,0,.7);
+  --ring:0 0 0 4px color-mix(in srgb,var(--accent) 28%,transparent)}
+
+/* Base: texto mais nítido, seleção e barras de rolagem discretas. */
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+::selection{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 40%,transparent) transparent}
+h1{font-weight:750;letter-spacing:-.025em}
+h2{font-weight:700;letter-spacing:-.015em}
+h3{letter-spacing:-.01em}
+a{text-underline-offset:2px}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
+
+/* Cartões e blocos. */
+.panel{border-color:var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-xs)}
+.label{font-size:11.5px;letter-spacing:.07em}
+.note{line-height:1.5}
+.status{border-style:solid;border-color:var(--line);background:color-mix(in srgb,var(--bg) 60%,var(--surface));border-radius:var(--r-lg)}
+.empty{padding:36px 12px;font-size:14px}
+.catrow{border-radius:var(--r-lg);transition:border-color .15s,box-shadow .15s}
+:where(.catrow):hover{border-color:var(--line-strong);box-shadow:var(--sh-sm)}
+.cat-detalhe{border-color:var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-sm)}
+
+/* Botões: mesma altura de linha, borda e sombra leves, resposta ao mouse e ao clique. */
+.btn{border-color:var(--line-strong);border-radius:var(--r);box-shadow:var(--sh-xs);line-height:1.25;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),box-shadow .15s var(--ease),filter .15s var(--ease),transform .06s}
+:where(.btn):where(:hover:not(:disabled)){background:var(--hover);border-color:color-mix(in srgb,var(--ink) 22%,var(--line-strong))}
+:where(.btn):where(:active:not(:disabled)){transform:translateY(1px)}
+.btn.primary{box-shadow:0 1px 2px color-mix(in srgb,var(--accent) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.14)}
+:where(.btn.primary):where(:hover:not(:disabled)){filter:brightness(.93) saturate(1.05)}
+:where(.btn.danger):where(:hover:not(:disabled)){background:var(--danger-soft);border-color:var(--danger)}
+.btn:disabled{box-shadow:none}
+.btn:focus-visible,.iconbtn:focus-visible,.grade-ico:focus-visible{outline:none;box-shadow:var(--ring)}
+.iconbtn{border-color:var(--line-strong);border-radius:var(--r-sm);transition:background-color .15s,border-color .15s,color .15s}
+:where(.iconbtn):where(:hover:not(:disabled)){background:var(--hover);color:var(--ink)}
+.limpar-filtros{text-decoration-thickness:1px;text-underline-offset:3px}
+
+/* Campos: fundo claro com borda, realce ao passar o mouse e anel da cor do sistema no foco. */
+input[type=text],input[type=search],input[type=tel],input[type=email],input[type=password],input[type=date],textarea,select{background:var(--surface);border-color:var(--line-strong);border-radius:var(--r);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
+.men-painel input[type=number],.men-painel input[type=month]{background:var(--surface);border-color:var(--line-strong)}
+:where(input[type=text],input[type=search],input[type=tel],input[type=email],input[type=password],input[type=date],input[type=number],input[type=month],textarea,select):where(:hover:not(:focus):not(:disabled)){border-color:color-mix(in srgb,var(--ink) 30%,var(--line-strong))}
+input[type=text]:focus-visible,input[type=search]:focus-visible,input[type=tel]:focus-visible,input[type=email]:focus-visible,input[type=password]:focus-visible,input[type=date]:focus-visible,.men-painel input[type=number]:focus-visible,.men-painel input[type=month]:focus-visible,textarea:focus-visible,select:focus-visible{outline:none;border-color:var(--accent);box-shadow:var(--ring)}
+input:disabled,textarea:disabled,select:disabled{background:var(--bg);cursor:not-allowed}
+::placeholder{color:color-mix(in srgb,var(--muted) 72%,transparent);opacity:1}
+.field label{color:var(--ink);font-weight:600;opacity:.82}
+input[type=color]{border-color:var(--line-strong);background:var(--surface)}
+.assist-form textarea{background:var(--surface);border-color:var(--line-strong)}
+/* Seletor com busca (js/filtro-select.js): o "html" na frente vence o estilo que o script injeta. */
+html .fs-botao{background:var(--surface);border-color:var(--line-strong);border-radius:var(--r);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
+html .fs-botao:where(:hover){border-color:color-mix(in srgb,var(--ink) 30%,var(--line-strong))}
+html .fs-botao[aria-expanded="true"],html .fs-botao:focus-visible{outline:none;border-color:var(--accent);box-shadow:var(--ring)}
+html .fs-painel{border-color:var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
+html .fs-painel .fs-busca input{background:var(--surface);border-color:var(--line-strong)}
+html .fs-painel .fs-busca input:focus{border-color:var(--accent);box-shadow:var(--ring)}
+html .fs-opcao[data-ativa="1"]{background:var(--hover)}
+html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pine)}
+
+/* Controle segmentado (ex.: Pessoa física | CNPJ): trilho cinza e a opção escolhida em destaque. */
+.seg{gap:2px;padding:3px;border-color:var(--line);border-radius:var(--r);background:var(--bg)}
+.seg button{border-radius:calc(var(--r) - 3px);background:transparent;transition:background-color .15s var(--ease),color .15s var(--ease),box-shadow .15s var(--ease)}
+:where(.seg button):where(:hover){color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--pine);box-shadow:var(--sh-sm),0 0 0 1px var(--line)}
+.contratacao .seg button{padding:0 14px}
+
+/* Selos e chips. */
+.pill{padding:3px 9px;font-size:11px;font-weight:650;letter-spacing:.03em}
+.usr-selo{background:var(--hover);border:1px solid var(--line)}
+.chip-tela{border-radius:6px}
+
+/* Cartões de situação (Histórico, Aceites, Contratos, Comissões, Resgate): número em destaque e um ponto com a cor da situação. */
+.grade-cards{gap:12px}
+.grade-card{gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-xs);transition:border-color .15s var(--ease),box-shadow .15s var(--ease),background-color .15s var(--ease)}
+.grade-card b{font:700 26px/1.1 var(--display);letter-spacing:-.025em;color:var(--ink);font-variant-numeric:tabular-nums}
+.grade-card span{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:650;letter-spacing:.06em}
+.grade-card span::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--cor)}
+:where(button.grade-card):where(:hover){border-color:color-mix(in srgb,var(--cor) 45%,var(--line));box-shadow:var(--sh-sm)}
+.grade-card[aria-pressed="true"]{background:color-mix(in srgb,var(--cor) 7%,var(--surface));border-color:color-mix(in srgb,var(--cor) 60%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--cor) 14%,transparent)}
+.grade-card:focus-visible{outline:none;box-shadow:var(--ring)}
+
+/* Tabelas: cabeçalho suave, linhas mais arejadas e destaque ao passar o mouse. */
+.grade-rolagem{border-color:var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-xs)}
+.grade-tabela th{padding-top:11px;padding-bottom:11px;background:color-mix(in srgb,var(--bg) 70%,var(--surface));font-size:11px;font-weight:650;letter-spacing:.06em}
+.grade-tabela td{padding-top:11px;padding-bottom:11px;border-bottom-color:var(--line)}
+.grade-tabela tbody tr.grade-linha>td{transition:background-color .12s}
+.grade-tabela tbody tr.grade-linha:hover>td{background:var(--hover)}
+.usr-tabela th{background:color-mix(in srgb,var(--bg) 70%,var(--surface));font-size:11px;font-weight:650;padding-top:11px;padding-bottom:11px}
+.usr-tabela td{padding-top:11px;padding-bottom:11px}
+.usr-tabela tbody tr{transition:background-color .12s}
+.usr-tabela tbody tr[data-id]:hover{background:var(--hover)}
+.grade-ico{border-color:var(--line-strong);border-radius:var(--r-sm);transition:background-color .15s,border-color .15s,color .15s}
+:where(.grade-ico):where(:hover:not(:disabled)){background:var(--hover)}
+.grade-paginas .btn{border-radius:var(--r-sm)}
+
+/* Menu lateral e cabeçalho: item ativo em tom suave da cor do sistema, ícones discretos e marca no topo. */
+.tabs button{transition:background-color .15s var(--ease),color .15s var(--ease)}
+.tabs button[aria-selected="true"]{background:var(--accent-soft);color:var(--pine);font-weight:700}
+.tabs button[aria-selected="true"] .tab-ico{color:var(--accent)}
+:where(.tabs button):where(:hover:not([aria-selected="true"])){background:var(--hover);color:var(--ink)}
+.menu-cadeado,.menu-ajuda,.menu-cor-botao,.menu-tema{color:var(--muted);transition:background-color .15s,color .15s}
+.menu-cadeado:hover,.menu-ajuda:hover,.menu-cor-botao:hover,.menu-cor-botao[aria-expanded="true"],.menu-tema:hover{background:var(--hover);border-color:transparent;color:var(--ink)}
+.usuario-logado{background:color-mix(in srgb,var(--bg) 55%,var(--surface));border-color:var(--line);border-radius:var(--r-lg);transition:background-color .15s,border-color .15s}
+.usuario-logado:hover{background:var(--hover);border-color:var(--line-strong)}
+.cor-sistema:not([hidden]){border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
+@media (min-width:901px){
+  header.top{border-right-color:var(--line);gap:18px}
+  header.top h1{position:relative;min-height:32px;padding-left:50px;font-size:18px;letter-spacing:-.02em}
+  header.top h1::before{content:"";position:absolute;left:8px;top:0;width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--pine));box-shadow:inset 0 1px 0 rgba(255,255,255,.2),var(--sh-sm)}
+  header.top h1::after{content:"";position:absolute;left:16px;top:8px;width:16px;height:16px;background:var(--accent-ink);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center/contain no-repeat}
+  header.top h1 small{margin-top:3px;font-size:12px;line-height:1.35}
+  .tabs{gap:2px}
+  .tabs button{padding-top:9px;padding-bottom:9px;font-weight:550;font-size:14px}
+  .tabs button .tab-ico{color:color-mix(in srgb,var(--muted) 85%,transparent)}
+  .tabs button[aria-selected="true"] .tab-ico{color:var(--accent)}
+}
+@media (min-width:901px) and (max-height:820px){header.top h1{font-size:17px}.tabs button{padding-top:7px;padding-bottom:7px}}
+@media (max-width:900px){
+  header.top{padding:4px 0 0}
+  .tabs{box-shadow:var(--sh-xs);border-color:var(--line)}
+}
+.cfg-abas{box-shadow:inset 0 -1px var(--line)}
+.cfg-item{transition:color .15s,border-color .15s}
+.cfg-item[aria-current="true"]{border-bottom-color:var(--accent);color:var(--ink);font-weight:700}
+
+/* Janelas, gavetas e avisos. */
+.men-modal,.visor{border-radius:var(--r-xl);box-shadow:var(--sh-lg)}
+.gaveta{border-left-color:var(--line);box-shadow:var(--sh-lg)}
+.men-modal::backdrop,.gaveta::backdrop,.visor::backdrop{background:var(--scrim);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.men-modal-topo,.gaveta-topo{border-bottom-color:var(--line)}
+.men-modal-topo h2,.gaveta-topo h2{font-size:18px}
+.men-modal-rodape,.gaveta-rodape,.visor-rodape{border-top-color:var(--line);background:color-mix(in srgb,var(--bg) 45%,var(--surface))}
+.gaveta-fechar{width:36px;height:36px;font-size:22px;background:transparent;transition:background-color .15s}
+.gaveta-fechar:hover{background:var(--hover)}
+@media (prefers-reduced-motion:no-preference){.men-modal[open]{animation:janela-entra .18s var(--ease)}}
+@keyframes janela-entra{from{opacity:0;transform:translateY(6px) scale(.985)}}
+.aviso-central{border-color:var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
+.aviso-central[data-tipo="aviso"]{--cor-aviso:var(--st-amarelo)}
+.alerta-contratos{border-color:color-mix(in srgb,var(--danger) 35%,transparent);border-radius:var(--r-lg)}
+.faixas-aviso{border-radius:var(--r)}
+
+/* Cotação: planos, faixas e prévia. */
+.plan{transition:border-color .15s var(--ease),background-color .15s var(--ease),box-shadow .15s var(--ease)}
+:where(.plan):where(:hover:not([aria-disabled="true"])){border-color:color-mix(in srgb,var(--accent) 45%,var(--line-strong))}
+.fx{border-color:var(--line);border-radius:var(--r)}
+.phone{border-color:var(--line);border-radius:var(--r-xl);box-shadow:var(--sh-sm)}
+.selitem{border-color:var(--line)}
+
+/* Assistente: botão flutuante com a mesma sombra das janelas. */
+.assist-botao{box-shadow:0 10px 28px -6px color-mix(in srgb,var(--accent) 55%,transparent),var(--sh-md)}
+
+/* Acesso às telas (Usuários): edição em tom da cor do sistema, visualização com borda tracejada, sem acesso riscado. */
+.chip-tela{padding:2px 7px;border:1px solid transparent;font-weight:650}
+.chip-tela.editar{background:color-mix(in srgb,var(--accent) 16%,var(--surface));border-color:color-mix(in srgb,var(--accent) 38%,transparent);color:var(--pine)}
+.chip-tela.ver{background:var(--surface);border:1px dashed color-mix(in srgb,var(--accent) 55%,var(--line-strong));color:var(--pine)}
+.chip-tela.nenhum{background:var(--hover);border-color:var(--line);color:var(--muted)}
+.usr-selo.admin{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.usr-selo.desativado{border-color:color-mix(in srgb,var(--danger) 30%,transparent)}
+
+/* Celular e tablet: topo compacto (nome e usuário na mesma linha) e o menu numa faixa só, que rola para o lado. */
+@media (max-width:900px){
+  header.top{align-items:center;gap:12px 16px;margin-bottom:16px}
+  header.top h1{font-size:22px}
+  .usuario-logado{padding:6px 12px 6px 6px}
+  .tabs{order:3;width:100%;flex-wrap:nowrap;justify-content:flex-start;gap:2px;padding:4px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:var(--r-lg);background:var(--surface)}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:none;white-space:nowrap;padding:8px 14px;border-radius:var(--r)}
+  .tabs .tabs-grupo{gap:4px}
+}
+@media (max-width:640px){
+  header.top h1 small{display:none}
+  .usuario-logado-texto small{display:none}
+  .panel{padding:16px}
+  .grade-card{padding:12px 14px}
+  .grade-card b{font-size:22px}
+}
