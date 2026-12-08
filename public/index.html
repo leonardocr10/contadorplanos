@@ -702,7 +702,13 @@
     <button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button>
   </header>
   <div class="men-modal-corpo"><div class="cat" id="hist-cot-lista"></div></div>
-  <footer class="men-modal-rodape"><button class="btn" type="button" data-fechar>Fechar</button></footer>
+  <footer class="men-modal-rodape">
+    <div class="hist-cot-lote" id="hist-cot-lote" hidden>
+      <label class="uchk"><input type="checkbox" id="hist-cot-todas"> Selecionar todas</label>
+      <button class="btn danger" type="button" id="hist-cot-excluir" disabled>Excluir selecionadas</button>
+    </div>
+    <button class="btn" type="button" data-fechar>Fechar</button>
+  </footer>
 </dialog>
 <!-- Venda pelo Histórico: a cotação vira contrato em Contratos Vendidos. Fica fora das telas porque abre também na Nova Cotação. -->
 <dialog class="men-modal hist-venda" id="hist-venda" aria-labelledby="hist-venda-titulo">

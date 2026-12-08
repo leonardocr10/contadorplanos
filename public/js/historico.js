@@ -29,6 +29,8 @@ export async function carregarHistorico() {
   }
   renderHist();
   renderHistCli();
+  // Sem nenhuma cotação, renderHist para antes de redesenhar a janela: ela fecha aqui.
+  desenharCotacoes();
 }
 
 // Com id, atualiza a cotação em andamento; se ela foi excluída nesse meio-tempo, cria de novo.
@@ -57,8 +59,13 @@ function resumoPlanos(h) {
 
 function quoteRow(h, withDelete) {
   const nv = (h.vidas || []).reduce((a, b) => a + b, 0);
+  const data = `<span class="hq-date">${fmtData(h.criadoEm)} · ${h.tipo === "CNPJ" ? "CNPJ" : "PF"}${h.municipio ? ` · ${esc(h.municipio)}` : ""}${nv ? ` · ${nv} ${nv === 1 ? "vida" : "vidas"}` : ""}${h.idades ? ` (${esc(h.idades)})` : ""}</span>`;
+  // Na janela de cotações do cliente, a caixinha marca a cotação para a exclusão em lote.
+  const marca = withDelete && pode("historico", "editar")
+    ? `<div class="hq-esq"><input type="checkbox" class="hq-marca" data-marca aria-label="Selecionar a cotação de ${fmtData(h.criadoEm)}"${selecionadas.has(h.id) ? " checked" : ""}>${data}</div>`
+    : data;
   return `<div class="hq" data-hid="${esc(h.id)}">
-    <div class="hq-top"><span class="hq-date">${fmtData(h.criadoEm)} · ${h.tipo === "CNPJ" ? "CNPJ" : "PF"}${h.municipio ? ` · ${esc(h.municipio)}` : ""}${nv ? ` · ${nv} ${nv === 1 ? "vida" : "vidas"}` : ""}${h.idades ? ` (${esc(h.idades)})` : ""}</span>
+    <div class="hq-top">${marca}
       <select class="hq-st ${stClass(h.status)}" aria-label="Situação da cotação" ${pode("historico", "editar") ? "" : "disabled"}>${STATUS.map((s) => `<option ${s === h.status ? "selected" : ""}>${s}</option>`).join("")}</select></div>
     <div class="hq-plans">${resumoPlanos(h)}</div>
     <div class="actions">${pode("cotacao") ? `<button class="btn" data-reopen="1">Reabrir cotação</button>` : ""}${withDelete && pode("historico", "editar") ? `<button class="btn danger" data-del="1">Excluir</button>` : ""}</div>
@@ -260,6 +267,8 @@ let filtroSt = "Todas", mesHist = mesDeHoje(), diaHist = "todos", pagina = 1, or
 let porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 // Cliente com as cotações abertas na janela (chave do grupo).
 let clienteAberto = null;
+// Cotações marcadas na janela para a exclusão em lote (ids).
+const selecionadas = new Set();
 
 const nomeDoGrupo = (l) => l.find((h) => h.cliente)?.cliente || "Sem nome";
 const COLUNAS = [
@@ -354,6 +363,7 @@ export function renderHist() {
 /* ---------- janela com as cotações de um cliente ---------- */
 function abrirCotacoes(chave) {
   clienteAberto = chave;
+  selecionadas.clear();
   desenharCotacoes();
   $("#hist-cotacoes").showModal();
 }
@@ -367,9 +377,56 @@ function desenharCotacoes() {
   const l = g.lista, f = l[0].fone;
   $("#hist-cot-titulo").textContent = `Cotações de ${nomeDoGrupo(l)}`;
   $("#hist-cot-sub").textContent = `${f ? fmtFone(f) : "Sem WhatsApp"} · ${l.length} ${l.length === 1 ? "cotação" : "cotações"}`;
+  // Cotação que saiu (excluída ou de outro cliente) deixa de contar como marcada.
+  for (const id of [...selecionadas]) if (!l.some((x) => x.id === id)) selecionadas.delete(id);
   const lista = $("#hist-cot-lista");
   lista.innerHTML = l.map((x) => quoteRow(x, true)).join("");
   wireRows(lista);
+  lista.querySelectorAll("[data-marca]").forEach((c) => (c.onchange = () => {
+    const id = c.closest(".hq").dataset.hid;
+    if (c.checked) selecionadas.add(id); else selecionadas.delete(id);
+    desenharLote(l);
+  }));
+  desenharLote(l);
+}
+
+// Rodapé da janela: "Selecionar todas" e o botão que exclui as marcadas (só para quem pode editar o histórico).
+function desenharLote(l) {
+  const lote = $("#hist-cot-lote"), todas = $("#hist-cot-todas"), botao = $("#hist-cot-excluir");
+  lote.hidden = !pode("historico", "editar");
+  const n = l.filter((x) => selecionadas.has(x.id)).length;
+  todas.checked = n > 0 && n === l.length;
+  todas.indeterminate = n > 0 && n < l.length;
+  botao.disabled = !n;
+  botao.textContent = n ? `Excluir ${n === 1 ? "1 selecionada" : `${n} selecionadas`}` : "Excluir selecionadas";
+}
+
+async function excluirSelecionadas() {
+  const g = grupos().find((x) => x.chave === clienteAberto);
+  const alvo = (g?.lista || []).filter((x) => selecionadas.has(x.id));
+  if (!alvo.length) return;
+  const n = alvo.length, todas = n === g.lista.length;
+  const vendidas = alvo.filter((x) => x.status === "Vendida").length;
+  if (!(await confirmar({
+    titulo: n === 1 ? "Excluir 1 cotação?" : `Excluir ${n} cotações?`,
+    texto: `${todas ? `${n === 1 ? "A cotação" : "Todas as cotações"} de <b>${esc(nomeDoGrupo(g.lista))}</b> ${n === 1 ? "sai" : "saem"} do histórico, e o cliente some da lista.` : `${n === 1 ? "A cotação marcada sai" : `As ${n} cotações marcadas saem`} do histórico de <b>${esc(nomeDoGrupo(g.lista))}</b>.`}${vendidas ? ` ${n === 1 ? "Ela está" : vendidas === 1 ? "Uma delas está" : `${vendidas} delas estão`} como Vendida; o que já estiver em Contratos Vendidos continua lá.` : ""} Não dá para desfazer.`,
+    botao: n === 1 ? "Excluir 1 cotação" : `Excluir ${n} cotações`, perigo: true,
+  }))) return;
+  const botao = $("#hist-cot-excluir");
+  botao.disabled = true;
+  let falhas = 0;
+  for (const h of alvo) {
+    try {
+      await api(`/api/cotacoes/${encodeURIComponent(h.id)}`, { metodo: "DELETE" });
+      selecionadas.delete(h.id);
+    } catch (e) {
+      // Já excluída (por outra aba, por exemplo) conta como feita.
+      if (e.status === 404) selecionadas.delete(h.id); else falhas++;
+    }
+  }
+  await carregarHistorico();
+  if (falhas) toast(`Não deu para excluir ${falhas === 1 ? "1 cotação" : `${falhas} cotações`}. Tente de novo.`, "erro");
+  else avisoCentral(n === 1 ? "Cotação excluída com sucesso" : `${n} cotações excluídas com sucesso`);
 }
 
 export function iniciarHistorico() {
@@ -378,7 +435,14 @@ export function iniciarHistorico() {
   const cot = $("#hist-cotacoes");
   cot.querySelectorAll("[data-fechar]").forEach((b) => (b.onclick = () => cot.close()));
   cot.addEventListener("click", (e) => { if (e.target === cot) cot.close(); });
-  cot.addEventListener("close", () => { clienteAberto = null; });
+  cot.addEventListener("close", () => { clienteAberto = null; selecionadas.clear(); });
+  $("#hist-cot-todas").onchange = () => {
+    const g = grupos().find((x) => x.chave === clienteAberto);
+    selecionadas.clear();
+    if ($("#hist-cot-todas").checked) for (const h of g?.lista || []) selecionadas.add(h.id);
+    desenharCotacoes();
+  };
+  $("#hist-cot-excluir").onclick = excluirSelecionadas;
   $("#hist-busca").addEventListener("input", () => { pagina = 1; renderHist(); });
   $("#hist-filtro").onchange = () => { filtroSt = $("#hist-filtro").value; pagina = 1; renderHist(); };
   $("#hist-mes").onchange = () => { mesHist = $("#hist-mes").value; diaHist = "todos"; pagina = 1; renderHist(); };
