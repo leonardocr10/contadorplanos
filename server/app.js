@@ -322,6 +322,14 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.status(403).json({ erro: "Acesso permitido só neste computador." });
   });
 
+  // Segunda barreira contra scripts injetados: a tela só roda os scripts dos próprios arquivos do cotador
+  // (o leitor de PDF precisa de WebAssembly), e nenhum outro site abre o cotador dentro de uma moldura.
+  app.use((_req, res, next) => {
+    res.setHeader("Content-Security-Policy", "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    next();
+  });
+
   // Um link local só abriria no próprio servidor, então não serve para mandar por e-mail.
   const urlBase = () => { const l = linkPublico(); return l.estado === "ativo" && !l.local ? l.url : null; };
   const login = exigirLogin ? criarLogin(env, banco, { enviarEmail, urlBase }) : null;

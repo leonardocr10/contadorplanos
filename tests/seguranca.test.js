@@ -149,3 +149,23 @@ test("segurança: login bloqueia depois de várias senhas erradas e o cookie da 
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
 });
+
+test("segurança: a tela só roda os scripts dos próprios arquivos (CSP) e nada a abre dentro de outro site", async (t) => {
+  const { base, admin } = await subir(t);
+  for (const [rota, cookie] of [["/login", null], ["/", admin], ["/manual.html", admin], ["/api/status", admin]]) {
+    const r = await fetch(base + rota, { headers: cookie ? { cookie } : {}, redirect: "manual" });
+    const csp = r.headers.get("content-security-policy") ?? "";
+    assert.match(csp, /script-src 'self'/, rota);
+    assert.doesNotMatch(csp, /'unsafe-inline'|'unsafe-eval'/, rota);
+    assert.match(csp, /frame-ancestors 'self'/, rota);
+    assert.equal(r.headers.get("x-content-type-options"), "nosniff", rota);
+  }
+  // Com a CSP, script dentro do HTML não roda: as telas não podem depender de <script> sem src nem de onclick="...".
+  const telas = ["index.html", "manual.html"].map((f) => readFileSync(join(raiz, "public", f), "utf8"));
+  for (const html of telas) {
+    assert.doesNotMatch(html, /<script(?![^>]*\ssrc=)[^>]*>/i);
+    assert.doesNotMatch(html, /\son[a-z]+\s*=\s*["']/i);
+  }
+  // A página da proposta é montada num quadro só para medir a altura: sem permissão para rodar scripts.
+  assert.match(readFileSync(join(raiz, "public", "js", "imagem-proposta.js"), "utf8"), /setAttribute\("sandbox", "allow-same-origin"\)/);
+});

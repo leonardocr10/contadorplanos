@@ -37,6 +37,8 @@ async function embutirArquivos(doc) {
 async function medirAltura(doc, largura, alturaMinima) {
   const quadro = document.createElement("iframe");
   quadro.setAttribute("aria-hidden", "true");
+  // Sem "allow-scripts": a página só é medida, nada dela roda dentro do cotador.
+  quadro.setAttribute("sandbox", "allow-same-origin");
   quadro.tabIndex = -1;
   quadro.style.cssText = `position:fixed;left:-${largura * 2}px;top:0;width:${largura}px;height:${alturaMinima}px;border:0;visibility:hidden`;
   quadro.srcdoc = `<!doctype html>${doc.documentElement.outerHTML}`;
