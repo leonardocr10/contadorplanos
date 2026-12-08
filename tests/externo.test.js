@@ -44,6 +44,13 @@ test("a foto do usuário exige login, e a imagem do plano continua aberta", asyn
   assert.ok(!foto.texto.includes("foto"));
   assert.notEqual((await pedir(p, "/uploads/FOTO-teste.jpg")).status, 200);
   assert.notEqual((await pedir(p, "/uploads/%66oto-teste.jpg")).status, 200);
+  // Outras formas do caminho que chegam ao mesmo arquivo também não abrem (barra dobrada, barra invertida).
+  for (const rota of ["/uploads//foto-teste.jpg", "/uploads/%5cfoto-teste.jpg", "/uploads/%5Cfoto-teste.jpg", "/uploads/x/..%2ffoto-teste.jpg", "/uploads/%E0%A4%A"]) {
+    const r = await pedir(p, rota);
+    assert.notEqual(r.status, 200, rota);
+    assert.ok(!r.texto.includes("foto"), rota);
+  }
+  assert.equal((await pedir(p, "/uploads//plano-teste.jpg")).status, 200);
 });
 
 test("pelo IP público o cotador exige login e nada vaza sem ele", async (t) => {

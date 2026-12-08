@@ -206,12 +206,13 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads }) {
   const estaticos = { index: false, dotfiles: "deny", setHeaders: (res, caminho) => cacheDoArquivo(res, caminho, { privado: false }) };
   app.use("/fonts", express.static(join(pastaPublica, "fonts"), estaticos));
   app.use("/img", express.static(join(pastaPublica, "img"), estaticos));
-  // As fotos dos usuários são do sistema: só as imagens dos planos abrem sem login.
+  // As fotos dos usuários são do sistema: só as imagens dos planos abrem sem login. Vale para qualquer forma do
+  // caminho que chegue ao mesmo arquivo ("//foto-", "/%5cfoto-" no Windows); caminho que nem decodifica fica fora.
   const eFoto = (caminho) => {
     try {
-      return /^\/foto-/i.test(decodeURIComponent(caminho));
+      return /(^|[\\/])foto-/i.test(decodeURIComponent(caminho));
     } catch {
-      return false;
+      return true;
     }
   };
   app.use("/uploads", (req, res, next) => (eFoto(req.path) ? res.status(404).end() : next()), express.static(pastaUploads, { ...estaticos, setHeaders: cacheDoEnvio({ privado: false }) }));
