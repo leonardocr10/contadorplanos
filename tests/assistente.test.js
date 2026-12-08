@@ -430,6 +430,12 @@ test("perguntas reais: planos vendidos são contratos, sim ou não, períodos, a
   assert.match(ativar.resposta, /^\*\*Sim\.\*\* Encontrei \*\*1 contrato\*\* com ativação em dezembro de 2026, aguardando ativação/);
   assert.ok(ativar.resposta.includes("| Aguardando ativação |"), "a situação é a da tela");
   assert.equal(ativar.itens[1].texto, "Contratos Vendidos", "consulta os contratos, não o cadastro de planos");
+  // Outras formas de perguntar o mesmo: só o que ainda vai ativar, nunca o que já ativou (Pedro Lima).
+  for (const p of ["qual contrato ainda aguarda ativação?", "quais contratos aguardam ativação", "contratos esperando ativação", "quais ainda não foram ativados?", "contratos pendentes de ativação"]) {
+    const r = (await perguntar(admin, p)).resposta;
+    assert.match(r, /\*\*1 contrato\*\* aguardando ativação[\s\S]*João Silva/, p);
+    assert.ok(!r.includes("Pedro Lima"), p);
+  }
   assert.match((await perguntar(admin, "Tenho planos vendidos com data de ativação em janeiro?")).resposta, /^\*\*Não\.\*\* Não encontrei contratos com ativação em janeiro/);
   assert.match((await perguntar(admin, "tem algum contato pendente?")).resposta, /^\*\*Sim\.\*\* Encontrei \*\*1 contrato\*\* com contato pendente[\s\S]*Pedro Lima \|/);
   assert.match((await perguntar(admin, "quais clientes ativam semana que vem?")).resposta, /com ativação na próxima semana[\s\S]*João Silva/);

@@ -291,7 +291,8 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   function listarContratos(req, t, periodo) {
     const contato = tem(t, /contato.{0,20}(pendente|nao feito|sem contato|falta|a fazer)|sem contato|entrar em contato|ainda nao (liguei|falei)/) ? "pendente"
       : tem(t, /contato.{0,10}feito/) ? "feito"
-      : tem(t, /para ativar|a ativar|vao ativar|irao ativar|ainda (nao|vao) ativ|aguardando( a)? ativ|falta(m)? ativar|ainda nao ativ/) ? "aguardando" : "";
+      // "aguarda", "aguardam", "aguardando", "esperando", "ainda não foram ativados", "pendentes de ativação"...
+      : tem(t, /para ativar|a ativar|vao ativar|irao ativar|ainda vao ativ|aguard\w*( a| pela| o| de)? ativ|esperando( a| pela)? ativ|falta(m)? ativar|(ainda )?nao (foi |foram |esta |estao )?ativ|pendentes? de ativ|ativacao pendente/) ? "aguardando" : "";
     const r = consultas.contratos(req, { periodo, contato });
     if (r.erro) return resposta(r.erro);
     const porNome = filtrarPorNome(t, r.itens.sort((a, b) => a.ativacao.localeCompare(b.ativacao)), (k) => k.nome, (k) => k.fone);
