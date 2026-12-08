@@ -2,7 +2,7 @@
 import { $, api, avisoCentral, esc, pode, telaDaView, toast } from "./estado.js";
 import { carregarMensalidades, iniciarMensalidades } from "./mensalidades.js";
 import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-painel.js";
-import { desenharPaginacao, paginar } from "./grade.js";
+import { desenharPaginacao, esconderSenha, paginar } from "./grade.js";
 import { TELAS_DO_SISTEMA } from "./telas.js";
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -141,6 +141,7 @@ function abrirGaveta(u = null) {
   // Quem foi criado antes do e-mail existir continua editável sem ele.
   $("#usr-email").required = !u;
   $("#usr-senha").required = !u;
+  esconderSenha($("#usr-senha"));
   $("#usr-senha-rotulo").textContent = u ? "Nova senha" : "Senha inicial";
   $("#usr-senha-dica").textContent = u ? "deixe em branco para manter a atual" : "mínimo de 8 caracteres";
   document.querySelectorAll('[name="usr-perfil"]').forEach((r) => {
@@ -243,6 +244,7 @@ export function iniciarConfiguracoes() {
     try {
       await api("/api/eu/senha", { metodo: "PUT", json: { atual: $("#senha-atual").value, nova } });
       e.target.reset();
+      e.target.querySelectorAll(".campo-senha").forEach(esconderSenha);
       avisoCentral("Senha alterada com sucesso");
     } catch (erro) {
       toast(erro.message, "erro");

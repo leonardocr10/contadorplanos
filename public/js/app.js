@@ -11,7 +11,7 @@ import { atualizarPlanosDoContrato, carregarContratos, conferirDiaDosContratos, 
 import { atualizarPlanosDaRegra, carregarFinanceiro, iniciarFinanceiro } from "./financeiro.js";
 import { abrirItem, aplicarPerfil, avatarDoUsuario, carregarUsuarios, iniciarConfiguracoes, mostrarUsuarioLogado } from "./configuracoes.js";
 import { iniciarFiltroSelects } from "./filtro-select.js";
-import { iniciarBorrachas } from "./grade.js";
+import { iniciarBorrachas, iniciarOlhosDeSenha } from "./grade.js";
 import { prepararAssistente } from "./assistente.js";
 import { carregarMensalidades } from "./mensalidades.js";
 
@@ -315,6 +315,7 @@ async function verificarAceites() {
 }
 
 iniciarBorrachas();
+iniciarOlhosDeSenha();
 iniciarCotacao();
 iniciarPlanos();
 iniciarHistorico();

@@ -195,6 +195,12 @@ button.chip-tela:disabled{cursor:wait;opacity:.7}
 @keyframes gaveta-entra{from{transform:translateX(24px);opacity:0}}
 input[type=text],input[type=search],input[type=tel],input[type=email],input[type=password],input[type=date],textarea,select{width:100%;font:500 15px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 textarea{resize:vertical;min-height:72px;line-height:1.45}
+/* Olho dentro do campo de senha: mostra ou esconde o que foi digitado. */
+.senha-caixa{position:relative;display:block}
+.senha-caixa input{padding-right:46px}
+.senha-olho{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:36px;height:34px;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.senha-olho:hover,.senha-olho[aria-pressed=true]{color:var(--ink)}
+.senha-olho:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 /* O seletor de data do navegador é mais alto: fica da altura dos outros campos. */
 input[type=date]{padding-block:9px;cursor:pointer}
 .money{font-variant-numeric:tabular-nums}

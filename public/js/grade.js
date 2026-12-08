@@ -83,6 +83,7 @@ const ICONES = {
   contato: '<path d="M20 6 9 17l-5-5"/>',
   desfazer: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/>',
   ver: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  ocultar: '<path d="M9.9 4.2A10.4 10.4 0 0 1 12 4c6.5 0 10 8 10 8a17 17 0 0 1-2.2 3.2"/><path d="M6.6 6.6A17 17 0 0 0 2 12s3.5 8 10 8a10 10 0 0 0 5.4-1.6"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="m2 2 20 20"/>',
   reabrir: '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
   contrato: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   calculadora: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h4"/>',
@@ -128,6 +129,41 @@ export function iniciarBorrachas(raiz = document) {
       });
     }
   }
+}
+
+/* ---------- olho nos campos de senha: mostra ou esconde o que foi digitado ---------- */
+function desenharOlho(campo, botao) {
+  const visivel = campo.type === "text";
+  botao.innerHTML = icone(visivel ? "ocultar" : "ver");
+  botao.setAttribute("aria-label", visivel ? "Esconder a senha" : "Mostrar a senha");
+  botao.title = visivel ? "Esconder a senha" : "Mostrar a senha";
+  botao.setAttribute("aria-pressed", String(visivel));
+}
+
+export function iniciarOlhosDeSenha(raiz = document) {
+  for (const campo of raiz.querySelectorAll("input.campo-senha")) {
+    if (campo.parentElement.classList.contains("senha-caixa")) continue;
+    const caixa = document.createElement("span");
+    caixa.className = "senha-caixa";
+    campo.replaceWith(caixa);
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "senha-olho";
+    caixa.append(campo, botao);
+    desenharOlho(campo, botao);
+    botao.addEventListener("click", () => {
+      campo.type = campo.type === "password" ? "text" : "password";
+      desenharOlho(campo, botao);
+      campo.focus();
+    });
+  }
+}
+
+// Volta a esconder a senha (ao abrir de novo a janela ou depois de salvar).
+export function esconderSenha(campo) {
+  const botao = campo?.parentElement?.querySelector(".senha-olho");
+  campo.type = "password";
+  if (botao) desenharOlho(campo, botao);
 }
 
 /* ---------- mês no card do topo (Histórico e Aceites) ---------- */
