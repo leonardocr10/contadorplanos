@@ -25,12 +25,14 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
     "_Plam Total Adesão – plano com coparticipação_",
     "",
     "💰 *Valor da mensalidade em R$* (1 vida)",
-    "```FAIXA VIDAS    ENF.    APTO",
-    "-".repeat(27),
-    "0-18    1    173,03  271,74",
-    "-".repeat(27),
-    "TOTAL   1    173,03  271,74```",
+    "```",
+    "FAIXA QTD    ENF.    APTO",
+    "-".repeat(25),
+    "0-18    1  173,03  271,74",
+    "```",
     "",
+    "✅ *Total Enfermaria: R$ 173,03*",
+    "✅ *Total Apartamento: R$ 271,74*",
     "➕ R$ 7,00 de taxa associativa",
     "",
     "🏨 *Rede Credenciada*",
@@ -57,28 +59,33 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
 test("teste 2: idades 35, 32 e 7", () => {
   const msg = montar(["plam-saude-pf"], "35, 32, 7");
   for (const f of ["\n0-18 ", "\n29-33 ", "\n34-38 "]) assert.ok(msg.includes(f), f);
-  assert.match(msg, /\nTOTAL +3 +769,76 +1\.198,87```/);
-  // Os valores ficam alinhados pela vírgula, embaixo do total.
+  // O total fica fora da tabela, em negrito.
+  assert.ok(msg.includes("```\n\n✅ *Total Enfermaria: R$ 769,76*\n✅ *Total Apartamento: R$ 1.198,87*"));
+  // Os valores ficam alinhados pela vírgula.
   const bloco = msg.match(/```([\s\S]*?)```/)[1].split("\n");
   assert.equal(new Set(bloco.filter((l) => /\d,\d\d$/.test(l)).map((l) => l.lastIndexOf(","))).size, 1);
-  assert.ok(!msg.includes("▫️") && !msg.includes("Total Enfermaria"));
+  assert.ok(!msg.includes("▫️") && !bloco.some((l) => l.startsWith("TOTAL")));
 });
 
 test("teste 3: duas pessoas na mesma faixa", () => {
   assert.match(montar(["plam-saude-pf"], "25, 26"), /\n24-28 +2 +501,28 +750,02\n/);
 });
 
-test("a tabela de valores cabe na tela do celular (até 30 letras por linha), mesmo com muitas vidas", () => {
-  const msg = montar(["amil-ouro-total"], "5, 6, 25, 40, 45, 50, 55, 60, 70");
+test("a tabela de valores cabe na tela do celular (até 27 letras por linha), mesmo com muitas vidas", () => {
+  // O caso do print: 12 vidas, com 5 de 59 anos ou mais e totais acima de R$ 10.000.
+  const msg = montar(["amil-prata-mg1-total"], "5, 6, 25, 40, 45, 50, 55, 60, 61, 62, 63, 70");
   const bloco = msg.match(/```([\s\S]*?)```/)[1].split("\n");
-  for (const l of bloco) assert.ok([...l].length <= 30, l);
-  assert.match(msg, /\n59\+ +2 +[\d.]+,\d\d +[\d.]+,\d\d\n/);
-  assert.ok(msg.includes("💰 *Valor da mensalidade em R$* (9 vidas)"));
+  // As crases ficam sozinhas na linha: no celular elas contam na largura e quebravam o cabeçalho.
+  assert.equal(bloco[0], "");
+  assert.equal(bloco.at(-1), "");
+  for (const l of bloco) assert.ok([...l].length <= 27, l);
+  assert.match(msg, /\n59\+ +5 +8\.236,55 +9\.141,85\n/);
+  assert.ok(msg.includes("💰 *Valor da mensalidade em R$* (12 vidas)") && msg.includes("✅ *Total Apartamento: R$ 13.443,33*"));
 });
 
 test("teste 4: AMIL PLATINUM R1 só com apartamento e com benefícios", () => {
   const msg = montar(["amil-platinum-r1-total"], "40");
-  assert.ok(!msg.includes("ENF.") && /```FAIXA +VIDAS +APTO\n/.test(msg) && !msg.includes("—"));
+  assert.ok(!msg.includes("ENF.") && /```\nFAIXA +QTD +APTO\n/.test(msg) && !msg.includes("Total Enfermaria") && !msg.includes("—"));
   assert.ok(msg.includes("🎁 *Benefícios do plano*"));
 });
 
@@ -189,4 +196,6 @@ test("conversa direta sem número ou sem texto não deixa parâmetro vazio", () 
 
 test("a prévia mostra o texto entre crases triplas em letra de largura fixa, sem negrito nem itálico dentro", () => {
   assert.equal(waHtml("*Oi*\n```A *b* _c_ <x>\nd```\n_fim_"), '<b>Oi</b>\n<span class="wa-mono">A *b* _c_ &lt;x&gt;\nd</span>\n<i>fim</i>');
+  // Crases em linhas próprias: a prévia não mostra linha em branco no começo nem no fim do bloco.
+  assert.equal(waHtml("```\nA\nB\n```"), '<span class="wa-mono">A\nB</span>');
 });
