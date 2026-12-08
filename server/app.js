@@ -643,7 +643,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     });
   });
 
-  // Vários planos lado a lado para virar imagem: nada fica salvo.
+  // Vários planos lado a lado para virar imagem: nada fica salvo. Ao contrário da prévia (quem só vê a cotação também
+  // vê as imagens), o comparativo serve para copiar e baixar, como os botões das imagens: só para quem edita a cotação.
   app.post("/api/propostas/comparativo", exige("cotacao", "editar"), (req, res) => {
     const pedido = validarPedidoDeLinks(req.body);
     if (pedido.planos.length < 2 || pedido.planos.length > MAX_PLANOS_COMPARATIVO) {
