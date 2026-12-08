@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Banco } from "../server/db.js";
-import { criarLogin } from "../server/login.js";
+import { contadorDeFalhas, criarLogin, enderecoDoPedido } from "../server/login.js";
 import { gerarHash } from "../server/senhas.js";
 
 function subir(t, env, preparar) {
@@ -66,4 +66,48 @@ test("sem usuário e senha no .env ninguém entra", async (t) => {
   assert.equal((await entrar(base, "", "")).status, 503);
   assert.equal((await fetch(base + "/api/segredo")).status, 401);
   assert.ok((await (await fetch(base + "/login")).text()).includes("LOGIN_USUARIO"));
+});
+
+test("errar a senha de outra pessoa trava o endereço de quem errou, não a conta dela", () => {
+  let agora = 1_000_000;
+  const f = contadorDeFalhas(() => agora);
+  const ATACANTE = "203.0.113.9", DONA = "198.51.100.7";
+  for (let i = 0; i < 5; i++) f.falhou("maria", ATACANTE);
+  assert.ok(f.travadoAte("maria", ATACANTE) > agora, "quem errou 5 vezes espera");
+  assert.equal(f.travadoAte("maria", DONA), 0, "a dona da conta, de outro endereço, entra");
+  agora += 60_000;
+  assert.equal(f.travadoAte("maria", ATACANTE), 0, "depois de 1 minuto, libera");
+
+  // Um endereço que tenta muitos logins espera 10 minutos, em qualquer login, mesmo sem travar nenhum deles.
+  const g = contadorDeFalhas(() => agora);
+  for (let i = 0; i < 20; i++) g.falhou(`login${i}`, ATACANTE);
+  assert.equal(g.travadoAte("outro", ATACANTE) - agora, 10 * 60_000);
+  assert.equal(g.travadoAte("outro", DONA), 0);
+
+  // Somando todos os endereços, 30 erros no mesmo login travam a conta por 1 minuto.
+  const h = contadorDeFalhas(() => agora);
+  for (let i = 0; i < 30; i++) h.falhou("maria", `203.0.113.${i}`);
+  assert.equal(h.travadoAte("maria", DONA) - agora, 60_000);
+  // Erros espaçados por 10 minutos ou mais não somam no endereço nem no total.
+  const k = contadorDeFalhas(() => agora);
+  for (let i = 0; i < 25; i++) { k.falhou(`x${i}`, ATACANTE); agora += 10 * 60_000; }
+  assert.equal(k.travadoAte("y", ATACANTE), 0);
+
+  // Acertar a senha zera a contagem do login; a senha nova zera em todos os endereços.
+  const m = contadorDeFalhas(() => agora);
+  for (let i = 0; i < 4; i++) m.falhou("maria", DONA);
+  m.acertou("maria", DONA);
+  m.falhou("maria", DONA);
+  assert.equal(m.travadoAte("maria", DONA), 0);
+  for (let i = 0; i < 5; i++) m.falhou("maria", ATACANTE);
+  m.esquecerLogin("maria");
+  assert.equal(m.travadoAte("maria", ATACANTE), 0);
+});
+
+test("o endereço local (o próprio computador ou um proxy na mesma máquina) não tem limite próprio", () => {
+  for (const ip of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) assert.equal(enderecoDoPedido({ socket: { remoteAddress: ip } }), "", ip);
+  assert.equal(enderecoDoPedido({ socket: { remoteAddress: "203.0.113.9" } }), "203.0.113.9");
+  const f = contadorDeFalhas();
+  for (let i = 0; i < 40; i++) f.falhou(`login${i}`, "");
+  assert.equal(f.travadoAte("outro", ""), 0, "um proxy local não trava a entrada de todos");
 });

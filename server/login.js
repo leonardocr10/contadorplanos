@@ -18,6 +18,59 @@ export function podar(mapa, aindaVale, maximo = 1000) {
   // Se ainda passar do limite, saem as mais antigas (o Map guarda a ordem de entrada).
   for (const chave of mapa.keys()) { if (mapa.size <= maximo) break; mapa.delete(chave); }
 }
+// Erros de senha, contados de três jeitos:
+// - o login em cada endereço: 5 erros e quem errou espera 1 minuto. Errar a senha de outra pessoa trava só o
+//   endereço de quem errou, não a conta dela;
+// - o endereço, em qualquer login: 20 erros, sem 10 minutos de pausa entre eles, e ele espera 10 minutos (quem tenta
+//   vários logins);
+// - o login, somando todos os endereços: 30 erros, também sem 10 minutos de pausa, e ele espera 1 minuto (tentativas
+//   espalhadas por vários endereços).
+// O endereço local (o próprio computador, ou um proxy na mesma máquina) não tem limite próprio: atrás de um proxy,
+// todos chegam com o mesmo endereço, e o erro de um bloquearia a entrada de todos.
+const MAX_FALHAS_DO_ENDERECO = 20, ESPERA_ENDERECO = 10 * 60 * 1000;
+const MAX_FALHAS_DO_LOGIN = 30, JANELA_FALHAS = 10 * 60 * 1000;
+export const enderecoDoPedido = (req) => {
+  const ip = String(req.socket?.remoteAddress ?? "");
+  return /^(::ffff:)?127\.|^::1$/.test(ip) ? "" : ip;
+};
+
+export function contadorDeFalhas(agora = Date.now) {
+  const falhas = new Map();
+  const regras = (login, ip) => [
+    { chave: `l\n${login}\n${ip}`, max: MAX_FALHAS, espera: ESPERA_FALHAS, janela: Infinity },
+    { chave: `t\n${login}`, max: MAX_FALHAS_DO_LOGIN, espera: ESPERA_FALHAS, janela: JANELA_FALHAS },
+    ...(ip ? [{ chave: `i\n${ip}`, max: MAX_FALHAS_DO_ENDERECO, espera: ESPERA_ENDERECO, janela: JANELA_FALHAS }] : []),
+  ];
+  return {
+    // Até quando a entrada fica travada (0 = livre).
+    travadoAte(login, ip) {
+      const t = agora();
+      return Math.max(0, ...regras(login, ip).map((r) => falhas.get(r.chave)?.ate ?? 0).filter((ate) => ate > t));
+    },
+    falhou(login, ip) {
+      const t = agora();
+      // Ficam os bloqueados e quem errou nos últimos 10 minutos: encher a lista de logins falsos não zera a contagem de ninguém.
+      podar(falhas, (f) => f.ate > t || t - f.em < JANELA_FALHAS, 10_000);
+      for (const r of regras(login, ip)) {
+        const f = falhas.get(r.chave) ?? { n: 0, ate: 0, em: t };
+        if (t - f.em >= r.janela) f.n = 0;
+        f.n++;
+        f.em = t;
+        if (f.n >= r.max) { f.ate = t + r.espera; f.n = 0; }
+        falhas.set(r.chave, f);
+      }
+    },
+    acertou(login, ip) {
+      falhas.delete(`l\n${login}\n${ip}`);
+      falhas.delete(`t\n${login}`);
+    },
+    // Senha nova: os erros com a senha antiga deixam de valer em todos os endereços.
+    esquecerLogin(login) {
+      for (const chave of falhas.keys()) if (chave.startsWith(`l\n${login}\n`) || chave === `t\n${login}`) falhas.delete(chave);
+    },
+  };
+}
+
 // Pelo HTTPS (direto ou atrás de um proxy), o cookie da sessão só viaja criptografado.
 const seguro = (req) => (req.secure || String(req.get("x-forwarded-proto") || "").split(",")[0].trim() === "https" ? "; Secure" : "");
 
@@ -92,7 +145,7 @@ button{width:100%;min-height:44px;border:0;border-radius:10px;background:#0b7a3d
 export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => null } = {}) {
   const usuarioEnv = () => (env.LOGIN_USUARIO || "").trim();
   const senhaEnv = () => (env.LOGIN_SENHA || "").trim();
-  const sessoes = new Map(), falhas = new Map();
+  const sessoes = new Map(), falhas = contadorDeFalhas();
   // Sessões encerradas porque o mesmo login entrou em outro lugar: a tela de login explica o motivo a quem caiu.
   const derrubadas = new Map();
   const AVISO_DERRUBADA = "Este login entrou em outro dispositivo, por isso este acesso foi encerrado. Cada login é de uso individual.";
@@ -134,17 +187,10 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
   };
   const AVISO_CONFIG = "O login não está configurado. Preencha LOGIN_USUARIO e LOGIN_SENHA no arquivo .env e reinicie o cotador.";
 
-  // As tentativas contam por login: errar a própria senha não bloqueia os outros usuários.
-  const bloqueado = (login) => (falhas.get(login)?.ate ?? 0) > Date.now();
-  const registrarFalha = (login) => {
-    // Ficam os bloqueados e quem errou nos últimos 10 minutos: encher a lista de logins falsos não zera a contagem de ninguém.
-    const agora = Date.now();
-    podar(falhas, (f) => f.ate > agora || agora - f.em < 10 * 60 * 1000, 10_000);
-    const f = falhas.get(login) ?? { n: 0, ate: 0 };
-    f.n++;
-    f.em = agora;
-    if (f.n >= MAX_FALHAS) { f.ate = Date.now() + ESPERA_FALHAS; f.n = 0; }
-    falhas.set(login, f);
+  // As tentativas contam por login e endereço (ver contadorDeFalhas): errar a própria senha não bloqueia os outros usuários.
+  const avisoDeEspera = (ate) => {
+    const minutos = Math.ceil((ate - Date.now()) / 60_000);
+    return `Muitas tentativas. Aguarde ${minutos <= 1 ? "um minuto" : `${minutos} minutos`} e tente de novo.`;
   };
 
   const rotas = express.Router();
@@ -161,15 +207,17 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     res.setHeader("Cache-Control", "no-store");
     if (!garantirAdmin()) return res.status(503).type("html").send(pagina(AVISO_CONFIG, false));
     const login = String(req.body?.usuario ?? "").trim().toLowerCase();
-    if (bloqueado(login)) return res.status(429).type("html").send(pagina("Muitas tentativas. Aguarde um minuto e tente de novo."));
+    const ip = enderecoDoPedido(req);
+    const travado = falhas.travadoAte(login, ip);
+    if (travado) return res.status(429).type("html").send(pagina(avisoDeEspera(travado)));
     const usuario = banco.obterUsuarioPorLogin(login);
     const hash = (usuario && banco.lerHashDaSenha(usuario.id)) || HASH_FALSO;
     const senhaCerta = conferirSenha(req.body?.senha ?? "", hash);
     if (!usuario || !senhaCerta || !usuario.ativo) {
-      registrarFalha(login);
+      falhas.falhou(login, ip);
       return res.status(401).type("html").send(pagina("Login ou senha incorretos."));
     }
-    falhas.delete(login);
+    falhas.acertou(login, ip);
     // Sessões vencidas saem da memória a cada login, para não se acumularem com o servidor ligado por meses.
     const agora = Date.now();
     for (const [t, s] of sessoes) if (s.expira < agora) sessoes.delete(t);
@@ -262,7 +310,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     if (senha !== req.body?.repete) return res.status(400).type("html").send(paginaRedefinir(token, "A nova senha e a repetição estão diferentes."));
     banco.alterarSenhaDoUsuario(usuario.id, gerarHash(senha));
     banco.apagarRecuperacoesDeSenha(usuario.id);
-    falhas.delete(usuario.login.toLowerCase());
+    falhas.esquecerLogin(usuario.login.toLowerCase());
     res.type("html").send(pagina("", true, "Senha alterada. Entre com a nova senha."));
   });
 
