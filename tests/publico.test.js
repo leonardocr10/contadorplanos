@@ -365,12 +365,13 @@ test("imagem só com as tabelas: coparticipação e carências do plano, sem pre
   const s = montarSnapshot(plano("amil-ouro-total"), { vidas, over: {}, cliente: "Maria", opts }, corretor);
   const html = renderizarTabelas(s);
   assert.ok(html.includes("<h2>Coparticipação</h2>") && html.includes("<h2>Carências</h2>") && html.includes("Coparticipação e carências"));
-  assert.ok(html.includes("AMIL") && html.includes("Maria") && html.includes("logo-amil"));
+  assert.ok(html.includes("AMIL") && html.includes("logo-amil"));
+  assert.ok(!html.includes("Maria") && !html.includes("Proposta para") && !html.includes("Cotação de"));
   assert.ok(!html.includes("<script") && !html.includes("Aceitar proposta") && !html.includes("Valor por faixa etária") && !html.includes("class=\"price\""));
   // A coluna de carência escolhida na cotação vale também aqui.
   const p = plano("amil-ouro-total");
   const escolhida = renderizarTabelas(montarSnapshot(p, { vidas, over: { [p.id]: { carencia: 2 } }, cliente: "", opts }, corretor));
-  assert.ok(!escolhida.includes("id=\"situacao\"") && !escolhida.includes("Proposta para"));
+  assert.ok(!escolhida.includes("id=\"situacao\""));
   // Plano sem nenhuma das duas tabelas não tem essa imagem.
   const vazio = { ...p, copartTabela: "", carenciaTabela: "", imgCopart: "", imgCarencia: "" };
   assert.equal(renderizarTabelas(montarSnapshot(vazio, { vidas, over: {}, cliente: "", opts }, corretor)), "");

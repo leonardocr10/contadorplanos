@@ -455,7 +455,7 @@ label.sel select,label.sel .fs{width:420px;max-width:100%}
 `;
 
 // Imagem só com as tabelas de coparticipação e carências do plano, para mandar à parte no WhatsApp.
-// Vazia quando o plano não tem nenhuma das duas.
+// Sem data nem nome do cliente. Vazia quando o plano não tem nenhuma das duas.
 export function renderizarTabelas(s) {
   const P = paraProposta(s);
   const tabelas = secaoCoparticipacao(P) + secaoCarencias(P);
@@ -470,19 +470,16 @@ export function renderizarTabelas(s) {
 <title>${esc(titulo)}</title>
 <style>${variaveisDeCor(paletaProposta(s.plano))}${CSS}
 .page.so-tabelas{min-height:0;display:block}
-.so-tabelas .hero{align-items:center}
-.so-tabelas .para{display:flex;flex-direction:column;gap:2px;text-align:right}</style>
+.so-tabelas .hero{align-items:center}</style>
 </head>
 <body>
 <div class="page so-tabelas">
   <main class="main">
     <div class="hero">
       <div class="marca">${logoDoPlano(P.plano)}<div class="stack" style="gap:6px">
-        <span class="meta">Cotação de ${esc(P.cotacao)}</span>
         <h1>${esc(P.plano)}</h1>
         <span class="sub">Coparticipação e carências</span>
       </div></div>
-      ${P.cliente ? `<div class="para"><span class="eyebrow blue">Proposta para</span><span class="client">${esc(P.cliente)}</span></div>` : ""}
     </div>
     <div class="cols">${tabelas}</div>
     ${notas.length ? `<p class="note">${notas.map(esc).join(" ")}</p>` : ""}
