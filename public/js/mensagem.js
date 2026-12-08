@@ -19,17 +19,42 @@ function blocoIof(L, iof, v) {
   if (apto) L.push(`✅ *Total Apartamento com IOF: R$ ${brl(apto.total)}*`);
 }
 
+// No WhatsApp, o texto entre crases triplas aparece em letra de largura fixa: as colunas ficam alinhadas.
+const CRASES = "```";
+const largura = (s) => [...s].length;
+const aEsquerda = (s, n) => s + " ".repeat(Math.max(0, n - largura(s)));
+const aDireita = (s, n) => " ".repeat(Math.max(0, n - largura(s))) + s;
+
+// Valores por faixa como tabela: faixa, vidas e o subtotal de cada acomodação, com o total na última linha.
+// Os valores ficam alinhados pela vírgula ("R$   173,03" embaixo de "R$ 1.627,13").
+export function tabelaDeValores(v) {
+  const acomodacoes = [v.enf != null && { titulo: "ENFERMARIA", chave: "enf", total: v.enf }, v.apto != null && { titulo: "APARTAMENTO", chave: "apto", total: v.apto }].filter(Boolean);
+  const valor = (l, chave) => (l[chave] != null ? brl(l[chave] * l.n) : "");
+  const colunas = acomodacoes.map((a) => {
+    const numeros = [...v.linhas.map((l) => valor(l, a.chave)), brl(a.total)];
+    const n = Math.max(...numeros.map(largura));
+    const celula = (x) => (x ? `R$ ${aDireita(x, n)}` : "–");
+    return { titulo: a.titulo, celulas: v.linhas.map((l) => celula(valor(l, a.chave))), total: celula(brl(a.total)) };
+  });
+  const total = v.linhas.reduce((s, l) => s + l.n, 0);
+  const tabela = [
+    ["FAIXA", "VIDAS", ...colunas.map((c) => c.titulo)],
+    ...v.linhas.map((l, i) => [l.faixa, String(l.n), ...colunas.map((c) => c.celulas[i])]),
+    ["TOTAL", String(total), ...colunas.map((c) => c.total)],
+  ];
+  const larguras = tabela[0].map((_, k) => Math.max(...tabela.map((r) => largura(r[k]))));
+  const linha = (r) => r.map((x, k) => aEsquerda(x, larguras[k])).join("  ").trimEnd();
+  const [cabecalho, ...corpo] = tabela.map(linha);
+  const traco = "-".repeat(Math.max(...tabela.map((r) => largura(linha(r)))));
+  const T = [cabecalho, traco, ...corpo.slice(0, -1), traco, corpo.at(-1)];
+  return T.map((l, i) => (i === 0 ? CRASES : "") + l + (i === T.length - 1 ? CRASES : ""));
+}
+
 function blocoValores(L, v, vidas) {
   const tv = totalVidas(vidas);
   L.push("", `💰 *Valor da mensalidade* (${tv} ${tv === 1 ? "vida" : "vidas"}${v.tabelaVidas ? ` · preço para empresas de ${v.tabelaVidas}` : ""})`);
-  if (v.porFaixa) {
-    for (const l of v.linhas) {
-      const valores = [l.enf != null && `Enf. R$ ${brl(l.enf * l.n)}`, l.apto != null && `Apto R$ ${brl(l.apto * l.n)}`].filter(Boolean).join(" · ");
-      L.push(`▫️ ${l.n > 1 ? l.n + "× " : ""}${l.faixa} anos: ${valores}`);
-    }
-    L.push("");
-    if (v.enf != null) L.push(`✅ *Total Enfermaria: R$ ${brl(v.enf)}*`);
-    if (v.apto != null) L.push(`✅ *Total Apartamento: R$ ${brl(v.apto)}*`);
+  if (v.porFaixa && v.linhas.length && (v.enf != null || v.apto != null)) {
+    L.push(...tabelaDeValores(v));
     return;
   }
   if (v.enf == null && v.apto == null) L.push("• Valores sob consulta");
@@ -49,9 +74,12 @@ export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = ""
     if (p.subtitulo) L.push(`_${p.subtitulo}_`);
     const v = planPrices(p, vidas, over);
     blocoValores(L, v, vidas);
+    // Linha em branco entre a tabela de valores e o que vem logo abaixo dela (IOF, taxa, odonto).
+    const fimDaTabela = L.length;
     blocoIof(L, p.iof, v);
     if (p.taxa) L.push(`➕ R$ ${brl(p.taxa)} de taxa associativa`);
     if (p.odonto) L.push("🦷 12 meses de plano odontológico incluso");
+    if (L.length > fimDaTabela && L[fimDaTabela - 1].endsWith(CRASES)) L.splice(fimDaTabela, 0, "");
     if (p.mostrarExtras && lines(p.extras).length) L.push("", "🎁 *Benefícios do plano*", ...lines(p.extras));
     const rede = redeDaCidade(p, cidade);
     if (opts.rede && rede.length) L.push("", `🏨 *Rede Credenciada${cidade ? ` em ${cidade}` : ""}*`, ...rede.map((h) => `• ${h}`));
@@ -199,8 +227,10 @@ export function preencherMensagemPronta(texto, { cliente, plano, corretor = {} }
 }
 
 
+// Como no WhatsApp: *negrito*, _itálico_ e o texto entre crases triplas em letra de largura fixa, sem formatação dentro.
+const formatar = (t) => esc(t).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_\n]+)_/g, "$1<i>$2</i>");
 export function waHtml(t) {
-  return esc(t).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_\n]+)_/g, "$1<i>$2</i>");
+  return String(t ?? "").split(/```([\s\S]*?)```/).map((parte, i) => (i % 2 ? `<span class="wa-mono">${esc(parte)}</span>` : formatar(parte))).join("");
 }
 
 /* ---------- resgate ---------- */

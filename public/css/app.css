@@ -316,6 +316,7 @@ input[type=date]{padding-block:9px;cursor:pointer}
 .chat{background:var(--chat-bg);padding:14px 12px;max-height:62vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
 @media (max-width:900px){.chat{max-height:none}}
 .bubble{align-self:flex-end;max-width:92%;background:var(--bubble);color:var(--bubble-ink);border-radius:10px 2px 10px 10px;padding:8px 10px 6px;font-size:14.2px;line-height:1.42;white-space:pre-wrap;overflow-wrap:anywhere}
+.bubble .wa-mono{display:block;font-family:ui-monospace,Menlo,Consolas,"Courier New",monospace;font-size:12.5px;line-height:1.35;white-space:pre;overflow-x:auto;overflow-wrap:normal}
 .bubble .meta{display:block;text-align:right;font-size:11px;color:var(--bubble-meta);margin-top:2px}
 .bubble.img{padding:4px;max-width:78%}
 .bubble.img img{display:block;border-radius:8px;width:100%}
