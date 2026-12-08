@@ -1013,9 +1013,18 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (u.perfil !== "usuario") throw new ErroEntrada("O administrador não paga mensalidade.");
     return u;
   };
+  // Por que o usuário não pode ser excluído ("tem 3 cotações e 1 contrato"); vazio quando não tem nada guardado.
+  const motivoParaNaoExcluir = (id) => {
+    const d = banco.dadosDoUsuario(id);
+    const partes = [[d.cotacoes, "cotação", "cotações"], [d.contratos, "contrato", "contratos"], [d.comissoes, "corretora de comissão", "corretoras de comissão"],
+      [d.resgates, "resgate", "resgates"], [d.mensalidades, "mensalidade", "mensalidades"]].filter(([n]) => n > 0).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`);
+    return partes.length ? `tem ${partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}` : partes[0]}` : "";
+  };
   const fichaDoCorretor = (u, dia) => {
     const assinatura = banco.obterAssinatura(u.id), mensalidades = banco.listarMensalidades(u.id);
-    return { id: u.id, login: u.login, nome: u.nome, email: u.email, fone: u.fone, foto: u.foto, ativo: u.ativo, assinatura, mensalidades, alteracoes: banco.listarAlteracoes(u.id), ...resumoDoCorretor(assinatura, mensalidades, dia) };
+    // Desativado e sem nada guardado: a tela mostra o botão de excluir.
+    const excluivel = !u.ativo && !motivoParaNaoExcluir(u.id);
+    return { id: u.id, login: u.login, nome: u.nome, email: u.email, fone: u.fone, foto: u.foto, ativo: u.ativo, excluivel, assinatura, mensalidades, alteracoes: banco.listarAlteracoes(u.id), ...resumoDoCorretor(assinatura, mensalidades, dia) };
   };
   // Quem fez a alteração, para o registro (sem login obrigatório, fica "Administrador").
   const autorDe = (req) => req.usuario?.nome || req.usuario?.login || "Administrador";
@@ -1102,8 +1111,19 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(fichaDoCorretor(banco.obterUsuario(m.usuarioId), dia));
   });
 
-  // Usuário não é excluído, só desativado (PUT com ativo: false): as cotações, os contratos vendidos e os
-  // documentos dos clientes continuam guardados, e o acesso volta se ele for ativado de novo.
+  // Usuário com dados não é excluído, só desativado (PUT com ativo: false): as cotações, os contratos vendidos e os
+  // documentos dos clientes continuam guardados, e o acesso volta se ele for ativado de novo. Só o desativado sem
+  // nada guardado (cotação, contrato, comissão, resgate ou mensalidade) pode ser excluído de vez.
+  app.delete("/api/usuarios/:id", soAdmin, (req, res) => {
+    const alvo = banco.obterUsuario(req.params.id);
+    if (!alvo) throw new ErroNaoEncontrado("Usuário não encontrado.");
+    if (req.usuario?.id === alvo.id) throw new ErroEntrada("Você não pode excluir o seu próprio login.");
+    if (alvo.ativo) throw new ErroEntrada("Desative o usuário antes de excluir.");
+    const motivo = motivoParaNaoExcluir(alvo.id);
+    if (motivo) return res.status(409).json({ erro: `Não dá para excluir: ${motivo}. Ele fica só desativado, para não perder esses dados.` });
+    apagarFoto(banco.excluirUsuario(alvo.id)?.foto);
+    res.status(204).end();
+  });
 
   app.get("/api/backup", soAdmin, (_req, res) => {
     res.setHeader("Content-Type", "application/octet-stream");

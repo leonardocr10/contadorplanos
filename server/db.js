@@ -1850,6 +1850,34 @@ export class Banco {
     return this.obterUsuario(id);
   }
 
+  // O que o usuário tem guardado no sistema. Com qualquer um destes, ele não pode ser excluído, só desativado.
+  dadosDoUsuario(id) {
+    const contar = (tabela) => this.db.prepare(`SELECT COUNT(*) AS n FROM ${tabela} WHERE usuario_id = ?`).get(id).n;
+    return { cotacoes: contar("cotacoes"), contratos: contar("contratos"), comissoes: contar("comissao_corretoras"), resgates: contar("resgates"), mensalidades: contar("mensalidades") };
+  }
+
+  // Exclui o login e o que é só dele (configurações, registros do assistente, histórico de alterações).
+  // Quem chama confere antes que dadosDoUsuario está zerado. Devolve o usuário excluído (para apagar a foto).
+  excluirUsuario(id) {
+    const u = this.obterUsuario(id);
+    if (!u) return null;
+    this.db.exec("BEGIN");
+    try {
+      for (const tabela of ["recuperacoes_senha", "resgate_config", "assinaturas", "mensalidade_log", "mensagens_prontas",
+        "assistente_conversas", "assistente_acoes", "assistente_registro", "assistente_lacunas", "assistente_avaliacoes"]) {
+        this.db.prepare(`DELETE FROM ${tabela} WHERE usuario_id = ?`).run(id);
+      }
+      // Se ele era quem envia os lembretes das mensalidades pelo WhatsApp, a régua fica sem remetente.
+      this.db.prepare("UPDATE mensalidade_config SET whatsapp_de = '' WHERE whatsapp_de = ?").run(id);
+      this.db.prepare("DELETE FROM usuarios WHERE id = ?").run(id);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    return u;
+  }
+
   /* ---------- mensalidades do sistema ---------- */
   // Cada corretor (perfil usuário) tem no máximo uma assinatura; cada mês vira uma mensalidade, paga ou não.
   obterAssinatura(usuarioId) {

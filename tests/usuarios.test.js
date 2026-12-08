@@ -197,18 +197,22 @@ test("o administrador redefine, desativa e exclui, e o acesso cai na hora", asyn
   assert.equal((await pedir(comum, "/api/eu")).status, 200);
 });
 
-test("usuário não é excluído, só desativado, e os contratos e documentos dele ficam guardados", async (t) => {
+test("usuário com dados não é excluído, só desativado, e os contratos e documentos dele ficam guardados", async (t) => {
   const { base, banco, entrar, pedir } = await subir(t);
   const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
   const u = await (await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor de Teste", login: "corretor1", email: "corretor1@exemplo.com", senha: "senha-do-corretor" })).json();
   let comum = (await entrar("corretor1", "senha-do-corretor")).cookie;
   const c = await (await pedir(comum, "/api/contratos", "POST", { nome: "Maria", fone: "34999991111", plano: "AMIL OURO", valor: 300, ativacao: "2026-11-20" })).json();
   await fetch(`${base}/api/contratos/${c.id}/arquivos`, { method: "POST", headers: { cookie: comum, "Content-Type": "application/pdf", "X-Nome-Arquivo": "rg.pdf" }, body: Buffer.from("%PDF-1.4\nrg") });
-  // Não existe mais a exclusão de usuário.
-  assert.equal((await pedir(admin, `/api/usuarios/${u.id}`, "DELETE")).status, 404);
-  assert.ok(banco.obterUsuario(u.id));
+  // Ativo não é excluído; desativado, também não, porque tem um contrato.
+  assert.equal((await pedir(admin, `/api/usuarios/${u.id}`, "DELETE")).status, 400);
   // Desativado, não entra; os dados continuam no banco.
   assert.equal((await pedir(admin, `/api/usuarios/${u.id}`, "PUT", { ativo: false })).status, 200);
+  const recusa = await pedir(admin, `/api/usuarios/${u.id}`, "DELETE");
+  assert.equal(recusa.status, 409);
+  assert.match((await recusa.json()).erro, /tem 1 contrato. Ele fica só desativado/);
+  assert.ok(banco.obterUsuario(u.id));
+  assert.equal((await (await pedir(admin, "/api/mensalidades")).json()).corretores.find((x) => x.id === u.id).excluivel, false);
   assert.equal((await entrar("corretor1", "senha-do-corretor")).status, 401);
   assert.equal(banco.listarContratos({ usuarioId: u.id }).length, 1);
   assert.equal(banco.db.prepare("SELECT COUNT(*) AS n FROM contratos_arquivos").get().n, 1);
@@ -217,6 +221,33 @@ test("usuário não é excluído, só desativado, e os contratos e documentos de
   comum = (await entrar("corretor1", "senha-do-corretor")).cookie;
   const lista = await (await pedir(comum, "/api/contratos")).json();
   assert.deepEqual(lista.map((x) => [x.nome, x.arquivos.length]), [["Maria", 1]]);
+});
+
+test("o desativado sem nada guardado pode ser excluído de vez, com a foto e as configurações dele", async (t) => {
+  const { base, banco, entrar, pedir } = await subir(t);
+  const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
+  const eu = await (await pedir(admin, "/api/eu")).json();
+  const u = await (await pedir(admin, "/api/usuarios", "POST", { nome: "Teste Sistema", login: "teste", email: "teste@exemplo.com", senha: "senha-do-teste" })).json();
+  const comum = (await entrar("teste", "senha-do-teste")).cookie;
+  const { foto } = await (await fetch(base + "/api/eu/foto", { method: "POST", headers: { cookie: comum, "Content-Type": "image/jpeg" }, body: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]) })).json();
+  // Ativo, aparece sem o botão de excluir e a exclusão é recusada.
+  const ficha = async () => (await (await pedir(admin, "/api/mensalidades")).json()).corretores.find((x) => x.id === u.id);
+  assert.equal((await ficha()).excluivel, false);
+  assert.match((await (await pedir(admin, `/api/usuarios/${u.id}`, "DELETE")).json()).erro, /Desative o usuário antes/);
+  await pedir(admin, `/api/usuarios/${u.id}`, "PUT", { ativo: false });
+  assert.equal((await ficha()).excluivel, true);
+  // Só o administrador exclui, e nunca o próprio login.
+  assert.equal((await pedir(comum, `/api/usuarios/${u.id}`, "DELETE")).status, 401);
+  assert.equal((await pedir(admin, `/api/usuarios/${eu.id}`, "DELETE")).status, 400);
+  assert.equal((await pedir(admin, `/api/usuarios/${u.id}`, "DELETE")).status, 204);
+  assert.equal(banco.obterUsuario(u.id), null);
+  assert.equal(await ficha(), undefined);
+  assert.ok(!(await (await pedir(admin, "/api/usuarios")).json()).some((x) => x.id === u.id));
+  assert.equal((await pedir(admin, `/${foto}`)).status, 404, "a foto sai junto");
+  assert.equal((await entrar("teste", "senha-do-teste")).status, 401);
+  // O login fica livre para outro cadastro.
+  assert.equal((await pedir(admin, "/api/usuarios", "POST", { nome: "Teste Sistema", login: "teste", email: "teste@exemplo.com", senha: "senha-do-teste" })).status, 201);
+  assert.equal((await pedir(admin, `/api/usuarios/${u.id}`, "DELETE")).status, 404);
 });
 
 test("o sistema nunca fica sem administrador", async (t) => {

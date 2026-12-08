@@ -4,8 +4,8 @@ import { brl, fmtFone, normFone, parseBRL } from "./calculo.js";
 import { $, api, avisoCentral, esc, toast } from "./estado.js";
 import { linkConversaDireta } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
-import { botaoIcone, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
-import { avatarDoUsuario } from "./configuracoes.js";
+import { botaoIcone, confirmar, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
+import { avatarDoUsuario, carregarUsuarios } from "./configuracoes.js";
 import { DIA_MAX, DIA_MIN, FORMAS, SITUACOES, SITUACOES_CORRETOR, mensagemDeCobranca, nomeDaCompetencia, previaDaCobranca, situacaoDaMensalidade } from "./mensalidade.js";
 
 const CHAVE_POR_PAGINA = "cotador.mensalidades.porPagina";
@@ -96,6 +96,8 @@ function linhaDoCorretor(c) {
     botaoIcone("calculadora", a ? "Editar a cobrança" : "Programar a cobrança mensal", { atributos: `data-cobranca` }),
     temPainel ? botaoIcone("ver", "Ver os meses e as alterações", { atributos: `data-meses aria-haspopup="dialog"`, numero: c.atrasadas }) : "",
     fone && ["atrasado", "vence"].includes(c.situacao) ? botaoIcone("whatsapp", "Cobrar pelo WhatsApp", { atributos: `data-whatsapp` }) : "",
+    // Só o desativado sem nada guardado (cotação, contrato, mensalidade...) pode ser excluído; os outros ficam desativados.
+    c.excluivel ? botaoIcone("excluir", "Excluir este usuário (desativado e sem dados guardados)", { atributos: `data-excluir`, classe: "perigo" }) : "",
   ].join("");
   const bloqueio = a?.bloqueado ? `<span class="usr-selo desativado" title="Login desativado pelo atraso. Volta sozinho quando o atraso for pago.">Bloqueado</span>` : !c.ativo ? `<span class="usr-selo desativado">Desativado</span>` : "";
   return `<tr class="grade-linha${c.situacao === "atrasado" ? " grade-pendente" : ""}" data-id="${esc(c.id)}">
@@ -184,10 +186,26 @@ function ligarLinhas(box) {
   const doItem = (el) => dados.corretores.find((c) => c.id === el.closest("[data-id]").dataset.id);
   box.querySelectorAll("[data-cobranca]").forEach((b) => (b.onclick = () => abrirGaveta(doItem(b))));
   box.querySelectorAll("[data-meses]").forEach((b) => (b.onclick = () => abrirMeses(doItem(b))));
+  box.querySelectorAll("[data-excluir]").forEach((b) => (b.onclick = () => excluirUsuario(doItem(b))));
   box.querySelectorAll("[data-whatsapp]").forEach((b) => (b.onclick = () => {
     const c = doItem(b);
     window.open(linkConversaDireta(normFone(c.fone), mensagemDeCobranca(nomeDe(c), c.mensalidades, dados.hoje), navigator.userAgent), "_blank", "noopener");
   }));
+}
+
+async function excluirUsuario(c) {
+  if (!c || !(await confirmar({
+    titulo: "Excluir usuário?",
+    texto: `O login <b>${esc(c.login)}</b> de <b>${esc(nomeDe(c))}</b> é excluído de vez. Ele não tem cotações, contratos nem mensalidades guardados. Não dá para desfazer.`,
+    botao: "Excluir usuário", perigo: true,
+  }))) return;
+  try {
+    await api(`/api/usuarios/${encodeURIComponent(c.id)}`, { metodo: "DELETE" });
+    avisoCentral(`Usuário ${nomeDe(c)} excluído com sucesso`);
+    await Promise.all([carregarMensalidades(), carregarUsuarios()]);
+  } catch (e) {
+    toast(`Não deu para excluir: ${e.message}`, "erro");
+  }
 }
 
 /* ---------- modal dos meses e do registro de alterações ---------- */
