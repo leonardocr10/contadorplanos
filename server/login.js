@@ -4,11 +4,14 @@ import express from "express";
 import { createHash, randomBytes } from "node:crypto";
 import { conferirSenha, gerarHash } from "./senhas.js";
 import { esc } from "../public/js/html.js";
+import { readFileSync } from "node:fs";
 
 const DURACAO_SESSAO = 12 * 60 * 60 * 1000;
 const MAX_FALHAS = 5, ESPERA_FALHAS = 60 * 1000;
 const DURACAO_RECUPERACAO = 60 * 60 * 1000, INTERVALO_RECUPERACAO = 60 * 1000;
 const COOKIE = "cotador_sessao";
+// O ícone vai dentro da própria página: antes do login só as fontes ficam livres.
+const ICONE = `data:image/png;base64,${readFileSync(new URL("../public/img/icone-cotador.png", import.meta.url)).toString("base64")}`;
 
 const resumoDoToken = (token) => createHash("sha256").update(String(token)).digest("hex");
 // Com muitas entradas, saem só as que já não valem: limpar tudo zeraria os bloqueios de quem errou a senha.
@@ -124,7 +127,10 @@ function casca(titulo, corpo) {
 @media (prefers-color-scheme:dark){:root{--bg:#0d1014;--surface:#171b21;--ink:#eef1f4;--muted:#a9b2bd;--line:#2d343d;--line-forte:#3b434e;--accent:#27c06c;--pine:#7fd8ad;color-scheme:dark}}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(1200px 600px at 50% -10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 70%),var(--bg);color:var(--ink);font-family:Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 main{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:32px;box-shadow:0 24px 56px -12px rgba(16,24,40,.18),0 2px 6px rgba(16,24,40,.05)}
-main::before{content:"+";display:grid;place-items:center;width:40px;height:40px;margin-bottom:18px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#0b5a45);color:#fff;font-size:26px;font-weight:600;line-height:1;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+main{position:relative}
+main::before{content:"";position:absolute;left:32px;top:32px;width:48px;height:48px;border-radius:13px;background:url(${ICONE}) center/cover no-repeat;box-shadow:0 6px 16px -6px rgba(16,90,70,.45)}
+main>h1:first-child{display:flex;align-items:center;min-height:48px;padding-left:62px}
+main>h1:first-child+p{margin-top:14px}
 h1{margin:0;font-size:24px;font-weight:750;letter-spacing:-.025em}
 p{margin:6px 0 24px;font-size:14px;line-height:1.5;color:var(--muted)}
 label{display:block;margin-bottom:16px;font-size:13px;font-weight:600}
