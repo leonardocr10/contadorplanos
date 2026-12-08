@@ -24,12 +24,12 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
     "🏥 *PLAM SAÚDE*",
     "_Plam Total Adesão – plano com coparticipação_",
     "",
-    "💰 *Valor da mensalidade* (1 vida)",
-    "```FAIXA   VIDAS  ENFERMARIA  APARTAMENTO",
-    "-".repeat(38),
-    "0 a 18  1      R$ 173,03   R$ 271,74",
-    "-".repeat(38),
-    "TOTAL   1      R$ 173,03   R$ 271,74```",
+    "💰 *Valor da mensalidade em R$* (1 vida)",
+    "```FAIXA VIDAS    ENF.    APTO",
+    "-".repeat(27),
+    "0-18    1    173,03  271,74",
+    "-".repeat(27),
+    "TOTAL   1    173,03  271,74```",
     "",
     "➕ R$ 7,00 de taxa associativa",
     "",
@@ -56,21 +56,29 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
 
 test("teste 2: idades 35, 32 e 7", () => {
   const msg = montar(["plam-saude-pf"], "35, 32, 7");
-  for (const f of ["\n0 a 18 ", "\n29 a 33 ", "\n34 a 38 "]) assert.ok(msg.includes(f), f);
-  assert.match(msg, /\nTOTAL +3 +R\$ 769,76 +R\$ 1\.198,87```/);
+  for (const f of ["\n0-18 ", "\n29-33 ", "\n34-38 "]) assert.ok(msg.includes(f), f);
+  assert.match(msg, /\nTOTAL +3 +769,76 +1\.198,87```/);
   // Os valores ficam alinhados pela vírgula, embaixo do total.
   const bloco = msg.match(/```([\s\S]*?)```/)[1].split("\n");
-  assert.equal(new Set(bloco.filter((l) => /R\$/.test(l)).map((l) => l.indexOf(","))).size, 1);
+  assert.equal(new Set(bloco.filter((l) => /\d,\d\d$/.test(l)).map((l) => l.lastIndexOf(","))).size, 1);
   assert.ok(!msg.includes("▫️") && !msg.includes("Total Enfermaria"));
 });
 
 test("teste 3: duas pessoas na mesma faixa", () => {
-  assert.match(montar(["plam-saude-pf"], "25, 26"), /\n24 a 28 +2 +R\$ 501,28 +R\$ 750,02\n/);
+  assert.match(montar(["plam-saude-pf"], "25, 26"), /\n24-28 +2 +501,28 +750,02\n/);
+});
+
+test("a tabela de valores cabe na tela do celular (até 30 letras por linha), mesmo com muitas vidas", () => {
+  const msg = montar(["amil-ouro-total"], "5, 6, 25, 40, 45, 50, 55, 60, 70");
+  const bloco = msg.match(/```([\s\S]*?)```/)[1].split("\n");
+  for (const l of bloco) assert.ok([...l].length <= 30, l);
+  assert.match(msg, /\n59\+ +2 +[\d.]+,\d\d +[\d.]+,\d\d\n/);
+  assert.ok(msg.includes("💰 *Valor da mensalidade em R$* (9 vidas)"));
 });
 
 test("teste 4: AMIL PLATINUM R1 só com apartamento e com benefícios", () => {
   const msg = montar(["amil-platinum-r1-total"], "40");
-  assert.ok(!msg.includes("ENFERMARIA") && /```FAIXA +VIDAS +APARTAMENTO\n/.test(msg) && !msg.includes("—"));
+  assert.ok(!msg.includes("ENF.") && /```FAIXA +VIDAS +APTO\n/.test(msg) && !msg.includes("—"));
   assert.ok(msg.includes("🎁 *Benefícios do plano*"));
 });
 

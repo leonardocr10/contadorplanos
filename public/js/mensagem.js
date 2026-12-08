@@ -25,35 +25,40 @@ const largura = (s) => [...s].length;
 const aEsquerda = (s, n) => s + " ".repeat(Math.max(0, n - largura(s)));
 const aDireita = (s, n) => " ".repeat(Math.max(0, n - largura(s))) + s;
 
+// A tela do celular cabe cerca de 31 letras por linha no bloco de largura fixa: passando disso, o WhatsApp quebra a
+// linha e a tabela se desmancha. Por isso a tabela é enxuta: "0-18" e "59+" nas faixas, valores sem "R$" (o título
+// diz que são em reais) e as acomodações abreviadas.
+const LARGURA_CELULAR = 30;
+const faixaCurta = (f) => String(f).replace(/^(\d+)\s*a\s*(\d+)$/, "$1-$2").replace(/^(\d+)\s*ou mais$/i, "$1+");
+const aoCentro = (s, n) => aEsquerda(aDireita(s, Math.ceil((n + largura(s)) / 2)), n);
+
 // Valores por faixa como tabela: faixa, vidas e o subtotal de cada acomodação, com o total na última linha.
-// Os valores ficam alinhados pela vírgula ("R$   173,03" embaixo de "R$ 1.627,13").
+// Os valores ficam alinhados pela vírgula, à direita.
 export function tabelaDeValores(v) {
-  const acomodacoes = [v.enf != null && { titulo: "ENFERMARIA", chave: "enf", total: v.enf }, v.apto != null && { titulo: "APARTAMENTO", chave: "apto", total: v.apto }].filter(Boolean);
-  const valor = (l, chave) => (l[chave] != null ? brl(l[chave] * l.n) : "");
-  const colunas = acomodacoes.map((a) => {
-    const numeros = [...v.linhas.map((l) => valor(l, a.chave)), brl(a.total)];
-    const n = Math.max(...numeros.map(largura));
-    const celula = (x) => (x ? `R$ ${aDireita(x, n)}` : "–");
-    return { titulo: a.titulo, celulas: v.linhas.map((l) => celula(valor(l, a.chave))), total: celula(brl(a.total)) };
-  });
+  const acomodacoes = [v.enf != null && { titulo: "ENF.", chave: "enf", total: v.enf }, v.apto != null && { titulo: "APTO", chave: "apto", total: v.apto }].filter(Boolean);
+  const valor = (l, chave) => (l[chave] != null ? brl(l[chave] * l.n) : "–");
   const total = v.linhas.reduce((s, l) => s + l.n, 0);
   const tabela = [
-    ["FAIXA", "VIDAS", ...colunas.map((c) => c.titulo)],
-    ...v.linhas.map((l, i) => [l.faixa, String(l.n), ...colunas.map((c) => c.celulas[i])]),
-    ["TOTAL", String(total), ...colunas.map((c) => c.total)],
+    ["FAIXA", "VIDAS", ...acomodacoes.map((a) => a.titulo)],
+    ...v.linhas.map((l) => [faixaCurta(l.faixa), String(l.n), ...acomodacoes.map((a) => valor(l, a.chave))]),
+    ["TOTAL", String(total), ...acomodacoes.map((a) => brl(a.total))],
   ];
   const larguras = tabela[0].map((_, k) => Math.max(...tabela.map((r) => largura(r[k]))));
-  const linha = (r) => r.map((x, k) => aEsquerda(x, larguras[k])).join("  ").trimEnd();
-  const [cabecalho, ...corpo] = tabela.map(linha);
-  const traco = "-".repeat(Math.max(...tabela.map((r) => largura(linha(r)))));
+  const montar = (r, espaco) => [aEsquerda(r[0], larguras[0]), aoCentro(r[1], larguras[1]), ...r.slice(2).map((x, k) => aDireita(x, larguras[k + 2]))]
+    .map((x, k) => (k > 1 ? espaco : k ? " " : "") + x).join("").trimEnd();
+  // Dois espaços entre os valores quando cabe; senão, um.
+  const espaco = Math.max(...tabela.map((r) => largura(montar(r, "  ")))) <= LARGURA_CELULAR ? "  " : " ";
+  const [cabecalho, ...corpo] = tabela.map((r) => montar(r, espaco));
+  const traco = "-".repeat(Math.max(...[cabecalho, ...corpo].map(largura)));
   const T = [cabecalho, traco, ...corpo.slice(0, -1), traco, corpo.at(-1)];
   return T.map((l, i) => (i === 0 ? CRASES : "") + l + (i === T.length - 1 ? CRASES : ""));
 }
 
 function blocoValores(L, v, vidas) {
   const tv = totalVidas(vidas);
-  L.push("", `💰 *Valor da mensalidade* (${tv} ${tv === 1 ? "vida" : "vidas"}${v.tabelaVidas ? ` · preço para empresas de ${v.tabelaVidas}` : ""})`);
-  if (v.porFaixa && v.linhas.length && (v.enf != null || v.apto != null)) {
+  const tabela = v.porFaixa && v.linhas.length && (v.enf != null || v.apto != null);
+  L.push("", `💰 *Valor da mensalidade${tabela ? " em R$" : ""}* (${tv} ${tv === 1 ? "vida" : "vidas"}${v.tabelaVidas ? ` · preço para empresas de ${v.tabelaVidas}` : ""})`);
+  if (tabela) {
     L.push(...tabelaDeValores(v));
     return;
   }
