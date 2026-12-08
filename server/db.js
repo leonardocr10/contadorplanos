@@ -648,6 +648,10 @@ const MIGRACOES = [
       for (const id of porOperadora.get(m.grupo)) inserir.run(m.usuario_id, id, m.texto, m.atualizado_em);
     }
   },
+  // Excluir um contrato procura as cotações e os aceites ligados a ele, e o Histórico confere o contrato de cada venda:
+  // com o índice, a busca deixa de ler as tabelas inteiras.
+  `CREATE INDEX IF NOT EXISTS idx_cotacoes_contrato ON cotacoes (contrato_id);
+   CREATE INDEX IF NOT EXISTS idx_propostas_contrato ON propostas (contrato_id);`,
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.

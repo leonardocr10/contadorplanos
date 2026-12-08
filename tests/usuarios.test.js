@@ -781,6 +781,11 @@ test("desempenho: o Histórico filtra o dono no banco e usa os índices de dono 
   assert.ok(indices.includes("idx_contratos_usuario_fone") && indices.includes("idx_cotacoes_usuario_fone"), indices.join(","));
   const plano = banco.db.prepare(`EXPLAIN QUERY PLAN SELECT 1 FROM contratos k WHERE k.usuario_id = ? AND k.fone = ?`).all("x", "y").map((l) => l.detail).join(" ");
   assert.match(plano, /idx_contratos_usuario_fone/);
+  // Excluir um contrato solta as cotações e os aceites dele pelo índice, sem ler as tabelas inteiras.
+  for (const tabela of ["cotacoes", "propostas"]) {
+    const busca = banco.db.prepare(`EXPLAIN QUERY PLAN UPDATE ${tabela} SET contrato_id = NULL WHERE contrato_id = ?`).all("x").map((l) => l.detail).join(" ");
+    assert.match(busca, new RegExp(`idx_${tabela}_contrato`), tabela);
+  }
   for (let i = 0; i < 5; i++) await pedir(um, "/api/cotacoes", "POST", cotacao({ fone: `3499999${String(i).padStart(4, "0")}` }));
   await pedir(dois, "/api/cotacoes", "POST", cotacao());
   // Cada login só recebe as próprias, já filtradas no banco.
