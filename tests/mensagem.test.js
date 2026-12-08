@@ -27,11 +27,11 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
     "💰 *Mensalidade* (2 vidas)",
     "",
     "🛏️ *Enfermaria¹*: *R$ 396,81*",
-    "   • 0 a 18 anos (1): R$ 173,03",
+    "   • \u20070 a 18 anos (1): R$ 173,03",
     "   • 19 a 23 anos (1): R$ 223,78",
     "",
     "🏨 *Apartamento²*: *R$ 597,81*",
-    "   • 0 a 18 anos (1): R$ 271,74",
+    "   • \u20070 a 18 anos (1): R$ 271,74",
     "   • 19 a 23 anos (1): R$ 326,07",
     "",
     "➕ R$ 7,00 de taxa associativa",
@@ -60,7 +60,7 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
 test("teste 2: idades 35, 32 e 7", () => {
   const msg = montar(["plam-saude-pf"], "35, 32, 7");
   assert.ok(msg.includes("💰 *Mensalidade* (3 vidas)"));
-  assert.ok(msg.includes("🛏️ *Enfermaria¹*: *R$ 769,76*\n   • 0 a 18 anos (1): "));
+  assert.ok(msg.includes("🛏️ *Enfermaria¹*: *R$ 769,76*\n   • \u20070 a 18 anos (1): "));
   assert.ok(msg.includes("🏨 *Apartamento²*: *R$ 1.198,87*"));
   for (const f of ["   • 29 a 33 anos (1): R$ ", "   • 34 a 38 anos (1): R$ "]) assert.equal(msg.split(f).length, 3, f);
   assert.ok(!msg.includes("```") && !msg.includes("Total Enfermaria"));
@@ -77,12 +77,17 @@ test("muitas vidas: cada faixa numa linha curta, e 59+ anos", () => {
   assert.ok(msg.includes("💰 *Mensalidade* (12 vidas)"));
   assert.ok(msg.includes("🛏️ *Enfermaria¹*: *R$ 12.111,97*"));
   assert.ok(msg.includes("🏨 *Apartamento²*: *R$ 13.443,33*"));
-  assert.ok(msg.includes("   • 59+ anos (5): R$ 1.647,31\n"));
-  assert.ok(msg.includes("   • 59+ anos (5): R$ 1.828,37\n"));
+  assert.ok(msg.includes("   • 59+ anos  \u2007\u2007 (5): R$ 1.647,31\n"));
+  assert.ok(msg.includes("   • 59+ anos  \u2007\u2007 (5): R$ 1.828,37\n"));
   // Linhas dos valores curtas o bastante para não quebrar no celular (medido: até ~260 px em 17 px).
-  const valores = msg.split("\n").filter((l) => /anos \(\d+\)|\*(Enfermaria|Apartamento)[¹²]?\*:/.test(l));
+  const valores = msg.split("\n").filter((l) => /^   • |\*(Enfermaria|Apartamento)[¹²]?\*:/.test(l));
   assert.equal(valores.length, 16);
   for (const l of valores) assert.ok([...l].length <= 34, l);
+  // Parênteses e vírgulas alinhados: o que falta é completado com espaços da largura de um dígito e de um ponto.
+  const faixas = valores.filter((l) => l.startsWith("   • ") && !l.includes("59+"));
+  assert.equal(new Set(faixas.map((l) => l.indexOf("("))).size, 1);
+  assert.equal(new Set(valores.filter((l) => l.startsWith("   • ")).map((l) => l.length - l.lastIndexOf(","))).size, 1);
+  assert.ok(msg.includes("   •  0 a 18 anos (2): R$   276,83\n"));
 });
 
 test("teste 4: AMIL PLATINUM R1 só com apartamento e com benefícios", () => {
