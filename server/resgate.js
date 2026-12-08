@@ -9,7 +9,7 @@ export {
 } from "./db.js";
 // Padrão de mensagens por dia de quem ainda não mudou.
 export const LIMITE_POR_DIA = LIMITE_RESGATE_PADRAO;
-// Horário de Brasília, de segunda a sexta.
+// Horário de Brasília, de segunda a sexta, menos os feriados nacionais e o Carnaval (ver ehFeriado).
 export const HORARIO = { inicio: 9, fim: 18 };
 const MINUTO = 60_000;
 // Falhas seguidas antes de desistir de um cliente.
@@ -21,12 +21,32 @@ const DIA = 24 * 60 * 60_000;
 import { MENSAGEM_RESGATE_PADRAO as MENSAGEM_PADRAO, mensagemResgate as montarMensagem } from "../public/js/mensagem.js";
 export { MENSAGEM_PADRAO, montarMensagem };
 
-// Dia da semana e hora em Brasília, qualquer que seja o fuso do servidor.
+// Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher), em milissegundos UTC: base dos feriados que mudam de data.
+function pascoa(ano) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return Date.UTC(ano, mes - 1, dia);
+}
+
+// Feriados nacionais (Leis 662/1949, 6.802/1980 e 14.759/2023), com a Sexta-feira Santa, e a segunda e a terça de
+// Carnaval, quando o comércio para no país todo. Feriados estaduais e municipais não entram. Dia em aaaa-mm-dd.
+const FERIADOS_FIXOS = ["01-01", "04-21", "05-01", "09-07", "10-12", "11-02", "11-15", "11-20", "12-25"];
+export function ehFeriado(dia) {
+  if (FERIADOS_FIXOS.includes(dia.slice(5))) return true;
+  const p = pascoa(Number(dia.slice(0, 4)));
+  return [-48, -47, -2].some((n) => new Date(p + n * DIA).toISOString().slice(0, 10) === dia);
+}
+
+// Dia, dia da semana e hora em Brasília, qualquer que seja o fuso do servidor.
 export function horaDeEnviar(data) {
-  const partes = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", weekday: "short", hour: "numeric", hourCycle: "h23" })
-    .formatToParts(data).map((p) => [p.type, p.value]));
+  const partes = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", weekday: "short", hour: "numeric", hourCycle: "h23",
+  }).formatToParts(data).map((p) => [p.type, p.value]));
   const hora = Number(partes.hour);
-  return !["Sat", "Sun"].includes(partes.weekday) && hora >= HORARIO.inicio && hora < HORARIO.fim;
+  return !["Sat", "Sun"].includes(partes.weekday) && !ehFeriado(`${partes.year}-${partes.month}-${partes.day}`)
+    && hora >= HORARIO.inicio && hora < HORARIO.fim;
 }
 
 // Nome da conexão de cada vendedor na Evolution API.

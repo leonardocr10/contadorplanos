@@ -206,7 +206,7 @@ export function renderResgate() {
   // Com 0 dias entra qualquer cliente que cotou, logo depois da cotação.
   const prazo = dias === 0 ? "qualquer idade" : `mais de ${dias} ${dias === 1 ? "dia" : "dias"}`;
   if (!editandoParametro()) for (const p of PARAMETROS) $(p.campo).value = String(dados[p.chave]);
-  $("#res-regras").textContent = `Clientes cuja última cotação tem ${prazo}, que não fecharam e não estão como Negativa. As mensagens saem de segunda a sexta, das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervaloTexto(dados)} entre uma e outra. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
+  $("#res-regras").textContent = `Clientes cuja última cotação tem ${prazo}, que não fecharam e não estão como Negativa. As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervaloTexto(dados)} entre uma e outra. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
   $("#res-count").textContent = `${todosOsItens.length} ${todosOsItens.length === 1 ? "cliente" : "clientes"}`;
   // O mês do topo é o da última cotação, como no Histórico; vale para os cards e a lista.
   mes = desenharSeletorDeMes($("#res-mes"), todosOsItens.map((r) => mesLocal(r.cotacaoEm)), mes);

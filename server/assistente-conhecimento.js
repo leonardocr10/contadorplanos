@@ -366,7 +366,7 @@ Pronto: as mensagens da fila do resgate começam a sair pelo seu número.`,
 - **Mensagens por dia**: quantas saem do seu WhatsApp em 24 horas (padrão 30).
 - **Intervalo mínimo e máximo**: minutos entre uma mensagem e outra (padrão de 2 a 5).
 
-Clique em **Aplicar**. As mensagens saem só de segunda a sexta, das 9h às 18h. Aumentar o ritmo deixa a fila mais rápida, mas **aumenta o risco de o WhatsApp bloquear o número**.`,
+Clique em **Aplicar**. As mensagens saem só de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h. Aumentar o ritmo deixa a fila mais rápida, mas **aumenta o risco de o WhatsApp bloquear o número**.`,
   },
   {
     id: "resgate-texto",

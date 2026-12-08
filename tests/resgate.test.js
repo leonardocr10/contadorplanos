@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
-import { LIMITE_POR_DIA, MAX_TENTATIVAS, criarEvolution, criarResgate, horaDeEnviar, instanciaDe, montarMensagem } from "../server/resgate.js";
+import { LIMITE_POR_DIA, MAX_TENTATIVAS, criarEvolution, criarResgate, ehFeriado, horaDeEnviar, instanciaDe, montarMensagem } from "../server/resgate.js";
 import { MENSAGEM_RESGATE_PADRAO } from "../public/js/mensagem.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -60,13 +60,23 @@ test("a mensagem usa o primeiro nome do cliente, o plano e o corretor", () => {
   assert.equal(montarMensagem("Oi {nome}, da {empresa}: {plano}", { cliente: "joão", empresa: "Corretora Alfa" }), "Oi João, da Corretora Alfa: de saúde");
 });
 
-test("o envio só acontece em dia útil, das 9h às 18h de Brasília", () => {
+test("o envio só acontece em dia útil (sem feriado nacional nem Carnaval), das 9h às 18h de Brasília", () => {
   assert.equal(horaDeEnviar(new Date("2026-11-16T12:00:00Z")), true); // segunda, 9h
   assert.equal(horaDeEnviar(new Date("2026-11-16T11:59:00Z")), false); // segunda, 8h59
   assert.equal(horaDeEnviar(new Date("2026-11-16T20:59:00Z")), true); // segunda, 17h59
   assert.equal(horaDeEnviar(new Date("2026-11-16T21:00:00Z")), false); // segunda, 18h
   assert.equal(horaDeEnviar(new Date("2026-11-21T15:00:00Z")), false); // sábado
   assert.equal(horaDeEnviar(new Date("2026-11-22T15:00:00Z")), false); // domingo
+  // Feriados nacionais e Carnaval, mesmo em dia de semana; o dia segue o horário de Brasília.
+  for (const dia of ["2026-12-25", "2026-11-20", "2026-11-02", "2026-04-21", "2026-04-03", "2026-02-16", "2026-02-17", "2027-03-26", "2027-02-09"]) {
+    assert.equal(horaDeEnviar(new Date(`${dia}T15:00:00Z`)), false, dia);
+  }
+  assert.equal(horaDeEnviar(new Date("2026-12-24T15:00:00Z")), true); // véspera de Natal, quinta
+  assert.equal(horaDeEnviar(new Date("2026-02-18T15:00:00Z")), true); // quarta de Cinzas
+  assert.equal(horaDeEnviar(new Date("2026-04-02T15:00:00Z")), true); // quinta-feira antes da Sexta-feira Santa
+  assert.equal(ehFeriado("2025-04-18"), true); // Sexta-feira Santa de 2025 (Páscoa em 20/04)
+  assert.equal(ehFeriado("2025-03-04"), true); // terça de Carnaval de 2025
+  assert.equal(ehFeriado("2026-06-04"), false); // Corpus Christi é ponto facultativo, fica de fora
 });
 
 test("entra no resgate quem cotou há mais de 90 dias e não fechou, uma vez só", (t) => {
