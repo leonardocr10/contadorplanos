@@ -1,5 +1,5 @@
 // Estado compartilhado entre as telas, chamadas à API e pequenos utilitários de interface.
-import { VIEW_PARA_TELA } from "./telas.js";
+import { VIEW_PARA_TELA, VIEWS_LIVRES } from "./telas.js";
 export const $ = (s) => document.querySelector(s);
 import { esc } from "./html.js";
 export { esc };
@@ -80,7 +80,7 @@ export function abrirGrupoDoMenu(aberto) {
 }
 export function show(telaPedida) {
   // Tela sem permissão abre a primeira permitida; Configurações é de todos.
-  const permitida = (t) => !S.eu || t === "configuracoes" || t === "manual" || pode(telaDaView(t));
+  const permitida = (t) => !S.eu || VIEWS_LIVRES.includes(t) || pode(telaDaView(t));
   const v = permitida(telaPedida) ? telaPedida : VIEWS.find(permitida);
   for (const b of document.querySelectorAll(".tabs button[data-view]")) b.setAttribute("aria-selected", b.dataset.view === v);
   // Abrir uma tela do Financeiro abre o grupo no menu, para o item escolhido aparecer.
