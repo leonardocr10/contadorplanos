@@ -179,6 +179,11 @@ function renderMensagem(c) {
   $("#doc-marcar-todos").textContent = lista.length === todos.length ? "Desmarcar todos" : "Marcar todos";
   $("#doc-msg-previa").innerHTML = lista.length ? waHtml(textoDaMensagem(c)) : "Marque ao menos um documento para montar a mensagem.";
   $("#doc-copiar").disabled = !lista.length;
+  // Faixa de cima: o que fazer; embaixo, com que dados a mensagem foi montada.
+  $("#doc-msg-aviso").innerHTML = lista.length
+    ? `Marque ou desmarque na lista os documentos que entram na mensagem e clique em <b>Copiar mensagem</b> para colar no WhatsApp do cliente.`
+    : `<b>Nenhum documento marcado.</b> Marque ao menos um na lista para montar a mensagem.`;
+  $("#doc-msg-exemplo").textContent = lista.length ? "Vai com o seu nome e telefone de corretor, como estão em Meus dados." : "";
 }
 
 // Marcar ou desmarcar só refaz a mensagem: a lista fica como está.

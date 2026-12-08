@@ -235,14 +235,18 @@
             <div id="msg-plano-tela" class="doc-plano-tela" hidden>
               <div class="doc-plano-topo"><div><h3 id="msg-titulo"></h3><div class="note" id="msg-situacao"></div></div></div>
               <details class="msg-planos-grupo" id="msg-planos-grupo"></details>
+              <div class="msg-lado">
               <div data-edita="mensagens" hidden>
                 <div class="field"><label for="msg-texto">Texto da mensagem</label><textarea id="msg-texto" maxlength="2000" rows="9" spellcheck="true"></textarea></div>
                 <p class="note" style="margin:6px 0 0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{plano}</b>, <b>{corretor}</b> (o seu nome), <b>{empresa}</b> e <b>{telefone}</b>. Para negrito, escreva entre asteriscos: *texto*.</p>
                 <div class="actions"><button type="button" class="btn primary" id="msg-salvar">Salvar</button><button type="button" class="btn" id="msg-modelo">Usar o texto padrão como base</button><button type="button" class="btn danger" id="msg-excluir">Excluir mensagem</button></div>
               </div>
               <div class="doc-msg">
-                <div class="doc-msg-topo"><span class="label">Como o cliente vai receber</span><span class="note">exemplo com o cliente Maria</span></div>
+                <div class="doc-msg-topo"><span class="label">Como o cliente vai receber</span></div>
+                <p class="previa-aviso" id="msg-previa-aviso"></p>
                 <div class="bubble" id="msg-previa"></div>
+                <p class="previa-exemplo" id="msg-previa-exemplo"></p>
+              </div>
               </div>
             </div>
           </aside>
@@ -268,6 +272,8 @@
         <div class="doc-plano-topo">
           <div><h3 id="doc-titulo"></h3><div class="note" id="doc-opcoes"></div></div>
         </div>
+        <div class="msg-lado doc-lado">
+        <div class="doc-lado-lista">
         <div class="field" id="doc-opcao-campo" hidden><label for="doc-opcao">Cadastrar e excluir em</label><select id="doc-opcao"></select></div>
         <form id="doc-form" class="row" style="grid-template-columns:minmax(0,1fr) auto;align-items:end" data-edita="documentos" hidden>
           <div class="field"><label for="doc-nome" id="doc-nome-rotulo">Novo documento</label><input id="doc-nome" type="text" placeholder="Ex.: Comprovante de residência" autocomplete="off"></div>
@@ -275,10 +281,14 @@
         </form>
         <div class="note" id="doc-count"></div>
         <div id="doc-list" class="cat"></div>
+        </div>
         <div id="doc-msg" class="doc-msg" hidden>
-          <div class="doc-msg-topo"><span class="label">Mensagem para o WhatsApp</span><span class="note" id="doc-msg-qtd"></span><button type="button" class="limpar-filtros" id="doc-marcar-todos"></button></div>
+          <div class="doc-msg-topo"><span class="label">Como o cliente vai receber</span><span class="note" id="doc-msg-qtd"></span><button type="button" class="limpar-filtros" id="doc-marcar-todos"></button></div>
+          <p class="previa-aviso" id="doc-msg-aviso"></p>
           <div class="bubble" id="doc-msg-previa"></div>
+          <p class="previa-exemplo" id="doc-msg-exemplo"></p>
           <div class="actions"><button type="button" class="btn primary" id="doc-copiar">Copiar mensagem</button></div>
+        </div>
         </div>
             </div>
           </aside>

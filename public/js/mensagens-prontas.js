@@ -112,6 +112,17 @@ function renderPrevia(g, texto) {
   $("#msg-previa").innerHTML = vale
     ? waHtml(exemplo(vale, g))
     : `<span class="note">Escreva a mensagem para ver como ela chega ao cliente.</span>`;
+  // Faixa de cima: de onde sai a mensagem e qual texto vale; embaixo, com que dados o exemplo foi montado.
+  const naoSalvo = pode("mensagens", "editar") && texto.trim() !== (g.texto || "").trim();
+  const quem = agrupa(g) ? "um destes planos" : "este plano";
+  $("#msg-previa-aviso").innerHTML = naoSalvo && texto.trim()
+    ? `<b>Texto ainda não salvo.</b> Clique em Salvar para ele valer em <b>Contratos vendidos</b>.`
+    : texto.trim()
+    ? `Sai pelo botão do WhatsApp em <b>Contratos vendidos</b>, para quem comprou ${quem}.`
+    : g.padrao
+    ? `<b>Mensagem padrão do administrador.</b> Vale para os seus contratos até você escrever a sua.`
+    : `<b>Sem mensagem pronta.</b> Em Contratos vendidos, vai o aviso de plano ativo.`;
+  $("#msg-previa-exemplo").textContent = vale ? `Exemplo com a cliente Maria, o plano ${g.planos[0]} e os seus dados de corretor.` : "";
 }
 
 async function salvar(texto) {
