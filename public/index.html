@@ -132,7 +132,7 @@
   <section id="v-planos" hidden>
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
-        <h2>Planos e Valores</h2>
+        <div class="tela-titulo" data-tela="planos"><h2>Planos e Valores</h2><p>Preços por faixa etária, rede e condições de cada plano</p></div>
         <button class="btn primary" id="novo" data-edita="planos" hidden>Novo plano</button>
       </div>
       <p class="note" style="margin:0" data-edita="planos" hidden>Os valores ficam salvos para todas as próximas cotações.</p>
@@ -146,7 +146,7 @@
   <section id="v-historico" hidden>
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
-        <h2>Histórico de cotações</h2>
+        <div class="tela-titulo" data-tela="historico"><h2>Histórico de cotações</h2><p>Todas as cotações enviadas, agrupadas por cliente</p></div>
         <div class="fin-mes-pag">
           <span class="note" id="hist-count"></span>
           <div class="field"><label for="hist-mes" title="Mês da última cotação de cada cliente">Mês</label><select id="hist-mes" data-icone="calendario" data-contagem="mês|meses"></select></div>
@@ -171,7 +171,7 @@
   <section id="v-resgate" class="ctr-blocos" hidden>
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
-        <h2>Resgate de clientes</h2>
+        <div class="tela-titulo" data-tela="resgate"><h2>Resgate de clientes</h2><p>Retome o contato com quem cotou e ainda não fechou</p></div>
         <div class="fin-mes-pag">
           <span class="note" id="res-count"></span>
           <div class="field"><label for="res-mes" title="Mês da última cotação de cada cliente">Mês</label><select id="res-mes" data-icone="calendario" data-contagem="mês|meses"></select></div>
@@ -223,7 +223,7 @@
   <!-- MENSAGENS PRONTAS -->
   <section id="v-mensagens" hidden>
     <div class="panel">
-      <h2>Mensagens prontas</h2>
+      <div class="tela-titulo" data-tela="mensagens"><h2>Mensagens prontas</h2></div>
       <p class="note" style="margin:0" data-edita="mensagens" hidden>Em <b>Adesão (PF)</b>, cada plano tem a sua mensagem; em <b>CNPJ</b>, os planos estão agrupados por operadora, e a mensagem vale para todos os planos dela. Escolha o plano ou a operadora e escreva a sua mensagem. Cada usuário tem as suas; as do administrador valem como padrão para quem ainda não escreveu a sua. Em <b>Contratos vendidos</b>, o botão do WhatsApp abre a mensagem do plano do contrato; sem nenhuma, o aviso de plano ativo.</p>
       <p class="note" style="margin:0" data-so-ve="mensagens" hidden>Mensagens que vão pelo WhatsApp, em <b>Contratos vendidos</b>, para quem comprou cada plano. O seu usuário não altera estas mensagens.</p>
       <div class="busca-com-limpar"><input id="msg-busca" type="text" placeholder="Buscar operadora ou plano" aria-label="Buscar operadora ou plano" autocomplete="off"><button type="button" class="btn btn-limpar" data-limpa="msg-busca" title="Limpar busca" aria-label="Limpar busca" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button></div>
@@ -259,7 +259,7 @@
   <!-- DOCUMENTOS -->
   <section id="v-documentos" hidden>
     <div class="panel">
-      <h2>Documentos necessários</h2>
+      <div class="tela-titulo" data-tela="documentos"><h2>Documentos necessários</h2></div>
       <p class="note" style="margin:0" data-edita="documentos" hidden>Escolha o plano na lista para cadastrar ou excluir os documentos dele e montar a mensagem para o WhatsApp.</p>
       <p class="note" style="margin:0" data-so-ve="documentos" hidden>Escolha o plano na lista para ver os documentos pedidos ao cliente e copiar a mensagem para o WhatsApp. O seu usuário não altera esta lista.</p>
       <div class="busca-com-limpar"><input id="doc-busca" type="text" placeholder="Buscar plano pelo nome" aria-label="Buscar plano" autocomplete="off"><button type="button" class="btn btn-limpar" data-limpa="doc-busca" title="Limpar busca" aria-label="Limpar busca" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button></div>
@@ -302,7 +302,7 @@
   <section id="v-aceites" hidden>
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
-        <h2>Propostas aceitas</h2>
+        <div class="tela-titulo" data-tela="aceites"><h2>Propostas aceitas</h2><p>Acompanhe os documentos de quem aceitou a proposta</p></div>
         <div class="fin-mes-pag">
           <span class="note" id="ace-count"></span>
           <div class="field"><label for="ace-mes" title="Mês em que o cliente aceitou a proposta">Mês do aceite</label><select id="ace-mes" data-icone="calendario" data-contagem="mês|meses"></select></div>
@@ -326,7 +326,7 @@
   <section id="v-contratos" class="ctr-blocos" hidden>
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
-        <h2>Contratos Vendidos</h2>
+        <div class="tela-titulo" data-tela="contratos"><h2>Contratos Vendidos</h2><p>Acompanhe as ativações e o contato com cada cliente</p></div>
         <div class="fin-mes-pag">
           <span class="note" id="ctr-count"></span>
           <div class="field"><label for="ctr-mes">Mês de ativação</label><select id="ctr-mes" data-icone="calendario" data-contagem="mês|meses"></select></div>
@@ -359,8 +359,7 @@
     <div id="reg-tela-corretoras" class="ctr-blocos">
       <div class="panel">
         <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
-          <h2>Regras de pagamento</h2>
-          <span class="note">Cadastre a corretora e clique nela para cadastrar as regras de comissão</span>
+          <div class="tela-titulo" data-tela="regras"><h2>Regras de pagamento</h2><p>Cadastre a corretora e clique nela para cadastrar as regras de comissão</p></div>
         </div>
         <div class="actions" data-edita="financeiro" hidden style="margin:0">
           <button type="button" class="btn primary" id="reg-nova">Nova corretora</button>
@@ -409,7 +408,7 @@
   <section id="v-comissoes" class="ctr-blocos" hidden>
     <div class="panel" id="com-topo">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
-        <h2>Comissões</h2>
+        <div class="tela-titulo" data-tela="comissoes"><h2>Comissões</h2><p>Previsão e recebimento das comissões dos seus contratos</p></div>
         <div class="fin-mes-pag">
           <span class="note" id="com-count"></span>
           <div class="field"><label for="com-mes-pag" title="Mês da data prevista de cada pagamento: vale para os cards, a grade e a lista">Previsto para</label><select id="com-mes-pag" data-icone="calendario"></select></div>
@@ -445,7 +444,7 @@
   <section id="v-manual" hidden><div class="manual" id="manual-conteudo"><p class="note">Carregando o manual…</p></div></section>
 
   <section id="v-configuracoes" class="cfg-layout" hidden>
-    <header class="cfg-topo">
+    <header class="cfg-topo tela-titulo" data-tela="configuracoes">
       <h2>Configurações</h2>
       <p class="note" id="cfg-entrou"></p>
     </header>
