@@ -3,6 +3,7 @@ import express from "express";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { completarCarencias, lerArea, normFone, planPrices } from "../public/js/calculo.js";
 import { ErroBackup, STATUS, tipoImagem } from "./db.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
@@ -391,11 +392,22 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   /* ---------- planos ---------- */
   // A cotação, os documentos e os contratos vendidos também dependem da lista de planos.
+  let planosComprimidos = null;
   app.get("/api/planos", (req, res) => {
     if (!TELAS_COM_PLANOS.some((t) => pode(req, t, "ver"))) return res.status(403).json({ erro: "O seu usuário não tem permissão para fazer isso." });
     // Sem dados de clientes: o navegador guarda e confere com o servidor, que responde 304 quando nada mudou.
     res.setHeader("Cache-Control", "private, no-cache");
-    res.json(banco.listarPlanos());
+    // A lista fica pronta no banco, e a versão comprimida aqui: comprimir 1,5 MB a cada pedido pesava com muita gente.
+    const pronta = banco.planosEmJson();
+    if (planosComprimidos?.de !== pronta) planosComprimidos = { de: pronta, gzip: gzipSync(pronta.json) };
+    res.setHeader("ETag", pronta.etag);
+    res.vary("Accept-Encoding");
+    res.type("json");
+    if (req.acceptsEncodings("gzip", "identity") === "gzip") {
+      res.setHeader("Content-Encoding", "gzip");
+      return res.send(planosComprimidos.gzip);
+    }
+    res.send(pronta.json);
   });
 
   app.post("/api/planos", exige("planos", "editar"), (req, res) => res.status(201).json(banco.criarPlano(validarPlano(req.body))));

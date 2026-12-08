@@ -53,6 +53,27 @@ test("lista de planos vem comprimida e responde 304 quando nada mudou", async (t
   const p = banco.listarPlanos()[0];
   banco.gravarPlano(p.id, { ...p, subtitulo: "Outro subtítulo" });
   assert.equal(await status({ "If-None-Match": etag }), 200);
+  // A lista guardada pronta acompanha o banco: sem compressão, com compressão, depois de excluir e de restaurar.
+  const lista = async (cabecalhos) => {
+    const r = await new Promise((ok) => get(url, { headers: cabecalhos }, ok));
+    const partes = [];
+    for await (const c of r) partes.push(c);
+    return { encoding: r.headers["content-encoding"], etag: r.headers.etag, corpo: Buffer.concat(partes) };
+  };
+  const semGzip = await lista({});
+  assert.equal(semGzip.encoding, undefined);
+  const planos = JSON.parse(semGzip.corpo);
+  assert.equal(planos.find((x) => x.id === p.id).subtitulo, "Outro subtítulo");
+  assert.deepEqual(await (await fetch(url, { headers: { "Accept-Encoding": "gzip" } })).json(), planos);
+  const backup = banco.gerarBackup();
+  assert.ok(banco.excluirPlano(p.id));
+  const semPlano = await lista({});
+  assert.notEqual(semPlano.etag, semGzip.etag);
+  assert.equal(JSON.parse(semPlano.corpo).length, planos.length - 1);
+  banco.restaurar(backup);
+  const restaurada = await lista({});
+  assert.equal(restaurada.etag, semGzip.etag);
+  assert.deepEqual(JSON.parse(restaurada.corpo), planos);
   // A tela e os scripts também vêm comprimidos.
   const js = await fetch(url.replace("/api/planos", "/js/cotacao.js"), { headers: { "Accept-Encoding": "gzip" } });
   assert.equal(js.headers.get("content-encoding"), "gzip");

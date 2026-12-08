@@ -867,6 +867,7 @@ export class Banco {
   // Num backup restaurado, a versão de antes é a do backup: a cópia já chega migrada, mas os planos novos e as
   // correções de dados das versões seguintes ainda precisam entrar.
   abrir(versaoDoBackup) {
+    this.listaDePlanos = null;
     this.db = new DatabaseSync(this.caminho);
     // O que é apagado (como os documentos dos clientes) é sobrescrito com zeros, e o espaço volta para o disco:
     // com o auto_vacuum incremental, o arquivo do banco encolhe depois de cada exclusão.
@@ -1062,12 +1063,23 @@ export class Banco {
     return this.db.prepare("SELECT * FROM planos ORDER BY ordem, nome").all().map(linhaParaPlano);
   }
 
+  // A lista inteira já em JSON (cerca de 1,5 MB), para não montar de novo a cada pedido. Fora de abrir(), toda
+  // escrita em planos passa por gravarPlano ou excluirPlano, que descartam a lista guardada.
+  planosEmJson() {
+    if (!this.listaDePlanos) {
+      const json = JSON.stringify(this.listarPlanos());
+      this.listaDePlanos = { json, etag: `W/"${createHash("sha1").update(json).digest("base64url")}"` };
+    }
+    return this.listaDePlanos;
+  }
+
   obterPlano(id) {
     const l = this.db.prepare("SELECT * FROM planos WHERE id = ?").get(id);
     return l ? linhaParaPlano(l) : null;
   }
 
   gravarPlano(id, dados) {
+    this.listaDePlanos = null;
     const l = { id, ...planoParaLinha(dados), atualizado_em: new Date().toISOString() };
     const cols = Object.keys(l);
     const update = cols.filter((c) => c !== "id").map((c) => `${c} = excluded.${c}`).join(", ");
@@ -1085,6 +1097,7 @@ export class Banco {
   }
 
   excluirPlano(id) {
+    this.listaDePlanos = null;
     this.db.prepare("DELETE FROM documentos_planos WHERE plano_id = ?").run(id);
     return this.db.prepare("DELETE FROM planos WHERE id = ?").run(id).changes > 0;
   }
