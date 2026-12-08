@@ -186,9 +186,11 @@ function planosCitados(t, planos) {
 }
 
 // Idades do pedido: os números depois de "para", "idades" ou "com", que não são %, meses, vidas nem dias.
+// A quantidade de pessoas também não é idade: em "2 pessoas de 20 e 25" as idades são 20 e 25.
+const NAO_E_IDADE = /(?!\s*(%|meses|mes\b|vidas?\b|dias|reais|,\d\d|pessoas?\b|beneficiarios?\b|dependentes?\b|titulares?\b|filh[oa]s?\b|criancas?\b))/.source;
 function idadesDoTexto(t) {
   const trecho = /(?:\bpara\b|\bpra\b|idades?|\bcom\b|pessoas? de|beneficiarios?)\s+(.*)$/.exec(t)?.[1] ?? "";
-  return [...trecho.matchAll(/\b(\d{1,3})\b(?!\s*(%|meses|mes\b|vidas|dias|reais|,\d\d))/g)].map((x) => Number(x[1])).filter((n) => n <= 120);
+  return [...trecho.matchAll(new RegExp(`\\b(\\d{1,3})\\b${NAO_E_IDADE}`, "g"))].map((x) => Number(x[1])).filter((n) => n <= 120);
 }
 
 /* ---------- o assistente ---------- */

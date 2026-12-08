@@ -101,6 +101,11 @@ test("preço, detalhes e lista de planos", async (t) => {
   assert.match(semIdades.resposta, /diga as idades/);
   const idades = await perguntar(admin, "35, 32 e 7", semIdades.dados.conversaId);
   assert.match(idades.resposta, /PLAM SAÚDE\*\* para 3 pessoas \(35, 32, 7 anos\)/);
+  // A quantidade de pessoas não entra como idade (antes, "2 pessoas" virava alguém de 2 anos).
+  const contadas = await perguntar(admin, "quanto custa plam saúde para 2 pessoas de 20 e 25");
+  assert.match(contadas.resposta, /PLAM SAÚDE\*\* para 2 pessoas \(20, 25 anos\)/);
+  const comFilhos = await perguntar(admin, "preço do plam saúde para o casal de 40 e 38 com 2 filhos de 5 e 8");
+  assert.match(comFilhos.resposta, /para 4 pessoas \(40, 38, 5, 8 anos\)/);
   const carencias = await perguntar(admin, "carências do Plam Saúde");
   assert.match(carencias.resposta, /\*\*Carências\*\*/);
   assert.ok(carencias.resposta.includes("| Procedimento | Período |"));
