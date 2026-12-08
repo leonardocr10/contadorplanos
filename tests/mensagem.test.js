@@ -29,10 +29,10 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
     "FAIXA QTD    ENF.    APTO",
     "-".repeat(25),
     "0-18    1  173,03  271,74",
+    "-".repeat(25),
+    "TOTAL   1  173,03  271,74",
     "```",
     "",
-    "✅ *Total Enfermaria: R$ 173,03*",
-    "✅ *Total Apartamento: R$ 271,74*",
     "➕ R$ 7,00 de taxa associativa",
     "",
     "🏨 *Rede Credenciada*",
@@ -59,16 +59,18 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
 test("teste 2: idades 35, 32 e 7", () => {
   const msg = montar(["plam-saude-pf"], "35, 32, 7");
   for (const f of ["\n0-18 ", "\n29-33 ", "\n34-38 "]) assert.ok(msg.includes(f), f);
-  // O total fica fora da tabela, em negrito.
-  assert.ok(msg.includes("```\n\n✅ *Total Enfermaria: R$ 769,76*\n✅ *Total Apartamento: R$ 1.198,87*"));
+  // O total cabe: fica na última linha da tabela, sem as linhas em negrito.
+  assert.match(msg, /\n-+\nTOTAL +3 +769,76 +1\.198,87\n```/);
+  assert.ok(!msg.includes("Total Enfermaria") && !msg.includes("Total Apartamento"));
   // Os valores ficam alinhados pela vírgula.
   const bloco = msg.match(/```([\s\S]*?)```/)[1].split("\n");
   assert.equal(new Set(bloco.filter((l) => /\d,\d\d$/.test(l)).map((l) => l.lastIndexOf(","))).size, 1);
-  assert.ok(!msg.includes("▫️") && !bloco.some((l) => l.startsWith("TOTAL")));
+  assert.ok(!msg.includes("▫️"));
 });
 
-test("teste 3: duas pessoas na mesma faixa", () => {
-  assert.match(montar(["plam-saude-pf"], "25, 26"), /\n24-28 +2 +501,28 +750,02\n/);
+test("teste 3: duas pessoas na mesma faixa: a linha traz o valor da tabela e o total, a soma das duas", () => {
+  const msg = montar(["plam-saude-pf"], "25, 26");
+  assert.match(msg, /\n24-28 +2 +250,64 +375,01\n-+\nTOTAL +2 +501,28 +750,02\n```/);
 });
 
 test("a tabela de valores cabe na tela do celular (até 27 letras por linha), mesmo com muitas vidas", () => {
@@ -79,8 +81,11 @@ test("a tabela de valores cabe na tela do celular (até 27 letras por linha), me
   assert.equal(bloco[0], "");
   assert.equal(bloco.at(-1), "");
   for (const l of bloco) assert.ok([...l].length <= 27, l);
-  assert.match(msg, /\n59\+ +5 +8\.236,55 +9\.141,85\n/);
-  assert.ok(msg.includes("💰 *Valor da mensalidade em R$* (12 vidas)") && msg.includes("✅ *Total Apartamento: R$ 13.443,33*"));
+  assert.match(msg, /\n59\+ +5 +1\.647,31 +1\.828,37\n/);
+  // Com o total na tabela a linha passaria de 28 letras: ele fica fora, em negrito.
+  assert.ok(!bloco.some((l) => l.startsWith("TOTAL")));
+  assert.ok(msg.includes("```\n\n✅ *Total Enfermaria: R$ 12.111,97*\n✅ *Total Apartamento: R$ 13.443,33*"));
+  assert.ok(msg.includes("💰 *Valor da mensalidade em R$* (12 vidas)"));
 });
 
 test("teste 4: AMIL PLATINUM R1 só com apartamento e com benefícios", () => {

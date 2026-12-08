@@ -27,29 +27,37 @@ const aDireita = (s, n) => " ".repeat(Math.max(0, n - largura(s))) + s;
 
 // No celular o bloco de largura fixa cabe só umas 30 letras por linha (menos em telas pequenas): passando disso, o
 // WhatsApp quebra a linha e a tabela se desmancha. Por isso a tabela é enxuta: "0-18" e "59+" nas faixas, "QTD" de
-// vidas, valores sem "R$" (o título diz que são em reais) e as acomodações abreviadas. O total, que tem os maiores
-// valores, fica fora da tabela, em negrito.
+// vidas, valores sem "R$" (o título diz que são em reais) e as acomodações abreviadas.
+// O total entra na tabela, na última linha, quando cabe; quando os totais deixariam a linha comprida demais, ele fica
+// fora da tabela, em negrito.
 const LARGURA_CELULAR = 26;
+const LARGURA_COM_TOTAL = 28;
 const faixaCurta = (f) => String(f).replace(/^(\d+)\s*a\s*(\d+)$/, "$1-$2").replace(/^(\d+)\s*ou mais$/i, "$1+");
 
-// Valores por faixa como tabela: faixa, quantidade de vidas e o subtotal de cada acomodação.
-// Os valores ficam alinhados pela vírgula, à direita.
+// Valores por faixa como tabela: faixa, quantidade de vidas e o valor de tabela de cada acomodação (o de uma pessoa,
+// mesmo com várias vidas na faixa); a soma de todas as vidas vem no total. Os valores ficam alinhados pela vírgula.
+// Devolve as linhas do bloco e se o total foi na tabela.
 export function tabelaDeValores(v) {
-  const acomodacoes = [v.enf != null && { titulo: "ENF.", chave: "enf" }, v.apto != null && { titulo: "APTO", chave: "apto" }].filter(Boolean);
-  const valor = (l, chave) => (l[chave] != null ? brl(l[chave] * l.n) : "–");
-  const tabela = [
-    ["FAIXA", "QTD", ...acomodacoes.map((a) => a.titulo)],
-    ...v.linhas.map((l) => [faixaCurta(l.faixa), String(l.n), ...acomodacoes.map((a) => valor(l, a.chave))]),
-  ];
-  const larguras = tabela[0].map((_, k) => Math.max(...tabela.map((r) => largura(r[k]))));
-  const montar = (r, espaco) => [aEsquerda(r[0], larguras[0]), aDireita(r[1], larguras[1]), ...r.slice(2).map((x, k) => aDireita(x, larguras[k + 2]))]
-    .map((x, k) => (k ? (k > 1 ? espaco : " ") : "") + x).join("").trimEnd();
-  // Dois espaços entre os valores quando cabe; senão, um.
-  const espaco = Math.max(...tabela.map((r) => largura(montar(r, "  ")))) <= LARGURA_CELULAR ? "  " : " ";
-  const [cabecalho, ...corpo] = tabela.map((r) => montar(r, espaco));
-  const traco = "-".repeat(Math.max(...[cabecalho, ...corpo].map(largura)));
-  // As crases ficam em linhas próprias: no celular o WhatsApp conta as três crases na largura da linha.
-  return [CRASES, cabecalho, traco, ...corpo, CRASES];
+  const acomodacoes = [v.enf != null && { titulo: "ENF.", chave: "enf", total: v.enf }, v.apto != null && { titulo: "APTO", chave: "apto", total: v.apto }].filter(Boolean);
+  const valor = (l, chave) => (l[chave] != null ? brl(l[chave]) : "–");
+  const cabecalho = ["FAIXA", "QTD", ...acomodacoes.map((a) => a.titulo)];
+  const linhas = v.linhas.map((l) => [faixaCurta(l.faixa), String(l.n), ...acomodacoes.map((a) => valor(l, a.chave))]);
+  const total = ["TOTAL", String(v.linhas.reduce((s, l) => s + l.n, 0)), ...acomodacoes.map((a) => brl(a.total))];
+  const montarTabela = (comTotal) => {
+    const tabela = [cabecalho, ...linhas, ...(comTotal ? [total] : [])];
+    const larguras = cabecalho.map((_, k) => Math.max(...tabela.map((r) => largura(r[k]))));
+    const montar = (r, espaco) => [aEsquerda(r[0], larguras[0]), aDireita(r[1], larguras[1]), ...r.slice(2).map((x, k) => aDireita(x, larguras[k + 2]))]
+      .map((x, k) => (k ? (k > 1 ? espaco : " ") : "") + x).join("").trimEnd();
+    // Dois espaços entre os valores quando cabe; senão, um.
+    const espaco = Math.max(...tabela.map((r) => largura(montar(r, "  ")))) <= LARGURA_CELULAR ? "  " : " ";
+    const [cab, ...corpo] = tabela.map((r) => montar(r, espaco));
+    const traco = "-".repeat(Math.max(...[cab, ...corpo].map(largura)));
+    // As crases ficam em linhas próprias: no celular o WhatsApp conta as três crases na largura da linha.
+    const bloco = comTotal ? [cab, traco, ...corpo.slice(0, -1), traco, corpo.at(-1)] : [cab, traco, ...corpo];
+    return { linhas: [CRASES, ...bloco, CRASES], larguraMaxima: largura(traco), comTotal };
+  };
+  const comTotal = montarTabela(true);
+  return comTotal.larguraMaxima <= LARGURA_COM_TOTAL ? comTotal : montarTabela(false);
 }
 
 function blocoValores(L, v, vidas) {
@@ -57,7 +65,10 @@ function blocoValores(L, v, vidas) {
   const tabela = v.porFaixa && v.linhas.length && (v.enf != null || v.apto != null);
   L.push("", `💰 *Valor da mensalidade${tabela ? " em R$" : ""}* (${tv} ${tv === 1 ? "vida" : "vidas"}${v.tabelaVidas ? ` · preço para empresas de ${v.tabelaVidas}` : ""})`);
   if (tabela) {
-    L.push(...tabelaDeValores(v), "");
+    const t = tabelaDeValores(v);
+    L.push(...t.linhas);
+    if (t.comTotal) return;
+    L.push("");
     if (v.enf != null) L.push(`✅ *Total Enfermaria: R$ ${brl(v.enf)}*`);
     if (v.apto != null) L.push(`✅ *Total Apartamento: R$ ${brl(v.apto)}*`);
     return;
