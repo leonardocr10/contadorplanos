@@ -920,21 +920,12 @@ a.ctr-doc-mini:hover{border-color:var(--accent)}
 .men-painel input[type=month]{padding-block:9px;cursor:pointer}
 .men-cabeca{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:flex-start}
 .men-cabeca .note{margin:4px 0 0;max-width:560px}
-.men-bloqueio-campo{display:flex;align-items:center;gap:6px}
-.men-bloqueio-campo input[type=number]{width:90px}
 .men-regua-barra{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:12px 14px;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .men-regua-barra:hover{border-color:var(--accent)}
 .men-regua-topo{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .men-regua-resumo{font-size:13.5px;color:var(--muted)}
 .men-regua-editar{flex:none;font-size:13.5px;font-weight:700;color:var(--accent)}
 .men-regua-form{display:flex;flex-direction:column;min-height:0;flex:1}
-.men-regua-corpo{display:flex;flex-direction:column;gap:14px}
-.men-regua-corpo .field{margin:0}
-.men-regua-corpo small.note{font-size:12.5px;margin:0}
-.men-regua-etapas{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 16px;align-items:start}
-.men-regua-rotulo{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
-.men-regua-canais{display:flex;flex-wrap:wrap;gap:8px 20px}
-.men-regua-corpo textarea{margin-top:0;min-height:64px;font:500 15px/1.45 var(--body)}
 .men-modal-rodape{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}
 .men-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
 .men-numero{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font:inherit;color:inherit;text-align:left;cursor:pointer}
@@ -977,6 +968,78 @@ a.ctr-doc-mini:hover{border-color:var(--accent)}
 .men-modal-topo{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
 .men-modal-topo h2{margin:0;font-size:20px}
 .men-modal-corpo{padding:16px 20px;overflow-y:auto}
+/* Régua de cobrança: à esquerda as etapas numa linha do tempo, à direita a prévia do lembrete como no WhatsApp. */
+.rg-modal{width:min(1080px,96vw)}
+.rg-corpo{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:22px;align-items:start}
+.rg-config{display:flex;flex-direction:column;gap:18px;min-width:0}
+.rg-secao{display:flex;flex-direction:column;gap:10px;margin:0}
+.rg-titulo{margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rg-titulo label{font:inherit;color:inherit;letter-spacing:inherit}
+.rg-opcional{text-transform:none;letter-spacing:0;font-weight:500;margin-left:6px}
+.rg-linha{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;position:relative}
+.rg-linha::before{content:"";position:absolute;left:15px;top:22px;bottom:22px;width:2px;background:var(--line);border-radius:2px}
+.rg-etapa,.rg-bloqueio{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 0;position:relative}
+.rg-etapa{border-radius:12px}
+.rg-ponto{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:800;background:var(--accent);color:var(--accent-ink);box-shadow:0 0 0 4px var(--surface);position:relative;transition:background .2s,color .2s}
+.rg-etapa[data-etapa="depois"] .rg-ponto{background:var(--st-amarelo);color:#fff}
+.rg-etapa.desligada .rg-ponto{background:var(--bg);color:var(--muted);box-shadow:0 0 0 4px var(--surface),inset 0 0 0 1px var(--line)}
+.rg-etapa.desligada .rg-etapa-texto label{color:var(--muted)}
+.rg-etapa-texto{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rg-etapa-texto label{font-size:14.5px;font-weight:700;color:var(--ink);margin:0;cursor:pointer}
+.rg-etapa-texto small{font-size:12.5px;color:var(--muted)}
+.rg-num{flex:none;display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--muted)}
+/* Dias: botões de menos e mais em volta do número, com a borda e o fundo dos outros campos. */
+.rg-passo{display:inline-flex;align-items:stretch;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.rg-passo:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.rg-passo button{width:36px;border:0;background:none;color:var(--muted);font:600 18px/1 var(--body);cursor:pointer;display:grid;place-items:center}
+.rg-passo button:hover:not(:disabled){background:var(--accent-soft);color:var(--accent)}
+.rg-passo button:disabled{opacity:.35;cursor:default}
+.rg-passo button:focus-visible{outline:none;background:var(--accent-soft);color:var(--accent)}
+.rg-passo input[type=number]{width:46px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);text-align:center;font:700 15px var(--body);padding:0;-moz-appearance:textfield;appearance:textfield}
+.rg-passo input[type=number]:focus-visible{outline:none}
+.rg-passo input::-webkit-inner-spin-button,.rg-passo input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.rg-num span{min-width:72px}
+.rg-chave{flex:none;display:flex;align-items:center;gap:10px;cursor:pointer;font-size:13.5px;font-weight:600;color:var(--muted);min-width:156px}
+.rg-chave input{position:absolute;opacity:0;width:1px;height:1px}
+.rg-trilho{width:42px;height:24px;border-radius:999px;background:var(--line);position:relative;transition:background .2s}
+.rg-trilho::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.rg-chave input:checked + .rg-trilho{background:var(--accent)}
+.rg-chave input:checked + .rg-trilho::after{transform:translateX(18px)}
+.rg-chave input:focus-visible + .rg-trilho{outline:2px solid var(--accent);outline-offset:2px}
+.rg-chave input:checked ~ .rg-chave-texto{color:var(--ink)}
+.rg-bloqueio{flex-direction:row;padding:12px 14px;border-radius:12px;background:var(--danger-soft);border:1px solid color-mix(in srgb,var(--danger) 25%,transparent)}
+.rg-bloqueio-ico{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--danger);background:var(--surface)}
+.rg-canais{display:flex;flex-wrap:wrap;gap:10px}
+.rg-chip{position:relative;cursor:pointer}
+.rg-chip input{position:absolute;opacity:0;width:1px;height:1px}
+.rg-chip span{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border:1.5px solid var(--line);border-radius:999px;font-size:14px;font-weight:600;color:var(--muted);background:var(--bg);transition:all .15s}
+.rg-chip:hover span{border-color:var(--accent)}
+.rg-chip input:checked + span{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.rg-chip input:checked + span svg{color:var(--accent)}
+.rg-chip input:focus-visible + span{outline:2px solid var(--accent);outline-offset:2px}
+.rg-chip input:disabled + span{opacity:.5;cursor:not-allowed}
+.rg-dica{margin:0;font-size:12.5px}
+.rg-config textarea{margin:0;min-height:64px;font:500 15px/1.45 var(--body)}
+.rg-previa{position:sticky;top:0;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:var(--chat-bg);min-width:0}
+.rg-previa-topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.rg-abas{display:inline-flex;padding:3px;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+.rg-abas button{border:0;background:none;font:600 13px var(--body);color:var(--muted);padding:6px 12px;border-radius:999px;cursor:pointer}
+.rg-abas button[aria-selected=true]{background:var(--accent);color:var(--accent-ink)}
+.rg-abas button.desligada:not([aria-selected=true]){text-decoration:line-through;opacity:.7}
+.rg-quando{margin:0;font-size:13px;line-height:1.45;color:var(--ink);background:var(--surface);border-radius:10px;padding:8px 11px}
+.rg-chat{display:flex;flex-direction:column;padding:4px 0}
+.rg-chat .bubble{align-self:flex-start;max-width:100%;border-radius:2px 10px 10px 10px;box-shadow:0 1px 1px rgba(0,0,0,.08);transition:opacity .2s}
+.rg-chat .bubble.desligada{opacity:.45}
+.rg-assunto,.rg-exemplo{margin:0;font-size:12.5px;color:var(--bubble-meta)}
+.rg-assunto:empty{display:none}
+@media (max-width:860px){
+  .rg-corpo{grid-template-columns:1fr}
+  .rg-previa{position:static}
+}
+@media (max-width:520px){
+  .rg-etapa,.rg-bloqueio{flex-wrap:wrap}
+  .rg-num,.rg-chave{margin-left:44px}
+}
 /* Venda pelo Histórico: plano e e-mail na largura toda, o resto em duas colunas. */
 .hist-venda{width:min(620px,96vw)}
 .hist-cotacoes{width:min(860px,96vw)}

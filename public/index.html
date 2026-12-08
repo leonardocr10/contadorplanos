@@ -540,35 +540,66 @@
         <span class="men-regua-topo"><b>Régua de cobrança</b><span class="men-regua-resumo" id="men-regua-resumo"></span></span>
         <span class="men-regua-editar">Configurar</span>
       </button>
-      <dialog class="men-modal" id="men-regua-modal" aria-labelledby="men-regua-titulo">
+      <dialog class="men-modal rg-modal" id="men-regua-modal" aria-labelledby="men-regua-titulo">
         <form class="men-regua-form" id="men-regua-form" novalidate>
           <header class="men-modal-topo">
             <div><h2 id="men-regua-titulo">Régua de cobrança</h2><p class="note" style="margin:0">Lembretes automáticos para cada mês em aberto, de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h. Cada lembrete sai uma vez só e fica no registro de alterações do corretor.</p></div>
             <button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button>
           </header>
-          <div class="men-modal-corpo men-regua-corpo">
-          <div class="men-regua-etapas">
-            <div class="field"><label for="men-regua-antes">Lembrete antes do vencimento</label>
-              <div class="men-bloqueio-campo"><input id="men-regua-antes" type="number" min="0" max="30" step="1" inputmode="numeric"><span>dias antes</span></div>
-              <small class="note">0 desliga</small></div>
-            <div class="field"><span class="men-regua-rotulo">No dia do vencimento</span>
-              <label class="uchk"><input type="checkbox" id="men-regua-dia"> Avisar no dia</label></div>
-            <div class="field"><label for="men-regua-depois">Aviso de atraso</label>
-              <div class="men-bloqueio-campo"><input id="men-regua-depois" type="number" min="0" max="60" step="1" inputmode="numeric"><span>dias depois</span></div>
-              <small class="note">0 desliga</small></div>
-            <div class="field"><label for="men-bloqueio">Bloquear o login com atraso de</label>
-              <div class="men-bloqueio-campo"><input id="men-bloqueio" type="number" min="0" max="90" step="1" inputmode="numeric"><span>dias</span></div>
-              <small class="note" id="men-bloqueio-dica">0 não bloqueia</small></div>
-          </div>
-          <div class="field"><span class="men-regua-rotulo">Enviar por</span>
-            <div class="men-regua-canais">
-              <label class="uchk"><input type="checkbox" id="men-regua-whatsapp"> WhatsApp</label>
-              <label class="uchk"><input type="checkbox" id="men-regua-email"> E-mail</label>
+          <div class="men-modal-corpo rg-corpo">
+            <div class="rg-config">
+              <section class="rg-secao">
+                <h3 class="rg-titulo">Quando avisar</h3>
+                <ol class="rg-linha">
+                  <li class="rg-etapa" data-etapa="antes">
+                    <span class="rg-ponto" aria-hidden="true">1</span>
+                    <div class="rg-etapa-texto"><label for="men-regua-antes">Antes do vencimento</label><small>Lembrete amigável. 0 desliga.</small></div>
+                    <div class="rg-num"><input id="men-regua-antes" type="number" min="0" max="30" step="1" inputmode="numeric"><span>dias antes</span></div>
+                  </li>
+                  <li class="rg-etapa" data-etapa="dia">
+                    <span class="rg-ponto" aria-hidden="true">2</span>
+                    <div class="rg-etapa-texto"><label for="men-regua-dia">No dia do vencimento</label><small>Aviso de que vence hoje.</small></div>
+                    <label class="rg-chave"><input type="checkbox" id="men-regua-dia" role="switch"><span class="rg-trilho" aria-hidden="true"></span><span class="rg-chave-texto">Avisar</span></label>
+                  </li>
+                  <li class="rg-etapa" data-etapa="depois">
+                    <span class="rg-ponto" aria-hidden="true">3</span>
+                    <div class="rg-etapa-texto"><label for="men-regua-depois">Depois do vencimento</label><small>Aviso de atraso. 0 desliga.</small></div>
+                    <div class="rg-num"><input id="men-regua-depois" type="number" min="0" max="60" step="1" inputmode="numeric"><span>dias depois</span></div>
+                  </li>
+                </ol>
+              </section>
+              <section class="rg-secao rg-bloqueio">
+                <span class="rg-bloqueio-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+                <div class="rg-etapa-texto"><label for="men-bloqueio">Bloquear o login com atraso de</label><small id="men-bloqueio-dica">0 não bloqueia</small></div>
+                <div class="rg-num"><input id="men-bloqueio" type="number" min="0" max="90" step="1" inputmode="numeric"><span>dias</span></div>
+              </section>
+              <section class="rg-secao">
+                <h3 class="rg-titulo">Enviar por</h3>
+                <div class="rg-canais">
+                  <label class="rg-chip"><input type="checkbox" id="men-regua-whatsapp"><span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>WhatsApp</span></label>
+                  <label class="rg-chip"><input type="checkbox" id="men-regua-email"><span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>E-mail</span></label>
+                </div>
+                <p class="note rg-dica" id="men-regua-canais-dica"></p>
+              </section>
+              <section class="rg-secao">
+                <h3 class="rg-titulo"><label for="men-regua-pagar">Como pagar <span class="rg-opcional">opcional, vai no fim de cada lembrete</span></label></h3>
+                <textarea id="men-regua-pagar" rows="2" maxlength="500" placeholder="Ex.: Pix para a chave financeiro@suaempresa.com.br"></textarea>
+              </section>
             </div>
-            <p class="note" id="men-regua-canais-dica" style="margin:4px 0 0"></p>
-          </div>
-          <div class="field"><label for="men-regua-pagar">Como pagar (opcional, vai no fim de cada lembrete)</label>
-            <textarea id="men-regua-pagar" rows="2" maxlength="500" placeholder="Ex.: Pix para a chave financeiro@suaempresa.com.br"></textarea></div>
+            <aside class="rg-previa" aria-labelledby="rg-previa-titulo">
+              <div class="rg-previa-topo">
+                <span class="label" id="rg-previa-titulo">Como o corretor vai receber</span>
+                <div class="rg-abas" role="tablist" aria-label="Lembrete">
+                  <button type="button" role="tab" data-aba="antes">Antes</button>
+                  <button type="button" role="tab" data-aba="dia">No dia</button>
+                  <button type="button" role="tab" data-aba="depois">Atraso</button>
+                </div>
+              </div>
+              <p class="rg-quando" id="rg-previa-quando"></p>
+              <div class="rg-chat"><div class="bubble" id="rg-previa-msg"></div></div>
+              <p class="note rg-assunto" id="rg-previa-assunto"></p>
+              <p class="note rg-exemplo" id="rg-previa-exemplo"></p>
+            </aside>
           </div>
           <footer class="men-modal-rodape">
             <button class="btn" type="button" data-fechar>Cancelar</button>

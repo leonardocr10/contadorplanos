@@ -6,7 +6,7 @@ import { linkConversaDireta } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
 import { botaoIcone, confirmar, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
 import { avatarDoUsuario, carregarUsuarios } from "./configuracoes.js";
-import { DIA_MAX, DIA_MIN, FORMAS, SITUACOES, SITUACOES_CORRETOR, mensagemDeCobranca, nomeDaCompetencia, previaDaCobranca, situacaoDaMensalidade } from "./mensalidade.js";
+import { DIA_MAX, DIA_MIN, FORMAS, SITUACOES, SITUACOES_CORRETOR, assuntoDoLembrete, mensagemDeCobranca, mensagemDoLembrete, somarDias, nomeDaCompetencia, previaDaCobranca, situacaoDaMensalidade } from "./mensalidade.js";
 
 const CHAVE_POR_PAGINA = "cotador.mensalidades.porPagina";
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -290,7 +290,52 @@ function abrirRegua() {
   $("#men-bloqueio-dica").textContent = diasBloqueio
     ? "O login volta sozinho quando o atraso é pago. 0 não bloqueia."
     : "0 não bloqueia";
+  abaDaPrevia = r.antes ? "antes" : r.noDia ? "dia" : r.depois ? "depois" : "antes";
+  document.querySelectorAll("#men-regua-modal .rg-passo input").forEach((x) => x.atualizarLimites?.());
+  desenharPrevia();
   $("#men-regua-modal").showModal();
+}
+
+/* ---------- prévia dos lembretes, com os campos ainda não salvos ---------- */
+let abaDaPrevia = "antes";
+// Exemplo com o primeiro corretor que tem cobrança (ou um fictício) e o próximo vencimento dele.
+function exemploDaPrevia() {
+  const c = dados.corretores.find((x) => x.assinatura) || dados.corretores[0];
+  const a = c?.assinatura, dia = a?.dia ?? 10, hoje = dados.hoje;
+  // Com cobrança programada, o próximo vencimento de verdade dele.
+  if (c?.proximoVencimento) return { nome: nomeDe(c), m: { competencia: c.proximoVencimento.slice(0, 7), valor: a?.valor ?? 50, vencimento: c.proximoVencimento } };
+  let competencia = hoje.slice(0, 7);
+  if (Number(hoje.slice(8, 10)) > dia) {
+    const [ano, mes] = competencia.split("-").map(Number);
+    competencia = mes === 12 ? `${ano + 1}-01` : `${ano}-${String(mes + 1).padStart(2, "0")}`;
+  }
+  return { nome: c ? nomeDe(c) : "Maria Souza", m: { competencia, valor: a?.valor ?? 50, vencimento: `${competencia}-${String(dia).padStart(2, "0")}` } };
+}
+
+function desenharPrevia() {
+  const numero = (id) => Math.max(0, Number($(id).value || 0));
+  const etapas = { antes: numero("#men-regua-antes"), dia: $("#men-regua-dia").checked, depois: numero("#men-regua-depois") };
+  const diasBloqueio = numero("#men-bloqueio");
+  const ligada = (k) => !!etapas[k];
+  document.querySelectorAll("#men-regua-modal .rg-etapa").forEach((li) => li.classList.toggle("desligada", !ligada(li.dataset.etapa)));
+  document.querySelectorAll("#men-regua-modal [data-aba]").forEach((b) => {
+    b.setAttribute("aria-selected", String(b.dataset.aba === abaDaPrevia));
+    b.classList.toggle("desligada", !ligada(b.dataset.aba));
+  });
+  const { nome, m } = exemploDaPrevia(), etapa = abaDaPrevia;
+  // O aviso de atraso sai com o login já bloqueado quando o bloqueio vem antes dele.
+  const bloqueado = etapa === "depois" && diasBloqueio > 0 && etapas.depois > diasBloqueio;
+  $("#rg-previa-msg").textContent = mensagemDoLembrete(etapa, m, { nome, comoPagar: $("#men-regua-pagar").value, diasBloqueio, bloqueado });
+  $("#rg-previa-msg").classList.toggle("desligada", !ligada(etapa));
+  const quando = etapa === "antes" ? somarDias(m.vencimento, -etapas.antes) : etapa === "dia" ? m.vencimento : somarDias(m.vencimento, etapas.depois);
+  const canais = [$("#men-regua-whatsapp").checked && "WhatsApp", $("#men-regua-email").checked && "e-mail"].filter(Boolean);
+  $("#rg-previa-quando").innerHTML = !ligada(etapa)
+    ? `<b>Desligado.</b> ${etapa === "dia" ? "Marque Avisar" : "Coloque os dias"} para este lembrete sair.`
+    : !canais.length
+    ? `<b>Nenhum canal marcado.</b> Escolha WhatsApp ou e-mail para os lembretes saírem.`
+    : `Sai por <b>${canais.join(" e ")}</b> ${etapa === "dia" ? "no dia do vencimento" : `${plural(etapa === "antes" ? etapas.antes : etapas.depois, "dia", "dias")} ${etapa === "antes" ? "antes" : "depois"}`}: <b>${fmtDia(quando)}</b> (ou no próximo dia útil, das 9h às 18h).`;
+  $("#rg-previa-assunto").innerHTML = $("#men-regua-email").checked ? `Assunto do e-mail: <b>${esc(assuntoDoLembrete(etapa, m))}</b>` : "";
+  $("#rg-previa-exemplo").textContent = `Exemplo com ${nome}, mensalidade de R$ ${brl(m.valor)} com vencimento em ${fmtDia(m.vencimento)}.${bloqueado ? ` Com o bloqueio em ${plural(diasBloqueio, "dia", "dias")}, o aviso de atraso já chega com o login bloqueado.` : ""}`;
 }
 
 async function salvarRegua(e) {
@@ -374,6 +419,25 @@ export function iniciarMensalidades() {
   $("#men-form").addEventListener("change", atualizarPrevia);
   $("#men-regua-form").onsubmit = salvarRegua;
   $("#men-regua-abrir").onclick = abrirRegua;
+  // Campos de dias: − e + em volta do número, dentro dos limites do campo.
+  document.querySelectorAll("#men-regua-modal .rg-num input[type=number]").forEach((campo) => {
+    const caixa = document.createElement("div");
+    caixa.className = "rg-passo";
+    const botao = (passo, rotulo) => Object.assign(document.createElement("button"), { type: "button", textContent: passo < 0 ? "−" : "+", title: rotulo, ariaLabel: rotulo, onclick: () => {
+      const v = Math.min(Number(campo.max), Math.max(Number(campo.min), Number(campo.value || 0) + passo));
+      campo.value = v;
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+    } });
+    const menos = botao(-1, "Um dia a menos"), mais = botao(1, "Um dia a mais");
+    campo.replaceWith(caixa);
+    caixa.append(menos, campo, mais);
+    const limites = () => { menos.disabled = Number(campo.value || 0) <= Number(campo.min); mais.disabled = Number(campo.value || 0) >= Number(campo.max); };
+    campo.addEventListener("input", limites);
+    campo.atualizarLimites = limites;
+  });
+  $("#men-regua-form").addEventListener("input", desenharPrevia);
+  $("#men-regua-form").addEventListener("change", desenharPrevia);
+  document.querySelectorAll("#men-regua-modal [data-aba]").forEach((b) => (b.onclick = () => { abaDaPrevia = b.dataset.aba; desenharPrevia(); }));
   document.querySelectorAll("#men-regua-modal [data-fechar]").forEach((b) => (b.onclick = () => $("#men-regua-modal").close()));
   $("#men-regua-modal").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
   $("#men-modal").addEventListener("close", () => { aberto = null; pagando = null; });
