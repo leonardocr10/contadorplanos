@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
-import { competenciasDevidas, descreverAlteracaoDaCobranca, etapaDoLembrete, mensagemDeCobranca, mensagemDoLembrete, previaDaCobranca, resumoDoCorretor, situacaoDaMensalidade } from "../public/js/mensalidade.js";
+import { competenciasDevidas, validarDia, descreverAlteracaoDaCobranca, etapaDoLembrete, mensagemDeCobranca, mensagemDoLembrete, previaDaCobranca, resumoDoCorretor, situacaoDaMensalidade } from "../public/js/mensalidade.js";
 import { criarRegua } from "../server/regua.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -34,6 +34,11 @@ test("meses devidos: do início até hoje e o próximo quando vence em poucos di
   assert.deepEqual(competenciasDevidas({ inicio: "2026-11", dia: 2 }, "2026-11-26"), ["2026-11", "2026-12"]);
   assert.deepEqual(competenciasDevidas({ inicio: "2026-12", dia: 20 }, "2026-11-19"), []);
   assert.deepEqual(competenciasDevidas({ inicio: "2026-12", dia: 28 }, "2026-12-30"), ["2026-12"]);
+});
+
+test("data de pagamento precisa existir no calendário", () => {
+  for (const d of ["2026-02-28", "2028-02-29", "2026-12-31"]) assert.equal(validarDia(d), true, d);
+  for (const d of ["2026-02-29", "2026-02-31", "2026-04-31", "2026-13-01", "2026-1-01", "", null, "2026-02-28T10:00"]) assert.equal(validarDia(d), false, String(d));
 });
 
 test("situação do mês e do corretor", () => {
@@ -103,6 +108,8 @@ test("pagamento manual, dispensa e bloqueio automático por atraso", async (t) =
 
   assert.equal((await api(`/api/mensalidades/${out.id}`, "PATCH", { pago: true, pagoEm: "2026-12-01" })).status, 400);
   assert.equal((await api(`/api/mensalidades/${out.id}`, "PATCH", { pago: true, forma: "Cheque" })).status, 400);
+  // Data que não existe no calendário também é recusada (antes 31/02 passava e virava 03/03).
+  for (const pagoEm of ["2026-02-31", "2026-11-31", "2026-13-01", "2026-00-10"]) assert.equal((await api(`/api/mensalidades/${out.id}`, "PATCH", { pago: true, pagoEm })).status, 400, pagoEm);
   ficha = (await api(`/api/mensalidades/${out.id}`, "PATCH", { pago: true, pagoEm: "2026-11-18", forma: "Pix" })).corpo;
   assert.deepEqual(ficha.mensalidades.find((m) => m.id === out.id).pagoEm, "2026-11-18");
   // Pagou o mês mais antigo: novembro está atrasado há 14 dias, abaixo do limite, e o login volta.

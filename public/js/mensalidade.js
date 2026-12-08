@@ -27,7 +27,12 @@ export function hojeLocal(d = new Date()) {
 }
 
 export const validarCompetencia = (c) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(c ?? ""));
-export const validarDia = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d ?? "")) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`));
+// O dia precisa existir no calendário: 2026-02-31 não vale (o Date.parse aceitaria e viraria 3 de março).
+export const validarDia = (d) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d ?? ""))) return false;
+  const t = Date.parse(`${d}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d;
+};
 
 // Mês seguinte de um aaaa-mm.
 export function proximoMes(competencia) {
