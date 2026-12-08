@@ -552,14 +552,32 @@ function recomecarHistorico() {
 }
 
 /* ---------- imagens ---------- */
+// Cada plano tem a imagem da proposta e, quando tem tabela de coparticipação ou de carências, uma segunda
+// imagem só com elas (m.tabelas), mais estreita para ficar legível no celular.
+const LAYOUT_TABELAS = { largura: 1080, alturaMinima: 200 };
 let cardUrls = [], cards = [], cardSeq = 0, cardsProntos = false;
+// Todas as imagens na ordem da tela: proposta e tabelas de cada plano. É a lista da janela ampliada.
+let imagens = [];
+const comTabelas = (lista) => lista.flatMap((m) => (m.tabelas ? [m, m.tabelas] : [m]));
+const soltarUrls = (lista) => comTabelas(lista).forEach((m) => URL.revokeObjectURL(m.url));
+
+function figuraDaImagem(m, i) {
+  const tabelas = m.tipo === "tabelas";
+  const botoes = !pode("cotacao", "editar") ? ""
+    : tabelas ? `<button class="btn primary" data-cp="${i}">Copiar tabelas</button>`
+      : `<button class="btn primary" data-cp="${i}">Copiar e baixar</button><button class="btn" data-pdf="${i}">Baixar PDF</button>`;
+  const rotulo = tabelas ? `as tabelas de ${m.p.nome}` : `a proposta de ${m.p.nome}`;
+  return `<figure${tabelas ? ` class="so-tabelas"` : ""}><button type="button" class="imgs-abrir" data-ver="${i}" title="Clique para ampliar" aria-label="Ampliar ${esc(rotulo)}"><img src="${m.url}" alt=""></button><figcaption title="${esc(m.rotulo)}">${esc(m.rotulo)}</figcaption>${botoes}</figure>`;
+}
+
 async function renderCards() {
   const seq = ++cardSeq, items = planosEscolhidos(), box = $("#imgs");
   if (!items.length) {
     box.innerHTML = `<div class="note">As imagens aparecem quando você escolhe um plano.</div>`;
-    cardUrls.forEach(URL.revokeObjectURL);
+    soltarUrls(cards);
     cardUrls = [];
     cards = [];
+    imagens = [];
     paintChat(currentMsg());
     return;
   }
@@ -572,38 +590,44 @@ async function renderCards() {
     for (const [i, p] of items.entries()) {
       if (seq !== cardSeq) break;
       const blob = await paginaParaPng(paginas[i].html);
-      made.push({ p, titulo: `Proposta ${p.nome}`, blob, url: URL.createObjectURL(blob) });
+      const card = { p, tipo: "proposta", titulo: `Proposta ${p.nome}`, rotulo: p.nome, blob, url: URL.createObjectURL(blob) };
+      made.push(card);
+      if (paginas[i].tabelas && seq === cardSeq) {
+        const tb = await paginaParaPng(paginas[i].tabelas, LAYOUT_TABELAS);
+        card.tabelas = { p, tipo: "tabelas", titulo: `Coparticipação e carências ${p.nome}`, rotulo: `Tabelas · ${p.nome}`, blob: tb, url: URL.createObjectURL(tb) };
+      }
     }
   } catch (e) {
     console.error("Falha ao gerar a imagem:", e);
-    made.forEach((m) => URL.revokeObjectURL(m.url));
+    soltarUrls(made);
     if (seq === cardSeq) box.innerHTML = `<div class="status">Não consegui gerar a imagem: ${esc(e.message)}</div>`;
     return;
   }
-  if (seq !== cardSeq) { made.forEach((m) => URL.revokeObjectURL(m.url)); return; }
-  cardUrls.forEach(URL.revokeObjectURL);
+  if (seq !== cardSeq) { soltarUrls(made); return; }
+  soltarUrls(cards);
   cards = made;
+  imagens = comTabelas(made);
   cardsProntos = true;
   cardUrls = made.map((m) => m.url);
-  box.innerHTML = made.map((m, i) => `<figure><button type="button" class="imgs-abrir" data-ver="${i}" title="Clique para ampliar" aria-label="Ampliar a proposta de ${esc(m.p.nome)}"><img src="${m.url}" alt=""></button><figcaption title="${esc(m.p.nome)}">${esc(m.p.nome)}</figcaption>${pode("cotacao", "editar") ? `<button class="btn primary" data-cp="${i}">Copiar e baixar</button><button class="btn" data-pdf="${i}">Baixar PDF</button>` : ""}</figure>`).join("");
+  box.innerHTML = imagens.map(figuraDaImagem).join("");
   box.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => abrirVisor(+b.dataset.ver)));
-  box.querySelectorAll("[data-pdf]").forEach((b) => (b.onclick = () => savePdf(cards[+b.dataset.pdf], b)));
-  box.querySelectorAll("[data-cp]").forEach((b) => (b.onclick = () => copyCard(cards[+b.dataset.cp])));
+  box.querySelectorAll("[data-pdf]").forEach((b) => (b.onclick = () => savePdf(imagens[+b.dataset.pdf], b)));
+  box.querySelectorAll("[data-cp]").forEach((b) => (b.onclick = () => copyCard(imagens[+b.dataset.cp])));
   // Se as imagens forem refeitas com a janela aberta, ela acompanha.
-  if ($("#visor").open) { if (cards.length) pintarVisor(); else $("#visor").close(); }
+  if ($("#visor").open) { if (imagens.length) pintarVisor(); else $("#visor").close(); }
   paintChat(currentMsg());
 }
 
 /* ---------- imagem ampliada ---------- */
 let visorIndice = 0;
 function pintarVisor() {
-  visorIndice = Math.min(visorIndice, cards.length - 1);
-  const m = cards[visorIndice];
-  $("#visor-titulo").textContent = m.p.nome;
+  visorIndice = Math.min(visorIndice, imagens.length - 1);
+  const m = imagens[visorIndice];
+  $("#visor-titulo").textContent = m.rotulo;
   $("#visor-img").src = m.url;
-  $("#visor-img").alt = `Proposta ${m.p.nome}`;
-  $("#visor-conta").textContent = cards.length > 1 ? `${visorIndice + 1} de ${cards.length}` : "";
-  $("#visor-ant").hidden = $("#visor-prox").hidden = cards.length < 2;
+  $("#visor-img").alt = m.titulo;
+  $("#visor-conta").textContent = imagens.length > 1 ? `${visorIndice + 1} de ${imagens.length}` : "";
+  $("#visor-ant").hidden = $("#visor-prox").hidden = imagens.length < 2;
   $("#visor-corpo").scrollTo(0, 0);
 }
 function abrirVisor(i) {
@@ -612,8 +636,8 @@ function abrirVisor(i) {
   $("#visor").showModal();
 }
 function passarVisor(passo) {
-  if (cards.length < 2) return;
-  visorIndice = (visorIndice + passo + cards.length) % cards.length;
+  if (imagens.length < 2) return;
+  visorIndice = (visorIndice + passo + imagens.length) % imagens.length;
   pintarVisor();
 }
 function definirZoom(ligado) {
@@ -630,8 +654,8 @@ function iniciarVisor() {
   $("#visor-fechar").onclick = () => visor.close();
   $("#visor-ant").onclick = () => passarVisor(-1);
   $("#visor-prox").onclick = () => passarVisor(1);
-  $("#visor-copiar").onclick = () => copyCard(cards[visorIndice]);
-  $("#visor-pdf").onclick = (e) => savePdf(cards[visorIndice], e.currentTarget);
+  $("#visor-copiar").onclick = () => copyCard(imagens[visorIndice]);
+  $("#visor-pdf").onclick = (e) => savePdf(imagens[visorIndice], e.currentTarget);
   // Clique fora da imagem, no fundo escuro, fecha.
   visor.onclick = (e) => { if (e.target === visor) visor.close(); };
   visor.onkeydown = (e) => {

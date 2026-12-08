@@ -20,7 +20,7 @@ import {
 import { NIVEIS, TELAS, TELAS_COM_PLANOS, atende, nivelPadrao } from "./permissoes.js";
 import { CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, SEGMENTOS } from "../public/js/comissao.js";
 import { DIA_MAX, DIA_MIN, DIAS_BLOQUEIO_MAX, FORMAS, REGUA_ANTES_MAX, REGUA_DEPOIS_MAX, descreverAlteracaoDaCobranca, descreverAlteracaoDoMes, hojeLocal, resumoDoCorretor, validarCompetencia, validarDia } from "../public/js/mensalidade.js";
-import { montarSnapshot, renderizarProposta } from "./proposta-html.js";
+import { montarSnapshot, renderizarProposta, renderizarTabelas } from "./proposta-html.js";
 import { MAX_PLANOS_COMPARATIVO, renderizarComparativo } from "./comparativo-html.js";
 
 const MAX_UPLOAD = 15 * 1024 * 1024;
@@ -615,7 +615,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const pedido = validarPedidoDeLinks(req.body);
     const corretor = corretorDe(req);
     res.json({
-      paginas: planosDoPedido(pedido).map((plano) => ({ id: plano.id, html: renderizarProposta(montarSnapshot(plano, pedido, corretor), {}, { paraImagem: true }) })),
+      // "tabelas": a imagem só com coparticipação e carências; vazia quando o plano não tem nenhuma.
+      paginas: planosDoPedido(pedido).map((plano) => {
+        const s = montarSnapshot(plano, pedido, corretor);
+        return { id: plano.id, html: renderizarProposta(s, {}, { paraImagem: true }), tabelas: renderizarTabelas(s) };
+      }),
     });
   });
 

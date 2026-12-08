@@ -454,6 +454,44 @@ label.sel select,label.sel .fs{width:420px;max-width:100%}
 @media (max-width:640px){.main{padding:20px 16px}.side{padding:20px 16px;border-right:0;border-bottom:1px solid var(--line)}h1{font-size:28px}.lado,.prices,.aceitar{width:100%}.price{flex:1 1 100%}.aceitar{flex-direction:column}.painel{position:static;width:100%;max-width:100%;margin-top:8px}.marca{flex:1 1 100%;flex-direction:column;align-items:flex-start;gap:12px}}
 `;
 
+// Imagem só com as tabelas de coparticipação e carências do plano, para mandar à parte no WhatsApp.
+// Vazia quando o plano não tem nenhuma das duas.
+export function renderizarTabelas(s) {
+  const P = paraProposta(s);
+  const tabelas = secaoCoparticipacao(P) + secaoCarencias(P);
+  if (!tabelas) return "";
+  const notas = [s.plano.copartNota, s.plano.carenciaNota].filter(Boolean);
+  const titulo = `Coparticipação e carências ${P.plano}`;
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(titulo)}</title>
+<style>${variaveisDeCor(paletaProposta(s.plano))}${CSS}
+.page.so-tabelas{min-height:0;display:block}
+.so-tabelas .hero{align-items:center}
+.so-tabelas .para{display:flex;flex-direction:column;gap:2px;text-align:right}</style>
+</head>
+<body>
+<div class="page so-tabelas">
+  <main class="main">
+    <div class="hero">
+      <div class="marca">${logoDoPlano(P.plano)}<div class="stack" style="gap:6px">
+        <span class="meta">Cotação de ${esc(P.cotacao)}</span>
+        <h1>${esc(P.plano)}</h1>
+        <span class="sub">Coparticipação e carências</span>
+      </div></div>
+      ${P.cliente ? `<div class="para"><span class="eyebrow blue">Proposta para</span><span class="client">${esc(P.cliente)}</span></div>` : ""}
+    </div>
+    <div class="cols">${tabelas}</div>
+    ${notas.length ? `<p class="note">${notas.map(esc).join(" ")}</p>` : ""}
+  </main>
+</div>
+</body>
+</html>`;
+}
+
 // paraImagem: a mesma página do link, sem script e com o botão de aceite só desenhado.
 export function renderizarProposta(s, aceitacao = {}, { paraImagem = false } = {}) {
   const P = paraProposta(s);

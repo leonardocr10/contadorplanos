@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
 import { criarAppPublica, enderecoDosLinks } from "../server/publico.js";
-import { contraste, fmtDias, linhaCoparticipacao, montarSnapshot, nivelPrazo, paletaProposta, paraProposta, prazo, renderizarProposta } from "../server/proposta-html.js";
+import { contraste, fmtDias, linhaCoparticipacao, montarSnapshot, nivelPrazo, paletaProposta, paraProposta, prazo, renderizarProposta, renderizarTabelas } from "../server/proposta-html.js";
 import { hex2rgb } from "../public/js/cores.js";
 import { planPrices } from "../public/js/calculo.js";
 
@@ -361,6 +361,21 @@ test("versão para imagem é a página do link, sem script nem formulário", () 
   assert.equal(semAceite(html), semAceite(renderizarProposta(s, { token: "x".repeat(22) })));
 });
 
+test("imagem só com as tabelas: coparticipação e carências do plano, sem preço nem script", () => {
+  const s = montarSnapshot(plano("amil-ouro-total"), { vidas, over: {}, cliente: "Maria", opts }, corretor);
+  const html = renderizarTabelas(s);
+  assert.ok(html.includes("<h2>Coparticipação</h2>") && html.includes("<h2>Carências</h2>") && html.includes("Coparticipação e carências"));
+  assert.ok(html.includes("AMIL") && html.includes("Maria") && html.includes("logo-amil"));
+  assert.ok(!html.includes("<script") && !html.includes("Aceitar proposta") && !html.includes("Valor por faixa etária") && !html.includes("class=\"price\""));
+  // A coluna de carência escolhida na cotação vale também aqui.
+  const p = plano("amil-ouro-total");
+  const escolhida = renderizarTabelas(montarSnapshot(p, { vidas, over: { [p.id]: { carencia: 2 } }, cliente: "", opts }, corretor));
+  assert.ok(!escolhida.includes("id=\"situacao\"") && !escolhida.includes("Proposta para"));
+  // Plano sem nenhuma das duas tabelas não tem essa imagem.
+  const vazio = { ...p, copartTabela: "", carenciaTabela: "", imgCopart: "", imgCarencia: "" };
+  assert.equal(renderizarTabelas(montarSnapshot(vazio, { vidas, over: {}, cliente: "", opts }, corretor)), "");
+});
+
 test("prévia da imagem funciona sem link ativo e não salva proposta", async (t) => {
   const { admin, banco } = await subir(t, () => ({ estado: "parado", url: "" }));
   const r = await fetch(admin + "/api/propostas/previa", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Maria", opts }) });
@@ -368,6 +383,7 @@ test("prévia da imagem funciona sem link ativo e não salva proposta", async (t
   const { paginas } = await r.json();
   assert.equal(paginas[0].id, "plam-saude-pf");
   assert.ok(paginas[0].html.includes("R$ 769,76"));
+  assert.ok(paginas[0].tabelas.includes("<h2>Carências</h2>") && !paginas[0].tabelas.includes("R$ 769,76"));
   assert.equal(banco.listarAceites().length, 0);
   assert.equal((await (await pedir(admin, { planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Maria", opts })).status), 503);
 });

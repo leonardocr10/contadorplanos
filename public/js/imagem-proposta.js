@@ -1,4 +1,5 @@
 // Transforma o HTML da página da proposta em PNG, na tela de computador de 1440×900 do layout.
+// A imagem só com as tabelas usa uma largura menor, para ficar legível no celular.
 // Dentro de um SVG o navegador não busca arquivos externos: fontes e figuras entram no próprio documento.
 const LARGURA = 1440, ALTURA_MINIMA = 900, ESCALA = 2;
 
@@ -33,11 +34,11 @@ async function embutirArquivos(doc) {
 }
 
 // A altura só é conhecida depois de montar a página na largura da imagem.
-async function medirAltura(doc) {
+async function medirAltura(doc, largura, alturaMinima) {
   const quadro = document.createElement("iframe");
   quadro.setAttribute("aria-hidden", "true");
   quadro.tabIndex = -1;
-  quadro.style.cssText = `position:fixed;left:-${LARGURA * 2}px;top:0;width:${LARGURA}px;height:${ALTURA_MINIMA}px;border:0;visibility:hidden`;
+  quadro.style.cssText = `position:fixed;left:-${largura * 2}px;top:0;width:${largura}px;height:${alturaMinima}px;border:0;visibility:hidden`;
   quadro.srcdoc = `<!doctype html>${doc.documentElement.outerHTML}`;
   try {
     await new Promise((ok, erro) => {
@@ -54,10 +55,10 @@ async function medirAltura(doc) {
   }
 }
 
-export async function paginaParaPng(html) {
+export async function paginaParaPng(html, { largura = LARGURA, alturaMinima = ALTURA_MINIMA } = {}) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   await embutirArquivos(doc);
-  const altura = await medirAltura(doc);
+  const altura = await medirAltura(doc, largura, alturaMinima);
 
   // A página usa 100vh; aqui a altura é fixa para o painel lateral ir até o fim da imagem.
   const ajuste = doc.createElement("style");
@@ -65,14 +66,14 @@ export async function paginaParaPng(html) {
   doc.head.append(ajuste);
   const xml = new XMLSerializer();
   const estilos = [...doc.querySelectorAll("style")].map((s) => xml.serializeToString(s)).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${LARGURA}" height="${altura}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml">${estilos}${xml.serializeToString(doc.body)}</div></foreignObject></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml">${estilos}${xml.serializeToString(doc.body)}</div></foreignObject></svg>`;
 
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await img.decode();
 
   const canvas = document.createElement("canvas");
-  canvas.width = LARGURA * ESCALA;
+  canvas.width = largura * ESCALA;
   canvas.height = altura * ESCALA;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#fff";
