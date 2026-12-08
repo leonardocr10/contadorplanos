@@ -19,30 +19,16 @@ function blocoIof(L, iof, v) {
   if (apto) L.push(`✅ *Total Apartamento com IOF: R$ ${brl(apto.total)}*`);
 }
 
-// Alinhamento das faixas na letra normal do WhatsApp, em que as letras têm larguras diferentes mas os números não:
-// o que falta numa linha é completado com o "espaço de número" (da largura de um dígito) e, no lugar do ponto do
-// milhar, com o "espaço de pontuação". Assim os parênteses da quantidade e as vírgulas dos valores ficam um embaixo
-// do outro.
-const ESPACO_NUMERO = " ";
-const ESPACO_PONTO = " ";
-const completar = (texto, modelo) => [...modelo.slice(0, Math.max(0, modelo.length - texto.length))].map((c) => (c === "." ? ESPACO_PONTO : ESPACO_NUMERO)).join("") + texto;
-// "59+ anos" é mais curto que "54 a 58 anos" em " a 5" (o "+" tem quase a largura de um dígito): dois espaços e dois
-// espaços de número (um no lugar do "a") chegam perto o bastante.
-const SOBRA_59 = "  " + ESPACO_NUMERO + ESPACO_NUMERO;
-
-// Faixa com "anos": "0 a 18 anos" e, para caber no celular, "59+ anos". O primeiro número das faixas é completado
-// para ter os mesmos dígitos em todas as linhas.
-function faixasAlinhadas(faixas) {
-  const partes = faixas.map((f) => String(f).match(/^(\d+)\s*(?:a\s*(\d+)|ou mais)$/i));
-  const digitos = Math.max(...partes.map((m) => (m ? m[1].length : 0)));
-  const haFaixaComum = partes.some((m) => m?.[2]);
-  return faixas.map((f, k) => {
-    const m = partes[k];
-    if (!m) return String(f);
-    if (!m[2]) return `${m[1]}+ anos${haFaixaComum ? SOBRA_59 : ""}`;
-    return `${completar(m[1], "9".repeat(digitos))} a ${m[2]} anos`;
-  });
-}
+// No WhatsApp, o texto entre crases triplas aparece em letra de largura fixa: as colunas ficam alinhadas em qualquer
+// celular (na letra normal os números têm larguras diferentes no iPhone, e nada alinha). As crases ficam em linhas
+// próprias, porque no celular o WhatsApp as conta na largura da linha.
+const CRASES = "```";
+// Passando de umas 27 letras, a linha de largura fixa quebra no celular. A lista tem 24 ("19 a 23 (3): R$   223,78");
+// com 10 vidas ou mais numa faixa, 25; com valor acima de R$ 10.000 por pessoa, 26.
+const aDireita = (s, n) => " ".repeat(Math.max(0, n - s.length)) + s;
+const maior = (lista) => Math.max(...lista.map((s) => s.length));
+// "0 a 18", "19 a 23"... e "59 ou +", do mesmo tamanho das outras faixas.
+const faixaCurta = (f) => String(f).replace(/^(\d+)\s*ou mais$/i, "$1 ou +").replace(/^(\d+)\s*a\s*(\d+)$/, "$1 a $2");
 
 // Uma acomodação: o total do mês em negrito e, embaixo, cada faixa com o número de vidas e o valor de tabela de uma
 // pessoa (a soma de todas as vidas é o total). O índice (¹ ou ²) remete à nota do fim, que explica a acomodação.
@@ -50,11 +36,9 @@ function blocoAcomodacao(L, v, { emoji, nome, chave, nota }) {
   L.push("", `${emoji} *${nome}${nota}*: *R$ ${brl(v[chave])}*`);
   const linhas = v.linhas.filter((l) => l[chave] != null);
   if (!linhas.length) return;
-  const faixas = faixasAlinhadas(linhas.map((l) => l.faixa));
-  const qtds = linhas.map((l) => String(l.n)), valores = linhas.map((l) => brl(l[chave]));
-  const maisLonga = (lista) => lista.reduce((a, b) => (b.length > a.length ? b : a));
-  const qtdModelo = maisLonga(qtds), valorModelo = maisLonga(valores);
-  linhas.forEach((_, k) => L.push(`   • ${faixas[k]} (${completar(qtds[k], qtdModelo)}): R$ ${completar(valores[k], valorModelo)}`));
+  const faixas = linhas.map((l) => faixaCurta(l.faixa)), qtds = linhas.map((l) => String(l.n)), valores = linhas.map((l) => brl(l[chave]));
+  const [lf, lq, lv] = [maior(faixas), maior(qtds), maior(valores)];
+  L.push(CRASES, ...linhas.map((_, k) => `${aDireita(faixas[k], lf)} (${aDireita(qtds[k], lq)}): R$ ${aDireita(valores[k], lv)}`), CRASES);
 }
 
 function blocoValores(L, v, vidas, indices) {
