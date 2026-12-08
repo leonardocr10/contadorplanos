@@ -203,7 +203,39 @@ const ICONES = {
   pill: '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
   pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  // Ícones dos cartões de coparticipação e carências, escolhidos pelo nome do procedimento.
+  estetoscopio: '<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>',
+  ambulancia: '<path d="M10 10H6"/><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.28a1 1 0 0 0-.684-.948l-1.923-.641a1 1 0 0 1-.578-.502l-1.539-3.076A1 1 0 0 0 16.382 8H14"/><path d="M8 8v4"/><path d="M9 18h6"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  tubo: '<path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/>',
+  microscopio: '<path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/>',
+  pulso: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  leito: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
+  seringa: '<path d="m18 2 4 4"/><path d="m17 7 3-3"/><path d="M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5"/><path d="m9 11 4 4"/><path d="m5 19-3 3"/><path d="m14 4 6 6"/>',
+  bebe: '<path d="M9 12h.01"/><path d="M15 12h.01"/><path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5"/><path d="M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1"/>',
+  escudo: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  cruz: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  porcento: '<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+  relogio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  pessoas: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
 };
+const icone = (n) => `<span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg></span>`;
+const cabecalho = (n, h2, extra = "") => `<div class="sec-tit">${icone(n)}<div class="stack" style="gap:2px">${h2}${extra}</div></div>`;
+
+const semAcento = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+// O ícone só ilustra: nome fora da lista fica com a cruz da saúde.
+export function iconeDoProcedimento(nome) {
+  const n = semAcento(nome);
+  if (/pronto|socorro|urgencia|emergencia|\bps\b|em hospital/.test(n)) return "ambulancia";
+  if (/consulta/.test(n)) return "estetoscopio";
+  if (/parto|obstetr/.test(n)) return "bebe";
+  if (/interna|hospitalar/.test(n)) return "leito";
+  if (/terapia|fisio|fono|psico|sessao|reabilita/.test(n)) return "pulso";
+  if (/especia|alta complex|ressonancia|tomografia/.test(n)) return "microscopio";
+  if (/exame|diagnos|laborat|sadt|imagem/.test(n)) return "tubo";
+  if (/cirurg|procediment/.test(n)) return "seringa";
+  if (/preexist|cpt|doenca/.test(n)) return "escudo";
+  return "cruz";
+}
 const svg = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color:var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[n]}</svg>`;
 const SVG_TELEFONE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>';
 const imagem = (caminho, alt) => (/^(img|uploads)\/[\w.-]+$/.test(caminho || "") ? `<img class="tabimg" src="/${esc(caminho)}" alt="${esc(alt)}">` : "");
@@ -214,7 +246,7 @@ function blocoFaixas({ temEnf, temApto, totalEnf, totalApto, linhas }, iof = nul
   const total = linhas.reduce((a, l) => a + l.n, 0);
   // A última linha traz o total da cotação: a soma de todas as vidas, igual ao valor em destaque.
   return `<section class="faixas${linhas.length >= 4 ? " compacta" : ""}">
-      <h2>Valor por faixa etária</h2>
+      ${cabecalho("pessoas", "<h2>Valor por faixa etária</h2>")}
       <div class="faixas-rolagem"><table>
         <thead><tr><th>Faixa etária</th><th class="r">Vidas</th>${temEnf ? `<th class="r">Enfermaria por pessoa</th>` : ""}${temApto ? `<th class="r">Apartamento por pessoa</th>` : ""}</tr></thead>
         <tbody>${linhas.map((l) => `<tr><td>${esc(l.faixa)} anos</td><td class="r">${l.n}</td>${temEnf ? porPessoa(l.enf, l.n) : ""}${temApto ? porPessoa(l.apto, l.n) : ""}</tr>`).join("")}</tbody>
@@ -282,32 +314,30 @@ function barraLateral(P, { foneCorretor, agente = "" } = {}) {
   </aside>`;
 }
 
+// Cada procedimento é um cartão: ícone, nome, e o valor em destaque com o teto logo abaixo.
 function linhaCop(c) {
-  const nome = `<span>${esc(c.nome)}${c.detalhe ? ` <span class="small">${esc(c.detalhe)}</span>` : ""}</span>`;
-  if (c.tipo === "texto") return `<div class="copart-row">${nome}<span class="r cap inteiro">${esc(c.texto)}</span></div>`;
-  const pct = c.tipo === "pct" ? `${esc(c.pct)}%` : c.tipo === "isento" ? "isento" : "fixo";
-  const teto = c.tipo === "fixo" ? moeda(c.valor) : c.tipo === "pct" && c.teto != null ? moeda(c.teto) : "—";
-  return `<div class="copart-row">${nome}<span class="r pct">${pct}</span><span class="r cap">${teto}</span></div>`;
+  const nome = `<span class="cop-nome">${esc(c.nome)}${c.detalhe ? ` <span class="small">${esc(c.detalhe)}</span>` : ""}</span>`;
+  const valor = c.tipo === "texto" ? `<b class="texto">${esc(c.texto)}</b>`
+    : c.tipo === "isento" ? "<b>Isento</b>"
+    : c.tipo === "fixo" ? `<b>${moeda(c.valor)}</b>`
+    // Com teto, o valor em reais fica em destaque e o percentual vai para a linha menor.
+    : c.teto != null ? `<small>${esc(c.pct)}% limitado a</small><b>${moeda(c.teto)}</b>` : `<b>${esc(c.pct)}%</b>`;
+  return `<div class="copart-row">${icone(iconeDoProcedimento(c.nome))}${nome}<span class="cop-valor">${valor}</span></div>`;
 }
 
 function secaoCoparticipacao(P) {
   const figura = imagem(P.imagemCoparticipacao, "Tabela de coparticipação");
   if (!P.coparticipacao.length && !figura) return "";
   return `<section class="col">
-    <div class="stack" style="gap:2px">
-      <h2>Coparticipação</h2>
-      ${P.copartTexto ? `<span class="explica">${esc(P.copartTexto)}</span>` : ""}
-    </div>
-    ${P.coparticipacao.length
-    ? `<div class="copart-head"><span>Procedimento</span><span class="r">%</span><span class="r">Teto</span></div><div>${P.coparticipacao.map(linhaCop).join("")}</div>`
-    : figura}
+    ${cabecalho("porcento", "<h2>Coparticipação</h2>", P.copartTexto ? `<span class="explica">${esc(P.copartTexto)}</span>` : "")}
+    ${P.coparticipacao.length ? `<div class="cartoes">${P.coparticipacao.map(linhaCop).join("")}</div>` : figura}
   </section>`;
 }
 
 function secaoCarencias(P) {
   const figura = imagem(P.imagemCarencia, "Tabela de carências");
   if (!P.carencias.length && !figura) return "";
-  if (!P.carencias.length) return `<section class="col wide"><h2>Carências</h2>${figura}</section>`;
+  if (!P.carencias.length) return `<section class="col wide">${cabecalho("relogio", "<h2>Carências</h2>")}${figura}</section>`;
   const varias = P.situacoes.length > 1;
   const seletor = varias
     ? `<label class="sel">Situação do plano anterior<select id="situacao">${P.situacoes.map((s, i) => `<option value="${i}">${esc(s)}</option>`).join("")}</select></label>`
@@ -315,10 +345,11 @@ function secaoCarencias(P) {
   // Cada situação já vem pronta no HTML: o seletor só troca qual lista fica visível.
   const listas = P.situacoes.map((_, i) => `<div class="car-list" data-situacao="${i}"${i ? " hidden" : ""}>${P.carencias.map((c) => {
     const p = c.prazos[i];
-    return `<div class="car-row"><span>${esc(c.nome)}</span>${p.texto ? `<span class="pill ${nivelPrazo(p.dias)}">${esc(p.texto)}</span>` : ""}</div>`;
+    const nivel = p.texto ? nivelPrazo(p.dias) : "neutro";
+    return `<div class="car-row ${nivel}">${icone(iconeDoProcedimento(c.nome))}<span class="car-nome">${esc(c.nome)}</span>${p.texto ? `<span class="pill ${nivel}">${esc(p.texto)}</span>` : ""}</div>`;
   }).join("")}</div>`).join("");
   return `<section class="col wide">
-    <div class="car-top"><h2>Carências</h2>${seletor}</div>
+    <div class="car-top">${cabecalho("relogio", "<h2>Carências</h2>")}${seletor}</div>
     ${listas}
   </section>`;
 }
@@ -400,7 +431,10 @@ h1{margin:0;font-size:36px;font-weight:800;letter-spacing:-.02em;color:var(--nav
 .taxa{font-size:13px;font-weight:700;color:var(--accent)}
 .lado{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch}
 .prices{display:flex;flex-wrap:wrap;gap:12px}
-.price{min-width:200px;border:1px solid var(--line);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:2px}
+.price{min-width:200px;background:var(--side);border:1px solid var(--line-soft);border-left:4px solid var(--accent);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:2px}
+.price .value{color:var(--navy)}
+.faixas-rolagem{border:1px solid var(--line-soft);border-radius:12px}
+.faixas thead th{background:var(--side)}
 .price .label{font-size:13px;font-weight:700;color:var(--muted)}
 .price .value{font-size:30px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
 .aceitar{position:relative;display:flex}
@@ -429,26 +463,39 @@ input[type=radio],input[type=checkbox]{width:18px;height:18px;flex:none;accent-c
 .col.wide{flex:1.2 1 360px}
 h2{margin:0;font-size:17px;font-weight:800;color:var(--navy)}
 .explica{font-size:12px;line-height:1.4;color:var(--muted)}
-.copart-head,.copart-row{display:grid;grid-template-columns:minmax(0,1fr) 56px 92px;gap:8px;align-items:center;padding:6px 10px}
-.copart-head{padding-bottom:4px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line)}
-.copart-row,.car-row{font-size:13px;border-bottom:1px solid var(--line-soft)}
-.copart-row:nth-child(even),.car-row:nth-child(even){background:var(--zebra)}
-.copart-row .small{font-size:11px}
-.r{text-align:right}.pct{font-weight:700;color:var(--accent)}.cap{font-weight:600}
-.inteiro{grid-column:2/4}
+.r{text-align:right}
+.sec-tit{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.sec-tit h2{line-height:36px}
+.sec-tit>.ico{width:36px;height:36px;border-radius:10px;background:var(--side);border:1px solid var(--line-soft);color:var(--accent)}
+.sec-tit>.ico svg{width:19px;height:19px}
+.ico{flex:none;display:grid;place-items:center;color:var(--accent)}
+.ico svg{display:block}
+.cartoes{display:flex;flex-direction:column;gap:8px}
+.copart-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;min-height:56px;padding:9px 16px 9px 12px;font-size:13.5px;font-weight:600;line-height:1.3;background:var(--side);border:1px solid var(--line-soft);border-left:4px solid var(--accent);border-radius:12px}
+.copart-row>.ico{width:34px;height:34px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(16,36,58,.08)}
+.copart-row>.ico svg{width:17px;height:17px}
+.copart-row .small{font-size:11.5px;font-weight:500}
+.cop-valor{display:flex;flex-direction:column;align-items:flex-end;text-align:right;gap:1px}
+.cop-valor b{font-size:20px;font-weight:800;letter-spacing:-.01em;color:var(--navy);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cop-valor b.texto{font-size:13px;white-space:normal;max-width:220px}
+.cop-valor small{font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
 .car-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:8px 16px}
 label.sel{display:flex;flex-direction:column;gap:4px;min-width:0;max-width:100%;font-size:12px;font-weight:700;color:var(--muted)}
 select{min-height:40px;width:100%;max-width:420px;padding:0 10px;border:1px solid var(--line);border-radius:10px;font:600 13px Manrope,system-ui,sans-serif;color:var(--ink);background:#fff}
 label.sel select,label.sel .fs{width:420px;max-width:100%}
 .fs-botao{font-size:13px;font-weight:600}
-.car-list{border-top:1px solid var(--line)}
-.car-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 10px}
-.pill{flex:none;min-width:70px;text-align:center;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12px;white-space:nowrap}
+.car-list{display:flex;flex-direction:column;gap:6px}
+.car-row{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 10px 6px 8px;font-size:13px;font-weight:600;line-height:1.3;background:#fff;border:1px solid var(--line-soft);border-left:4px solid var(--line);border-radius:10px}
+.car-row>.ico{width:28px;height:28px;border-radius:50%;background:var(--side)}
+.car-row>.ico svg{width:15px;height:15px}
+.car-nome{flex:1;min-width:0}
+.car-row.ok{border-left-color:#2e9e5b}.car-row.low{border-left-color:#2f7fd0}.car-row.mid{border-left-color:#d9a514}.car-row.high{border-left-color:#e07a2e}
+.pill{flex:none;min-width:76px;text-align:center;padding:4px 10px;border-radius:999px;font-weight:800;font-size:12px;white-space:nowrap}
 .pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.low{background:var(--low-bg);color:var(--low)}
 .pill.mid{background:var(--mid-bg);color:var(--mid)}.pill.high{background:var(--high-bg);color:var(--high)}
 .pill.neutro{background:var(--line-soft);color:var(--ink)}
 .tabimg{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
-.note{margin:0;font-size:12px;color:var(--muted);line-height:1.45}
+.note{margin:0;padding:12px 16px;font-size:12px;color:var(--muted);line-height:1.5;background:#f6f7f9;border:1px solid #eceef2;border-radius:12px}
 .observacao p{margin:0;font-size:13px;line-height:1.45;white-space:pre-line}
 .fidelidade{margin:0;font-size:13px;font-weight:800;color:#a3211f}
 @media (max-width:640px){.main{padding:20px 16px}.side{padding:20px 16px;border-right:0;border-bottom:1px solid var(--line)}h1{font-size:28px}.lado,.prices,.aceitar{width:100%}.price{flex:1 1 100%}.aceitar{flex-direction:column}.painel{position:static;width:100%;max-width:100%;margin-top:8px}.marca{flex:1 1 100%;flex-direction:column;align-items:flex-start;gap:12px}}
