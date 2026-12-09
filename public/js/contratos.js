@@ -2,7 +2,7 @@
 import { brl, fmtFone, normFone, parseBRL } from "./calculo.js";
 import { $, S, api, avisoCentral, esc, pode, show, toast } from "./estado.js";
 import { linkConversaDireta, mensagemAtivacao, preencherMensagemPronta } from "./mensagem.js";
-import { mensagensProntasDoPlano } from "./mensagens-prontas.js";
+import { ampliarImagemDaMensagem, baixarImagemDaMensagem, copiarImagemDaMensagem, imagemDaMensagem, mensagensProntasDoPlano } from "./mensagens-prontas.js";
 import { ligarVisualizacao } from "./visor-documento.js";
 import { carregarFinanceiro } from "./financeiro.js";
 import { normalizar } from "./filtro-select.js";
@@ -114,6 +114,7 @@ function linhaDoContrato(c, dia, edita) {
           <button class="btn" data-msg-original>Voltar ao texto original</button>
           <button class="btn" data-msg-fechar>Fechar</button>
         </div>
+        ${prontaDoContrato(c) ? blocoDaImagem : ""}
       </div>` : "",
     edita && excluindo === c.id ? `<div class="status" data-confirma>Excluir o contrato de <b>${esc(c.nome)}</b>${c.arquivos.length ? ` e ${c.arquivos.length === 1 ? "o documento salvo" : `os ${c.arquivos.length} documentos salvos`}` : ""}? Não dá para desfazer. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim>Sim, excluir</button><button class="btn" data-nao>Manter</button></span></div>` : "",
   ].join("");
@@ -170,7 +171,13 @@ function renderContratos() {
   if (painel) {
     const c = doItem(painel), campo = painel.querySelector("textarea");
     // O texto editado fica guardado: redesenhar a lista não perde o que foi escrito.
-    campo.oninput = () => (mensagem.texto = campo.value);
+    // A imagem acompanha o texto do painel, refeita quando a digitação para.
+    let espera;
+    campo.oninput = () => {
+      mensagem.texto = campo.value;
+      clearTimeout(espera);
+      espera = setTimeout(() => mostrarImagem(painel, c), 800);
+    };
     painel.querySelector("[data-msg-abrir]").onclick = () => {
       if (!campo.value.trim()) return toast("Escreva a mensagem antes de abrir o WhatsApp.", "erro");
       window.open(linkConversaDireta(c.fone, campo.value, navigator.userAgent), "_blank", "noopener");
@@ -190,6 +197,7 @@ function renderContratos() {
       mensagem.texto = textoOriginal(c);
       campo.value = mensagem.texto;
       campo.focus();
+      mostrarImagem(painel, c);
     };
     painel.querySelector("[data-msg-fechar]").onclick = () => { mensagem = null; renderContratos(); };
     const escolha = painel.querySelector("[data-msg-grupo]");
@@ -197,7 +205,9 @@ function renderContratos() {
       mensagem.grupo = escolha.value;
       mensagem.texto = textoOriginal(c);
       campo.value = mensagem.texto;
+      mostrarImagem(painel, c);
     };
+    mostrarImagem(painel, c);
   }
   box.querySelectorAll("[data-documentos]").forEach((b) => (b.onclick = () => { docsAbertos = docsAbertos === doItem(b).id ? null : doItem(b).id; renderContratos(); }));
   const docs = box.querySelector("[data-painel-docs]");
@@ -401,13 +411,56 @@ async function tirarDocumento(c, id, botao) {
 
 // A mensagem pronta do grupo do plano (tela Mensagens Prontas), ou o aviso de plano ativo quando não há uma. O nome
 // que existe em adesão e em CNPJ pode ter duas: vale a escolhida no painel (a primeira, se nenhuma foi escolhida).
-const textoOriginal = (c, grupo = mensagem?.grupo) => {
+const prontaDoContrato = (c, grupo = mensagem?.grupo) => {
   const prontas = mensagensProntasDoPlano(c.plano);
-  const pronta = prontas.find((m) => m.id === grupo) ?? prontas[0];
+  return prontas.find((m) => m.id === grupo) ?? prontas[0] ?? null;
+};
+const textoOriginal = (c, grupo = mensagem?.grupo) => {
+  const pronta = prontaDoContrato(c, grupo);
   return pronta
     ? preencherMensagemPronta(pronta.texto, { cliente: c.nome, plano: c.plano, corretor: S.cor })
     : mensagemAtivacao({ cliente: c.nome, plano: c.plano, corretor: S.cor });
 };
+
+// Imagem da mensagem do painel, para copiar, baixar ou ampliar. Sem mensagem pronta para o plano, não tem imagem
+// (as cores e o logotipo vêm do plano da mensagem pronta): vai só o aviso de plano ativo.
+const blocoDaImagem = `<div class="msg-imagem ctr-msg-imagem" data-msg-imagem>
+    <span class="label">Imagem para o cliente</span>
+    <p class="msg-imagem-aviso" data-img-aviso>Gerando a imagem…</p>
+    <div class="msg-imagem-caixa" data-img-caixa hidden>
+      <button type="button" class="msg-imagem-abrir" data-img-abrir title="Clique para ampliar" aria-label="Ampliar a imagem da mensagem"><img alt="Imagem da mensagem para o cliente"></button>
+      <div class="actions"><button type="button" class="btn primary" data-img-copiar>Copiar imagem</button><button type="button" class="btn" data-img-baixar>Baixar imagem</button></div>
+    </div>
+  </div>`;
+
+// A imagem é a da mensagem do painel, como vai para o cliente (com o nome dele e o que foi editado), nas cores do plano
+// da mensagem pronta escolhida.
+async function mostrarImagem(painel, c) {
+  const bloco = painel.querySelector("[data-msg-imagem]"), pronta = prontaDoContrato(c);
+  if (!bloco || !pronta) return;
+  const caixa = bloco.querySelector("[data-img-caixa]"), aviso = bloco.querySelector("[data-img-aviso]");
+  const texto = painel.querySelector("textarea").value.trim();
+  const pedido = (bloco.dataset.pedido = `${pronta.id}\n${texto}`);
+  if (!texto) {
+    caixa.hidden = true;
+    aviso.textContent = "Escreva a mensagem para ter a imagem.";
+    return;
+  }
+  aviso.textContent = "Gerando a imagem…";
+  try {
+    const img = await imagemDaMensagem(pronta.id, texto, `contrato:${c.id}`);
+    // O painel pode ter sido redesenhado, ou o texto mudado, enquanto a imagem era feita.
+    if (!bloco.isConnected || bloco.dataset.pedido !== pedido) return;
+    bloco.querySelector("img").src = img.url;
+    bloco.querySelector("[data-img-abrir]").onclick = () => ampliarImagemDaMensagem(img, c.nome);
+    bloco.querySelector("[data-img-copiar]").onclick = () => copiarImagemDaMensagem(img, c.nome);
+    bloco.querySelector("[data-img-baixar]").onclick = () => baixarImagemDaMensagem(img, c.nome);
+    caixa.hidden = false;
+    aviso.textContent = "Feita com a mensagem acima: muda junto quando você edita o texto.";
+  } catch (e) {
+    if (bloco.isConnected && bloco.dataset.pedido === pedido) aviso.textContent = `Não consegui gerar a imagem: ${e.message}`;
+  }
+}
 
 // Escolha entre as mensagens de adesão e de CNPJ, só quando o nome do plano tem as duas.
 function escolhaDaMensagem(c) {

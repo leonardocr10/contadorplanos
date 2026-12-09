@@ -212,6 +212,8 @@ export function preencherMensagemPronta(texto, { cliente, plano, corretor = {} }
     telefone: String(corretor.fone || "").trim(),
   };
   return String(texto || "")
+    // Sem nome, o espaço antes da pontuação também sai ("Olá {nome} !" vira "Olá!").
+    .replace(/[ \t]*([*_]?)\{nome\}\1[ \t]*(?=[!?.,])/gi, (m) => (campos.nome ? m : ""))
     .replace(/\{(nome|plano|corretor|empresa|telefone)\}/gi, (_, c) => campos[c.toLowerCase()])
     .split("\n")
     .map((l) => l.replace(/\*\*|__/g, "").replace(/^\s*·\s*|\s*·\s*$/g, "").replace(/,\s*!/g, "!").trimEnd())

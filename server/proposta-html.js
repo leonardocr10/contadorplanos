@@ -217,6 +217,9 @@ const ICONES = {
   porcento: '<path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
   relogio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   pessoas: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  // Imagem da mensagem pronta: título sem emoji e cartão do link.
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
 };
 const icone = (n) => `<span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONES[n]}</svg></span>`;
 const cabecalho = (n, h2, extra = "") => `<div class="sec-tit">${icone(n)}<div class="stack" style="gap:2px">${h2}${extra}</div></div>`;
@@ -530,6 +533,154 @@ export function renderizarTabelas(s) {
     </div>
     <div class="cols">${tabelas}</div>
     ${notas.length ? `<p class="note">${notas.map(esc).join(" ")}</p>` : ""}
+  </main>
+</div>
+</body>
+</html>`;
+}
+
+/* ---------- imagem da mensagem pronta ---------- */
+// O texto já preenchido vira uma imagem no visual da imagem das tabelas, nas cores do plano. Nada fica solto:
+// - o primeiro parágrafo é a abertura (ex.: "Olá, Ivo! Tudo bem?");
+// - linha que termina com ":" (ex.: "Passo a passo do portal:") ou curta com emoji (ex.: "Atenção 🚨") é um título:
+//   o que vem depois dela, até o próximo título, fica na seção dela;
+// - linhas "1. ..." viram cartões numerados; "Usuário: CPF" vira cartão de dado; um endereço sozinho na linha vira o
+//   cartão do link; linha que começa com emoji vira destaque; o resto vai num quadro;
+// - o último parágrafo, quando tem o nome do corretor, vira o cartão do consultor.
+const EMOJI = /(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:\uFE0F|\u20E3|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic})*/u;
+const EMOJI_INICIAL = new RegExp(`^(${EMOJI.source})\\s*`, "u");
+const EMOJIS = new RegExp(EMOJI.source, "gu");
+const PASSO = /^(\d{1,2})[.)º-]\s+(.+)$/;
+const DADO = /^([^:]{2,30}):\s+(\S.{0,60})$/;
+const LINK = /^(?:https?:\/\/|www\.)\S+$/i;
+const comFormato = (t) => esc(t).replace(/\*([^*\n]+)\*/g, "<b>$1</b>").replace(/(^|[\s(])_([^_\n]+)_/g, "$1<i>$2</i>");
+const semFormato = (t) => String(t).replace(/[*_]/g, "");
+const separarEmoji = (linha) => {
+  const m = linha.match(EMOJI_INICIAL);
+  return m ? { emoji: m[1], resto: linha.slice(m[0].length) } : { emoji: "", resto: linha };
+};
+const caixaDoEmoji = (emoji) => `<span class="ico emoji" aria-hidden="true">${esc(emoji)}</span>`;
+
+function tituloDaLinha(linha) {
+  const emoji = linha.match(EMOJI)?.[0] ?? "";
+  const texto = linha.replace(EMOJIS, "").replace(/\s+/g, " ").trim();
+  if (!texto || LINK.test(texto) || PASSO.test(texto)) return null;
+  if (texto.endsWith(":") && texto.length <= 80) return { emoji, texto: texto.replace(/\s*:$/, "") };
+  if (emoji && semFormato(texto).split(" ").length <= 6 && !/[.!?,;]$/.test(texto)) return { emoji, texto };
+  return null;
+}
+
+const tipoDaLinha = (l) => (PASSO.test(l) ? "passo" : LINK.test(l) ? "link" : DADO.test(semFormato(l)) ? "dado"
+  : separarEmoji(l).emoji && separarEmoji(l).resto ? "destaque" : "texto");
+
+// Cartões de uma seção (ou do que vem antes do primeiro título). Parágrafos seguidos ficam no mesmo quadro.
+function cartoesDaMensagem(blocos) {
+  const partes = [];
+  let quadro = [];
+  const fecharQuadro = () => { if (quadro.length) partes.push(`<div class="msg-caixa">${quadro.join("")}</div>`); quadro = []; };
+  for (const linhas of blocos) {
+    // Linhas seguidas do mesmo tipo andam juntas (os passos de uma lista, os dados de um acesso).
+    const grupos = [];
+    for (const l of linhas) {
+      const tipo = tipoDaLinha(l);
+      if (grupos.at(-1)?.tipo === tipo) grupos.at(-1).linhas.push(l);
+      else grupos.push({ tipo, linhas: [l] });
+    }
+    for (const { tipo, linhas: ls } of grupos) {
+      if (tipo === "texto") { quadro.push(`<p>${ls.map(comFormato).join("<br>")}</p>`); continue; }
+      fecharQuadro();
+      if (tipo === "passo") {
+        partes.push(`<div class="cartoes">${ls.map((l) => { const [, n, t] = l.match(PASSO); return `<div class="msg-passo"><span class="ico msg-num">${esc(n)}</span><span>${comFormato(t)}</span></div>`; }).join("")}</div>`);
+      } else if (tipo === "dado") {
+        partes.push(`<div class="msg-dados">${ls.map((l) => { const [, rotulo, valor] = semFormato(l).match(DADO); return `<div class="msg-dado"><small>${esc(rotulo.trim())}</small><b>${esc(valor.trim())}</b></div>`; }).join("")}</div>`);
+      } else if (tipo === "link") {
+        partes.push(...ls.map((l) => `<div class="msg-link">${icone("link")}<div class="stack" style="gap:2px"><small>Link de acesso</small><span class="msg-url">${esc(l)}</span></div></div>`));
+      } else {
+        partes.push(...ls.map((l) => { const { emoji, resto } = separarEmoji(l); return `<div class="msg-destaque">${caixaDoEmoji(emoji)}<span>${comFormato(resto)}</span></div>`; }));
+      }
+    }
+  }
+  fecharQuadro();
+  return partes.join("");
+}
+
+function corpoDaMensagem(blocos) {
+  // Seções: a primeira, sem título, é o que vem antes do primeiro título.
+  const secoes = [{ titulo: null, blocos: [] }];
+  for (const linhas of blocos) {
+    let atual = [];
+    for (const l of linhas) {
+      const titulo = tituloDaLinha(l);
+      if (!titulo) { atual.push(l); continue; }
+      if (atual.length) secoes.at(-1).blocos.push(atual);
+      secoes.push({ titulo, blocos: [] });
+      atual = [];
+    }
+    if (atual.length) secoes.at(-1).blocos.push(atual);
+  }
+  const [abertura, ...resto] = secoes[0].blocos;
+  const inicio = abertura ? `<p class="msg-intro">${abertura.map(comFormato).join("<br>")}</p>${cartoesDaMensagem(resto)}` : "";
+  return inicio + secoes.slice(1).map(({ titulo, blocos: bs }) => `<section class="msg-sec">
+    <div class="sec-tit">${titulo.emoji ? caixaDoEmoji(titulo.emoji) : icone("info")}<h2>${comFormato(titulo.texto)}</h2></div>
+    ${cartoesDaMensagem(bs)}
+  </section>`).join("");
+}
+
+// plano: o cadastro (cores e logotipo); titulo: o nome que aparece no alto (o plano, ou a operadora nos grupos de CNPJ).
+export function renderizarMensagem({ plano, titulo, texto, corretor = {} }) {
+  const blocos = String(texto || "").replace(/\r/g, "").split(/\n[ \t]*\n/)
+    .map((b) => b.split("\n").map((l) => l.trim()).filter(Boolean)).filter((b) => b.length);
+  const nome = String(corretor.nome || "").trim();
+  const assinatura = nome && blocos.length > 1 && blocos.at(-1).some((l) => semFormato(l).includes(nome)) ? blocos.pop() : null;
+  const corpo = corpoDaMensagem(blocos);
+  const consultor = assinatura ? `<div class="consultant msg-assina">
+      <span class="eyebrow">Seu consultor</span>
+      ${assinatura.map((l, i) => `<span class="${i ? "msg-assina-linha" : "msg-assina-nome"}">${comFormato(l)}</span>`).join("")}
+    </div>` : "";
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(titulo)}</title>
+<style>${variaveisDeCor(paletaProposta(plano))}${CSS}
+.page.so-tabelas{min-height:0;display:block}
+.so-tabelas .hero{align-items:center}
+.emoji{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;line-height:1}
+.msg-corpo{display:flex;flex-direction:column;gap:18px}
+.msg-intro{margin:0;font-size:19px;font-weight:600;line-height:1.55;color:var(--ink)}
+.msg-sec{display:flex;flex-direction:column;gap:12px}
+.sec-tit>.ico.emoji{font-size:19px}
+.msg-passo{display:grid;grid-template-columns:36px minmax(0,1fr);gap:14px;align-items:center;min-height:56px;padding:10px 18px 10px 12px;font-size:16px;font-weight:600;line-height:1.4;background:var(--side);border:1px solid var(--line-soft);border-left:4px solid var(--accent);border-radius:12px}
+.msg-num{width:36px;height:36px;border-radius:50%;background:var(--navy);color:#fff;font-size:16px;font-weight:800}
+.msg-destaque{display:flex;align-items:center;gap:14px;padding:12px 18px 12px 12px;font-size:16px;font-weight:600;line-height:1.45;background:var(--side);border:1px solid var(--line-soft);border-radius:12px}
+.msg-destaque>.ico{width:36px;height:36px;border-radius:50%;background:#fff;font-size:18px;box-shadow:0 1px 2px rgba(16,36,58,.08)}
+.msg-caixa{display:flex;flex-direction:column;gap:10px;padding:14px 18px;font-size:16px;line-height:1.55;background:var(--side);border:1px solid var(--line-soft);border-radius:12px}
+.msg-caixa p{margin:0}
+.msg-dados{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.msg-dado{display:flex;flex-direction:column;gap:2px;padding:10px 16px;background:var(--side);border:1px solid var(--line-soft);border-left:4px solid var(--accent);border-radius:12px}
+.msg-dado small{font-size:12.5px;font-weight:600;color:var(--muted)}
+.msg-dado b{font-size:16px;font-weight:800;color:var(--navy)}
+.msg-link{display:flex;align-items:center;gap:14px;padding:12px 18px 12px 12px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px}
+.msg-link>.ico{width:36px;height:36px;border-radius:50%;background:var(--side)}
+.msg-link>.ico svg{width:17px;height:17px}
+.msg-link small{font-size:12.5px;font-weight:600;color:var(--muted)}
+.msg-url{font-size:14.5px;font-weight:700;line-height:1.4;color:var(--accent);word-break:break-all}
+.sec-tit>.ico svg{width:19px;height:19px}
+.msg-assina{margin-top:4px;padding:18px 20px;gap:4px}
+.msg-assina-nome{font-size:18px;font-weight:800}
+.msg-assina-linha{font-size:14px;color:var(--sobre-navy)}</style>
+</head>
+<body>
+<div class="page so-tabelas">
+  <main class="main">
+    <div class="hero">
+      <div class="marca">${logoDoPlano(plano.nome)}<div class="stack" style="gap:6px">
+        <h1>${esc(titulo)}</h1>
+        <span class="sub">Informações do seu plano</span>
+      </div></div>
+    </div>
+    <div class="msg-corpo">${corpo}${consultor}</div>
   </main>
 </div>
 </body>

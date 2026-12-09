@@ -238,10 +238,20 @@
               <div class="doc-plano-topo"><div><h3 id="msg-titulo"></h3><div class="note" id="msg-situacao"></div></div></div>
               <details class="msg-planos-grupo" id="msg-planos-grupo"></details>
               <div class="msg-lado">
+              <div class="msg-esquerda">
               <div data-edita="mensagens" hidden>
                 <div class="field"><label for="msg-texto">Texto da mensagem</label><textarea id="msg-texto" maxlength="2000" rows="9" spellcheck="true"></textarea></div>
                 <p class="note" style="margin:6px 0 0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{plano}</b>, <b>{corretor}</b> (o seu nome), <b>{empresa}</b> e <b>{telefone}</b>. Para negrito, escreva entre asteriscos: *texto*.</p>
                 <div class="actions"><button type="button" class="btn primary" id="msg-salvar">Salvar</button><button type="button" class="btn" id="msg-modelo">Usar o texto padrão como base</button><button type="button" class="btn danger" id="msg-excluir">Excluir mensagem</button></div>
+              </div>
+                <div class="msg-imagem" id="msg-imagem">
+                  <span class="label">Imagem para o cliente</span>
+                  <p class="previa-exemplo" id="msg-imagem-aviso"></p>
+                  <div class="msg-imagem-caixa" id="msg-imagem-caixa" hidden>
+                    <button type="button" class="msg-imagem-abrir" id="msg-imagem-abrir" title="Clique para ampliar" aria-label="Ampliar a imagem da mensagem"><img id="msg-imagem-img" alt="Imagem da mensagem para o cliente"></button>
+                    <div class="actions"><button type="button" class="btn primary" id="msg-imagem-copiar">Copiar imagem</button><button type="button" class="btn" id="msg-imagem-baixar">Baixar imagem</button></div>
+                  </div>
+                </div>
               </div>
               <div class="doc-msg">
                 <div class="doc-msg-topo"><span class="label">Como o cliente vai receber</span></div>

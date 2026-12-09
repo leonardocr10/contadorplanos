@@ -21,7 +21,8 @@ import {
 import { NIVEIS, TELAS, TELAS_COM_PLANOS, atende, nivelPadrao } from "./permissoes.js";
 import { CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, SEGMENTOS } from "../public/js/comissao.js";
 import { DIA_MAX, DIA_MIN, DIAS_BLOQUEIO_MAX, FORMAS, REGUA_ANTES_MAX, REGUA_DEPOIS_MAX, descreverAlteracaoDaCobranca, descreverAlteracaoDoMes, hojeLocal, resumoDoCorretor, validarCompetencia, validarDia } from "../public/js/mensalidade.js";
-import { montarSnapshot, renderizarProposta, renderizarTabelas } from "./proposta-html.js";
+import { montarSnapshot, renderizarMensagem, renderizarProposta, renderizarTabelas } from "./proposta-html.js";
+import { grupoDaMensagem, preencherMensagemPronta } from "../public/js/mensagem.js";
 import { MAX_PLANOS_COMPARATIVO, renderizarComparativo } from "./comparativo-html.js";
 
 const MAX_UPLOAD = 15 * 1024 * 1024;
@@ -897,6 +898,23 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.put("/api/mensagens-prontas/:grupo", exige("mensagens", "editar"), (req, res) => {
     if (!banco.mensagensProntas().some((g) => g.id === req.params.grupo)) throw new ErroNaoEncontrado("Grupo de planos não encontrado.");
     res.json(banco.salvarMensagemPronta(donoDaMensagem(req), req.params.grupo, textoOpc(req.body?.texto, "mensagem", 2000)));
+  });
+
+  // Imagem da mensagem para mandar ao cliente: o texto (salvo ou ainda em edição) preenchido sem o nome do cliente,
+  // para servir a qualquer um, nas cores do primeiro plano do grupo. Nada fica salvo. Também aparece no WhatsApp de
+  // Contratos vendidos, então quem vê só essa tela também pode gerar.
+  app.post("/api/mensagens-prontas/:grupo/imagem", (req, res) => {
+    if (!pode(req, "mensagens", "ver") && !pode(req, "contratos", "ver")) return res.status(403).json({ erro: "O seu usuário não tem permissão para fazer isso." });
+    const grupo = banco.mensagensProntas().find((g) => g.id === req.params.grupo);
+    const resumo = banco.planosResumidos().find((p) => grupoDaMensagem(p).id === req.params.grupo);
+    const plano = resumo && banco.obterPlano(resumo.id);
+    if (!grupo || !plano) throw new ErroNaoEncontrado("Grupo de planos não encontrado.");
+    const texto = textoOpc(req.body?.texto, "mensagem", 2000).trim();
+    if (!texto) throw new ErroEntrada("Escreva a mensagem antes de gerar a imagem.");
+    // Nos grupos de CNPJ a mensagem vale para todos os planos da operadora: a imagem leva o nome dela.
+    const titulo = grupo.tipo === "CNPJ" ? grupo.nome : grupo.planos[0];
+    const corretor = corretorDe(req);
+    res.json({ html: renderizarMensagem({ plano, titulo, texto: preencherMensagemPronta(texto, { cliente: "", plano: titulo, corretor }), corretor }) });
   });
 
   /* ---------- configuração e backup ---------- */

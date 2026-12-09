@@ -194,3 +194,88 @@ test("o menu Mensagens Prontas fica logo abaixo do Resgate", () => {
   assert.equal(menu[menu.indexOf("resgate") + 1], "mensagens");
   assert.ok(html.includes('id="v-mensagens"'));
 });
+
+test("mensagens prontas: imagem da mensagem, sem o nome do cliente, nas cores do plano e com passos em cartões", async (t) => {
+  const { pedir, admin, corretor } = await subir(t);
+  const texto = [
+    "Olá, {nome}! Tudo bem? 😊",
+    "Seu plano {plano} já está ativo!",
+    "",
+    "📱 Como acessar sua carteirinha digital:",
+    "1. Baixe o aplicativo.",
+    "2. Faça o *cadastro*.",
+    "",
+    "💡 Pelo aplicativo você consulta a rede.",
+    "",
+    "{corretor}",
+    "{empresa} · {telefone}",
+  ].join("\n");
+  const r = await pedir(admin, `/api/mensagens-prontas/${encodeURIComponent("PF|AMIL OURO")}/imagem`, "POST", { texto });
+  assert.equal(r.status, 200);
+  const { html } = await r.json();
+  assert.ok(html.includes("<h1>AMIL OURO</h1>") && html.includes("logo-amil") && html.includes("--accent:"));
+  assert.ok(html.includes("Olá! Tudo bem?") && !html.includes("{nome}") && html.includes("Seu plano AMIL OURO já está ativo!"));
+  // A lista numerada vira cartões, com a linha de antes como título; a linha com emoji vira destaque.
+  assert.ok(html.includes("<h2>Como acessar sua carteirinha digital</h2>"));
+  assert.equal(html.match(/class="msg-passo"/g).length, 2);
+  assert.ok(html.includes("Faça o <b>cadastro</b>.") && html.includes('class="msg-destaque"'));
+  assert.ok(!html.includes("<script"));
+  // Em Contratos vendidos vai a mensagem do painel, já com o nome do cliente: ele fica na imagem.
+  const doContrato = await (await pedir(admin, `/api/mensagens-prontas/${encodeURIComponent("PF|AMIL OURO")}/imagem`, "POST", { texto: "Olá, Ivo! Tudo bem?" })).json();
+  assert.ok(doContrato.html.includes("Olá, Ivo! Tudo bem?"));
+  // CNPJ: a imagem leva o nome da operadora, porque a mensagem vale para todos os planos dela.
+  const cnpj = await (await pedir(admin, `/api/mensagens-prontas/${encodeURIComponent("CNPJ|AMIL")}/imagem`, "POST", { texto: "Seu plano {plano} está ativo." })).json();
+  assert.ok(cnpj.html.includes("<h1>AMIL</h1>") && cnpj.html.includes("Seu plano AMIL está ativo."));
+  // Grupo que não existe, texto vazio; quem só vê Contratos vendidos gera (a imagem também está no WhatsApp de lá),
+  // quem não vê nenhuma das duas telas, não.
+  assert.equal((await pedir(admin, `/api/mensagens-prontas/${encodeURIComponent("PF|NADA")}/imagem`, "POST", { texto })).status, 404);
+  assert.equal((await pedir(admin, `/api/mensagens-prontas/${encodeURIComponent("PF|AMIL OURO")}/imagem`, "POST", { texto: "  " })).status, 400);
+  const soContratos = await corretor("socontratos", { mensagens: "nenhum", contratos: "ver" });
+  assert.equal((await pedir(soContratos, `/api/mensagens-prontas/${encodeURIComponent("PF|AMIL OURO")}/imagem`, "POST", { texto })).status, 200);
+  const semTela = await corretor("semtela", { mensagens: "nenhum", contratos: "nenhum" });
+  assert.equal((await pedir(semTela, `/api/mensagens-prontas/${encodeURIComponent("PF|AMIL OURO")}/imagem`, "POST", { texto })).status, 403);
+});
+
+test("imagem da mensagem: títulos viram seções e nada fica solto (link, dados de acesso e parágrafos em cartões)", async () => {
+  const { renderizarMensagem } = await import("../server/proposta-html.js");
+  const texto = [
+    "Olá Ivo, tudo bem?",
+    "",
+    "O plano de saúde entra em vigência hoje:",
+    "",
+    "Gentileza baixar o aplicativo e fazer o cadastro.",
+    "",
+    "Atenção 🚨",
+    "",
+    "Os boletos saem no portal pelo link abaixo.",
+    "",
+    "https://exemplo.com.br/portal?x=%2F1",
+    "",
+    "Passo a Passo portal:",
+    "",
+    "Tipo de acesso: Beneficiário",
+    "Usuário: CPF",
+    "Senha: CPF",
+    "",
+    "Diego Araújo",
+    "Corretora · 34999990000",
+  ].join("\n");
+  const html = renderizarMensagem({ plano: { nome: "HAPVIDA NOSSO PLANO" }, titulo: "HAPVIDA NOSSO PLANO", texto, corretor: { nome: "Diego Araújo" } });
+  const corpo = html.slice(html.indexOf('<div class="msg-corpo">'));
+  assert.ok(corpo.includes('<p class="msg-intro">Olá Ivo, tudo bem?</p>'));
+  for (const t of ["O plano de saúde entra em vigência hoje", "Atenção", "Passo a Passo portal"]) assert.ok(corpo.includes(`<h2>${t}</h2>`), t);
+  assert.equal(corpo.match(/class="msg-sec"/g).length, 3);
+  assert.ok(corpo.includes('<div class="msg-caixa"><p>Gentileza baixar o aplicativo e fazer o cadastro.</p></div>'));
+  assert.ok(corpo.includes('class="msg-url">https://exemplo.com.br/portal?x=%2F1</span>'));
+  assert.ok(corpo.includes("<small>Usuário</small><b>CPF</b>") && corpo.includes("<small>Tipo de acesso</small><b>Beneficiário</b>"));
+  assert.equal(corpo.match(/class="msg-dado"/g).length, 3);
+  assert.ok(corpo.includes("Seu consultor") && corpo.includes('msg-assina-nome">Diego Araújo'));
+  // Fora da abertura, nenhum parágrafo fica sem cartão.
+  assert.equal(corpo.match(/<p[ >]/g).length, 1 + corpo.match(/class="msg-caixa"/g).length);
+});
+
+test("mensagem pronta sem nome do cliente não deixa espaço antes da pontuação", () => {
+  assert.equal(preencherMensagemPronta("Olá {nome} ! Tudo bem?", { cliente: "" }), "Olá! Tudo bem?");
+  assert.equal(preencherMensagemPronta("Olá {nome}, tudo bem?", { cliente: "" }), "Olá, tudo bem?");
+  assert.equal(preencherMensagemPronta("Olá {nome} ! Tudo bem?", { cliente: "Ivo Teodoro" }), "Olá Ivo ! Tudo bem?");
+});
