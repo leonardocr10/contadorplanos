@@ -57,7 +57,7 @@ export const numeroComPais = (fone) => (fone.length <= 11 ? "55" + fone : fone);
 export class ErroWhatsApp extends Error {}
 
 // Conversa com a Evolution API. Sem EVOLUTION_URL ou EVOLUTION_API_KEY, devolve null e nada é enviado.
-export function criarEvolution(env, buscar = fetch) {
+export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promise((ok) => setTimeout(ok, ms))) {
   const url = (env.EVOLUTION_URL || "").trim().replace(/\/+$/, "");
   const chave = (env.EVOLUTION_API_KEY || "").trim();
   if (!url || !chave) return null;
@@ -87,13 +87,34 @@ export function criarEvolution(env, buscar = fetch) {
     if (r.status === 404) return "inexistente";
     return r.ok ? r.dados?.instance?.state ?? r.dados?.state ?? "close" : null;
   };
+  const ligacaoCaiu = (r) => /connection closed/i.test(JSON.stringify(r.dados ?? ""));
+  // Quando a ligação com o WhatsApp cai sem a Evolution perceber (ex.: o número foi desligado pelo celular com o
+  // computador fora do ar), a Evolution 2.3 continua dizendo "open", e tudo que fala com o WhatsApp falha com
+  // "Connection Closed". Reiniciar a ligação faz o estado real aparecer: sem o aparelho, vira "close"; se o aparelho
+  // continua ligado, volta a "open" e funciona. Devolve o estado depois do reinício.
+  const reiniciar = async (instancia) => {
+    await pedir("POST", `/instance/restart/${instancia}`);
+    let estado = null;
+    for (let i = 0; i < 8; i++) {
+      estado = await estadoDe(instancia);
+      // Logo depois do pedido, "open" ainda pode ser o estado antigo: só vale da segunda consulta em diante.
+      if (estado === "close" || estado === "inexistente" || (estado === "open" && i > 0)) break;
+      await esperar(1500);
+    }
+    return estado;
+  };
+  // Confere se a ligação está viva com uma consulta ao WhatsApp. O número não existe de propósito: os que existem
+  // a Evolution responde do cache, sem perguntar ao WhatsApp.
+  const ligacaoViva = async (instancia) => !ligacaoCaiu(await pedir("POST", `/chat/whatsappNumbers/${instancia}`, { numbers: ["5500000000000"] }));
   return {
     // "open" = conectado; "close" ou "connecting" = desconectado; "inexistente" = o vendedor nunca conectou.
-    async estado(instancia) {
+    // conferir: além do que a Evolution diz, confere a ligação (só na tela, para não perguntar ao WhatsApp a cada minuto).
+    async estado(instancia, { conferir = false } = {}) {
       const r = await pedir("GET", `/instance/connectionState/${instancia}`);
       if (r.status === 404) return { estado: "inexistente", numero: "" };
       if (!r.ok) throw falha(r);
-      const estado = r.dados?.instance?.state ?? r.dados?.state ?? "close";
+      let estado = r.dados?.instance?.state ?? r.dados?.state ?? "close";
+      if (estado === "open" && conferir && !(await ligacaoViva(instancia))) estado = (await reiniciar(instancia)) ?? "close";
       let numero = "";
       if (estado === "open") {
         const i = await pedir("GET", `/instance/fetchInstances?instanceName=${encodeURIComponent(instancia)}`);
@@ -113,20 +134,32 @@ export function criarEvolution(env, buscar = fetch) {
       if (!r.ok) throw falha(r);
       return { qr: r.dados?.base64 ?? "", codigo: r.dados?.pairingCode ?? "" };
     },
-    // Algumas versões da Evolution respondem erro 500 no logout (a sessão fica presa). Aí a conexão do vendedor é
-    // apagada, o que também desconecta; para conectar de novo, conectar() cria outra com um QR Code novo.
+    // Com a ligação caída, o logout falha com "Connection Closed" (a remoção também, porque faz logout antes): depois
+    // do reinício, sem o aparelho o número já está desconectado; se reconectar, o logout volta a funcionar.
+    // Último recurso: apagar a conexão (conectar() cria outra com um QR Code novo).
     async desconectar(instancia) {
-      const r = await pedir("DELETE", `/instance/logout/${instancia}`);
-      if (r.ok || r.status === 404 || r.status === 400) return;
+      const sair = () => pedir("DELETE", `/instance/logout/${instancia}`);
+      const saiu = (x) => x.ok || x.status === 404 || x.status === 400;
+      const r = await sair();
+      if (saiu(r)) return;
+      const depois = await reiniciar(instancia);
+      if (depois === "close" || depois === "inexistente") return;
+      if (saiu(await sair())) return;
       const apagar = await pedir("DELETE", `/instance/delete/${instancia}`);
       if (apagar.ok || apagar.status === 404) return;
       // Se mesmo assim o número já não está conectado, o pedido deu certo.
-      if (["close", "inexistente"].includes(await estadoDe(instancia))) return;
+      const estado = await estadoDe(instancia);
+      if (estado && estado !== "open") return;
       throw falha(r);
     },
     async enviarTexto(instancia, numero, texto) {
       const r = await pedir("POST", `/message/sendText/${instancia}`, { number: numero, text: texto });
       if (r.ok) return { ok: true };
+      // Ligação caída: o reinício mostra o estado real (desligado do celular, a fila para até conectar de novo).
+      if (ligacaoCaiu(r)) {
+        await reiniciar(instancia);
+        return { ok: false, semWhatsApp: false, erro: "A ligação com o WhatsApp caiu. Confira a conexão na tela Resgate." };
+      }
       // Número sem WhatsApp: a Evolution responde 400 com "exists": false.
       const semWhatsApp = /"exists"\s*:\s*false/.test(JSON.stringify(r.dados ?? ""));
       return { ok: false, semWhatsApp, erro: semWhatsApp ? "Este número não tem WhatsApp." : `O serviço de WhatsApp não enviou (erro ${r.status}).` };

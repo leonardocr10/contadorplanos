@@ -533,7 +533,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.get("/api/resgate/whatsapp", exige("resgate", "ver"), async (req, res) => {
     if (!resgate.evolution) return res.json({ configurado: false, estado: "inexistente", numero: "" });
-    res.json({ configurado: true, ...(await resgate.evolution.estado(instanciaDe(precisaDeLogin(req)))) });
+    // Na tela, confere a ligação de verdade: o número desligado pelo celular aparece como desconectado.
+    res.json({ configurado: true, ...(await resgate.evolution.estado(instanciaDe(precisaDeLogin(req)), { conferir: true })) });
   });
 
   app.post("/api/resgate/whatsapp/conectar", exige("resgate", "editar"), async (req, res) => {
