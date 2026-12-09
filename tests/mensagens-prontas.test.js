@@ -188,10 +188,10 @@ test("mensagens prontas: os campos viram os dados do contrato e o que fica sem d
   assert.ok(!vazio.includes("**") && !vazio.includes("·") && !vazio.includes("{"));
 });
 
-test("o menu Mensagens Prontas fica logo abaixo do Resgate", () => {
+test("ordem do menu: Mensagens Prontas depois de Tabelas de Valores e Documentos, antes de Configurações", () => {
   const html = readFileSync(join(raiz, "public", "index.html"), "utf8");
-  const menu = [...html.matchAll(/<button[^>]*data-view="([\w-]+)"/g)].map((m) => m[1]);
-  assert.equal(menu[menu.indexOf("resgate") + 1], "mensagens");
+  const menu = [...html.matchAll(/<button[^>]*data-(?:view|tela)="([\w-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(menu, ["cotacao", "historico", "aceites", "contratos", "financeiro", "regras", "comissoes", "resgate", "planos", "documentos", "mensagens", "configuracoes"]);
   assert.ok(html.includes('id="v-mensagens"'));
 });
 
