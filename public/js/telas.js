@@ -7,7 +7,7 @@ export const TELAS_DO_SISTEMA = [
   { tela: "cotacao", nome: "Nova Cotação", padrao: "editar" },
   { tela: "historico", nome: "Histórico", padrao: "editar" },
   { tela: "aceites", nome: "Aceites", padrao: "editar" },
-  { tela: "planos", nome: "Planos e Valores", padrao: "ver" },
+  { tela: "planos", nome: "Tabelas de Valores", padrao: "ver" },
   { tela: "documentos", nome: "Documentos", padrao: "ver" },
   { tela: "contratos", nome: "Contratos Vendidos", padrao: "editar" },
   // O Financeiro (comissões) começa fechado: o administrador libera para quem precisar.

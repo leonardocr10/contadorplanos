@@ -223,7 +223,7 @@ function validarCotacao(b) {
     tipo: b.tipo,
     uf: textoOpc(b.uf, "estado", 2),
     municipio: textoOpc(b.municipio, "cidade", 200),
-    idades: textoOpc(b.idades, "idades", 500),
+    idades: textoOpc(b.idades, "idades", 4000),
     vidas: b.vidas,
     over: b.over && typeof b.over === "object" ? b.over : {},
     planos: b.planos.map((p) => ({ id: textoOpc(p?.id, "plano", 200), nome: textoOpc(p?.nome, "plano", 200), enf: numeroOpc(p?.enf, "enfermaria"), apto: numeroOpc(p?.apto, "apartamento") })),

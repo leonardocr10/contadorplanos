@@ -5,6 +5,7 @@
 // pela própria tela, chamando a mesma rota dos botões do sistema (com a validação e a permissão de sempre).
 import { readFileSync } from "node:fs";
 import { FAIXAS, brl, comIof, faixaDe, lerArea, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "../public/js/calculo.js";
+import { lerNascimento } from "../public/js/nascimento.js";
 import { STATUS } from "./db.js";
 import { TEMAS, conhecimentoDoPedido, temaDoPedido } from "./assistente-conhecimento.js";
 import { COM_ACENTO, criarCorretor, distancia } from "./assistente-digitacao.js";
@@ -132,7 +133,7 @@ const situacaoDoTexto = (t) => SITUACOES.find((s) => s.padrao.test(t))?.valor ??
 const ENTIDADES = [
   { tipo: "contratos", padrao: /contrat|vendid|ativac|ativam|ativa(r|ndo)?\b|pos.?venda|clientes? ativ|contato (pendente|feito|a fazer)|entrar em contato|sem contato/ },
   { tipo: "aceites", padrao: /aceit|documentos? (do|dos) client/ },
-  { tipo: "planos", padrao: /\bplanos?\b|operadora|tabela de preco|carencia|coparticipa|rede (credenciada|hospital)/ },
+  { tipo: "planos", padrao: /\bplanos?\b|operadora|tabelas? de (preco|valores?)\b|carencia|coparticipa|rede (credenciada|hospital)/ },
   { tipo: "cotacoes", padrao: /cota[cç]|historico|propostas? enviad|negocia|negativ/ },
 ];
 // Cidades da área de comercialização que o assistente reconhece ("planos vendidos em Uberaba").
@@ -188,7 +189,12 @@ function planosCitados(t, planos) {
 // Idades do pedido: os números depois de "para", "idades" ou "com", que não são %, meses, vidas nem dias.
 // A quantidade de pessoas também não é idade: em "2 pessoas de 20 e 25" as idades são 20 e 25.
 const NAO_E_IDADE = /(?!\s*(%|meses|mes\b|vidas?\b|dias|reais|,\d\d|pessoas?\b|beneficiarios?\b|dependentes?\b|titulares?\b|filh[oa]s?\b|criancas?\b))/.source;
-function idadesDoTexto(t) {
+// Data de nascimento (03/05/1990) vale como a idade em hojeIso: sem isso, o 03 e o 05 virariam idades.
+function idadesDoTextoEm(texto, hojeIso) {
+  const t = texto.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (_, d, m, a) => {
+    const lido = lerNascimento(`${d.padStart(2, "0")}/${m.padStart(2, "0")}/${a}`, hojeIso);
+    return lido.erro ? " " : String(lido.idade);
+  });
   const trecho = /(?:\bpara\b|\bpra\b|idades?|\bcom\b|pessoas? de|beneficiarios?)\s+(.*)$/.exec(t)?.[1] ?? "";
   return [...trecho.matchAll(new RegExp(`\\b(\\d{1,3})\\b${NAO_E_IDADE}`, "g"))].map((x) => Number(x[1])).filter((n) => n <= 120);
 }
@@ -197,6 +203,7 @@ function idadesDoTexto(t) {
 // fontes: funções do app que aplicam as regras de cada tela (ver server/app.js).
 export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   const { pode, cotacoes, contratos, aceites, validarContrato, vePlanos } = fontes;
+  const idadesDoTexto = (t) => idadesDoTextoEm(t, hoje());
   const secoes = secoesDoManual(manual);
   const usoRecente = new Map(); // login -> horários das últimas perguntas
   // Palavras que existem de verdade no sistema não são "corrigidas": as do manual, das respostas prontas e
@@ -244,7 +251,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       return { itens: aceites(req) };
     },
     planos(req) {
-      if (!vePlanos(req)) return { erro: semAcesso("Planos e Valores") };
+      if (!vePlanos(req)) return { erro: semAcesso("Tabelas de Valores") };
       return { itens: planosDoBanco().filter((p) => p.ativo !== false) };
     },
   };
@@ -349,25 +356,25 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (tem(t, /sem fidelidade/)) { itens = itens.filter((p) => !p.fidelidade); filtros.push("sem fidelidade"); }
     if (tem(t, /taxa associativa/)) { itens = itens.filter((p) => p.taxa); filtros.push("taxa associativa"); }
     const contexto = { tipo: "planos", filtros };
-    if (!itens.length) return resposta("Não encontrei planos com esse filtro.", { consultas: ["Planos e Valores"], contexto });
+    if (!itens.length) return resposta("Não encontrei planos com esse filtro.", { consultas: ["Tabelas de Valores"], contexto });
     const qtd = `**${plural(itens.length, "plano ativo", "planos ativos")}**${citada ? ` da ${operadoraDe(citada)}` : ""}`;
     if (itens.length <= 20) {
       const linhas = itens.map((p) => [p.nome, p.categoria === "CNPJ" ? "CNPJ" : "PF", p.vidasMinimas ? `a partir de ${p.vidasMinimas}` : "", p.fidelidade ? `${p.fidelidadeMeses || 12} meses` : "—", p.iof ? percentual(p.iof) : "—"]);
-      return resposta(`${qtd}:\n\n${tabela(["Plano", "Tipo", "Vidas", "Fidelidade", "IOF"], linhas)}`, { consultas: ["Planos e Valores"], contexto, ...(citada ? { estado: { aguardando: "plano", modo: "detalhe", detalhe: "", operadora: citada, ids: idsDe(itens) } } : {}) });
+      return resposta(`${qtd}:\n\n${tabela(["Plano", "Tipo", "Vidas", "Fidelidade", "IOF"], linhas)}`, { consultas: ["Tabelas de Valores"], contexto, ...(citada ? { estado: { aguardando: "plano", modo: "detalhe", detalhe: "", operadora: citada, ids: idsDe(itens) } } : {}) });
     }
     if (!citada) {
       const porOperadora = Object.values(itens.reduce((m, p) => { const o = operadoraDe(p.nome); (m[o] ??= { o, pf: 0, cnpj: 0 })[p.categoria === "CNPJ" ? "cnpj" : "pf"]++; return m; }, {}))
         .sort((a, b) => b.pf + b.cnpj - (a.pf + a.cnpj));
-      return resposta(`${qtd}, de ${plural(porOperadora.length, "operadora", "operadoras")}:\n\n${tabela(["Operadora", "PF", "CNPJ"], porOperadora.map((x) => [x.o, x.pf || "—", x.cnpj || "—"]))}\n\nPara ver os planos, cite a operadora: "planos da Amil" ou "planos CNPJ da Unimed".`, { consultas: ["Planos e Valores"], contexto });
+      return resposta(`${qtd}, de ${plural(porOperadora.length, "operadora", "operadoras")}:\n\n${tabela(["Operadora", "PF", "CNPJ"], porOperadora.map((x) => [x.o, x.pf || "—", x.cnpj || "—"]))}\n\nPara ver os planos, cite a operadora: "planos da Amil" ou "planos CNPJ da Unimed".`, { consultas: ["Tabelas de Valores"], contexto });
     }
     const nomes = (cat) => itens.filter((p) => (p.categoria === "CNPJ") === (cat === "CNPJ")).map((p) => p.nome);
     const blocos = [["PF", "Pessoa física"], ["CNPJ", "CNPJ"]].map(([cat, rotulo]) => [rotulo, nomes(cat)]).filter(([, n]) => n.length)
       .map(([rotulo, n]) => `**${rotulo} (${n.length})**: ${n.join(" · ")}`);
-    return resposta(`${qtd}:\n\n${blocos.join("\n\n")}\n\nPara detalhes, cite o plano: "carências do ${itens[0].nome.toLowerCase()}".`, { consultas: ["Planos e Valores"], contexto });
+    return resposta(`${qtd}:\n\n${blocos.join("\n\n")}\n\nPara detalhes, cite o plano: "carências do ${itens[0].nome.toLowerCase()}".`, { consultas: ["Tabelas de Valores"], contexto });
   }
 
   function verPlano(req, t, plano) {
-    if (!vePlanos(req)) return resposta(semAcesso("Planos e Valores"));
+    if (!vePlanos(req)) return resposta(semAcesso("Tabelas de Valores"));
     const p = plano;
     const cidade = /\b(?:em|de)\s+(uberlandia|uberaba|araguari|ituiutaba|patos de minas|araxa|belo horizonte|monte carmelo|patrocinio|frutal)\b/.exec(t)?.[1];
     const partes = [`**${p.nome}** (${p.categoria === "CNPJ" ? "CNPJ" : "pessoa física"})${p.subtitulo ? ` — ${p.subtitulo}` : ""}`];
@@ -397,7 +404,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
 
   // memoria.idades: as idades já ditas na conversa valem para o próximo plano (não pergunta de novo).
   function calcularPreco(req, t, plano, memoria = {}) {
-    if (!vePlanos(req)) return resposta(semAcesso("Planos e Valores"));
+    if (!vePlanos(req)) return resposta(semAcesso("Tabelas de Valores"));
     const ditas = idadesDoTexto(t);
     const idades = ditas.length ? ditas : memoria.idades ?? [];
     const contexto = { tipo: "plano", planoId: plano.id, preco: true };
@@ -498,7 +505,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
 
   // "Preço da SulAmérica para 18 e 45": o total de cada plano da operadora, do mais barato ao mais caro.
   function cotarOperadora(req, t, operadora, memoria = {}, categoriaPedida = "") {
-    if (!vePlanos(req)) return resposta(semAcesso("Planos e Valores"));
+    if (!vePlanos(req)) return resposta(semAcesso("Tabelas de Valores"));
     const ditas = idadesDoTexto(t);
     const idades = ditas.length ? ditas : memoria.idades ?? [];
     const nomeOp = operadoraDe(operadora);
@@ -613,17 +620,17 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       return { titulo: "Aceites", analisados: as.length, problemas };
     }
     if (area === "planos") {
-      if (!pode(req, "planos", "ver")) return { erro: semAcesso("Planos e Valores") };
+      if (!pode(req, "planos", "ver")) return { erro: semAcesso("Tabelas de Valores") };
       const ps = todosPlanos.filter((p) => p.ativo !== false);
       const col = ["Plano", "Tipo"], r = (p) => [p.nome, p.categoria];
       const temFaixas = (p) => [p.faixasEnf, p.faixasApto].some((f) => Array.isArray(f) && f.some((x) => x != null));
       const buraco = (f) => Array.isArray(f) && f.some((x) => x != null) && f.some((x) => x == null);
-      achado("Sem área de comercialização", "Preencha a área em Planos e Valores (sem ela o plano aparece em todas as cidades).", ps.filter((p) => !lerArea(p.areaComercializacao).estados.length).map(r), col);
-      achado("Sem preço (nenhuma faixa e nenhum valor fixo)", "Preencha os preços em Planos e Valores.", ps.filter((p) => !temFaixas(p) && p.enfermaria == null && p.apartamento == null).map(r), col);
+      achado("Sem área de comercialização", "Preencha a área em Tabelas de Valores (sem ela o plano aparece em todas as cidades).", ps.filter((p) => !lerArea(p.areaComercializacao).estados.length).map(r), col);
+      achado("Sem preço (nenhuma faixa e nenhum valor fixo)", "Preencha os preços em Tabelas de Valores.", ps.filter((p) => !temFaixas(p) && p.enfermaria == null && p.apartamento == null).map(r), col);
       achado("Faixa etária sem valor no meio da tabela", "Complete as faixas vazias (ou confirme que a acomodação não é oferecida).", ps.filter((p) => buraco(p.faixasEnf) || buraco(p.faixasApto)).map(r), col);
-      achado("Sem rede credenciada", "Preencha a rede em Planos e Valores.", ps.filter((p) => !String(p.rede || "").trim()).map(r), col);
-      achado("Sem tabela de carências", "Preencha as carências em Planos e Valores.", ps.filter((p) => !String(p.carenciaTabela || "").trim() && !p.imgCarencia).map(r), col);
-      achado("CNPJ com administradora ou entidades", "Plano CNPJ não tem administradora: apague os campos em Planos e Valores.", ps.filter((p) => p.categoria === "CNPJ" && (p.administradora || p.entidades)).map(r), col);
+      achado("Sem rede credenciada", "Preencha a rede em Tabelas de Valores.", ps.filter((p) => !String(p.rede || "").trim()).map(r), col);
+      achado("Sem tabela de carências", "Preencha as carências em Tabelas de Valores.", ps.filter((p) => !String(p.carenciaTabela || "").trim() && !p.imgCarencia).map(r), col);
+      achado("CNPJ com administradora ou entidades", "Plano CNPJ não tem administradora: apague os campos em Tabelas de Valores.", ps.filter((p) => p.categoria === "CNPJ" && (p.administradora || p.entidades)).map(r), col);
       return { titulo: "Planos", analisados: ps.length, problemas };
     }
     return null;
@@ -684,7 +691,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       p.push("Preencha nome e WhatsApp do cliente, escolha o tipo e a cidade.");
       p.push("Informe as pessoas em cada faixa etária e marque o plano: o total aparece na hora.");
     } else if (tipo === "planos") {
-      p.push("Abra **Planos e Valores** no menu.");
+      p.push("Abra **Tabelas de Valores** no menu.");
       p.push("Escolha **Pessoa física** ou **CNPJ** e clique no plano: aparecem os preços, as carências, a coparticipação, a rede e a área de comercialização.");
     } else return null;
     return p;
@@ -711,7 +718,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     return passos ? resposta(`Para ver no sistema:\n\n${passos}${DICAS[tipo] ? `\n\n${DICAS[tipo]}` : ""}`, { consultas: ["Conhecimento do sistema"] }) : resposta('Ver o quê? Diga junto, por exemplo: "onde vejo as cotações vendidas?".');
   }
   // O assunto de uma resposta (para "como vejo isso?" logo depois), pelo que ela consultou.
-  const ASSUNTO_DA_CONSULTA = { "Histórico de cotações": "cotacoes", "Contratos Vendidos": "contratos", Aceites: "aceites", "Cálculo de preço": "preco", "Detalhes do plano": "planos", "Planos e Valores": "planos" };
+  const ASSUNTO_DA_CONSULTA = { "Histórico de cotações": "cotacoes", "Contratos Vendidos": "contratos", Aceites: "aceites", "Cálculo de preço": "preco", "Detalhes do plano": "planos", "Tabelas de Valores": "planos", "Planos e Valores": "planos" };
 
   /* ----- dúvidas de uso ----- */
   // Primeiro, as respostas prontas (curtas, em passos). Sem uma pronta, o manual: só as frases que tratam
@@ -942,6 +949,20 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     const estado = conversa.estado ?? {};
     const memoria = estado.memoria ?? {};
 
+    // "idade 02/09/1983", "quantos anos tem quem nasceu em 02/09/1983": a idade de hoje e a faixa etária.
+    // Com plano, operadora ou preço no pedido, a data vira idade da cotação (ver idadesDoTextoEm).
+    const datas = [...t.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)];
+    if (datas.length && /\b(idades?|quantos anos|anos tem|nasceu|nascid[oa]s?|nascimentos?|aniversarios?)\b/.test(t)
+      && !/\b(preco|precos|valor|valores|custa|cotar|cotacao|plano|planos)\b/.test(t) && !operadoraCitada(t)) {
+      const linhas = datas.map(([, d, m, a]) => {
+        const data = `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${a}`, lido = lerNascimento(data, hoje());
+        if (lido.erro) return `- **${data}**: ${lido.erro === "Data no futuro" ? "é uma data no futuro" : lido.erro === "Confira o ano" ? "passa de 120 anos; confira o ano" : "essa data não existe"}.`;
+        const proximo = `${data.slice(0, 6)}${Number(hoje().slice(0, 4)) + (hoje().slice(5) >= lido.iso.slice(5) ? 1 : 0)}`;
+        return `- Nascido em **${data}**: **${lido.idade} ${lido.idade === 1 ? "ano" : "anos"}** hoje, faixa etária **${FAIXAS[lido.faixa]}**. Faz ${lido.idade + 1} em ${proximo}.`;
+      });
+      return resposta(datas.length === 1 ? linhas[0].slice(2) : `Idades de hoje:\n\n${linhas.join("\n")}`);
+    }
+
     // Plano pedido para as idades já ditas ("preço para 35 e 30 anos" → "qual plano?" → "Amil Prata 30%").
     if (estado.aguardando === "plano" && vePlanos(req) && !/^(como|onde|o que)\b/.test(t)) {
       const comOperadora = estado.operadora && !operadoraCitada(t) ? `${estado.operadora} ${t}` : t;
@@ -1084,7 +1105,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
         if (ps.length === 1) return verPlano(req, t, ps[0]);
         if (ps.length) {
           return resposta(`Qual plano da ${operadoraDe(citada)}${cat === "CNPJ" ? " CNPJ" : cat ? " pessoa física" : ""}? Responda com o número ou parte do nome.\n\n${listaNumerada(ps, !cat)}`,
-            { consultas: ["Planos e Valores"], estado: { aguardando: "plano", modo: "detalhe", detalhe: t, operadora: citada, ids: ps.map((p) => p.id) } });
+            { consultas: ["Tabelas de Valores"], estado: { aguardando: "plano", modo: "detalhe", detalhe: t, operadora: citada, ids: ps.map((p) => p.id) } });
         }
       }
     }

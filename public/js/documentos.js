@@ -13,7 +13,7 @@ let fora = new Set();
 // Plano marcado na lista (o painel pode estar mostrando todas as opções do cartão dele).
 let visto = "";
 const cartoesDaAba = () => cartoes.filter((c) => c.tipo === aba);
-// O plano aberto some se for renomeado ou apagado em Planos e valores: a tela volta para a lista.
+// O plano aberto some se for renomeado ou apagado em Tabelas de valores: a tela volta para a lista.
 const cartaoAberto = () => (aberto ? cartoes.find((c) => c.tipo === aberto.tipo && c.nome === aberto.nome) ?? null : null);
 
 const icone = (corpo) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${corpo}</svg>`;
@@ -29,7 +29,7 @@ export async function carregarDocumentos() {
   renderDocumentos();
 }
 
-// Como em Planos e valores: a lista dos planos à esquerda e o plano escolhido à direita.
+// Como em Tabelas de valores: a lista dos planos à esquerda e o plano escolhido à direita.
 export function renderDocumentos() {
   const c = cartaoAberto();
   if (aberto && !c) { aberto = null; visto = ""; }
@@ -53,7 +53,7 @@ function renderAbas() {
   }));
 }
 
-// Cada plano aparece na lista, como em Planos e valores (ex.: AMIL OURO 30%, AMIL OURO 30% MEI),
+// Cada plano aparece na lista, como em Tabelas de valores (ex.: AMIL OURO 30%, AMIL OURO 30% MEI),
 // na mesma ordem; o cartão dele só serve para cadastrar o mesmo documento nas outras opções.
 const planosDaAba = () => cartoesDaAba()
   .flatMap((c) => c.planos.map((p) => ({ c, p })))

@@ -1,4 +1,4 @@
-// Tela "Planos e valores" e o editor do plano em janela modal.
+// Tela "Tabelas de valores" e o editor do plano em janela modal.
 import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeVidas, hasFaixas, lerArea, lines, parseBRL, redeDaCidade, resumoDaRede } from "./calculo.js";
 import { $, S, api, avisoCentral, carregarPlanos, esc, pode, render, toast } from "./estado.js";
 import { wireUpdater } from "./atualizar.js";

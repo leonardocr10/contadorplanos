@@ -7,6 +7,9 @@ import { imagemParaPdf } from "./pdf-imagem.js";
 import { abrirComparativo } from "./comparativo.js";
 import { renderHistCli, saveQuote } from "./historico.js";
 import { travarFone } from "./fone.js";
+import { hojeLocal } from "./mensalidade.js";
+import { dataBR, lerNascimento, mascaraDeData, textoDaIdade, textoDosNascimentos } from "./nascimento.js";
+import { icone } from "./grade.js";
 
 const todosEscolhidos = () => S.selected.map((id) => S.plans.find((p) => p.id === id)).filter(Boolean);
 // Plano por adesão sem a entidade escolhida ainda não tem valor: fica fora da mensagem, das imagens e do link.
@@ -29,8 +32,64 @@ function renderFaixas() {
   $("#faixas").setAttribute("aria-disabled", String(!liberado));
   const trava = liberado ? "" : " disabled";
   $("#faixas").innerHTML = FAIXAS.map((f, i) => `<div class="fx" data-on="${S.vidas[i] ? 1 : 0}"><span>${f}</span><div class="ctr"><button class="iconbtn" data-m="${i}" aria-label="Menos uma pessoa de ${f} anos"${trava}>−</button><b>${S.vidas[i]}</b><button class="iconbtn" data-p="${i}" aria-label="Mais uma pessoa de ${f} anos"${trava}>+</button></div></div>`).join("");
-  $("#faixas").querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { const i = +b.dataset.m; S.vidas[i] = Math.max(0, S.vidas[i] - 1); render(); }));
+  $("#faixas").querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => {
+    const i = +b.dataset.m;
+    S.vidas[i] = Math.max(0, S.vidas[i] - 1);
+    // Tirar alguém da faixa tira também a última data de nascimento que caía nela.
+    const daFaixa = S.nascimentos.filter((n) => n.faixa === i);
+    if (daFaixa.length > S.vidas[i]) { S.nascimentos.splice(S.nascimentos.lastIndexOf(daFaixa.at(-1)), 1); }
+    render();
+  }));
   $("#faixas").querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { const i = +b.dataset.p; S.vidas[i]++; render(); }));
+  $("#nasc").setAttribute("aria-disabled", String(!liberado));
+  $("#nasc-texto").disabled = $("#nasc-cal").disabled = !liberado;
+  lerCampoDeNascimento();
+}
+
+/* ---------- data de nascimento ---------- */
+// Um campo só, na frente do título: enquanto digita, mostra a idade e marca a faixa; a seta (ou Enter)
+// põe a pessoa na faixa e limpa o campo para a próxima data. A data fica guardada na cotação.
+function lerCampoDeNascimento() {
+  const texto = $("#nasc-texto").value;
+  const lido = texto.length === 10 ? lerNascimento(texto, hojeLocal()) : null;
+  const ok = !!lido && !lido.erro;
+  $("#nasc").dataset.estado = !texto ? "vazio" : !lido ? "digitando" : lido.erro ? "erro" : "ok";
+  $("#nasc-idade").textContent = lido?.erro ?? (ok ? textoDaIdade(lido.idade) : "");
+  $("#nasc-enviar").disabled = !ok || $("#nasc-texto").disabled;
+  $("#faixas").querySelectorAll(".fx").forEach((fx, i) => fx.classList.toggle("fx-alvo", ok && i === lido.faixa));
+  return ok ? lido : null;
+}
+
+function enviarNascimento() {
+  const lido = lerCampoDeNascimento();
+  if (!lido) return;
+  S.nascimentos.push({ iso: lido.iso, faixa: lido.faixa });
+  S.vidas[lido.faixa]++;
+  $("#nasc-texto").value = "";
+  render();
+  $("#nasc-texto").focus();
+}
+
+function iniciarNascimentos() {
+  $("#nasc-cal").innerHTML = icone("calendario");
+  $("#nasc-enviar").innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
+  const hoje = hojeLocal();
+  $("#nasc-picker").max = hoje;
+  $("#nasc-picker").min = `${Number(hoje.slice(0, 4)) - 120}${hoje.slice(4)}`;
+  $("#nasc-texto").addEventListener("input", (e) => { e.target.value = mascaraDeData(e.target.value); lerCampoDeNascimento(); });
+  $("#nasc-texto").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); enviarNascimento(); } });
+  $("#nasc-enviar").onclick = enviarNascimento;
+  $("#nasc-cal").onclick = () => {
+    const lido = lerCampoDeNascimento();
+    $("#nasc-picker").value = lido?.iso ?? "";
+    try { $("#nasc-picker").showPicker(); } catch { $("#nasc-texto").focus(); }
+  };
+  $("#nasc-picker").addEventListener("change", (e) => {
+    if (!e.target.value) return;
+    $("#nasc-texto").value = dataBR(e.target.value);
+    lerCampoDeNascimento();
+    $("#nasc-enviar").focus();
+  });
 }
 
 /* ---------- cidade ---------- */
@@ -334,7 +393,7 @@ function renderPlans() {
   if (!S.loaded) { box.innerHTML = `<div class="status">${S.dbErr ? esc(S.dbErr) : "Carregando planos…"}</div>`; return; }
   const doTipo = S.plans.filter((p) => p.categoria === S.tipo && p.ativo !== false);
   const nomeTipo = S.tipo === "PF" ? "para pessoa física" : "CNPJ";
-  if (!doTipo.length) { box.innerHTML = `<div class="status">Nenhum plano ${nomeTipo} cadastrado. Adicione na tela <b>Planos e Valores</b>.</div>`; return; }
+  if (!doTipo.length) { box.innerHTML = `<div class="status">Nenhum plano ${nomeTipo} cadastrado. Adicione na tela <b>Tabelas de Valores</b>.</div>`; return; }
   const naArea = doTipo.filter((p) => vendidoEm(p, S.uf, S.municipio));
   renderFiltroPlanos(naArea);
   $("#contagem-planos").textContent = "";
@@ -419,7 +478,7 @@ function renderSel() {
     const { administradora, entidades, entidade } = adesaoDoPlano(p, S.over);
     if (!administradora && !entidades.length) return "";
     const partes = [administradora && `Administradora <b>${esc(administradora)}</b>`, entidade && `Entidade <b>${esc(entidade.sigla)}</b>${entidade.publico ? ` (${esc(entidade.publico)})` : ""}`,
-      !entidades.length && `<span class="adesao-sem">entidade não cadastrada em Planos e Valores</span>`].filter(Boolean);
+      !entidades.length && `<span class="adesao-sem">entidade não cadastrada em Tabelas de Valores</span>`].filter(Boolean);
     const trocar = exigeEscolha(p) ? `<button type="button" class="btn compacto" data-adesao="1">Trocar</button>` : "";
     return `<div class="adesao-plano"><span class="adesao-adm">${partes.join(" · ")}</span>${trocar}</div>`;
   };
@@ -475,6 +534,7 @@ function paintChat(msg) {
 function dadosCotacao(mensagem) {
   return {
     fone: normFone($("#fone").value), cliente: nomeCliente(), tipo: S.tipo, uf: S.uf, municipio: S.municipio, vidas: [...S.vidas],
+    idades: textoDosNascimentos(S.nascimentos, hojeLocal()),
     over: JSON.parse(JSON.stringify(S.over)),
     planos: planosEscolhidos().map((p) => { const v = prices(p); return { id: p.id, nome: p.nome, enf: v.enf ?? null, apto: v.apto ?? null }; }),
     mensagem,
@@ -530,6 +590,7 @@ export async function novaCotacao() {
   S.selected = [];
   S.over = {};
   S.vidas = Array(10).fill(0);
+  S.nascimentos = [];
   $("#cliente").value = "";
   $("#fone").value = "";
   $("#raw").open = false;
@@ -846,7 +907,8 @@ export function iniciarCotacao() {
   $("#busca-plano").addEventListener("input", (e) => { filtroPlanos.texto = e.target.value; renderPlans(); });
   $("#operadora-plano").addEventListener("change", (e) => { filtroPlanos.operadora = e.target.value; renderPlans(); });
   for (const id of ["cliente", "fone"]) $("#" + id).addEventListener("input", render);
-  $("#limpar-vidas").onclick = () => { S.vidas = Array(10).fill(0); render(); };
+  $("#limpar-vidas").onclick = () => { S.vidas = Array(10).fill(0); S.nascimentos = []; render(); };
+  iniciarNascimentos();
   $("#rawtxt").addEventListener("input", () => { manual = true; paintChat($("#rawtxt").value); agendarSalvar(); });
 
   $("#copy").onclick = async () => {

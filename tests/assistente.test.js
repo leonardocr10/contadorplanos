@@ -101,6 +101,14 @@ test("preço, detalhes e lista de planos", async (t) => {
   assert.match(semIdades.resposta, /diga as idades/);
   const idades = await perguntar(admin, "35, 32 e 7", semIdades.dados.conversaId);
   assert.match(idades.resposta, /PLAM SAÚDE\*\* para 3 pessoas \(35, 32, 7 anos\)/);
+  // Data de nascimento vale como a idade de hoje (30/11/2026): 03/05/1990 → 36 anos; 30/11/2008 faz 18 hoje.
+  const porData = await perguntar(admin, "preço do Plam Saúde para 03/05/1990 e 30/11/2008");
+  assert.match(porData.resposta, /PLAM SAÚDE\*\* para 2 pessoas \(36, 18 anos\)/);
+  // Só a data com "idade": responde a idade de hoje, sem corrigir "idade" nem procurar cotações.
+  const idade = await perguntar(admin, "idade 02/09/1983");
+  assert.match(idade.resposta, /^Nascido em \*\*02\/09\/1983\*\*: \*\*43 anos\*\* hoje, faixa etária \*\*39 a 43\*\*\. Faz 44 em 02\/09\/2027\.$/);
+  const duas = await perguntar(admin, "quantos anos tem quem nasceu em 15/12/2010 e 31/02/2000?");
+  assert.match(duas.resposta, /15 anos\*\* hoje, faixa etária \*\*0 a 18\*\*\. Faz 16 em 15\/12\/2026[\s\S]*31\/02\/2000\*\*: essa data não existe/);
   // A quantidade de pessoas não entra como idade (antes, "2 pessoas" virava alguém de 2 anos).
   const contadas = await perguntar(admin, "quanto custa plam saúde para 2 pessoas de 20 e 25");
   assert.match(contadas.resposta, /PLAM SAÚDE\*\* para 2 pessoas \(20, 25 anos\)/);
@@ -168,6 +176,9 @@ test("resposta com dados termina com o caminho na tela em uma linha, e \"como ve
   assert.match(comoVejo.resposta, /^Para ver no sistema:\n\n1\. Abra \*\*Histórico\*\*/);
   assert.match(comoVejo.resposta, /card \*\*Em Negociação\*\*/);
   assert.match((await perguntar(admin, "onde vejo os contratos com contato pendente?")).resposta, /Contratos Vendidos[\s\S]*card \*\*Entrar em contato\*\*/);
+  // A tela de planos se chama Tabelas de Valores; o nome antigo continua levando para ela.
+  assert.match((await perguntar(admin, "onde vejo as tabelas de valores?")).resposta, /^Para ver no sistema:\n\n1\. Abra \*\*Tabelas de Valores\*\* no menu/);
+  assert.match((await perguntar(admin, "onde vejo planos e valores?")).resposta, /Abra \*\*Tabelas de Valores\*\* no menu/);
   assert.match((await perguntar(admin, "como vejo?")).resposta, /^Ver o quê\?/); // conversa nova, sem assunto
   // "plano que foi vendido" é contrato, não o cadastro de planos; e a dica de perguntar pelo nome funciona.
   const ativacao = await perguntar(admin, "como saber a data de ativação de um plano q foi vendido");
@@ -264,7 +275,7 @@ test("permissões: sem a tela, o assistente não mostra os dados; só com Altera
   const semContratos = await criarUsuario("bia", { contratos: "nenhum" });
   assert.match((await perguntar(semContratos, "meus contratos")).resposta, /não tem acesso à tela \*\*Contratos Vendidos\*\*/);
   const semPlanos = await criarUsuario("caio", { cotacao: "nenhum", planos: "nenhum", documentos: "nenhum", contratos: "nenhum", financeiro: "nenhum" });
-  assert.match((await perguntar(semPlanos, "planos da Amil")).resposta, /não tem acesso à tela \*\*Planos e Valores\*\*/);
+  assert.match((await perguntar(semPlanos, "planos da Amil")).resposta, /não tem acesso à tela \*\*Tabelas de Valores\*\*/);
   const soConsulta = await criarUsuario("eva", { assistente: "ver" });
   await pedir(soConsulta, "/api/cotacoes", "POST", cotacao());
   assert.match((await perguntar(soConsulta, "coloca a cotação da Maria em negociação")).resposta, /não tem permissão para o assistente fazer alterações/);
@@ -316,7 +327,7 @@ test("filtros das listas: plano citado, sem e-mail, IOF, vendas do mês e preço
   const iof = await perguntar(admin, "quais planos tem IOF?");
   assert.match(iof.resposta, /84 planos/);
   const uberaba = await perguntar(admin, "planos vendidos em Uberaba");
-  assert.equal(uberaba.itens.find((i) => i.tipo === "consulta").texto, "Planos e Valores");
+  assert.equal(uberaba.itens.find((i) => i.tipo === "consulta").texto, "Tabelas de Valores");
   const operadora = await perguntar(admin, "preço do amil");
   assert.match(operadora.resposta, /^Qual plano da Amil\?/);
 });
@@ -449,7 +460,7 @@ test("perguntas reais: planos vendidos são contratos, sim ou não, períodos, a
   // Lista de planos objetiva: o resumo por operadora, ou os nomes da operadora citada. "Vendidos em" uma cidade é o cadastro.
   const cidade = await perguntar(admin, "planos vendidos em uberlandia");
   assert.match(cidade.resposta, /^\*\*\d+ planos ativos\*\*, de \d+ operadoras:\n\n\| Operadora \| PF \| CNPJ \|/);
-  assert.equal(cidade.itens[1].texto, "Planos e Valores");
+  assert.equal(cidade.itens[1].texto, "Tabelas de Valores");
   assert.match((await perguntar(admin, "planos da amil")).resposta, /^\*\*\d+ planos ativos\*\* da Amil:\n\n\*\*Pessoa física \(\d+\)\*\*: AMIL /);
 });
 

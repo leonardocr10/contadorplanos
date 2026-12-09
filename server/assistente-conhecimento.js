@@ -37,7 +37,7 @@ Preencha os dois em Nova Cotação e as faixas destravam na hora.`,
 
 1. **Cidade**: o plano só aparece nas cidades da área de comercialização dele.
 2. **Tipo**: confira se escolheu **Pessoa física** ou **CNPJ** certo. Cada plano é de um tipo só.
-3. **Cadastro do plano**: em **Planos e Valores**, abra o plano e veja se a cidade está na **Área de comercialização**.`,
+3. **Cadastro do plano**: em **Tabelas de Valores**, abra o plano e veja se a cidade está na **Área de comercialização**.`,
   },
   {
     id: "aceite-nao-aparece",
@@ -251,7 +251,7 @@ O link é importante: é por ele que o cliente aceita o plano e envia os documen
     resposta: `Administradora e entidade valem só para planos de **pessoa física por adesão**:
 
 - **Na cotação**: ao marcar o plano, abre uma janela para escolher a administradora e a entidade do titular. A escolha define o preço; para mudar, use **Trocar** no plano.
-- **No cadastro** (Planos e Valores): informe a administradora e as entidades, uma por linha. Outra tabela de preço vira outro plano com o mesmo nome; na cotação, os dois viram um cartão só.
+- **No cadastro** (Tabelas de Valores): informe a administradora e as entidades, uma por linha. Outra tabela de preço vira outro plano com o mesmo nome; na cotação, os dois viram um cartão só.
 
 Essa escolha não aparece na mensagem nem no link da proposta.`,
   },
@@ -263,7 +263,7 @@ Essa escolha não aparece na mensagem nem no link da proposta.`,
     fracos: [/preco|valor|plano/],
     resposta: `Para atualizar os preços de um plano:
 
-1. Em **Planos e Valores**, clique em **Editar** no plano.
+1. Em **Tabelas de Valores**, clique em **Editar** no plano.
 2. No Excel, copie as **10 linhas** (faixa, enfermaria, apartamento), como "0 a 18 anos 173,03 271,74".
 3. Cole em **Colar da planilha**: os valores entram nas faixas.
 4. Salve.
@@ -274,7 +274,7 @@ Os novos preços valem para as próximas cotações; as já enviadas não mudam.
     id: "area-comercializacao",
     fortes: [/area de comercializa|cidades? do plano|(plano|aparecer) em (outra|mais uma|qual) cidade|incluir (uma )?cidade/],
     fracos: [/cidade|plano/],
-    resposta: `A **área de comercialização** diz em que cidades o plano aparece na cotação. Fica no editor do plano, em **Planos e Valores**.
+    resposta: `A **área de comercialização** diz em que cidades o plano aparece na cotação. Fica no editor do plano, em **Tabelas de Valores**.
 
 Escreva uma linha por estado:
 
@@ -287,7 +287,7 @@ Com isso, o plano aparece só para essas quatro cidades.`,
     id: "cadastrar-plano",
     fortes: [/(cadastr|cri|inclu|adicion|incluo|crio|subir|sobe|novo)\w* (um |o |novo )?plano|novo plano|editar (um |o )?plano|excluir (um |o )?plano/],
     fracos: [/plano|tabela/],
-    resposta: `Os planos ficam em **Planos e Valores** (precisa de acesso de edição):
+    resposta: `Os planos ficam em **Tabelas de Valores** (precisa de acesso de edição):
 
 1. Clique em **Novo plano** (ou em **Editar**, num plano que já existe).
 2. Preencha nome, subtítulo, tipo (PF ou CNPJ), taxa associativa, mínimo de vidas e ordem na lista.
@@ -635,7 +635,7 @@ No cotador, a fidelidade fica no cadastro do plano (**12 meses**, o padrão, ou 
     id: "termo-taxa",
     fortes: [/taxa associativa|taxa (de|da) adesao/],
     fracos: [],
-    resposta: `A **taxa associativa** é cobrada pela entidade/administradora nos planos por adesão. Ela é somada à mensalidade e aparece na cotação e na proposta. O valor fica no cadastro do plano, em Planos e Valores.`,
+    resposta: `A **taxa associativa** é cobrada pela entidade/administradora nos planos por adesão. Ela é somada à mensalidade e aparece na cotação e na proposta. O valor fica no cadastro do plano, em Tabelas de Valores.`,
   },
 ];
 

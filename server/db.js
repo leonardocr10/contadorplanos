@@ -1107,7 +1107,7 @@ export class Banco {
   }
 
   /* ---------- mensagens prontas ---------- */
-  // Os grupos (CNPJ: a operadora; adesão: cada plano), na ordem de Planos e valores, com os seus planos, a mensagem do login
+  // Os grupos (CNPJ: a operadora; adesão: cada plano), na ordem de Tabelas de valores, com os seus planos, a mensagem do login
   // (vazia se não tiver) e a padrão do administrador (usuario_id vazio), que vale para quem não escreveu a sua.
   // Para o administrador, as duas são a mesma. Grupo sem nenhum plano some da lista.
   mensagensProntas(usuarioId = "") {
@@ -1159,7 +1159,7 @@ export class Banco {
   /* Documentos por cartão: cada documento fica ligado aos planos do cartão (como na Nova cotação, ex.: UNIMED,
      AMIL PRATA MG I). O cartão pede os documentos ligados a qualquer plano dele, então uma opção nova do
      cartão já entra pedindo os mesmos documentos. */
-  // Só id, nome e tipo, na ordem de Planos e valores: o cartão sai do nome, sem ler o plano inteiro.
+  // Só id, nome e tipo, na ordem de Tabelas de valores: o cartão sai do nome, sem ler o plano inteiro.
   planosResumidos() {
     return this.db.prepare("SELECT id, nome, categoria FROM planos ORDER BY ordem, nome").all();
   }

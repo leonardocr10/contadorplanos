@@ -16,6 +16,7 @@ fidelidade compulsoria administradora entidade entidades comparativo proposta pr
 mostrar mostra listar lista quanto custa calcular beneficios excluir idades anos hoje ontem este esse
 deste desse neste nesse mes ano vendas venda contatos telefone email ativacoes coloca marca troca corrige
 cotacoes vidas pessoa fisica cnpj empresa taxa associativa iof cancelar confirmar
+idade nascimento nasceu nascido nascida aniversario
 fazer ajuda ajude explica explique sistema vendi vendeu vendemos ativar ativa ativou amanha pendencias
 `.trim().split(/\s+/);
 

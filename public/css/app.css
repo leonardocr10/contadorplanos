@@ -232,7 +232,7 @@ input[type=date]{padding-block:9px;cursor:pointer}
 .filtro-planos{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,240px) auto;gap:8px;align-items:stretch}
 .filtro-planos[hidden]{display:none}
 .busca-plano{position:relative}
-/* A busca segue o campo padrão do sistema (o de Planos e valores); o filtro de operadora fica da mesma altura. */
+/* A busca segue o campo padrão do sistema (o de Tabelas de valores); o filtro de operadora fica da mesma altura. */
 .filtro-planos .fs-botao{min-height:0;height:100%}
 #contagem-planos{white-space:nowrap;font-size:12.5px}
 @media (max-width:640px){.filtro-planos{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.busca-plano{grid-column:1/-1}}
@@ -442,7 +442,7 @@ html:has(.visor[open]){overflow:hidden}
 .cat{display:flex;flex-direction:column;gap:8px}
 .catrow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
 .catrow .t{min-width:0}
-/* Planos e valores: a lista à esquerda e as informações do plano selecionado à direita. */
+/* Tabelas de valores: a lista à esquerda e as informações do plano selecionado à direita. */
 .cat-mestre{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:16px;align-items:start}
 .cat-lista{gap:6px}
 .cat-qtd{margin-left:4px;padding:1px 7px;border-radius:999px;background:var(--line);color:var(--muted);font-size:12px}
@@ -488,6 +488,30 @@ html:has(.visor[open]){overflow:hidden}
 .fx .ctr{display:flex;align-items:center;gap:6px}
 .fx .ctr b{min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
 .fx .iconbtn{width:30px;height:30px;font-size:16px}
+/* Data de nascimento na Nova Cotação: um campo na frente do título; a seta põe a pessoa na faixa da idade. */
+.nasc-cabeca{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-width:0}
+.nasc{display:flex;align-items:center;gap:6px;margin:-4px 0}
+.nasc[aria-disabled="true"]{opacity:.5}
+.nasc-data{position:relative;flex:none;display:flex;align-items:center;height:26px;border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.nasc-data:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.nasc[data-estado="ok"] .nasc-data{border-color:var(--accent)}
+.nasc[data-estado="erro"] .nasc-data{border-color:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
+.nasc-data .nasc-texto{flex:none;width:96px;min-width:0;min-height:0;height:100%;border:0;border-radius:0;box-shadow:none;padding:0 2px 0 8px;background:transparent;color:var(--ink);font:600 12px var(--body);font-variant-numeric:tabular-nums}
+.nasc-texto:focus-visible{outline:none}
+.nasc-cal{padding:0;line-height:0;width:24px;height:100%;border:0;border-left:1px solid var(--line);background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+.nasc-cal svg{width:13px;height:13px}
+.nasc-cal:hover:not(:disabled){color:var(--accent);background:var(--accent-soft)}
+.nasc-cal:disabled{cursor:not-allowed}
+.nasc-picker{position:absolute;right:0;bottom:0;width:24px;height:100%;opacity:0;pointer-events:none;border:0;padding:0}
+.nasc-idade{font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap}
+.nasc-idade:empty{display:none}
+.nasc[data-estado="erro"] .nasc-idade{color:var(--danger)}
+.nasc-enviar{flex:none;width:26px;height:26px;padding:0;line-height:0;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer;transition:opacity .15s,transform .15s}
+.nasc-enviar:hover:not(:disabled){transform:translateY(1px)}
+.nasc-enviar svg{display:block;flex:none}
+.nasc-enviar:disabled{background:var(--bg);border-color:var(--line);color:var(--muted);cursor:not-allowed}
+.nasc-enviar:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fx.fx-alvo{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .ftab{width:100%;border-collapse:collapse;font-size:14px}
 .ftab th{text-align:left;font-size:12px;color:var(--muted);font-weight:700;padding:4px 6px}
 .ftab td{padding:3px 6px}
