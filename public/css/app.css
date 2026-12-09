@@ -484,6 +484,8 @@ html:has(.visor[open]){overflow:hidden}
 .catrow span{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .pill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--pine);margin-right:6px;vertical-align:1px}
 .pill.off{background:var(--danger-soft);color:var(--danger)}
+/* Nas listas, ".catrow span" deixa o texto cinza; os selos mantêm a cor deles em todos os temas. */
+.catrow .pill{color:var(--pine)}.catrow .pill.off{color:var(--danger)}.catrow .pill.st-ok{color:var(--accent-ink)}
 .status{padding:14px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:14px}
 .faixas{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px}
 .fx{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
