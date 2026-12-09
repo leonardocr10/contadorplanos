@@ -375,3 +375,39 @@ test("sem a Evolution configurada, a lista é montada mas o WhatsApp avisa que f
   const conectar = await fetch(base + "/api/resgate/whatsapp/conectar", { method: "POST" });
   assert.equal(conectar.status, 400);
 });
+
+test("desconectar: se a Evolution recusar o logout (erro 500), a conexão é apagada; sem saída, o erro traz o motivo", async () => {
+  const montar = (respostas) => {
+    const pedidos = [];
+    const buscar = async (url, opcoes) => {
+      const rota = `${opcoes.method} ${url.replace("http://evo:8080", "")}`;
+      pedidos.push(rota);
+      const [status, corpo] = respostas[rota] ?? [500, {}];
+      return new Response(JSON.stringify(corpo), { status });
+    };
+    return { pedidos, evo: criarEvolution({ EVOLUTION_URL: "http://evo:8080", EVOLUTION_API_KEY: "chave-de-teste" }, buscar) };
+  };
+  // Logout normal: só ele.
+  let { pedidos, evo } = montar({ "DELETE /instance/logout/cotador-u1": [200, { status: "SUCCESS" }] });
+  await evo.desconectar("cotador-u1");
+  assert.deepEqual(pedidos, ["DELETE /instance/logout/cotador-u1"]);
+  // Logout com erro 500: apaga a conexão.
+  ({ pedidos, evo } = montar({
+    "DELETE /instance/logout/cotador-u1": [500, { response: { message: ["Connection Closed"] } }],
+    "DELETE /instance/delete/cotador-u1": [200, { status: "SUCCESS" }],
+  }));
+  await evo.desconectar("cotador-u1");
+  assert.deepEqual(pedidos, ["DELETE /instance/logout/cotador-u1", "DELETE /instance/delete/cotador-u1"]);
+  // As duas falham, mas o número já está desconectado: deu certo.
+  ({ pedidos, evo } = montar({
+    "DELETE /instance/logout/cotador-u1": [500, {}],
+    "GET /instance/connectionState/cotador-u1": [200, { instance: { state: "close" } }],
+  }));
+  await evo.desconectar("cotador-u1");
+  // Continua conectado: o erro mostra o motivo da Evolution.
+  ({ evo } = montar({
+    "DELETE /instance/logout/cotador-u1": [500, { response: { message: ["Connection Closed"] } }],
+    "GET /instance/connectionState/cotador-u1": [200, { instance: { state: "open" } }],
+  }));
+  await assert.rejects(evo.desconectar("cotador-u1"), { message: "O serviço de WhatsApp recusou o pedido (erro 500: Connection Closed)." });
+});

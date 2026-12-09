@@ -75,7 +75,18 @@ export function criarEvolution(env, buscar = fetch) {
     }
     return { ok: r.ok, status: r.status, dados: await r.json().catch(() => null) };
   };
-  const falha = (r) => new ErroWhatsApp(`O serviço de WhatsApp recusou o pedido (erro ${r.status}).`);
+  // O motivo que a Evolution der (ex.: "Connection Closed") vai junto, para saber o que aconteceu.
+  const motivo = (r) => {
+    const m = r.dados?.response?.message ?? r.dados?.message ?? r.dados?.error ?? "";
+    const texto = (Array.isArray(m) ? m.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join("; ") : typeof m === "string" ? m : JSON.stringify(m)).trim();
+    return texto ? `: ${texto.slice(0, 150)}` : "";
+  };
+  const falha = (r) => new ErroWhatsApp(`O serviço de WhatsApp recusou o pedido (erro ${r.status}${motivo(r)}).`);
+  const estadoDe = async (instancia) => {
+    const r = await pedir("GET", `/instance/connectionState/${instancia}`);
+    if (r.status === 404) return "inexistente";
+    return r.ok ? r.dados?.instance?.state ?? r.dados?.state ?? "close" : null;
+  };
   return {
     // "open" = conectado; "close" ou "connecting" = desconectado; "inexistente" = o vendedor nunca conectou.
     async estado(instancia) {
@@ -102,9 +113,16 @@ export function criarEvolution(env, buscar = fetch) {
       if (!r.ok) throw falha(r);
       return { qr: r.dados?.base64 ?? "", codigo: r.dados?.pairingCode ?? "" };
     },
+    // Algumas versões da Evolution respondem erro 500 no logout (a sessão fica presa). Aí a conexão do vendedor é
+    // apagada, o que também desconecta; para conectar de novo, conectar() cria outra com um QR Code novo.
     async desconectar(instancia) {
       const r = await pedir("DELETE", `/instance/logout/${instancia}`);
-      if (!r.ok && r.status !== 404 && r.status !== 400) throw falha(r);
+      if (r.ok || r.status === 404 || r.status === 400) return;
+      const apagar = await pedir("DELETE", `/instance/delete/${instancia}`);
+      if (apagar.ok || apagar.status === 404) return;
+      // Se mesmo assim o número já não está conectado, o pedido deu certo.
+      if (["close", "inexistente"].includes(await estadoDe(instancia))) return;
+      throw falha(r);
     },
     async enviarTexto(instancia, numero, texto) {
       const r = await pedir("POST", `/message/sendText/${instancia}`, { number: numero, text: texto });
