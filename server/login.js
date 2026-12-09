@@ -120,6 +120,7 @@ function casca(titulo, corpo) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(titulo)}</title>
+<link rel="icon" type="image/png" href="${ICONE}">
 <style>
 @font-face{font-family:Figtree;font-weight:300 900;font-display:swap;src:url(/fonts/figtree-latin-wght-normal.woff2) format("woff2")}
 *{box-sizing:border-box}

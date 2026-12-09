@@ -12,6 +12,7 @@ import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js"
 import { criarLogin } from "./login.js";
 import { cacheDoArquivo, cacheDoEnvio, naoGuardar } from "./cache.js";
 import { comprimir } from "./compressao.js";
+import { criarVersaoDosArquivos } from "./versao-arquivos.js";
 import { conferirSenha, gerarHashSemTravar } from "./senhas.js";
 import { criarEnviadorDeEmail } from "./email.js";
 import {
@@ -1264,6 +1265,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.use("/api", (_req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
 
   app.use("/uploads", express.static(pastaUploads, { fallthrough: false, setHeaders: cacheDoEnvio() }));
+  // Scripts e estilo com a versão no endereço: guardados de vez pelo navegador (ver versao-arquivos.js).
+  app.use(criarVersaoDosArquivos(pastaPublica));
   app.use(express.static(pastaPublica, { setHeaders: cacheDoArquivo }));
 
   // eslint-disable-next-line no-unused-vars
