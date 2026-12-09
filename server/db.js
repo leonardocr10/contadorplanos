@@ -652,6 +652,12 @@ const MIGRACOES = [
   // com o índice, a busca deixa de ler as tabelas inteiras.
   `CREATE INDEX IF NOT EXISTS idx_cotacoes_contrato ON cotacoes (contrato_id);
    CREATE INDEX IF NOT EXISTS idx_propostas_contrato ON propostas (contrato_id);`,
+  // Conexão de WhatsApp (Evolution) de cada login: quando a Evolution trava numa conexão, o cotador passa a usar outra
+  // (versão seguinte), e o vendedor conecta de novo pelo QR Code.
+  `CREATE TABLE IF NOT EXISTS whatsapp_conexoes (
+     usuario_id TEXT PRIMARY KEY,
+     versao INTEGER NOT NULL DEFAULT 0
+   );`,
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -1419,6 +1425,15 @@ export class Banco {
     this.db.prepare("UPDATE resgates SET status = ?, enviado_em = ?, tentativas = ?, erro = ?, mensagem = ? WHERE id = ?")
       .run(status, enviadoEm, tentativas ?? atual.tentativas, erro, mensagem ?? atual.mensagem, id);
     return this.obterResgate(id);
+  }
+
+  versaoWhatsApp(usuarioId) {
+    return this.db.prepare("SELECT versao FROM whatsapp_conexoes WHERE usuario_id = ?").get(String(usuarioId ?? ""))?.versao ?? 0;
+  }
+
+  novaVersaoWhatsApp(usuarioId) {
+    this.db.prepare("INSERT INTO whatsapp_conexoes (usuario_id, versao) VALUES (?, 1) ON CONFLICT (usuario_id) DO UPDATE SET versao = versao + 1").run(String(usuarioId ?? ""));
+    return this.versaoWhatsApp(usuarioId);
   }
 
   lerConfigResgate(usuarioId) {

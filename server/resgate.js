@@ -50,7 +50,9 @@ export function horaDeEnviar(data) {
 }
 
 // Nome da conexão de cada vendedor na Evolution API.
-export const instanciaDe = (usuarioId) => `cotador-${String(usuarioId || "local").replace(/[^\w-]/g, "")}`;
+export const instanciaDe = (usuarioId, versao = 0) => `cotador-${String(usuarioId || "local").replace(/[^\w-]/g, "")}${versao > 0 ? `-${versao}` : ""}`;
+// O nome da conexão de agora do login (muda quando a Evolution trava na anterior).
+export const instanciaDoLogin = (banco, usuarioId) => instanciaDe(usuarioId, banco.versaoWhatsApp?.(usuarioId) ?? 0);
 // A Evolution quer o número com o código do país.
 export const numeroComPais = (fone) => (fone.length <= 11 ? "55" + fone : fone);
 
@@ -109,12 +111,17 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
   return {
     // "open" = conectado; "close" ou "connecting" = desconectado; "inexistente" = o vendedor nunca conectou.
     // conferir: além do que a Evolution diz, confere a ligação (só na tela, para não perguntar ao WhatsApp a cada minuto).
+    // travada: true quando nem o reinício destrava (a Evolution segue dizendo "open" com a ligação caída): essa
+    // conexão não serve mais, e quem chamou passa a usar outra.
     async estado(instancia, { conferir = false } = {}) {
       const r = await pedir("GET", `/instance/connectionState/${instancia}`);
       if (r.status === 404) return { estado: "inexistente", numero: "" };
       if (!r.ok) throw falha(r);
       let estado = r.dados?.instance?.state ?? r.dados?.state ?? "close";
-      if (estado === "open" && conferir && !(await ligacaoViva(instancia))) estado = (await reiniciar(instancia)) ?? "close";
+      if (estado === "open" && conferir && !(await ligacaoViva(instancia))) {
+        estado = (await reiniciar(instancia)) ?? "close";
+        if (estado === "open" && !(await ligacaoViva(instancia))) return { estado: "close", numero: "", travada: true };
+      }
       let numero = "";
       if (estado === "open") {
         const i = await pedir("GET", `/instance/fetchInstances?instanceName=${encodeURIComponent(instancia)}`);
@@ -136,7 +143,8 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
     },
     // Com a ligação caída, o logout falha com "Connection Closed" (a remoção também, porque faz logout antes): depois
     // do reinício, sem o aparelho o número já está desconectado; se reconectar, o logout volta a funcionar.
-    // Último recurso: apagar a conexão (conectar() cria outra com um QR Code novo).
+    // Depois, apagar a conexão (conectar() cria outra com um QR Code novo). Se a Evolution travou de vez nela (tudo
+    // falha com "Connection Closed"), devolve { travada: true }: quem chamou passa a usar outra conexão.
     async desconectar(instancia) {
       const sair = () => pedir("DELETE", `/instance/logout/${instancia}`);
       const saiu = (x) => x.ok || x.status === 404 || x.status === 400;
@@ -144,12 +152,14 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
       if (saiu(r)) return;
       const depois = await reiniciar(instancia);
       if (depois === "close" || depois === "inexistente") return;
-      if (saiu(await sair())) return;
+      const r2 = await sair();
+      if (saiu(r2)) return;
       const apagar = await pedir("DELETE", `/instance/delete/${instancia}`);
       if (apagar.ok || apagar.status === 404) return;
       // Se mesmo assim o número já não está conectado, o pedido deu certo.
       const estado = await estadoDe(instancia);
       if (estado && estado !== "open") return;
+      if ([r, r2, apagar].some(ligacaoCaiu)) return { travada: true };
       throw falha(r);
     },
     async enviarTexto(instancia, numero, texto) {
@@ -186,7 +196,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     const texto = montarMensagem(cfg.mensagem, { cliente: r.cliente, plano: r.plano, corretor: usuario.nome || usuario.login, empresa: usuario.empresa });
     let res;
     try {
-      res = await evolution.enviarTexto(instanciaDe(usuario.id), numeroComPais(r.fone), texto);
+      res = await evolution.enviarTexto(instanciaDoLogin(banco, usuario.id), numeroComPais(r.fone), texto);
     } catch (e) {
       res = { ok: false, erro: e.message };
     }
@@ -212,7 +222,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
         if (!r || banco.contarResgatesEnviados(u.id, new Date(agora.getTime() - DIA).toISOString()) >= cfg.limite) continue;
         let estado;
         try {
-          ({ estado } = await evolution.estado(instanciaDe(u.id)));
+          ({ estado } = await evolution.estado(instanciaDoLogin(banco, u.id)));
         } catch {
           continue;
         }

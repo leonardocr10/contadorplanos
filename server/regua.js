@@ -3,7 +3,7 @@
 // servidor (SMTP do .env). Só em horário comercial, uma vez por mês, etapa e canal; cada envio entra no registro.
 import { normFone } from "../public/js/calculo.js";
 import { ETAPAS_DA_REGUA, assuntoDoLembrete, etapaDoLembrete, hojeLocal, mensagemDoLembrete, nomeDaCompetencia } from "../public/js/mensalidade.js";
-import { horaDeEnviar, instanciaDe, numeroComPais } from "./resgate.js";
+import { horaDeEnviar, instanciaDoLogin, numeroComPais } from "./resgate.js";
 
 // Pausa entre duas mensagens de WhatsApp, para o número não parecer robô.
 const PAUSA_WHATSAPP = 20_000;
@@ -16,7 +16,7 @@ export function criarRegua({ banco, evolution = null, enviarEmail = null, relogi
   async function enviarPorCanal(canal, m, etapa, texto) {
     const c = m.corretor;
     if (canal === "whatsapp") {
-      const r = await evolution.enviarTexto(instanciaDe(banco.lerRegua().whatsappDe), numeroComPais(normFone(c.fone)), texto);
+      const r = await evolution.enviarTexto(instanciaDoLogin(banco, banco.lerRegua().whatsappDe), numeroComPais(normFone(c.fone)), texto);
       if (r.ok) return { ok: true };
       // Número sem WhatsApp não adianta tentar de novo.
       return { ok: false, definitivo: !!r.semWhatsApp, erro: r.erro };
@@ -36,7 +36,7 @@ export function criarRegua({ banco, evolution = null, enviarEmail = null, relogi
       let whatsappPronto = false;
       if (regua.whatsapp && evolution) {
         try {
-          whatsappPronto = (await evolution.estado(instanciaDe(regua.whatsappDe))).estado === "open";
+          whatsappPronto = (await evolution.estado(instanciaDoLogin(banco, regua.whatsappDe))).estado === "open";
         } catch {
           whatsappPronto = false;
         }

@@ -16,7 +16,7 @@ import { conferirSenha, gerarHashSemTravar } from "./senhas.js";
 import { criarEnviadorDeEmail } from "./email.js";
 import {
   DIAS_RESGATE_MAX, DIAS_RESGATE_MIN, ErroWhatsApp, HORARIO, INTERVALO_RESGATE_MAX, INTERVALO_RESGATE_MIN, LIMITE_RESGATE_MAX, LIMITE_RESGATE_MIN,
-  MENSAGEM_PADRAO, criarResgate, instanciaDe,
+  MENSAGEM_PADRAO, criarResgate, instanciaDoLogin,
 } from "./resgate.js";
 import { NIVEIS, TELAS, TELAS_COM_PLANOS, atende, nivelPadrao } from "./permissoes.js";
 import { CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, SEGMENTOS } from "../public/js/comissao.js";
@@ -533,16 +533,25 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.get("/api/resgate/whatsapp", exige("resgate", "ver"), async (req, res) => {
     if (!resgate.evolution) return res.json({ configurado: false, estado: "inexistente", numero: "" });
-    // Na tela, confere a ligação de verdade: o número desligado pelo celular aparece como desconectado.
-    res.json({ configurado: true, ...(await resgate.evolution.estado(instanciaDe(precisaDeLogin(req)), { conferir: true })) });
+    // Na tela, confere a ligação de verdade: o número desligado pelo celular aparece como desconectado. Se a Evolution
+    // travou nesta conexão, o login passa para uma nova, e o vendedor conecta de novo pelo QR Code.
+    const id = precisaDeLogin(req);
+    const atual = await resgate.evolution.estado(instanciaDoLogin(banco, id), { conferir: true });
+    if (atual.travada) {
+      banco.novaVersaoWhatsApp(id);
+      return res.json({ configurado: true, estado: "inexistente", numero: "" });
+    }
+    res.json({ configurado: true, estado: atual.estado, numero: atual.numero });
   });
 
   app.post("/api/resgate/whatsapp/conectar", exige("resgate", "editar"), async (req, res) => {
-    res.json(await whatsappDoServidor().conectar(instanciaDe(precisaDeLogin(req))));
+    res.json(await whatsappDoServidor().conectar(instanciaDoLogin(banco, precisaDeLogin(req))));
   });
 
   app.post("/api/resgate/whatsapp/desconectar", exige("resgate", "editar"), async (req, res) => {
-    await whatsappDoServidor().desconectar(instanciaDe(precisaDeLogin(req)));
+    const id = precisaDeLogin(req);
+    const { travada } = (await whatsappDoServidor().desconectar(instanciaDoLogin(banco, id))) ?? {};
+    if (travada) banco.novaVersaoWhatsApp(id);
     res.json({ ok: true });
   });
 
@@ -1078,7 +1087,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
       if (!resgate.evolution) throw new ErroEntrada("O envio automático pelo WhatsApp ainda não foi configurado no servidor (Evolution API).");
       // Sai pelo WhatsApp de quem liga a régua; ele precisa estar conectado na tela Resgate.
       whatsappDe = req.usuario?.id ?? "";
-      const { estado } = await resgate.evolution.estado(instanciaDe(whatsappDe));
+      const { estado } = await resgate.evolution.estado(instanciaDoLogin(banco, whatsappDe));
       if (estado !== "open") throw new ErroEntrada("Conecte o seu WhatsApp na tela Resgate antes de ligar os lembretes pelo WhatsApp.");
     }
     if (email && !enviarEmail) throw new ErroEntrada("O envio de e-mail ainda não foi configurado no servidor (SMTP no arquivo .env).");

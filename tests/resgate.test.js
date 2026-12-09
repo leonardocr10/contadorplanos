@@ -359,6 +359,16 @@ test("pela API, cada login vê só o próprio resgate, ajusta a mensagem e conec
   assert.deepEqual((await pedir(corretor, "/api/resgate/whatsapp")).corpo, { configurado: true, estado: "close", numero: "5534999990000" });
   assert.equal((await pedir(corretor, "/api/resgate/whatsapp/conectar", "POST")).corpo.qr, `data:image/png;base64,QR-${instanciaDe(idCorretor)}`);
   assert.equal((await pedir(corretor, "/api/resgate/whatsapp/desconectar", "POST")).status, 200);
+  assert.equal(banco.versaoWhatsApp(idCorretor), 0);
+  // A Evolution travou na conexão: o login passa para uma nova, e o QR Code seguinte é dela.
+  evolution.desconectar = async () => ({ travada: true });
+  assert.equal((await pedir(corretor, "/api/resgate/whatsapp/desconectar", "POST")).status, 200);
+  assert.equal((await pedir(corretor, "/api/resgate/whatsapp/conectar", "POST")).corpo.qr, `data:image/png;base64,QR-${instanciaDe(idCorretor, 1)}`);
+  // Na tela, a conferência também troca a conexão travada, e ela aparece como nunca conectada.
+  evolution.estado = async () => ({ estado: "close", numero: "", travada: true });
+  assert.deepEqual((await pedir(corretor, "/api/resgate/whatsapp")).corpo, { configurado: true, estado: "inexistente", numero: "" });
+  assert.equal(banco.versaoWhatsApp(idCorretor), 2);
+  assert.equal(instanciaDe(idCorretor, 2), `${instanciaDe(idCorretor)}-2`);
   assert.equal((await pedir("", "/api/resgate")).status === 200, false);
 });
 
@@ -412,13 +422,19 @@ test("desconectar: com a ligação caída (Connection Closed), reinicia a conex�
   }));
   await evo.desconectar("cotador-u1");
   assert.equal(pedidos.at(-1), "DELETE /instance/logout/cotador-u1");
-  // Continua dizendo "open" e nada funciona: o erro mostra o motivo da Evolution.
+  // Continua dizendo "open" e tudo falha com "Connection Closed": a Evolution travou nesta conexão.
   ({ evo } = montar({
     "DELETE /instance/logout/cotador-u1": [caiu],
     "DELETE /instance/delete/cotador-u1": [[400, { response: { message: ["Error: Connection Closed"] } }]],
     "GET /instance/connectionState/cotador-u1": [estado("open")],
   }));
-  await assert.rejects(evo.desconectar("cotador-u1"), { message: "O serviço de WhatsApp recusou o pedido (erro 500: Error: Connection Closed)." });
+  assert.deepEqual(await evo.desconectar("cotador-u1"), { travada: true });
+  // Outro erro qualquer: aparece com o motivo da Evolution.
+  ({ evo } = montar({
+    "DELETE /instance/logout/cotador-u1": [[500, { response: { message: ["Error: algo deu errado"] } }]],
+    "GET /instance/connectionState/cotador-u1": [estado("open")],
+  }));
+  await assert.rejects(evo.desconectar("cotador-u1"), { message: "O serviço de WhatsApp recusou o pedido (erro 500: Error: algo deu errado)." });
 });
 
 test("na tela, a ligação é conferida: número desligado pelo celular aparece desconectado; envio com a ligação caída reinicia", async () => {
@@ -444,6 +460,13 @@ test("na tela, a ligação é conferida: número desligado pelo celular aparece 
   });
   assert.deepEqual(await evo.estado("cotador-u1", { conferir: true }), { estado: "close", numero: "" });
   assert.ok(pedidos.includes("POST /instance/restart/cotador-u1"));
+  // Nem o reinício destrava: segue "open" com a ligação caída.
+  ({ evo } = montar({
+    "GET /instance/connectionState/cotador-u1": [estado("open")],
+    "POST /chat/whatsappNumbers/cotador-u1": [caiu],
+    "POST /instance/restart/cotador-u1": [[200, {}]],
+  }));
+  assert.deepEqual(await evo.estado("cotador-u1", { conferir: true }), { estado: "close", numero: "", travada: true });
   // Ligação viva: continua conectado, sem reinício.
   ({ pedidos, evo } = montar({
     "GET /instance/connectionState/cotador-u1": [estado("open")],
