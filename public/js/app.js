@@ -13,6 +13,7 @@ import { abrirItem, aplicarPerfil, avatarDoUsuario, carregarUsuarios, iniciarCon
 import { iniciarFiltroSelects } from "./filtro-select.js";
 import { iniciarBorrachas, iniciarOlhosDeSenha } from "./grade.js";
 import { prepararAssistente } from "./assistente.js";
+import { montarManual } from "./manual.js";
 import { carregarMensalidades } from "./mensalidades.js";
 
 iniciarFiltroSelects();
@@ -69,21 +70,8 @@ async function carregarManual() {
     const conteudo = pagina.querySelector("main.manual");
     conteudo.querySelector(".manual-topo .btn")?.remove();
     $("#manual-conteudo").innerHTML = conteudo.innerHTML;
-    // O índice rola até a seção, sem trocar de tela.
-    $("#manual-conteudo").querySelectorAll('a[href^="#"]').forEach((a) => (a.onclick = (e) => {
-      e.preventDefault();
-      document.getElementById(a.getAttribute("href").slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }));
-    // Clicar numa imagem abre em tamanho grande; clicar de novo (ou Esc) fecha.
-    const zoom = document.createElement("dialog");
-    zoom.className = "manual-zoom";
-    zoom.innerHTML = `<img alt="">`;
-    zoom.onclick = () => zoom.close();
-    $("#v-manual").append(zoom);
-    $("#manual-conteudo").querySelectorAll("figure img").forEach((img) => (img.onclick = () => {
-      Object.assign(zoom.querySelector("img"), { src: img.src, alt: img.alt });
-      zoom.showModal();
-    }));
+    // Menu das seções, busca, links internos (sem trocar de tela), progresso e imagens ampliadas: js/manual.js.
+    await montarManual($("#manual-conteudo"));
   } catch {
     manualCarregado = false;
     $("#manual-conteudo").innerHTML = `<p class="status">Não deu para abrir o manual agora. Tente de novo.</p>`;

@@ -3,19 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Manual de uso · Cotador de Planos</title>
+<title>Central de Ajuda · Manual de uso do Cotador de Planos</title>
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/manual.css">
 <script src="js/cor-sistema.js"></script>
-<style>body{padding:0}</style>
+<style>body{padding:0}.pagina-manual{padding:20px clamp(12px,3vw,32px) 0}</style>
 </head>
-<body>
+<body class="pagina-manual">
 <main class="manual">
-  <div class="manual-topo">
-    <h1>Manual de uso do Cotador de Planos</h1>
-    <a class="btn" href="./">← Voltar ao cotador</a>
-  </div>
-  <p class="note">Passo a passo de cada tela, na ordem em que uma venda acontece: da cotação até a comissão. As imagens usam clientes fictícios; clique numa imagem para ampliar.</p>
+  <header class="manual-hero">
+    <div class="manual-topo">
+      <span class="manual-selo">Manual de uso do Cotador de Planos</span>
+      <a class="btn" href="./">← Voltar ao cotador</a>
+    </div>
+    <div class="manual-hero-grade">
+      <div>
+        <h1>Central de Ajuda</h1>
+        <p class="manual-sub">Manual completo de utilização do Cotador de Planos de Saúde</p>
+        <p class="note">Passo a passo de cada tela, na ordem em que uma venda acontece: da cotação até a comissão. As imagens usam clientes fictícios; clique numa imagem para ampliar.</p>
+      </div>
+      <div class="manual-arte" aria-hidden="true">
+        <div class="cartao c1"></div>
+        <div class="cartao c2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M8 12h2l1.5-3 2 6 1.5-3h1"/></svg></div>
+      </div>
+    </div>
+  </header>
 
+  <div class="manual-corpo">
+  <aside class="manual-lado" aria-label="Seções do manual"></aside>
+  <div class="manual-texto">
   <nav class="indice" aria-label="Índice">
     <b>Índice</b>
     <ol>
@@ -31,14 +47,14 @@
     </ol>
   </nav>
 
-  <!-- ===================================================================== -->
+  <section class="cap">
   <h2 id="primeiros-passos">1. Primeiros passos</h2>
   <p>O Cotador monta cotações de planos de saúde, envia a proposta pelo WhatsApp e acompanha a venda até a comissão. Uma venda passa por quatro telas:</p>
   <ol class="passos">
-    <li><b>Nova Cotação</b>: você escolhe os planos e envia ao cliente a mensagem com a imagem ou o link da proposta.</li>
-    <li><b>Aceites</b>: o cliente aceita pelo link, e você pede e recebe os documentos dele.</li>
-    <li><b>Contratos Vendidos</b>: a venda vira contrato, com a data de ativação do plano.</li>
-    <li><b>Financeiro &gt; Comissões</b>: o contrato recebe a regra da corretora, e o sistema calcula quanto e quando você recebe.</li>
+    <li><a href="#nova-cotacao"><b>Nova Cotação</b></a>: você escolhe os planos e envia ao cliente a mensagem com a imagem ou o link da proposta.</li>
+    <li><a href="#aceites"><b>Aceites</b></a>: o cliente aceita pelo link, e você pede e recebe os documentos dele.</li>
+    <li><a href="#contratos"><b>Contratos Vendidos</b></a>: a venda vira contrato, com a data de ativação do plano.</li>
+    <li><a href="#m-comissoes"><b>Financeiro &gt; Comissões</b></a>: o contrato recebe a regra da corretora, e o sistema calcula quanto e quando você recebe.</li>
   </ol>
   <div class="exemplo"><b>Exemplo de uma venda completa.</b> Você cota o PLAMEDH para a Mariana (2 adultos e 1 criança) e envia o link pelo WhatsApp. Ela aceita a proposta pelo link e envia RG, CPF e comprovante de residência pelo celular. Você cadastra o contrato com ativação em 10/11, escolhe a corretora na coluna Regra e a comissão de cada mês aparece em Comissões.</div>
 
@@ -64,7 +80,7 @@
     <li>A faixa vermelha no topo avisa os planos que ativaram e cujo cliente ainda não recebeu o contato. Clique nela para ir aos contratos.</li>
   </ul>
 
-  <h3>Assistente</h3>
+  <h3 id="m-assistente" data-tela="assistente">Assistente</h3>
   <p>O botão redondo no canto de baixo, à direita, abre o <b>Assistente</b>: escreva o que precisa, do seu jeito, e ele responde com os dados do sistema. Ele funciona aqui no cotador, sem enviar nada para fora.</p>
   <ul>
     <li><b>Consultas</b>: "minhas cotações deste mês", "cotações em negociação", "contratos que ativam este mês", "contratos com contato pendente", "tenho planos para ativar em dezembro?", "quem ativa semana que vem?", "aceites sem documentos", "planos da Amil", "planos com IOF". "Planos vendidos" e "planos para ativar" são os contratos; "planos vendidos em Uberaba" é o cadastro de planos. Pergunta de sim ou não começa com <b>Sim</b> ou <b>Não</b>.</li>
@@ -80,7 +96,7 @@
     <li>Toda resposta com dados termina com uma linha <b>Na tela</b>: onde achar a mesma informação no sistema. O botão <b>Como vejo na tela?</b> dá o passo a passo.</li>
     <li>Lista grande vem resumida: "planos" mostra quantos planos cada operadora tem; "planos da Amil" mostra os nomes, separados em pessoa física e CNPJ.</li>
     <li>Tabelas da resposta têm o botão <b>Baixar planilha</b>. As conversas ficam guardadas (ícone do relógio) e podem ser apagadas.</li>
-    <li>O assistente vê só o que o seu login vê. O acesso a ele é liberado em Configurações &gt; Usuários: <b>visualização</b> conversa e consulta; <b>edição</b> também deixa ações prontas para confirmar. Ele não exclui nada e não marca venda: a venda continua pelo botão Vender do Histórico.</li>
+    <li>O assistente vê só o que o seu login vê. O acesso a ele é liberado em Configurações &gt; Usuários: <b>visualização</b> conversa e consulta; <b>edição</b> também deixa ações prontas para confirmar. Ele não exclui nada e não marca venda: a venda continua pelo botão Vender do <a href="#historico">Histórico</a>.</li>
   </ul>
 
   <h3>Perfis e acesso</h3>
@@ -90,8 +106,10 @@
     <li>Cotações, resgate, aceites, contratos, corretoras e comissões são de cada login: cada um vê só os seus, inclusive o administrador. O Resgate tem acesso próprio, liberado na tela de usuários como as outras telas.</li>
   </ul>
 
-  <!-- ===================================================================== -->
-  <h2 id="nova-cotacao">2. Nova Cotação</h2>
+  </section>
+
+  <section class="cap">
+  <h2 id="nova-cotacao" data-tela="cotacao">2. Nova Cotação</h2>
   <p>A cotação é montada numa tela só. Ela vai sozinha para o Histórico assim que tem nome, WhatsApp e ao menos um plano: não existe botão de salvar.</p>
   <figure>
     <img src="img/manual/cotacao.webp" alt="Nova Cotação com o nome e o WhatsApp da cliente preenchidos e a prévia da mensagem à direita" width="1366" height="768" loading="lazy">
@@ -133,11 +151,13 @@
     <li>O item <b>Nova Cotação</b> do menu recomeça do zero.</li>
   </ul>
 
-  <!-- ===================================================================== -->
-  <h2 id="planos-documentos">3. Tabelas de Valores e Documentos</h2>
+  </section>
+
+  <section class="cap">
+  <h2 id="planos-documentos" data-tela="planos documentos">3. Tabelas de Valores e Documentos</h2>
   <p>Essas duas telas guardam o que vai na proposta: os preços e as regras de cada plano e os documentos pedidos ao cliente. Quem não tem acesso de edição só consulta.</p>
 
-  <h3>Tabelas de Valores</h3>
+  <h3 id="m-tabelas-de-valores" data-tela="planos">Tabelas de Valores</h3>
   <p>A lista mostra os planos por tipo (Pessoa física ou CNPJ). Clique num plano para ver as informações dele, ou em <b>Editar</b> para mudar.</p>
   <figure>
     <img src="img/manual/plano-editor.webp" alt="Editor do plano PLAMEDH com a tabela de preços por faixa, a área de comercialização e a rede hospitalar" width="1366" height="768" loading="lazy">
@@ -154,7 +174,7 @@
   <div class="exemplo"><b>Exemplo de área de comercialização:</b><br><code>MG: Uberlândia, Araguari, Araxá</code><br><code>GO: Catalão</code><br>Com isso, o plano aparece para quem escolher uma dessas quatro cidades e some nas outras.</div>
   <div class="exemplo"><b>Exemplo de linha para colar da planilha:</b> <code>0 a 18 anos&nbsp;&nbsp;173,03&nbsp;&nbsp;271,74</code>. São 10 linhas assim, uma por faixa, copiadas direto das colunas do Excel.</div>
 
-  <h3>Documentos</h3>
+  <h3 id="m-documentos" data-tela="documentos">Documentos</h3>
   <figure>
     <img src="img/manual/documentos.webp" alt="Tela Documentos com o PLAMEDH escolhido, quatro documentos cadastrados e a mensagem para o WhatsApp" width="1366" height="768" loading="lazy">
     <figcaption>Os documentos do PLAMEDH e a mensagem pronta para mandar ao cliente.</figcaption>
@@ -167,8 +187,10 @@
   </ol>
   <p>Essa lista é a mesma que o cliente vê na página de envio de documentos, depois do aceite.</p>
 
-  <!-- ===================================================================== -->
-  <h2 id="historico">4. Histórico e Resgate</h2>
+  </section>
+
+  <section class="cap">
+  <h2 id="historico" data-tela="historico">4. Histórico e Resgate</h2>
   <p>O Histórico mostra um cliente por linha, com a última cotação dele e a situação da negociação.</p>
   <figure>
     <img src="img/manual/historico.webp" alt="Histórico com os cards de situação no topo e as duas cotações da cliente Mariana abertas abaixo da linha" width="1366" height="768" loading="lazy">
@@ -185,7 +207,7 @@
   </ul>
   <div class="dica"><b>Dica:</b> mude a situação conforme a conversa avança. Os cards contam a situação da cotação mais recente de cada cliente, então o Histórico vira o seu funil de vendas.</div>
 
-  <h3>Resgate</h3>
+  <h3 id="m-resgate" data-tela="resgate">Resgate</h3>
   <p>O cliente que está sem cotar há mais dias que o escolhido por você (o padrão é <b>90 dias</b>), não fechou e não está como <b>Negativa</b> vai sozinho para a tela <b>Resgate</b>. Ele recebe, <b>uma vez só</b>, uma mensagem no seu WhatsApp perguntando se ainda tem interesse, sem você precisar clicar em nada.</p>
   <figure>
     <img src="img/manual/resgate.webp" alt="Tela Resgate com o WhatsApp conectado e o texto da mensagem automática" width="1366" height="768" loading="lazy">
@@ -209,8 +231,10 @@
   <div class="exemplo"><b>Exemplo:</b> o Carlos cotou o PLAMEDH em 28/07 e não respondeu mais. Em 26/10 ele entra na fila e, no próximo horário de envio, recebe: “Olá, Carlos! Tudo bem? Aqui é Ana Souza, especialista em planos de saúde. Há algum tempo fizemos uma cotação para você…”. Se ele responder, a conversa continua no seu WhatsApp, como sempre.</div>
   <div class="atencao"><b>Atenção:</b> para o WhatsApp não bloquear o seu número, as mensagens saem só de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h, até 30 por dia e com 2 a 5 minutos entre uma e outra, se você não mudar. Aumentar as mensagens por dia ou encurtar o intervalo deixa a fila mais rápida, mas aumenta o risco de bloqueio. Uma fila grande leva alguns dias para terminar.</div>
 
-  <!-- ===================================================================== -->
-  <h2 id="aceites">5. Aceites</h2>
+  </section>
+
+  <section class="cap">
+  <h2 id="aceites" data-tela="aceites">5. Aceites</h2>
   <p>Quando o cliente aceita a proposta pelo link, ela aparece em <b>Aceites</b>. Daqui sai o pedido de documentos e, no fim, o contrato.</p>
   <figure>
     <img src="img/manual/aceites.webp" alt="Tela Aceites com os cards de etapa e três aceites em situações diferentes" width="1366" height="768" loading="lazy">
@@ -236,8 +260,10 @@
     <li>Os cards e o <b>Mês do aceite</b> filtram a grade; a busca encontra nome, telefone, e-mail ou plano. O mês começa no atual.</li>
   </ul>
 
-  <!-- ===================================================================== -->
-  <h2 id="contratos">6. Contratos Vendidos</h2>
+  </section>
+
+  <section class="cap">
+  <h2 id="contratos" data-tela="contratos">6. Contratos Vendidos</h2>
   <p>Cada venda fica aqui com a data de ativação. A partir dessa data, o sistema avisa que é hora de falar com o cliente, até você marcar o contato como feito.</p>
   <figure>
     <img src="img/manual/contratos.webp" alt="Contratos Vendidos com os cards, o formulário de cadastro e a grade com dois contratos marcados em vermelho" width="1366" height="768" loading="lazy">
@@ -263,7 +289,7 @@
     <li><b>Documentos</b>: guarda PDF, JPG, PNG ou WebP do cliente, sem limite de quantidade. Os arquivos abrem num visualizador na própria tela.</li>
     <li><b>Lápis</b> edita e <b>lixeira</b> exclui. Excluir apaga também os documentos do contrato e, se ele veio de uma venda no Histórico, volta aquela cotação para <b>Em Negociação</b>.</li>
   </ul>
-  <h3 id="mensagens-prontas">Mensagens Prontas</h3>
+  <h3 id="mensagens-prontas" data-tela="mensagens">Mensagens Prontas</h3>
   <p>No menu <b>Mensagens Prontas</b> fica a mensagem do WhatsApp dos planos vendidos. Em <b>Adesão (PF)</b>, cada plano tem a sua mensagem, porque cada um tem a sua administradora. Em <b>CNPJ</b>, os planos aparecem agrupados por operadora (AMIL, SULAMÉRICA, UNIMED…), e a mensagem vale para todos os planos dela. O balão do WhatsApp do contrato abre a mensagem do plano dele; sem nenhuma, o aviso de plano ativo.</p>
   <ol class="passos">
     <li>Escolha <b>Adesão (PF)</b> e clique no plano, ou <b>CNPJ</b> e clique na operadora (em <b>Vale para</b> estão os planos dela).</li>
@@ -272,11 +298,13 @@
   <p>Cada usuário escreve as suas mensagens, e ninguém vê a do outro. As do administrador valem como padrão para quem ainda não escreveu a sua: na lista, o selo <b>Pronta</b> marca as suas e o selo <b>Padrão</b>, as que usam a do administrador. <b>Excluir mensagem</b> tira só a sua.</p>
   <p>Use <b>{nome}</b> (primeiro nome do cliente), <b>{plano}</b> (o plano do contrato), <b>{corretor}</b>, <b>{empresa}</b> e <b>{telefone}</b>. Se o nome do plano do contrato existir em adesão e em CNPJ e as duas mensagens existirem, o painel do WhatsApp pergunta qual usar.</p>
 
-  <!-- ===================================================================== -->
-  <h2 id="financeiro">7. Financeiro</h2>
+  </section>
+
+  <section class="cap">
+  <h2 id="financeiro" data-tela="financeiro">7. Financeiro</h2>
   <p>O Financeiro calcula a comissão de cada contrato pela regra da corretora. Primeiro cadastre as corretoras e as regras; depois, em Comissões, ligue cada contrato à sua regra.</p>
 
-  <h3>Regras de pagamento</h3>
+  <h3 id="m-regras-de-pagamento">Regras de pagamento</h3>
   <figure>
     <img src="img/manual/corretoras.webp" alt="Lista de corretoras com a quantidade de regras de pessoa física e PME de cada uma" width="1366" height="768" loading="lazy">
     <figcaption>A lista de corretoras. Clique numa linha para ver as regras dela.</figcaption>
@@ -301,7 +329,7 @@
   <div class="dica"><b>Dica:</b> se a corretora paga igual para vários planos, como todas as opções da Amil, digite <i>amil</i> na busca da lista, clique em <b>Selecionar todos</b> e cadastre tudo de uma vez.</div>
   <p>Na grade das regras, o lápis edita e a lixeira exclui. Excluir uma regra ou uma corretora deixa sem regra os contratos que a usavam.</p>
 
-  <h3>Comissões</h3>
+  <h3 id="m-comissoes">Comissões</h3>
   <figure>
     <img src="img/manual/comissoes-calculadora.webp" alt="Grade de comissões com a calculadora aberta mostrando angariação e três parcelas com datas, percentuais e valores" width="1366" height="768" loading="lazy">
     <figcaption>A calculadora aberta: a angariação foi alterada para 80% só neste contrato.</figcaption>
@@ -309,7 +337,7 @@
   <ul>
     <li><b>Previsto para</b> (no topo) escolhe o mês pela data prevista de cada pagamento. Vale para os cards, a grade e a lista.</li>
     <li><b>Regra na linha</b>: na coluna Regra, escolha a corretora. A lista já traz só as corretoras com regra para o plano do contrato, e salva na hora.</li>
-    <li><b>Contratos sem regra</b> aparecem sempre, em primeiro e em vermelho, até a regra ser escolhida. <i>Nenhuma regra para este plano</i> quer dizer que nenhuma corretora tem regra para ele: cadastre em Regras de pagamento.</li>
+    <li><b>Contratos sem regra</b> aparecem sempre, em primeiro e em vermelho, até a regra ser escolhida. <i>Nenhuma regra para este plano</i> quer dizer que nenhuma corretora tem regra para ele: cadastre em <a href="#m-regras-de-pagamento">Regras de pagamento</a>.</li>
     <li><b>Calculadora</b> (ícone da linha): mostra cada pagamento com data, percentual, base e valor. Dá para mudar o percentual e a data prevista só deste contrato; <b>Voltar ao da regra</b> desfaz.</li>
     <li><b>Pago</b>: marque <b>Sim</b> quando a comissão cair na conta. O valor sai de Comissão prevista e passa para Comissões recebidas.</li>
   </ul>
@@ -343,14 +371,16 @@
     <figcaption>A lista da comissão prevista de novembro. Use <b>Gerar Excel</b> para conferir com o extrato da corretora.</figcaption>
   </figure>
 
-  <!-- ===================================================================== -->
+  </section>
+
+  <section class="cap">
   <h2 id="configuracoes">8. Configurações</h2>
   <p>Cada login cuida dos próprios dados e da senha; o administrador também cuida dos usuários, das mensalidades, do backup e das atualizações.</p>
   <ul>
     <li><b>Meus dados</b>: nome, telefone, empresa, e-mail e foto. Nome, telefone e empresa vão na proposta enviada ao cliente, e o e-mail serve para recuperar a senha.</li>
     <li><b>Alterar senha</b>: informe a senha atual e a nova, com no mínimo 8 caracteres.</li>
   </ul>
-  <h3>Só o administrador</h3>
+  <h3 id="m-so-o-administrador" data-tela="admin">Só o administrador</h3>
   <figure>
     <img src="img/manual/usuarios.webp" alt="Tela Usuários com três usuários e as telas que cada um acessa" width="1366" height="768" loading="lazy">
     <figcaption>Verde-escuro é edição, verde-claro é só visualização e riscado é sem acesso.</figcaption>
@@ -373,7 +403,7 @@
         <li><b>Régua de cobrança</b> (a barra mostra o resumo; clique nela para abrir a janela com os campos): lembretes automáticos para cada mês em aberto, de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h.
           <ul>
             <li><b>Lembrete antes do vencimento</b> (padrão: 5 dias antes), <b>Avisar no dia</b> e <b>Aviso de atraso</b> (padrão: 3 dias depois). 0 desliga a etapa;</li>
-            <li><b>Enviar por</b>: WhatsApp (sai pelo número de quem salvou a régua, conectado na tela Resgate) e e-mail (vai para o e-mail do cadastro do corretor). Sem nenhum canal marcado, nada é enviado;</li>
+            <li><b>Enviar por</b>: WhatsApp (sai pelo número de quem salvou a régua, conectado na tela <a href="#m-resgate">Resgate</a>) e e-mail (vai para o e-mail do cadastro do corretor). Sem nenhum canal marcado, nada é enviado;</li>
             <li><b>Como pagar</b>: texto que vai no fim de cada lembrete, como a chave Pix;</li>
             <li>cada lembrete sai uma vez só e aparece no registro de alterações do corretor. O aviso de atraso diz até quando pagar para não ser bloqueado;</li>
             <li><b>Bloquear o login com atraso de</b>: quem passa desse atraso tem o login desativado, e ele volta sozinho quando o atraso é pago ou a cobrança é pausada. 0 desliga o bloqueio. Quem você desativou à mão em Usuários continua desativado e não recebe lembretes.</li>
@@ -398,19 +428,25 @@
   </figure>
   <div class="dica"><b>Dica:</b> faça um backup por semana e guarde o arquivo fora do computador do cotador, como num pen drive ou na nuvem.</div>
 
-  <!-- ===================================================================== -->
+  </section>
+
+  <section class="cap">
   <h2 id="duvidas">9. Dúvidas frequentes</h2>
   <div class="faq">
     <p><b>Fui desconectado sozinho.</b> O mesmo login entrou em outro aparelho. Cada login é individual; peça ao administrador um login seu.</p>
     <p><b>Não consigo mexer nas faixas etárias.</b> Preencha antes o nome e o WhatsApp do cliente, com DDD.</p>
-    <p><b>Um plano não aparece na cotação.</b> Confira a cidade e o tipo (Pessoa física ou CNPJ) escolhidos, e a área de comercialização do plano em Tabelas de Valores.</p>
+    <p><b>Um plano não aparece na cotação.</b> Confira a cidade e o tipo (Pessoa física ou CNPJ) escolhidos, e a área de comercialização do plano em <a href="#m-tabelas-de-valores">Tabelas de Valores</a>.</p>
     <p><b>O cliente aceitou, mas não aparece em Aceites.</b> Ele precisa abrir o link da proposta e clicar em <b>Confirmar aceite</b>. Só abrir o link, ou ver a prévia no WhatsApp, não conta como aceite.</p>
     <p><b>O botão Proposta enviada está apagado.</b> O cliente ainda não concluiu o envio dos documentos.</p>
-    <p><b>O contrato aparece como "Nenhuma regra para este plano".</b> Nenhuma corretora tem regra para o plano dele: cadastre em Regras de pagamento.</p>
+    <p><b>O contrato aparece como "Nenhuma regra para este plano".</b> Nenhuma corretora tem regra para o plano dele: cadastre em <a href="#m-regras-de-pagamento">Regras de pagamento</a>.</p>
     <p><b>A comissão do mês está diferente do esperado.</b> Confira o mês em <b>Previsto para</b>, o valor da mensalidade do contrato e, na calculadora, se algum pagamento foi alterado (aparece como <i>alterado</i>).</p>
-    <p><b>Uma tela não aparece no menu.</b> O seu usuário está sem acesso a ela; o administrador libera em Configurações &gt; Usuários.</p>
-    <p><b>Uma mudança nova não apareceu.</b> O administrador roda Atualizar sistema; depois, recarregue a página com Ctrl+Shift+R.</p>
+    <p><b>Uma tela não aparece no menu.</b> O seu usuário está sem acesso a ela; o administrador libera em <a href="#m-so-o-administrador">Configurações &gt; Usuários</a>.</p>
+    <p><b>Uma mudança nova não apareceu.</b> O administrador roda <a href="#m-so-o-administrador">Atualizar sistema</a>; depois, recarregue a página com Ctrl+Shift+R.</p>
+  </div>
+  </section>
+  </div>
   </div>
 </main>
+<script type="module" src="js/manual.js"></script>
 </body>
 </html>
