@@ -12,6 +12,7 @@ import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js"
 import { criarLogin } from "./login.js";
 import { cacheDoArquivo, cacheDoEnvio, naoGuardar } from "./cache.js";
 import { comprimir } from "./compressao.js";
+import { cabecalhosDeSeguranca, recusarEnviosDeOutrosSites } from "./protecao.js";
 import { criarVersaoDosArquivos } from "./versao-arquivos.js";
 import { conferirSenha, gerarHashSemTravar } from "./senhas.js";
 import { criarEnviadorDeEmail } from "./email.js";
@@ -329,9 +330,10 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // (o leitor de PDF precisa de WebAssembly), e nenhum outro site abre o cotador dentro de uma moldura.
   app.use((_req, res, next) => {
     res.setHeader("Content-Security-Policy", "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
-    res.setHeader("X-Content-Type-Options", "nosniff");
     next();
   });
+  app.use(cabecalhosDeSeguranca({ quadros: "SAMEORIGIN" }));
+  app.use(recusarEnviosDeOutrosSites);
 
   // Um link local só abriria no próprio servidor, então não serve para mandar por e-mail.
   const urlBase = () => { const l = linkPublico(); return l.estado === "ativo" && !l.local ? l.url : null; };

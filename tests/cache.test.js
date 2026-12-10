@@ -117,7 +117,7 @@ test("scripts e estilo com a versão no endereço ficam guardados, e a versão m
   assert.equal(app_.headers.get("cache-control"), "private, max-age=31536000, immutable");
   assert.match(app_.headers.get("content-type"), /javascript/);
   const codigo = await app_.text();
-  const imports = [...codigo.matchAll(/from "(\.\/[^"]+)"/g)].map((m) => m[1]);
+  const imports = [...codigo.matchAll(/from\s*"(\.\/[^"]+)"/g)].map((m) => m[1]);
   assert.ok(imports.length > 5);
   for (const i of imports) assert.ok(i.endsWith(`.js?v=${v}`), i);
   const css = await fetch(`${base}/css/app.css?v=${v}`);
@@ -125,7 +125,7 @@ test("scripts e estilo com a versão no endereço ficam guardados, e a versão m
   assert.match(css.headers.get("content-type"), /css/);
   // Sem a versão, ou com a de outra época: como antes, sempre conferido e sem mexer nos imports.
   for (const rota of ["/js/app.js", "/js/app.js?v=antiga", "/css/app.css"]) assert.equal((await fetch(base + rota)).headers.get("cache-control"), "private, no-cache", rota);
-  assert.match(await (await fetch(base + "/js/app.js")).text(), /from "\.\/estado\.js";/);
+  assert.match(await (await fetch(base + "/js/app.js")).text(), /from\s*"\.\/estado\.js";/);
   // A tela sempre é conferida, e uma atualização muda a versão (passados os 2 segundos entre conferências).
   assert.equal((await fetch(base + "/")).headers.get("cache-control"), "private, no-cache");
   writeFileSync(join(publica, "js", "html.js"), "export const x = 1;\n");

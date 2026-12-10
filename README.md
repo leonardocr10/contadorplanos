@@ -240,6 +240,8 @@ PUBLIC_URL=https://propostas.seudominio.com.br
 
 Quem receber o link consegue ver o nome do cliente e os valores da proposta. Exponha na internet só a porta pública (9090): nela, as propostas abrem sem login, e a tela do cotador, o histórico e o backup sempre pedem login. A porta 3210 atende só o próprio computador.
 
+**Proteções já ligadas** (`server/protecao.js` e `server/minificar.js`): os scripts e o estilo vão ao navegador minificados, sem comentários e sem source map (os arquivos do projeto não mudam; para investigar um erro, `COTADOR_SEM_MINIFICAR=1` no `.env`); cabeçalhos de segurança (CSP, X-Frame-Options, Permissions-Policy, nosniff e, pelo HTTPS, HSTS); envios vindos de outros sites são recusados; e a porta da internet aceita até 1.200 pedidos por minuto de cada endereço (240 envios). Essas camadas não substituem o HTTPS: publique sempre por um domínio com certificado.
+
 ## Leitura automática de tabelas (opcional)
 
 Para o Claude ler o PDF ou a imagem de uma tabela nova, é preciso ter uma chave da API, criada em https://platform.claude.com. O uso da API é cobrado à parte.

@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { minificar } from "./minificar.js";
 
 const ANO = 365 * 24 * 60 * 60;
 const PASTAS = ["js", "css"];
@@ -58,18 +59,20 @@ export function criarVersaoDosArquivos(pastaPublica, { agora = () => Date.now() 
       return res.type("html").send(pronto("index.html", () => versionarTela(readFileSync(join(pastaPublica, "index.html"), "utf8"), v)));
     }
     const m = /^\/(js|css)\/([\w-]+\.(js|css))$/.exec(req.path);
-    // Versão de outra época (tela aberta antes de uma atualização): vai como antes, sempre conferido.
-    if (!m || req.query.v !== v) return next();
+    if (!m) return next();
+    // Minificado uma vez por versão (ver minificar.js); a versão entra nos imports depois.
+    const minificado = () => minificar(readFileSync(join(pastaPublica, m[1], m[2]), "utf8"), m[3]);
+    // Versão de outra época (tela aberta antes de uma atualização) ou sem versão: vai sempre conferido.
+    const comVersao = req.query.v === v;
     let corpo;
     try {
-      corpo = pronto(`${m[1]}/${m[2]}`, () => {
-        const texto = readFileSync(join(pastaPublica, m[1], m[2]), "utf8");
-        return m[3] === "js" ? versionarImports(texto, v) : texto;
-      });
+      corpo = comVersao
+        ? pronto(`${m[1]}/${m[2]}`, () => (m[3] === "js" ? versionarImports(minificado(), v) : minificado()))
+        : pronto(`sem-versao:${m[1]}/${m[2]}`, minificado);
     } catch {
       return next();
     }
-    res.setHeader("Cache-Control", `private, max-age=${ANO}, immutable`);
+    res.setHeader("Cache-Control", comVersao ? `private, max-age=${ANO}, immutable` : "private, no-cache");
     res.type(m[3] === "js" ? "text/javascript" : "css").send(corpo);
   };
 }

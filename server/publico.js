@@ -11,6 +11,9 @@ import { linkConversaDireta } from "../public/js/mensagem.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { OUTROS, paginaEntrada, paginaEnvio } from "./documentos-html.js";
 import { podar } from "./login.js";
+import { readFileSync, statSync } from "node:fs";
+import { criarCacheMinificado } from "./minificar.js";
+import { cabecalhosDeSeguranca, limitarPedidos } from "./protecao.js";
 
 // Envio de documentos pelo cliente: o acesso dura 30 dias em cada aparelho e vale só para a proposta dele.
 const COOKIE_DOCS = "cotador_docs";
@@ -34,6 +37,9 @@ export function enderecoDosLinks(publicUrl, portaPublica) {
 export function criarAppExterna({ publica, cotador }) {
   const app = express();
   app.disable("x-powered-by");
+  // Limite por endereço na porta da internet (ver protecao.js): folgado para o uso normal, curto para robôs.
+  app.use(limitarPedidos({ max: 1200 }));
+  app.use(limitarPedidos({ max: 240, so: (req) => req.method !== "GET" && req.method !== "HEAD" }));
   const daProposta = /^\/(p\/|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
   app.use((req, res, next) => {
     if (daProposta.test(req.path)) return publica(req, res, next);
@@ -53,11 +59,12 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads }) {
   app.use((_req, res, next) => {
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     next();
   });
+  app.use(cabecalhosDeSeguranca({ quadros: "DENY" }));
 
+  const scriptMinificado = criarCacheMinificado({ lerArquivo: (a) => readFileSync(a, "utf8"), dataDoArquivo: (a) => statSync(a).mtimeMs });
   const buscar = (token) => (/^[\w-]{20,}$/.test(token) ? banco.obterProposta(token) : null);
 
   // Telefone atual do corretor que fez a proposta. As propostas de antes dos logins usam o telefone geral.
@@ -198,7 +205,11 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads }) {
     res.json(estado(banco.concluirDocumentos(proposta.token, true, { nome, email, fone: proposta.docsFone ? "" : proposta.fone })));
   });
 
-  const enviar = (arquivo) => (_req, res) => res.sendFile(arquivo, { headers: { "Cache-Control": "public, no-cache" } });
+  // Minificados como os da tela do cotador (ver minificar.js); o ETag faz o navegador reaproveitar o que já tem.
+  const enviar = (arquivo) => (_req, res) => {
+    res.setHeader("Cache-Control", "public, no-cache");
+    res.type("text/javascript").send(scriptMinificado(arquivo, "js"));
+  };
   app.get("/proposta-pagina.js", enviar(join(pastaPublica, "proposta-pagina.js")));
   app.get("/filtro-select.js", enviar(join(pastaPublica, "js", "filtro-select.js")));
   app.get("/documentos-pagina.js", enviar(join(pastaPublica, "documentos-pagina.js")));
