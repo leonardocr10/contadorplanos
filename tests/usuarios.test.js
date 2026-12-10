@@ -841,3 +841,28 @@ test("usuário novo exige nome completo; a edição troca o nome e não aceita s
   const editado = await (await pedir(admin, `/api/usuarios/${criado.id}`, "PUT", { nome: "Maria Souza" })).json();
   assert.equal(editado.nome, "Maria Souza");
 });
+
+test("o administrador vê quem está online e quando cada um foi visto por último", async (t) => {
+  const { banco, entrar, pedir } = await subir(t);
+  const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
+  await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor Online", login: "online1", email: "on@exemplo.com", senha: "senha-do-corretor" });
+  await pedir(admin, "/api/usuarios", "POST", { nome: "Corretor Ausente", login: "ausente1", email: "aus@exemplo.com", senha: "senha-do-corretor" });
+  const comum = (await entrar("online1", "senha-do-corretor")).cookie;
+  await pedir(comum, "/api/status");
+  const lista = async () => Object.fromEntries((await (await pedir(admin, "/api/usuarios")).json()).map((u) => [u.login, u]));
+  let u = await lista();
+  assert.equal(u.online1.online, true);
+  assert.ok(Date.now() - new Date(u.online1.vistoEm).getTime() < 60_000);
+  assert.equal(u.ausente1.online, false);
+  assert.equal(u.ausente1.vistoEm, null);
+  // Vai para o banco também, para o "visto por último" sobreviver a um reinício.
+  assert.ok(banco.obterUsuarioPorLogin("online1").vistoEm);
+  // Só o administrador vê a lista.
+  assert.equal((await pedir(comum, "/api/usuarios")).status, 403);
+  // Quem sai deixa de aparecer online na hora, e fica a hora da saída.
+  const sair = await pedir(comum, "/sair", "POST");
+  assert.ok([302, 303].includes(sair.status), `saída: ${sair.status}`);
+  u = await lista();
+  assert.equal(u.online1.online, false);
+  assert.ok(u.online1.vistoEm);
+});

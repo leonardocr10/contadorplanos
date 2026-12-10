@@ -202,6 +202,24 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     }
     return { token, usuario };
   };
+  // Última atividade de cada login: qualquer pedido com a sessão conta (com a tela aberta e à vista, o navegador
+  // conversa com o servidor a cada 5 segundos). Fica na memória e vai para o banco no máximo uma vez por minuto,
+  // para o "Visto por último" continuar depois de reiniciar o cotador.
+  const atividade = new Map();
+  const registrarAtividade = (usuarioId) => {
+    const agora = Date.now(), a = atividade.get(usuarioId) ?? { gravadoEm: 0 };
+    a.em = agora;
+    if (agora - a.gravadoEm >= 60_000) {
+      a.gravadoEm = agora;
+      try {
+        banco.marcarVisto(usuarioId, new Date(agora).toISOString());
+      } catch {
+        // Sem gravar agora, a próxima volta tenta de novo; a memória já tem a hora certa.
+        a.gravadoEm = 0;
+      }
+    }
+    atividade.set(usuarioId, a);
+  };
   const AVISO_CONFIG = "O login não está configurado. Preencha LOGIN_USUARIO e LOGIN_SENHA no arquivo .env e reinicie o cotador.";
 
   // As tentativas contam por login e endereço (ver contadorDeFalhas): errar a própria senha não bloqueia os outros usuários.
@@ -333,6 +351,16 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
 
   rotas.post("/sair", (req, res) => {
     const token = tokenDe(req);
+    // Quem sai deixa de aparecer online na hora; o "Visto por último" fica com a hora da saída.
+    const quem = token && sessoes.get(token)?.usuarioId;
+    if (quem && atividade.has(quem)) {
+      try {
+        banco.marcarVisto(quem, new Date().toISOString());
+      } catch {
+        // Fica a última hora gravada.
+      }
+      atividade.delete(quem);
+    }
     if (token) sessoes.delete(token);
     res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${seguro(req)}`);
     res.redirect(303, "/login");
@@ -344,6 +372,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     if (sessao) {
       req.usuario = sessao.usuario;
       req.tokenDaSessao = sessao.token;
+      registrarAtividade(sessao.usuario.id);
       return next();
     }
     if (req.path.startsWith("/fonts/")) return next();
@@ -352,6 +381,8 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     res.status(401).type("text").send("Entre com o seu login para continuar.");
   });
   // Quem troca a própria senha continua conectado neste navegador; as outras sessões dele caem.
+  // Hora (em ms) do último pedido do login desde que o cotador abriu, ou null.
+  rotas.ultimaAtividade = (usuarioId) => atividade.get(usuarioId)?.em ?? null;
   rotas.manterSessao = (token, hash) => {
     const sessao = sessoes.get(token);
     if (sessao) sessao.marca = hash;

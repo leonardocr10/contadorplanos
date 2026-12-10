@@ -658,6 +658,10 @@ const MIGRACOES = [
      usuario_id TEXT PRIMARY KEY,
      versao INTEGER NOT NULL DEFAULT 0
    );`,
+  // Quando cada login usou o sistema pela última vez (o "Visto por último" da tela de usuários).
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(usuarios)").all().some((c) => c.name === "visto_em")) db.exec("ALTER TABLE usuarios ADD COLUMN visto_em TEXT");
+  },
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -824,7 +828,7 @@ function linhaParaMensalidade(l) {
 }
 
 function linhaParaUsuario(l) {
-  return { id: l.id, login: l.login, email: l.email, perfil: l.perfil, permissoes: permissoesDoUsuario(l.perfil, l.permissoes), nome: l.nome, fone: l.fone, empresa: l.empresa, foto: l.foto, ativo: !!l.ativo, criadoEm: l.criado_em };
+  return { id: l.id, login: l.login, email: l.email, perfil: l.perfil, permissoes: permissoesDoUsuario(l.perfil, l.permissoes), nome: l.nome, fone: l.fone, empresa: l.empresa, foto: l.foto, ativo: !!l.ativo, criadoEm: l.criado_em, vistoEm: l.visto_em ?? null };
 }
 
 function linhaParaProposta(l) {
@@ -1798,6 +1802,10 @@ export class Banco {
 
   listarUsuarios() {
     return this.db.prepare("SELECT * FROM usuarios ORDER BY login COLLATE NOCASE").all().map(linhaParaUsuario);
+  }
+
+  marcarVisto(usuarioId, em) {
+    this.db.prepare("UPDATE usuarios SET visto_em = ? WHERE id = ?").run(em, usuarioId);
   }
 
   obterUsuario(id) {

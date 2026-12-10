@@ -2,7 +2,8 @@
 import { $, api, avisoCentral, esc, pode, telaDaView, toast } from "./estado.js";
 import { carregarMensalidades, iniciarMensalidades } from "./mensalidades.js";
 import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-painel.js";
-import { desenharPaginacao, esconderSenha, paginar } from "./grade.js";
+import { desenharCards, desenharPaginacao, esconderSenha, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
+import { normalizar } from "./filtro-select.js";
 import { TELAS_DO_SISTEMA } from "./telas.js";
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -16,7 +17,11 @@ const NOMES_NIVEIS = { nenhum: "sem acesso", ver: "visualização", editar: "edi
 const PADRAO = Object.fromEntries(TELAS_DO_SISTEMA.map((t) => [t.tela, t.padrao]));
 
 let eu = null, usuarios = [], editando = null, paginaUsr = 1;
-const POR_PAGINA_USR = 10;
+// Lista de usuários: cartões e filtro por situação (online ou fora do sistema), busca e quantos por página.
+const CHAVE_POR_PAGINA_USR = "cotador.usuarios.porPagina";
+const SITUACOES_USR = [{ chave: "online", rotulo: "Online" }, { chave: "fora", rotulo: "Fora do sistema" }];
+const situacaoDoUsuario = (u) => (u.online ? "online" : "fora");
+let filtroUsr = "todos", porPaginaUsr = lerPorPagina(CHAVE_POR_PAGINA_USR);
 // Clicar numa tela troca o acesso nesta ordem.
 const PROXIMO_NIVEL = { editar: "ver", ver: "nenhum", nenhum: "editar" };
 
@@ -76,17 +81,69 @@ export async function carregarUsuarios() {
   }
 }
 
+// "Online" para quem usou o sistema há pouco (a conta é do servidor); para os outros, quando foi a última vez.
+const doisDigitos = (n) => String(n).padStart(2, "0");
+function quandoFoi(iso) {
+  const d = new Date(iso), hoje = new Date();
+  const hora = `${doisDigitos(d.getHours())}:${doisDigitos(d.getMinutes())}`;
+  const dias = Math.round((new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86_400_000);
+  if (dias <= 0) return `hoje às ${hora}`;
+  if (dias === 1) return `ontem às ${hora}`;
+  const data = `${doisDigitos(d.getDate())}/${doisDigitos(d.getMonth() + 1)}${d.getFullYear() === hoje.getFullYear() ? "" : `/${d.getFullYear()}`}`;
+  return `em ${data} às ${hora}`;
+}
+function presenca(u) {
+  if (u.online) return '<small class="usr-presenca online"><span class="usr-ponto" aria-hidden="true"></span>Online</small>';
+  if (!u.vistoEm) return '<small class="usr-presenca">Ainda não entrou no sistema</small>';
+  return `<small class="usr-presenca">Visto por último ${quandoFoi(u.vistoEm)}</small>`;
+}
+
+// Com a lista de usuários aberta, a situação de cada um é atualizada sem redesenhar a tabela.
+export async function atualizarPresenca() {
+  const box = $("#usr-lista");
+  if (!box || box.closest("[hidden]")) return;
+  try {
+    const nova = await api("/api/usuarios");
+    usuarios = usuarios.map((u) => {
+      const n = nova.find((x) => x.id === u.id);
+      return n ? { ...u, online: n.online, vistoEm: n.vistoEm } : u;
+    });
+  } catch {
+    return;
+  }
+  // Com alguém mexendo na lista (um clique salvando, por exemplo), espera a próxima volta.
+  if (box.contains(document.activeElement) || box.querySelector("button:disabled")) return;
+  renderUsuarios();
+}
+
 function renderUsuarios() {
   $("#usr-total").textContent = `· ${usuarios.length}`;
   const box = $("#usr-lista");
-  const pag = paginar(usuarios, paginaUsr, POR_PAGINA_USR);
+  const quantos = (chave) => usuarios.filter((u) => situacaoDoUsuario(u) === chave).length;
+  // Sem cartão de "todos": clicar de novo no cartão escolhido volta a mostrar todos.
+  desenharCards($("#usr-cards"), SITUACOES_USR.map((x) => ({ ...x, qtd: quantos(x.chave) })), filtroUsr, (chave) => { filtroUsr = chave; paginaUsr = 1; renderUsuarios(); });
+  const sel = $("#usr-filtro");
+  const opcoes = `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${SITUACOES_USR.map((x) => `<option value="${x.chave}" data-selo="${quantos(x.chave)}">${x.rotulo}</option>`).join("")}</optgroup>`;
+  if (sel.dataset.opcoes !== opcoes) { sel.innerHTML = opcoes; sel.dataset.opcoes = opcoes; }
+  sel.value = filtroUsr;
+  $("#usr-por-pagina").value = String(porPaginaUsr);
+  const q = normalizar($("#usr-busca").value);
+  $("#usr-limpar").disabled = filtroUsr === "todos" && !q;
+  const filtrados = usuarios.filter((u) => (filtroUsr === "todos" || situacaoDoUsuario(u) === filtroUsr) &&
+    (!q || [u.nome, u.login, u.email].some((t) => normalizar(t).includes(q))));
+  const pag = paginar(filtrados, paginaUsr, porPaginaUsr);
   paginaUsr = pag.pagina;
+  if (!filtrados.length) {
+    box.innerHTML = `<tr><td colspan="4"><div class="status">${usuarios.length ? "Nenhum usuário com esses filtros." : "Nenhum usuário cadastrado."}</div></td></tr>`;
+    desenharPaginacao($("#usr-paginacao"), pag, ["usuário", "usuários"], () => {});
+    return;
+  }
   box.innerHTML = pag.itens.map((u) => {
     const proprio = u.id === eu?.id;
     // Na lista, só o nome; o login e o e-mail aparecem ao passar o mouse.
     const dica = [`Login: ${u.login}`, u.email || "Sem e-mail"].join(" · ");
     return `<tr data-id="${esc(u.id)}" class="${u.ativo ? "" : "usr-inativo"}">
-      <td><div class="usr-quem" title="${esc(dica)}"><span class="usr-avatar" aria-hidden="true">${avatarDoUsuario(u)}</span><div><b>${esc(u.nome || u.login)}</b>${proprio ? " <span class=\"usr-voce\">(você)</span>" : ""}${u.nome ? "" : '<small class="usr-sem-nome">Sem nome completo: clique em Editar</small>'}</div></div></td>
+      <td><div class="usr-quem" title="${esc(dica)}"><span class="usr-avatar" aria-hidden="true">${avatarDoUsuario(u)}</span><div><b>${esc(u.nome || u.login)}</b>${proprio ? " <span class=\"usr-voce\">(você)</span>" : ""}${u.nome ? "" : '<small class="usr-sem-nome">Sem nome completo: clique em Editar</small>'}${presenca(u)}</div></div></td>
       <td><span class="usr-selo ${u.perfil}">${PERFIS[u.perfil]}</span>${u.ativo ? "" : '<span class="usr-selo desativado">Desativado</span>'}</td>
       <td><div class="usr-chips">${chipsDeAcesso(u)}</div></td>
       <td><div class="usr-acoes">
@@ -234,6 +291,15 @@ export function iniciarConfiguracoes() {
   iniciarMensalidades();
   iniciarPainelAssistente();
   $("#usr-novo").onclick = () => abrirGaveta();
+  $("#usr-busca").addEventListener("input", () => { paginaUsr = 1; renderUsuarios(); });
+  $("#usr-filtro").onchange = () => { filtroUsr = $("#usr-filtro").value; paginaUsr = 1; renderUsuarios(); };
+  $("#usr-por-pagina").onchange = () => {
+    porPaginaUsr = Number($("#usr-por-pagina").value) || 10;
+    guardarPorPagina(CHAVE_POR_PAGINA_USR, porPaginaUsr);
+    paginaUsr = 1;
+    renderUsuarios();
+  };
+  $("#usr-limpar").onclick = () => { $("#usr-busca").value = ""; filtroUsr = "todos"; paginaUsr = 1; renderUsuarios(); };
   document.querySelectorAll('[name="usr-perfil"]').forEach((r) => (r.onchange = mostrarAcesso));
   document.querySelectorAll("#usr-gaveta [data-fechar]").forEach((b) => (b.onclick = () => $("#usr-gaveta").close()));
   $("#usr-form").onsubmit = salvarGaveta;

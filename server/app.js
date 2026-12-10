@@ -30,6 +30,8 @@ import { MAX_PLANOS_COMPARATIVO, renderizarComparativo } from "./comparativo-htm
 const MAX_UPLOAD = 15 * 1024 * 1024;
 // A tela já reduz a foto antes de enviar.
 const MAX_FOTO = 2 * 1024 * 1024;
+// Quem usou o sistema há menos que isto aparece como online na tela de usuários.
+const ONLINE_POR = 90 * 1000;
 
 class ErroEntrada extends Error {}
 class ErroNaoEncontrado extends Error {}
@@ -992,7 +994,15 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return email;
   };
 
-  app.get("/api/usuarios", soAdmin, (_req, res) => res.json(banco.listarUsuarios()));
+  // Online: usou o sistema nos últimos 90 segundos (com a tela aberta e à vista, o navegador conversa com o servidor
+  // a cada 5). A conta é feita aqui, com o relógio do servidor, para não depender do relógio de quem olha.
+  app.get("/api/usuarios", soAdmin, (_req, res) => {
+    const agora = Date.now();
+    res.json(banco.listarUsuarios().map((u) => {
+      const em = login?.ultimaAtividade?.(u.id) ?? null;
+      return { ...u, vistoEm: em ? new Date(em).toISOString() : u.vistoEm, online: em != null && agora - em < ONLINE_POR };
+    }));
+  });
 
   app.post("/api/usuarios", soAdmin, async (req, res) => {
     const b = req.body ?? {};

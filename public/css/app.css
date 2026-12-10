@@ -127,6 +127,14 @@ h2{font-family:var(--display);font-weight:600;font-size:19px;margin:0}
 .usr-quem small{display:block;font-size:13px;color:var(--muted)}
 .usr-quem small.usr-sem-nome{color:var(--st-amarelo);white-space:normal}
 .usr-voce{color:var(--muted)}
+/* Online (ponto verde) ou "Visto por último", embaixo do nome. */
+.usr-quem small.usr-presenca{display:flex;align-items:center;gap:6px;margin-top:1px;font-size:12.5px}
+.usr-quem small.usr-presenca.online{color:var(--pine);font-weight:600}
+/* Cartões e filtros da lista de usuários, no padrão das outras telas. */
+.usr-cards [data-chave="online"]{--cor:var(--st-verde)}
+.usr-cards [data-chave="fora"]{--cor:var(--muted)}
+.usr-cards,.usr-filtros{margin:0 20px 16px}
+.usr-ponto{flex:none;width:8px;height:8px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px color-mix(in srgb,#16a34a 22%,transparent)}
 .usr-avatar{flex:none;display:grid;place-items:center;width:30px;height:30px;font-size:13px;border-radius:50%;background:var(--accent-soft);color:var(--pine);font-weight:700}
 .usr-avatar{overflow:hidden}
 .usr-avatar img{display:block;width:100%;height:100%;object-fit:cover}
