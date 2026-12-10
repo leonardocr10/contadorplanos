@@ -48,7 +48,7 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
     "• Laboratório Exame – Unidade Hospital do Triângulo",
     "━━━━━━━━━━━━━━",
     "",
-    "❓ *Como funciona a coparticipação?*",
+    "*Como funciona a coparticipação?*",
     COPART_MODELO,
     "",
     "_¹ Enfermaria: quarto compartilhado._",
@@ -74,6 +74,13 @@ test("teste 3: duas pessoas na mesma faixa: a linha traz o valor da tabela e o t
   const msg = montar(["plam-saude-pf"], "25, 26");
   assert.ok(msg.includes("🛏️ *Enfermaria¹*: *R$ 501,28*\n```\n24 a 28 (2): R$ 250,64\n```\n"));
   assert.ok(msg.includes("🏨 *Apartamento²*: *R$ 750,02*\n```\n24 a 28 (2): R$ 375,01\n```\n"));
+});
+
+test("com uma vida só, fica a acomodação com o valor, sem a linha da faixa", () => {
+  const msg = montar(["plam-saude-pf"], "25");
+  assert.ok(msg.includes("💰 *Mensalidade* (1 vida)\n\n🛏️ *Enfermaria¹*: *R$ 250,64*\n\n🏨 *Apartamento²*: *R$ 375,01*\n\n"));
+  assert.ok(!msg.includes("24 a 28"));
+  assert.ok(!msg.includes("```"));
 });
 
 test("as faixas ficam em letra de largura fixa, alinhadas e curtas para não quebrar no celular", () => {

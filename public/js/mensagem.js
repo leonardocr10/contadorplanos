@@ -32,10 +32,11 @@ const faixaCurta = (f) => String(f).replace(/^(\d+)\s*ou mais$/i, "$1 ou +").rep
 
 // Uma acomodação: o total do mês em negrito e, embaixo, cada faixa com o número de vidas e o valor de tabela de uma
 // pessoa (a soma de todas as vidas é o total). O índice (¹ ou ²) remete à nota do fim, que explica a acomodação.
-function blocoAcomodacao(L, v, { emoji, nome, chave, nota }) {
+// Com uma vida só, a faixa repetiria o total: fica só a acomodação com o valor.
+function blocoAcomodacao(L, v, { emoji, nome, chave, nota, umaVida }) {
   L.push("", `${emoji} *${nome}${nota}*: *R$ ${brl(v[chave])}*`);
   const linhas = v.linhas.filter((l) => l[chave] != null);
-  if (!linhas.length) return;
+  if (!linhas.length || umaVida) return;
   const faixas = linhas.map((l) => faixaCurta(l.faixa)), qtds = linhas.map((l) => String(l.n)), valores = linhas.map((l) => brl(l[chave]));
   const [lf, lq, lv] = [maior(faixas), maior(qtds), maior(valores)];
   L.push(CRASES, ...linhas.map((_, k) => `${aDireita(faixas[k], lf)} (${aDireita(qtds[k], lq)}): R$ ${aDireita(valores[k], lv)}`), CRASES);
@@ -45,8 +46,9 @@ function blocoValores(L, v, vidas, indices) {
   const tv = totalVidas(vidas);
   L.push("", `💰 *Mensalidade* (${tv} ${tv === 1 ? "vida" : "vidas"}${v.tabelaVidas ? ` · preço para empresas de ${v.tabelaVidas}` : ""})`);
   if (v.enf == null && v.apto == null) return L.push("• Valores sob consulta");
-  if (v.enf != null) blocoAcomodacao(L, v, { emoji: "🛏️", nome: "Enfermaria", chave: "enf", nota: indices.enf });
-  if (v.apto != null) blocoAcomodacao(L, v, { emoji: "🏨", nome: "Apartamento", chave: "apto", nota: indices.apto });
+  const umaVida = tv === 1;
+  if (v.enf != null) blocoAcomodacao(L, v, { emoji: "🛏️", nome: "Enfermaria", chave: "enf", nota: indices.enf, umaVida });
+  if (v.apto != null) blocoAcomodacao(L, v, { emoji: "🏨", nome: "Apartamento", chave: "apto", nota: indices.apto, umaVida });
 }
 
 export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = "" }) {
@@ -84,7 +86,7 @@ export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = ""
   // O texto traz os valores da tabela: com textos diferentes, cada plano mostra o seu.
   const copart = opts.copart ? items.map((p) => ({ nome: p.nome, texto: (p.copartTexto || "").trim() })).filter((c) => c.texto) : [];
   if (copart.length) {
-    L.push("", "❓ *Como funciona a coparticipação?*");
+    L.push("", "*Como funciona a coparticipação?*");
     if (new Set(copart.map((c) => c.texto)).size === 1) L.push(copart[0].texto);
     else copart.forEach((c, i) => L.push(...(i ? [""] : []), `*${c.nome}*`, c.texto));
   }
