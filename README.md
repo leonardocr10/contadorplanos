@@ -36,6 +36,18 @@ Depois disso, a senha é alterada em **Configurações**, e mudar o `.env` não 
 
 Se o administrador esquecer a senha, coloque a nova senha em `LOGIN_SENHA`, acrescente `LOGIN_REDEFINIR_SENHA=1` ao `.env` e reinicie o cotador. Depois de entrar, apague a linha `LOGIN_REDEFINIR_SENHA`, senão a senha volta para a do `.env` a cada reinício.
 
+### Fim automático da sessão
+
+Quem decide se a sessão vale é o servidor (`server/login.js`). A tela (`public/js/sessao.js`) só avisa e leva ao login.
+
+- **Navegador fechado:** o cookie da sessão não tem validade fixa, então o navegador o apaga ao fechar.
+- **Aba fechada:** ao fechar, a aba avisa o servidor. Se em 20 segundos nenhuma outra aba aberta der sinal, a sessão cai. Ao recarregar a página, a sessão continua.
+- **Sem sinal de nenhuma aba por 30 minutos** (aviso perdido, navegador travado, celular com o navegador parado), a sessão cai. Cada aba aberta dá sinal a cada minuto, mesmo escondida.
+- **Inatividade:** depois de 5 horas sem uso (cliques, digitação, troca de tela, pesquisa), a sessão cai. As conferências automáticas da tela não contam como uso. O aviso aparece 5 minutos antes, com contagem regressiva e o botão **Continuar conectado**. O uso em qualquer aba renova a sessão em todas.
+- **Limite absoluto:** 12 horas, mesmo com uso contínuo.
+
+Depois do fim, a API responde 401, as telas voltam ao login e a tela de login explica o motivo. Reiniciar o cotador também encerra todas as sessões.
+
 ### Acesso às telas
 
 Em **Configurações > Usuários** (a lista mostra o nome e pagina de 10 em 10), o administrador escolhe, para cada usuário e cada tela (Nova Cotação, Tabelas de Valores, Documentos, Histórico, Aceites e Contratos Vendidos), entre **Sem acesso**, **Visualização** e **Edição**. O administrador sempre tem acesso a tudo. Quem só visualiza a Nova Cotação pode simular, mas não envia nem salva.

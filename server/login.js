@@ -6,7 +6,27 @@ import { conferirSenha, gerarHash } from "./senhas.js";
 import { esc } from "../public/js/html.js";
 import { readFileSync } from "node:fs";
 
+// Limite absoluto de uma sessão, mesmo com uso contínuo.
 const DURACAO_SESSAO = 12 * 60 * 60 * 1000;
+// Sem nenhuma ação de quem usa (clique, digitação, troca de tela, pesquisa) por 5 horas, a sessão cai.
+export const LIMITE_INATIVIDADE = 5 * 60 * 60 * 1000;
+// Cada aba aberta dá sinal a cada minuto, mesmo escondida. Sem sinal de nenhuma aba por 30 minutos (abas fechadas
+// sem o aviso chegar, navegador travado, celular com o navegador parado), a sessão cai.
+export const LIMITE_SEM_ABA = 30 * 60 * 1000;
+// Ao fechar uma aba, o navegador avisa o servidor. Se em 20 segundos nenhuma outra aba (nem a mesma página,
+// ao recarregar) der sinal, a sessão cai.
+export const ESPERA_FECHAMENTO = 20 * 1000;
+// Pedidos que a tela faz sozinha (conferências periódicas) vêm com este cabeçalho e não contam como ação de quem usa.
+export const CABECALHO_AUTOMATICO = "x-cotador-automatico";
+// Motivos do fim de uma sessão e o aviso de cada um na tela de login. O motivo também vai no endereço
+// (/login?motivo=inatividade), para o aviso não se perder; o texto é sempre o daqui.
+export const AVISOS_DO_FIM = {
+  inatividade: "Sua sessão foi encerrada por inatividade. Faça login novamente para continuar.",
+  fechado: "Sua sessão foi encerrada porque o sistema foi fechado. Faça login novamente para continuar.",
+  limite: "Sua sessão chegou ao limite de 12 horas. Faça login novamente para continuar.",
+  outro: "Este login entrou em outro dispositivo, por isso este acesso foi encerrado. Cada login é de uso individual.",
+};
+export const AVISO_INATIVIDADE = AVISOS_DO_FIM.inatividade;
 const MAX_FALHAS = 5, ESPERA_FALHAS = 60 * 1000;
 const DURACAO_RECUPERACAO = 60 * 60 * 1000, INTERVALO_RECUPERACAO = 60 * 1000;
 const COOKIE = "cotador_sessao";
@@ -159,13 +179,13 @@ button:focus-visible{outline:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--a
 </html>`;
 }
 
-export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => null } = {}) {
+export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => null, agora = Date.now } = {}) {
   const usuarioEnv = () => (env.LOGIN_USUARIO || "").trim();
   const senhaEnv = () => (env.LOGIN_SENHA || "").trim();
   const sessoes = new Map(), falhas = contadorDeFalhas();
-  // Sessões encerradas porque o mesmo login entrou em outro lugar: a tela de login explica o motivo a quem caiu.
-  const derrubadas = new Map();
-  const AVISO_DERRUBADA = "Este login entrou em outro dispositivo, por isso este acesso foi encerrado. Cada login é de uso individual.";
+  // Sessões encerradas pelo servidor (o mesmo login entrou em outro lugar, inatividade, sistema fechado):
+  // a tela de login explica o motivo a quem caiu, uma vez só.
+  const encerradas = new Map();
   // Login que não existe também passa pelo scrypt, para o tempo de resposta não revelar quem existe.
   const HASH_FALSO = gerarHash(randomBytes(16));
 
@@ -190,18 +210,55 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
 
   const tokenDe = (req) => String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`))?.[1] ?? null;
 
-  // A sessão cai se o usuário for excluído ou desativado, ou se a senha dele mudar.
+  // Por que uma sessão deixou de valer, ou null se ainda vale. Tudo é decidido aqui, no servidor: a tela só
+  // avisa antes e leva ao login depois.
+  const motivoDoFim = (sessao) => {
+    const t = agora();
+    if (sessao.expira <= t) return "limite";
+    if (t - sessao.ultimaAcao >= LIMITE_INATIVIDADE) return "inatividade";
+    if (sessao.fechandoEm && t - sessao.fechandoEm >= ESPERA_FECHAMENTO) return "fechado";
+    if (t - sessao.ultimoSinal >= LIMITE_SEM_ABA) return "fechado";
+    return null;
+  };
+  const encerrar = (token, motivo) => {
+    sessoes.delete(token);
+    if (!motivo) return;
+    const t = agora();
+    podar(encerradas, (e) => e.ate > t, 10_000);
+    encerradas.set(token, { motivo, ate: t + DURACAO_SESSAO });
+  };
+  // A sessão cai se o usuário for excluído ou desativado, se a senha dele mudar, se passar o limite de 12 horas,
+  // se ficar 5 horas sem uso ou se o sistema for fechado.
   const sessaoDe = (req) => {
     const token = tokenDe(req);
     const sessao = token && sessoes.get(token);
-    if (!sessao) return null;
-    const usuario = banco.obterUsuario(sessao.usuarioId);
-    if (sessao.expira < Date.now() || !usuario?.ativo || banco.lerHashDaSenha(usuario.id) !== sessao.marca) {
-      sessoes.delete(token);
+    if (!sessao) {
+      // Sessão já encerrada pelo servidor: o motivo segue para a tela de login.
+      req.fimDaSessao = (token && encerradas.get(token)?.motivo) || null;
       return null;
     }
-    return { token, usuario };
+    const usuario = banco.obterUsuario(sessao.usuarioId);
+    if (!usuario?.ativo || banco.lerHashDaSenha(usuario.id) !== sessao.marca) {
+      encerrar(token);
+      return null;
+    }
+    const motivo = motivoDoFim(sessao);
+    if (motivo) {
+      encerrar(token, motivo);
+      req.fimDaSessao = motivo;
+      return null;
+    }
+    return { token, usuario, sessao };
   };
+  // Qualquer pedido com a sessão prova que uma aba está aberta; só os que não vêm marcados como automáticos
+  // contam como ação de quem usa e adiam o fim por inatividade.
+  const tocar = (sessao, acao) => {
+    const t = agora();
+    sessao.ultimoSinal = t;
+    sessao.fechandoEm = 0;
+    if (acao) sessao.ultimaAcao = t;
+  };
+  const apagarCookie = (req, res) => res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${seguro(req)}`);
   // Última atividade de cada login: qualquer pedido com a sessão conta (com a tela aberta e à vista, o navegador
   // conversa com o servidor a cada 5 segundos). Fica na memória e vai para o banco no máximo uma vez por minuto,
   // para o "Visto por último" continuar depois de reiniciar o cotador.
@@ -233,9 +290,15 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     if (sessaoDe(req)) return res.redirect(303, "/");
     res.setHeader("Cache-Control", "no-store");
     if (!garantirAdmin()) return res.type("html").send(pagina(AVISO_CONFIG, false));
-    // O aviso aparece uma vez só, para quem foi derrubado.
-    const caiu = derrubadas.delete(tokenDe(req));
-    res.type("html").send(pagina(caiu ? AVISO_DERRUBADA : ""));
+    // O aviso aparece uma vez só, para quem caiu; o cookie que o servidor encerrou sai do navegador.
+    const token = tokenDe(req);
+    const fim = token && encerradas.get(token);
+    if (fim) {
+      encerradas.delete(token);
+      apagarCookie(req, res);
+    }
+    const motivo = fim?.motivo ?? String(req.query?.motivo ?? "");
+    res.type("html").send(pagina(Object.hasOwn(AVISOS_DO_FIM, motivo) ? AVISOS_DO_FIM[motivo] : ""));
   });
 
   rotas.post("/login", express.urlencoded({ extended: false, limit: "4kb" }), (req, res) => {
@@ -254,18 +317,20 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     }
     falhas.acertou(login, ip);
     // Sessões vencidas saem da memória a cada login, para não se acumularem com o servidor ligado por meses.
-    const agora = Date.now();
-    for (const [t, s] of sessoes) if (s.expira < agora) sessoes.delete(t);
-    for (const [t, expira] of derrubadas) if (expira < agora) derrubadas.delete(t);
+    const t = agora();
+    for (const [tk, s] of sessoes) if (motivoDoFim(s)) sessoes.delete(tk);
+    for (const [tk, e] of encerradas) if (e.ate < t) encerradas.delete(tk);
     // Cada login é de uma pessoa só: entrar de novo derruba o acesso anterior do mesmo usuário.
-    for (const [t, s] of sessoes) {
+    for (const [tk, s] of sessoes) {
       if (s.usuarioId !== usuario.id) continue;
-      sessoes.delete(t);
-      derrubadas.set(t, s.expira);
+      sessoes.delete(tk);
+      encerradas.set(tk, { motivo: "outro", ate: s.expira });
     }
     const token = randomBytes(32).toString("base64url");
-    sessoes.set(token, { usuarioId: usuario.id, expira: Date.now() + DURACAO_SESSAO, marca: hash });
-    res.setHeader("Set-Cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${DURACAO_SESSAO / 1000}${seguro(req)}`);
+    sessoes.set(token, { usuarioId: usuario.id, expira: t + DURACAO_SESSAO, marca: hash, ultimaAcao: t, ultimoSinal: t, fechandoEm: 0 });
+    // Cookie de sessão (sem Max-Age nem Expires): o navegador o apaga ao ser fechado. Se o navegador o guardar
+    // (ao restaurar as abas, por exemplo), o servidor já terá encerrado a sessão por falta de sinal das abas.
+    res.setHeader("Set-Cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict${seguro(req)}`);
     res.redirect(303, "/");
   });
 
@@ -362,7 +427,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
       atividade.delete(quem);
     }
     if (token) sessoes.delete(token);
-    res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${seguro(req)}`);
+    apagarCookie(req, res);
     res.redirect(303, "/login");
   });
 
@@ -372,13 +437,34 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     if (sessao) {
       req.usuario = sessao.usuario;
       req.tokenDaSessao = sessao.token;
-      registrarAtividade(sessao.usuario.id);
+      req.sessao = sessao.sessao;
+      // O pulso e o aviso de fechamento cuidam da sessão nas próprias rotas, logo abaixo.
+      if (!req.path.startsWith("/api/sessao/")) {
+        tocar(sessao.sessao, !req.get(CABECALHO_AUTOMATICO));
+        registrarAtividade(sessao.usuario.id);
+      }
       return next();
     }
     if (req.path.startsWith("/fonts/")) return next();
-    if (req.path.startsWith("/api/")) return res.status(401).json({ erro: "Entre com o seu login para continuar.", codigo: "sem_login" });
-    if (req.method === "GET" && (req.path === "/" || req.path.endsWith(".html"))) return res.redirect(303, "/login");
+    const motivo = req.fimDaSessao;
+    if (req.path.startsWith("/api/")) return res.status(401).json({ erro: motivo ? AVISOS_DO_FIM[motivo] : "Entre com o seu login para continuar.", codigo: "sem_login", ...(motivo ? { motivo } : {}) });
+    if (req.method === "GET" && (req.path === "/" || req.path.endsWith(".html"))) return res.redirect(303, motivo ? `/login?motivo=${motivo}` : "/login");
     res.status(401).type("text").send("Entre com o seu login para continuar.");
+  });
+  // Pulso de cada aba aberta, a cada minuto: diz se houve uso da tela desde o último e recebe quanto falta
+  // para o fim por inatividade (para a tela avisar antes).
+  const estadoDaSessao = (s) => ({ restanteMs: Math.max(0, Math.min(s.ultimaAcao + LIMITE_INATIVIDADE, s.expira) - agora()), limiteMs: LIMITE_INATIVIDADE });
+  rotas.post("/api/sessao/pulso", express.json({ limit: "1kb" }), (req, res) => {
+    const ativo = req.body?.ativo === true;
+    tocar(req.sessao, ativo);
+    if (ativo) registrarAtividade(req.usuario.id);
+    res.setHeader("Cache-Control", "no-store");
+    res.json(estadoDaSessao(req.sessao));
+  });
+  // A aba avisa que fechou (ou recarregou). A sessão segue se, em 20 segundos, alguma aba der sinal.
+  rotas.post("/api/sessao/fechar", (req, res) => {
+    req.sessao.fechandoEm = agora();
+    res.status(204).end();
   });
   // Quem troca a própria senha continua conectado neste navegador; as outras sessões dele caem.
   // Hora (em ms) do último pedido do login desde que o cotador abriu, ou null.

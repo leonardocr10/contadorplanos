@@ -89,8 +89,11 @@ export function show(telaPedida) {
   if (location.hash.slice(1) !== v) history.replaceState(null, "", "#" + v);
 }
 
-export async function api(url, { metodo = "GET", json, corpo, tipo, cabecalhos } = {}) {
+// automatico: pedido que a tela faz sozinha (conferência periódica). O servidor não o conta como uso do sistema,
+// para a sessão poder cair por inatividade com a tela aberta.
+export async function api(url, { metodo = "GET", json, corpo, tipo, cabecalhos, automatico = false } = {}) {
   const opcoes = { method: metodo };
+  if (automatico) cabecalhos = { ...cabecalhos, "X-Cotador-Automatico": "1" };
   if (json !== undefined) {
     opcoes.headers = { "Content-Type": "application/json" };
     opcoes.body = JSON.stringify(json);
@@ -106,7 +109,9 @@ export async function api(url, { metodo = "GET", json, corpo, tipo, cabecalhos }
     throw new Error("Não consegui falar com o cotador. Verifique se a janela dele está aberta.");
   }
   if (r.status === 401) {
-    location.href = "/login";
+    // A tela de login mostra o motivo do fim da sessão (inatividade, sistema fechado...).
+    const { motivo } = (await r.json().catch(() => null)) ?? {};
+    location.href = /^\w+$/.test(motivo ?? "") ? `/login?motivo=${motivo}` : "/login";
     throw new Error("Entre com o seu login para continuar.");
   }
   if (r.status === 204) return null;

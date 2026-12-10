@@ -103,7 +103,7 @@ export async function atualizarPresenca() {
   const box = $("#usr-lista");
   if (!box || box.closest("[hidden]")) return;
   try {
-    const nova = await api("/api/usuarios");
+    const nova = await api("/api/usuarios", { automatico: true });
     usuarios = usuarios.map((u) => {
       const n = nova.find((x) => x.id === u.id);
       return n ? { ...u, online: n.online, vistoEm: n.vistoEm } : u;

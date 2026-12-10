@@ -19,8 +19,8 @@ let cadastro = null;
 let recebidosAbertos = null;
 const fmtData = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
-export async function carregarAceites() {
-  const lista = await api("/api/aceites");
+export async function carregarAceites({ automatico = false } = {}) {
+  const lista = await api("/api/aceites", { automatico });
   const nova = JSON.stringify(lista);
   if (nova === assinatura) return;
   const novos = assinatura === null ? 0 : lista.length - aceites.length;

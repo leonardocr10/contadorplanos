@@ -15,6 +15,7 @@ import { iniciarBorrachas, iniciarOlhosDeSenha } from "./grade.js";
 import { prepararAssistente } from "./assistente.js";
 import { montarManual } from "./manual.js";
 import { carregarMensalidades } from "./mensalidades.js";
+import "./sessao.js";
 
 iniciarFiltroSelects();
 
@@ -239,7 +240,7 @@ $("#b-sim").onclick = async () => {
 // O servidor das páginas sobe logo depois do cotador, então a mensagem acompanha o estado dele.
 async function verificarLink() {
   try {
-    const { linkPublico } = await api("/api/status");
+    const { linkPublico } = await api("/api/status", { automatico: true });
     const ativo = linkPublico.estado === "ativo";
     if (ativo !== S.linkAtivo || linkPublico.local !== S.linkLocal) {
       S.linkAtivo = ativo;
@@ -296,7 +297,7 @@ async function carregar() {
 async function verificarAceites() {
   if (!pode("aceites")) return;
   try {
-    await carregarAceites();
+    await carregarAceites({ automatico: true });
   } catch {
     // O cotador pode estar sendo fechado; a próxima verificação tenta de novo.
   }

@@ -35,9 +35,9 @@ export async function carregarResgate({ comWhatsApp = false } = {}) {
 
 /* ---------- WhatsApp do vendedor ---------- */
 let esperaQr = null;
-async function verificarWhatsApp() {
+async function verificarWhatsApp(automatico = false) {
   try {
-    wa = await api("/api/resgate/whatsapp");
+    wa = await api("/api/resgate/whatsapp", { automatico });
   } catch (e) {
     wa = { configurado: true, estado: "falha", numero: "", erro: e.message };
   }
@@ -80,14 +80,14 @@ async function conectarWhatsApp() {
   const passo = async () => {
     try {
       if (Date.now() - ultimoQr > 30_000) {
-        const { qr } = await api("/api/resgate/whatsapp/conectar", { metodo: "POST" });
+        const { qr } = await api("/api/resgate/whatsapp/conectar", { metodo: "POST", automatico: ultimoQr > 0 });
         ultimoQr = Date.now();
         if (qr) {
           $("#res-qr img").src = qr.startsWith("data:") ? qr : `data:image/png;base64,${qr}`;
           $("#res-qr").hidden = false;
         }
       }
-      const atual = await verificarWhatsApp();
+      const atual = await verificarWhatsApp(true);
       if (atual.estado === "open") { avisoCentral("WhatsApp conectado com sucesso"); return; }
       if (Date.now() - inicio > 180_000) { pararQr(); toast("O código expirou. Clique em Conectar meu WhatsApp para tentar de novo."); return; }
       esperaQr = setTimeout(passo, 3000);

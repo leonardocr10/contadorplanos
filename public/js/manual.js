@@ -4,6 +4,7 @@
 // capítulos relacionados e o visualizador de imagens. O estilo fica em css/manual.css.
 
 import { esc } from "./html.js";
+import "./sessao.js";
 
 const svg = (corpo) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${corpo}</svg>`;
 const ICONES = {

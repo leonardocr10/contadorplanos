@@ -1648,3 +1648,9 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 @media (min-width:641px) and (max-width:1440px),(min-width:641px) and (max-height:820px){
   .grade-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,158px),1fr))}
 }
+
+/* Aviso de fim da sessão por inatividade (js/sessao.js) */
+.sessao-aviso{width:min(460px,94vw)}
+.sessao-aviso .men-modal-corpo p{margin:0 0 8px}
+.sessao-aviso [data-falta]{font-variant-numeric:tabular-nums}
+.sessao-aviso form{margin:0}
