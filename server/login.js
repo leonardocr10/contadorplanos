@@ -12,6 +12,8 @@ const DURACAO_RECUPERACAO = 60 * 60 * 1000, INTERVALO_RECUPERACAO = 60 * 1000;
 const COOKIE = "cotador_sessao";
 // O ícone vai dentro da própria página: antes do login só as fontes ficam livres.
 const ICONE = `data:image/png;base64,${readFileSync(new URL("../public/img/icone-cotador.png", import.meta.url)).toString("base64")}`;
+// O logo do HubSaúde, com o nome do sistema, no alto da tela de entrada.
+const LOGO = `data:image/webp;base64,${readFileSync(new URL("../public/img/logo-hubsaude.webp", import.meta.url)).toString("base64")}`;
 
 const resumoDoToken = (token) => createHash("sha256").update(String(token)).digest("hex");
 // Com muitas entradas, saem só as que já não valem: limpar tudo zeraria os bloqueios de quem errou a senha.
@@ -78,7 +80,7 @@ export function contadorDeFalhas(agora = Date.now) {
 const seguro = (req) => (req.secure || String(req.get("x-forwarded-proto") || "").split(",")[0].trim() === "https" ? "; Secure" : "");
 
 function pagina(aviso = "", podeEntrar = true, sucesso = "") {
-  return casca("Entrar no Cotador", `<p>Entre com o seu login e senha.</p>
+  return casca("Entrar no HubSaúde", `<p>Entre com o seu login e senha.</p>
   ${sucesso ? `<div class="aviso ok" role="status">${esc(sucesso)}</div>` : ""}
   ${aviso ? `<div class="aviso" role="alert">${esc(aviso)}</div>` : ""}
   ${podeEntrar ? `<form method="post" action="/login">
@@ -129,9 +131,10 @@ function casca(titulo, corpo) {
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(1200px 600px at 50% -10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 70%),var(--bg);color:var(--ink);font-family:Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 main{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:32px;box-shadow:0 24px 56px -12px rgba(16,24,40,.18),0 2px 6px rgba(16,24,40,.05)}
 main{position:relative}
-main::before{content:"";position:absolute;left:32px;top:32px;width:48px;height:48px;border-radius:13px;background:url(${ICONE}) center/cover no-repeat;box-shadow:0 6px 16px -6px rgba(16,90,70,.45)}
-main>h1:first-child{display:flex;align-items:center;min-height:48px;padding-left:62px}
-main>h1:first-child+p{margin-top:14px}
+.marca{display:flex;justify-content:center;margin:0 0 18px}
+.marca img{display:block;width:220px;max-width:70%;height:auto}
+@media (prefers-color-scheme:dark){.marca img{box-sizing:content-box;padding:12px 16px;border-radius:14px;background:#fff}}
+.marca+p{margin-top:0;text-align:center}
 h1{margin:0;font-size:24px;font-weight:750;letter-spacing:-.025em}
 p{margin:6px 0 24px;font-size:14px;line-height:1.5;color:var(--muted)}
 label{display:block;margin-bottom:16px;font-size:13px;font-weight:600}
@@ -149,7 +152,7 @@ button:focus-visible{outline:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--a
 </head>
 <body>
 <main>
-  <h1>Cotador de Planos</h1>
+  <h1 class="marca"><img src="${LOGO}" alt="HubSaúde: cotação de planos de saúde" width="440" height="391"></h1>
   ${corpo}
 </main>
 </body>

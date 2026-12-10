@@ -256,7 +256,7 @@ test("recusa acesso com outro Host", async (t) => {
 
 test("página e pdf.js são servidos localmente", async (t) => {
   const { base } = await contexto(t);
-  assert.match(await (await fetch(base + "/")).text(), /Cotador de Planos/);
+  assert.match(await (await fetch(base + "/")).text(), /HubSaúde/);
   const r = await fetch(base + "/js/calculo.js");
   assert.match(r.headers.get("content-type"), /javascript/);
   if (existsSync(join(raiz, "public", "vendor", "pdfjs", "pdf.min.mjs"))) {
