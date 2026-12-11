@@ -93,14 +93,16 @@ export function montarEditorDeLista(campo, { titulo, exemplo = "" }) {
   campo.hidden = true;
   let itens = lerLista(campo.value);
 
+  const X = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
   const linha = (texto, r, nova) => `<div class="tg-linha${nova ? " tg-nova" : ""}" data-linha="${r}">
-      <span class="tg-num">${nova ? "+" : r + 1}</span>
+      ${nova ? `<span class="tg-num"><button type="button" class="tg-btn tg-mais" title="Cadastrar ${esc(titulo.toLowerCase())}" aria-label="Cadastrar ${esc(titulo.toLowerCase())}">+</button></span>` : `<span class="tg-num">${r + 1}</span>`}
       <input class="tg-texto" data-linha="${r}" value="${esc(texto)}" title="${esc(texto)}" placeholder="${nova ? esc(exemplo) : ""}" aria-label="${esc(titulo)}, ${nova ? "novo item" : `linha ${r + 1}`}">
+      <span class="tg-acoes">${nova ? "" : `<button type="button" class="tg-btn tg-tirar" data-linha="${r}" title="Excluir" aria-label="Excluir ${esc(titulo.toLowerCase())} da linha ${r + 1}">${X}</button>`}</span>
     </div>`;
 
   function desenhar(foco) {
     caixa.innerHTML = `<div class="tg-rolagem"><div class="tg-grade" style="--valores:0">
-        <div class="tg-cab"><span class="tg-num" aria-hidden="true">#</span><span class="tg-titulo">${esc(titulo)}</span></div>
+        <div class="tg-cab"><span class="tg-num" aria-hidden="true">#</span><span class="tg-titulo">${esc(titulo)}</span><span></span></div>
         ${itens.map((t, r) => linha(t, r)).join("")}${linha("", itens.length, true)}
       </div></div>`;
     if (foco) {
@@ -126,6 +128,23 @@ export function montarEditorDeLista(campo, { titulo, exemplo = "" }) {
     e.preventDefault();
     const campos = [...caixa.querySelectorAll(".tg-texto")];
     campos[campos.indexOf(e.target) + 1]?.focus();
+  });
+
+  caixa.addEventListener("click", async (e) => {
+    const botao = e.target.closest("button");
+    if (!botao) return;
+    // O + leva para a linha vazia do fim, onde o item novo é digitado.
+    if (botao.classList.contains("tg-mais")) { caixa.querySelector(".tg-nova .tg-texto").focus(); return; }
+    if (!botao.classList.contains("tg-tirar")) return;
+    const r = Number(botao.dataset.linha);
+    const texto = String(itens[r] || "").trim();
+    if (texto) {
+      const { confirmar } = await import("./grade.js");
+      if (!(await confirmar({ titulo: `Excluir ${titulo.toLowerCase()}`, texto: `Deseja realmente excluir <b>${esc(texto)}</b>?`, botao: "Excluir", perigo: true }))) return;
+    }
+    itens.splice(r, 1);
+    campo.value = escreverLista(itens);
+    desenhar();
   });
 
   // O texto muda por fora quando o material da operadora preenche a rede.
