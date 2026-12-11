@@ -118,15 +118,18 @@ function propostaMaisDetalhada(propostas) {
   return [...propostas].sort((a, b) => b.faixas.linhas.length - a.faixas.linhas.length || amplitude(a) - amplitude(b))[0];
 }
 
-const MARCA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sim"><path d="M20 6 9 17l-5-5"/></svg>';
+const SIM = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+const NAO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+// Na tabela da rede o nome aparece sem o "Hospital" do começo: a coluna já diz que é hospital.
+const semHospital = (nome) => nome.replace(/^hospital\s+(?:(?:de|do|da|dos|das)\s+)?(?=\S)/i, "");
 
 function linhasRede(propostas, rede) {
-  return rede.map((item) => `<tr data-quebra><th scope="row">${esc(item.nome)}</th>${propostas.map((P, i) => `<td>${
-    !P.rede.hospitais.length ? "Não informada" : item.planos.has(i) ? `<span class="sim">${MARCA}</span>` : VAZIO
+  return rede.map((item) => `<tr data-quebra><th scope="row">${esc(semHospital(item.nome))}</th>${propostas.map((P, i) => `<td>${
+    !P.rede.hospitais.length ? "Não informada" : item.planos.has(i) ? `<span class="sim">${SIM}Atende</span>` : `<span class="nao">${NAO}Não atende</span>`
   }</td>`).join("")}</tr>`).join("");
 }
 
-// Card de cada plano: o total mensal de cada acomodação, a taxa e a fidelidade.
+// Card de cada plano: o total mensal de cada acomodação e a fidelidade.
 // O menor valor de cada acomodação fica em verde, e o plano que tem algum deles ganha o selo.
 function cards(snapshots, propostas, misturados) {
   const enf = propostas.map((P) => valorDe(P, "Enfermaria")), apto = propostas.map((P) => valorDe(P, "Apartamento"));
@@ -137,14 +140,13 @@ function cards(snapshots, propostas, misturados) {
     const plano = snapshots[i].plano;
     const melhor = menorEnf.includes(i) || menorApto.includes(i);
     const tipo = misturados ? `<span class="tipo">${plano.categoria === "CNPJ" ? "CNPJ" : "Pessoa física"}</span>` : "";
-    const extras = [plano.taxa ? `Taxa associativa: ${moeda(plano.taxa)}` : "", P.fidelidade ? `Fidelidade: ${P.fidelidade} meses` : ""].filter(Boolean);
+    const extras = P.fidelidade ? [`Fidelidade: ${P.fidelidade} meses`] : [];
     const valores = !temEnf && !temApto
       ? `<div class="valor"><span class="rot">Valor mensal</span><span class="preco"><b>Sob consulta</b></span></div>`
       : (temEnf ? valor("Enfermaria", enf[i], menorEnf.includes(i), P.iof?.enf) : "") + (temApto ? valor("Apartamento", apto[i], menorApto.includes(i), P.iof?.apto) : "");
     return `<article class="card${melhor ? " melhor" : ""}" style="--cor:${paletaProposta(plano).navy}">
       <div class="card-logo">${logoDoPlano(P.plano)}${melhor ? '<span class="selo">Menor valor</span>' : ""}</div>
       <span class="nome">${esc(P.plano)}</span>${tipo}
-      ${P.subtitulo ? `<span class="sub">${esc(P.subtitulo)}</span>` : ""}
       <div class="valores">${valores}</div>
       ${extras.length ? `<div class="extras">${extras.map((e) => `<span>${esc(e)}</span>`).join("")}</div>` : ""}
     </article>`;
@@ -172,7 +174,6 @@ h1{margin:10px 0 0;font-size:38px;font-weight:800;letter-spacing:-.025em;line-he
 .selo{flex:none;padding:3px 10px;border-radius:999px;background:var(--verde-claro);color:var(--verde);font-size:11.5px;font-weight:800;white-space:nowrap}
 .nome{font-size:17px;font-weight:800;line-height:1.25;color:var(--cor)}
 .tipo{align-self:flex-start;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:800;color:#fff;background:var(--cor)}
-.sub{font-size:12.5px;line-height:1.4;color:var(--muted)}
 .valores{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .valor{display:flex;flex-direction:column;gap:1px}
 .rot{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
@@ -192,7 +193,9 @@ tbody th{padding:12px 16px;font-weight:700;text-align:left;line-height:1.35;bord
 tbody td{padding:12px 10px;text-align:center;line-height:1.35;border-top:1px solid var(--line);overflow-wrap:break-word}
 tbody tr:first-child>*{border-top:0}
 tr.situacao>*{color:var(--muted);font-weight:600}
-.sim{display:inline-flex;color:var(--verde);vertical-align:middle}
+.sim,.nao{display:inline-flex;align-items:center;gap:5px;font-weight:700;white-space:nowrap}
+.sim{color:var(--verde)}.nao{color:#c0262d}
+.muitos .sim,.muitos .nao{gap:3px;font-size:11.5px}
 footer{text-align:center;font-size:12.5px;line-height:1.5;color:var(--muted)}
 /* Com 5 ou 6 planos, cada coluna precisa caber em menos espaço. */
 .muitos{padding-left:28px;padding-right:28px}
@@ -201,7 +204,6 @@ footer{text-align:center;font-size:12.5px;line-height:1.5;color:var(--muted)}
 .muitos .card-logo{flex-direction:column;align-items:flex-start;min-height:0}
 .muitos .logo-plano{height:28px;max-width:110px}
 .muitos .nome{font-size:14px}
-.muitos .sub{font-size:11px}
 .muitos .preco b{font-size:18px}
 .muitos .preco small{font-size:11px}
 .muitos .extras{font-size:11px}
@@ -215,8 +217,7 @@ footer{text-align:center;font-size:12.5px;line-height:1.5;color:var(--muted)}
 export function renderizarComparativo(snapshots) {
   const propostas = snapshots.map(paraProposta);
   const n = propostas.length, base = propostas[0];
-  const faixaEtaria = propostaMaisDetalhada(propostas).faixaEtaria;
-  const resumo = [base.cliente, base.vidas ? `${base.vidas} ${base.vidas === 1 ? "vida" : "vidas"}` : "", faixaEtaria].filter(Boolean).join(" · ");
+  const resumo = [base.cliente, base.vidas ? `${base.vidas} ${base.vidas === 1 ? "vida" : "vidas"}` : "", propostaMaisDetalhada(propostas).faixaEtaria].filter(Boolean).join(" · ");
   // Só quando há os dois tipos na comparação: aí o tipo é o que separa as colunas.
   const misturados = new Set(snapshots.map((s) => s.plano.categoria)).size > 1;
   const nomes = propostas.map((P) => P.plano);
@@ -255,7 +256,7 @@ export function renderizarComparativo(snapshots) {
   </header>
   <div class="cards" data-quebra>${cards(snapshots, propostas, misturados)}</div>
   ${blocos}
-  <footer data-quebra="bloco">Valores mensais. Em verde, o menor valor. Resumo para comparação: os detalhes e as condições completas estão na proposta de cada plano.</footer>
+  <footer data-quebra="bloco">${esc(["Valores sujeitos a alteração pela operadora", base.consultor.nome, base.consultor.corretora].filter(Boolean).join(" · "))}</footer>
 </div>
 </body>
 </html>`;

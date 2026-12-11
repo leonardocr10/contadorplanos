@@ -44,7 +44,8 @@ test("compara valores e destaca só o menor de cada acomodação", () => {
   assert.deepEqual(cards.map((c) => c.menores), [["Enf.", "Apto"], [], []]);
   assert.deepEqual(cards.map((c) => c.melhor), [true, false, false]);
   assert.equal(html.match(/Menor valor/g).length, 1);
-  assert.deepEqual(cards.map((c) => c.extras), ["Taxa associativa: R$ 7,00", "", "Taxa associativa: R$ 4,00"]);
+  // A taxa associativa não aparece no comparativo.
+  assert.ok(!html.includes("Taxa associativa"));
   for (const logo of ["plam", "amil", "unimed"]) assert.ok(html.includes(`/img/logo-${logo}.png`));
   assert.ok(html.includes("Maria"));
   assert.ok(!html.includes("não consta na tabela"));
@@ -54,7 +55,7 @@ test("sem a tabela de valor por pessoa: as faixas ficam no topo e o total nos ca
   const varias = { ...pedido, vidas: [2, 0, 1, 0, 0, 0, 0, 0, 0, 0] };
   const html = renderizarComparativo(["plam-saude-pf", "amil-platinum-r1-total"].map((id) => montarSnapshot(plano(id), varias, corretor)));
   assert.ok(!html.includes("Valor por pessoa") && !html.includes("Total mensal"));
-  assert.ok(html.includes("Maria · 3 vidas · 0 a 18 e 24 a 28 anos"));
+  assert.ok(html.includes(">Maria · 3 vidas · 0 a 18 e 24 a 28 anos<"));
   // Sem enfermaria no plano, o card mostra o traço em vez de sumir com a acomodação.
   assert.equal(cardsDe(html)[1].valores[0], "—");
 });
@@ -75,7 +76,7 @@ test("plano da Aurora entra no comparativo com logo, exames simples e rede sem a
   assert.ok(html.includes("/img/logo-aurora.png"));
   assert.equal(celulas(html, "Exames básicos")[0], "24 horas");
   assert.equal(celulas(html, "Preexistência")[0], "24 meses");
-  assert.equal(celulas(html, "Hospital Vera Cruz").length, 2);
+  assert.equal(celulas(html, "Vera Cruz").length, 2);
 });
 
 test("compara pessoa física com CNPJ e mostra o tipo de cada coluna", () => {
@@ -137,6 +138,16 @@ test("a rede junta os nomes diferentes do mesmo hospital", () => {
   assert.equal(rede.filter((r) => /Madrecor/.test(r.nome)).length, 1);
 });
 
+test("a rede diz se cada plano atende ou não, sem repetir \"Hospital\" no nome", () => {
+  const html = comparar("plam-saude-pf", "amil-ouro-total");
+  const linhas = [...html.matchAll(/<tr data-quebra><th scope="row">([^<]*)<\/th>((?:<td>.*?<\/td>)+)<\/tr>/g)].filter((m) => /Atende|Não atende/.test(m[2]));
+  assert.ok(linhas.length > 2);
+  for (const [, nome, celulas] of linhas) {
+    assert.doesNotMatch(nome, /^Hospital /);
+    for (const c of celulas.match(/<td>.*?<\/td>/g)) assert.match(c.replace(/<[^>]+>/g, ""), /^(Atende|Não atende)$/);
+  }
+});
+
 test("a rede do comparativo mostra só hospitais", () => {
   const html = comparar("hapvida-pf-uberlandia-total", "amil-ouro-total", "unimed-udiplan-on-pf");
   assert.ok(html.includes("Madrecor") && html.includes("UMC"));
@@ -152,7 +163,7 @@ test("Hospital de Clínicas do Triângulo e Hospital do Triângulo são o mesmo 
 
 test("plano sem rede cadastrada não aparece como se não tivesse o hospital", () => {
   const html = comparar("amil-ouro-total", "amil-platinum-r1-total");
-  assert.equal(celulas(html, "Hospital Madrecor")[1], "Não informada");
+  assert.equal(celulas(html, "Madrecor")[1], "Não informada");
 });
 
 test("a janela fica fora das telas, para abrir também na Nova cotação", () => {
