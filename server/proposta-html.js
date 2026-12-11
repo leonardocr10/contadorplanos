@@ -299,7 +299,7 @@ function barraLateral(P, { foneCorretor, agente = "" } = {}) {
   const foneNaTela = usarAtual ? foneCorretor : P.consultor.telefone;
   const whatsapp = linkConversaDireta(normFone(fone), `Olá! Vi a proposta do plano ${P.plano} e gostaria de falar com você.`, agente);
   return `<aside class="side">
-    <div class="stack" style="gap:4px">
+    <div class="stack quem" style="gap:4px">
       <span class="eyebrow blue">Proposta para</span>
       <span class="client">${esc(P.cliente || "Você")}</span>
       ${vidas ? `<span class="small">${esc(vidas)}</span>` : ""}
@@ -503,6 +503,11 @@ label.sel select,label.sel .fs{width:420px;max-width:100%}
 .observacao p{margin:0;font-size:13px;line-height:1.45;white-space:pre-line}
 .fidelidade{margin:0;font-size:13px;font-weight:800;color:#a3211f}
 @media (max-width:640px){.main{padding:20px 16px}.side{padding:20px 16px;border-right:0;border-bottom:1px solid var(--line)}h1{font-size:28px}.lado,.prices,.aceitar{width:100%}.price{flex:1 1 100%}.aceitar{flex-direction:column}.painel{position:static;width:100%;max-width:100%;margin-top:8px}.marca{flex:1 1 100%;flex-direction:column;align-items:flex-start;gap:12px}}
+/* Tela estreita (celular, tablet em pé): a coluna lateral desce para o fim. Primeiro vêm o plano, os valores e o
+   aceite; depois as tabelas; por último o que está incluso, a rede e o consultor. O nome do cliente sobe para o
+   topo. A imagem é gerada com 1440 px de largura e não muda. */
+.para-quem{display:none}
+@media (max-width:909px){.side{order:2;border-right:0;border-bottom:0;border-top:1px solid var(--line)}.side .quem{display:none}.para-quem{display:block}}
 `;
 
 // Imagem só com as tabelas de coparticipação e carências do plano, para mandar à parte no WhatsApp.
@@ -714,6 +719,7 @@ export function renderizarProposta(s, aceitacao = {}, { paraImagem = false } = {
     <div class="hero">
       <div class="marca">${logoDoPlano(P.plano)}<div class="stack" style="gap:6px">
         <span class="meta">Cotação de ${esc(P.cotacao)}</span>
+        <span class="meta para-quem">Proposta para ${esc(P.cliente || "você")}${P.vidas ? ` · ${P.vidas} ${P.vidas === 1 ? "vida" : "vidas"}${P.faixaEtaria ? ` · ${P.faixaEtaria}` : ""}` : ""}</span>
         <h1>${esc(P.plano)}</h1>
         ${P.subtitulo ? `<span class="sub">${esc(P.subtitulo)}</span>` : ""}
         ${P.taxa ? `<span class="taxa">${esc(P.taxa)}</span>` : ""}
