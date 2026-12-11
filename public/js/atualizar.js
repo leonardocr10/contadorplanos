@@ -251,14 +251,13 @@ function renderReview(box) {
       if (on("uc-taxa")) $("#e-taxa").value = $("#uv-taxa").value;
       if (on("uc-cidade")) $("#e-cidade").value = $("#uv-cidade").value;
       if (on("uc-area")) $("#e-area").value = $("#uv-area").value;
-      if (on("uc-rede")) { $("#e-rede").value = $("#uv-rede").value; $("#e-rede").dispatchEvent(new Event("input")); }
+      if (on("uc-rede")) $("#e-rede").value = $("#uv-rede").value;
       if (on("uc-extras")) $("#e-extras").value = $("#uv-extras").value;
       if (on("uc-desc")) $("#e-desc").value = $("#uv-desc").value;
       if (on("uc-copart")) $("#e-copart").value = $("#uv-copart").value;
-      // O evento atualiza também o editor em linhas da tela do plano.
-      if (on("uc-tcop")) { $("#e-tcop").value = $("#uv-tcop").value; $("#e-tcop").dispatchEvent(new Event("input")); }
+      if (on("uc-tcop")) $("#e-tcop").value = $("#uv-tcop").value;
       if (on("uc-cores")) { $("#e-cor1").value = $("#uv-cor1").value; $("#e-cor2").value = $("#uv-cor2").value; }
-      if (on("uc-tcar")) { $("#e-tcar").value = $("#uv-tcar").value; $("#e-tcar").dispatchEvent(new Event("input")); }
+      if (on("uc-tcar")) $("#e-tcar").value = $("#uv-tcar").value;
       for (const [cid, ce, sid] of [["uc-imgcop", ce1, "#e-imgcop"], ["uc-imgcar", ce2, "#e-imgcar"]]) {
         if (!on(cid)) continue;
         uMsg("Enviando imagens das tabelas…");
