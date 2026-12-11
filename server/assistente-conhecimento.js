@@ -211,8 +211,8 @@ A cotação vai sozinha para o Histórico; não precisa salvar.`,
     fracos: [/whats|imagem|cliente/],
     resposta: `Para mandar a cotação ao cliente, use **Abrir no WhatsApp** em Nova Cotação:
 
-1. A conversa do cliente abre com o texto pronto, e a imagem da proposta já fica copiada.
-2. Na conversa, aperte **Ctrl+V** para colar a imagem e envie.
+1. A conversa do cliente abre com o texto pronto.
+2. Para cada imagem da proposta, clique em **Copiar** e aperte **Ctrl+V** na conversa, ou em **Baixar** e arraste o arquivo para a conversa.
 
 Envie sempre o **link da proposta**: é por ele que o cliente aceita e manda os documentos.`,
   },

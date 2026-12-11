@@ -618,7 +618,7 @@ function recomecarHistorico() {
 // Cada plano tem a imagem da proposta e, quando tem tabela de coparticipação ou de carências, uma segunda
 // imagem só com elas (m.tabelas), mais estreita para ficar legível no celular.
 const LAYOUT_TABELAS = { largura: 1080, alturaMinima: 200 };
-let cardUrls = [], cards = [], cardSeq = 0, cardsProntos = false;
+let cardUrls = [], cards = [], cardSeq = 0;
 // Todas as imagens na ordem da tela: proposta e tabelas de cada plano. É a lista da janela ampliada.
 let imagens = [];
 const comTabelas = (lista) => lista.flatMap((m) => (m.tabelas ? [m, m.tabelas] : [m]));
@@ -670,7 +670,6 @@ async function renderCards() {
   soltarUrls(cards);
   cards = made;
   imagens = comTabelas(made);
-  cardsProntos = true;
   cardUrls = made.map((m) => m.url);
   box.innerHTML = imagens.map(figuraDaImagem).join("");
   box.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => abrirVisor(+b.dataset.ver)));
@@ -778,20 +777,13 @@ async function copyCard(m) {
   else toast(salvou ? "Imagem copiada, baixada e salva no histórico: cole no WhatsApp" : `Imagem copiada e baixada. ${AVISO_SEM_DADOS}`, salvou ? "sucesso" : "aviso");
 }
 
-// O link do WhatsApp só leva texto. A imagem vai para a área de transferência antes de abrir a conversa,
-// porque com a nova aba em primeiro plano o navegador recusaria a cópia.
-async function abrirWhatsApp() {
+// O link do WhatsApp só leva texto. As imagens vão à parte: o navegador copia uma imagem por vez, então cada
+// uma tem os próprios botões de copiar e baixar.
+function abrirWhatsApp() {
   if (!currentMsg()) { toast("Escolha um plano primeiro"); return; }
-  if (!cardsProntos) { toast("A imagem ainda está sendo gerada: tente de novo em um instante"); return; }
-  const copiou = await copiarImagem(cards[0]);
   window.open(linkConversaDireta(normFone($("#fone").value), currentMsg(), navigator.userAgent), "_blank", "noopener");
   salvar();
-  if (!copiou) {
-    saveCard(cards[0]);
-    toast(AVISO_SEM_COPIA, "erro");
-  }
-  else if (cards.length > 1) toast(`Imagem de ${cards[0].p.nome} copiada: aperte Ctrl+V na conversa. Copie as outras nos botões Copiar e baixar`, "sucesso");
-  else toast("Imagem copiada: aperte Ctrl+V na conversa do WhatsApp", "sucesso");
+  toast(cards.length > 1 ? "Conversa aberta com o texto: copie ou baixe cada imagem nos botões para enviar" : "Conversa aberta com o texto: copie ou baixe a imagem no botão para enviar", "sucesso");
 }
 
 /* ---------- link da proposta ---------- */
@@ -857,7 +849,7 @@ export function renderCotacao() {
   $("#pv-nome").textContent = nome || "Cliente";
   $("#av").textContent = (nome[0] || "?").toUpperCase();
   lastAuto = buildMsg({ items: planosEscolhidos(), vidas: S.vidas, over: S.over, nome, corretor: corretor(), opts: opcoes(), cidade: S.municipio });
-  $("#nota-envio").textContent = "Abrir no WhatsApp leva o texto e copia a imagem: na conversa, aperte Ctrl+V para colar a imagem. Com vários planos, copie as outras imagens nos botões acima. A cotação fica salva no histórico automaticamente quando tem nome, WhatsApp e plano.";
+  $("#nota-envio").textContent = "Abrir no WhatsApp leva só o texto. Para enviar a imagem, use Copiar (e aperte Ctrl+V na conversa) ou Baixar em cada imagem. A cotação fica salva no histórico automaticamente quando tem nome, WhatsApp e plano.";
   $("#links-gerados").hidden = true;
   $("#copiar-link").textContent = planosEscolhidos().length > 1 ? "Mostrar links" : "Copiar link";
   $("#comparar").hidden = planosEscolhidos().length < 2 || !pode("cotacao", "editar");
@@ -871,7 +863,6 @@ export function renderCotacao() {
   } else {
     agendarSalvar();
   }
-  cardsProntos = false;
   // A primeira imagem leva alguns segundos: sem imagem na tela ainda, avisa que está sendo gerada.
   if (planosEscolhidos().length && !$("#imgs figure")) $("#imgs").innerHTML = `<div class="note" role="status">Gerando a imagem da proposta…</div>`;
   clearTimeout(cardTimer);
