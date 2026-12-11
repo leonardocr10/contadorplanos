@@ -23,7 +23,7 @@ const MAX_TENTATIVAS = 5, ESPERA_TENTATIVAS = 60 * 1000;
 // O mesmo número com ou sem o nono dígito é aceito: vale o DDD e os oito últimos dígitos.
 const mesmoFone = (a, b) => a.length >= 10 && b.length >= 10 && a.slice(0, 2) === b.slice(0, 2) && a.slice(-8) === b.slice(-8);
 
-const paginaErro = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposta não encontrada</title><body style="font-family:system-ui,sans-serif;padding:32px"><h1>Proposta não encontrada</h1><p>Confira o link ou peça um novo ao seu corretor.</p></body></html>`;
+const paginaErro = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposta não encontrada</title><body style="font-family:system-ui,sans-serif;padding:32px"><h1>Proposta não encontrada</h1><p>Confira o link ou peça um novo ao seu corretor. Os links de proposta valem 30 dias.</p></body></html>`;
 
 // Sem PUBLIC_URL, o link é local e só abre neste computador.
 export function enderecoDosLinks(publicUrl, portaPublica) {

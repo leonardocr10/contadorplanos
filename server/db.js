@@ -882,6 +882,11 @@ function codigoCurto(tamanho = 8) {
   return codigo;
 }
 
+// O link da proposta vale 30 dias. Depois disso, a proposta que o cliente não aceitou é excluída: ninguém aceita
+// uma cotação velha, com preços que podem ter mudado. As aceitas ficam (estão em Aceites e nos contratos).
+export const VALIDADE_DA_PROPOSTA_DIAS = 30;
+const limiteDaValidade = (agora = new Date()) => new Date(agora.getTime() - VALIDADE_DA_PROPOSTA_DIAS * 86_400_000).toISOString();
+
 function linhaParaUsuario(l) {
   return { id: l.id, login: l.login, email: l.email, perfil: l.perfil, permissoes: permissoesDoUsuario(l.perfil, l.permissoes), nome: l.nome, fone: l.fone, empresa: l.empresa, foto: l.foto, ativo: !!l.ativo, criadoEm: l.criado_em, vistoEm: l.visto_em ?? null };
 }
@@ -1733,9 +1738,21 @@ export class Banco {
   // Guarda uma cópia da proposta: mudar o plano depois não altera o que o cliente já recebeu.
   // A mesma proposta para o mesmo número reaproveita o mesmo link. O número entra na chave para o aceite
   // de um cliente nunca aparecer em nome de outro com os mesmos dados.
+  // Exclui as propostas não aceitas com mais de 30 dias. Devolve quantas saíram.
+  apagarPropostasVencidas(agora = new Date()) {
+    const n = this.db.prepare("DELETE FROM propostas WHERE aceito_em IS NULL AND contrato_id IS NULL AND criado_em < ?").run(limiteDaValidade(agora)).changes;
+    if (n) this.db.exec("DELETE FROM propostas_cotacoes WHERE token NOT IN (SELECT token FROM propostas)");
+    return n;
+  }
+
   salvarProposta(dados, fone = "") {
+    // Uma proposta igual, mas vencida, não é reaproveitada: sai antes, e o cliente recebe um link novo.
+    this.apagarPropostasVencidas();
     const json = JSON.stringify(dados);
-    const chave = createHash("sha256").update(`${fone}\n${json}`).digest("hex");
+    // A mesma proposta (mesmo cliente, plano, vidas e preços) usa o mesmo link enquanto ele valer, mesmo reaberta
+    // pelo histórico em outro dia: a data da cotação fica fora da conta. Vencido, ele já saiu acima e vem um novo.
+    const { data: _data, ...semData } = dados ?? {};
+    const chave = createHash("sha256").update(`${fone}\n${JSON.stringify(semData)}`).digest("hex");
     const existente = this.db.prepare("SELECT token FROM propostas WHERE chave = ?").get(chave);
     if (existente) return existente.token;
     const nome = nomeNoLink(dados?.plano?.nome, this.db.prepare("SELECT nome FROM planos").all().map((l) => l.nome));
@@ -1746,8 +1763,10 @@ export class Banco {
     return token;
   }
 
+  // Vencida e não aceita conta como inexistente, mesmo antes da limpeza de hora em hora.
   obterProposta(token) {
     const l = this.db.prepare("SELECT * FROM propostas WHERE token = ?").get(token);
+    if (l && !l.aceito_em && !l.contrato_id && l.criado_em < limiteDaValidade()) return null;
     return l ? linhaParaProposta(l) : null;
   }
 

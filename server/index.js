@@ -85,6 +85,21 @@ function iniciarMensalidades() {
   rodar();
   setInterval(rodar, 60 * 60 * 1000).unref();
   regua.iniciar();
+  iniciarValidadeDasPropostas();
+}
+
+// Links de proposta valem 30 dias: os não aceitos são excluídos ao abrir e de hora em hora.
+function iniciarValidadeDasPropostas() {
+  const rodar = () => {
+    try {
+      const n = banco.apagarPropostasVencidas();
+      if (n) console.log(`Propostas: ${n} link(s) com mais de 30 dias excluído(s).`);
+    } catch (e) {
+      console.error("Propostas: não deu para excluir os links vencidos agora.", e.message);
+    }
+  };
+  rodar();
+  setInterval(rodar, 60 * 60 * 1000).unref();
 }
 
 let servidorPublico = null;

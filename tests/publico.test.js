@@ -894,3 +894,53 @@ test("links de antes da ligação saem com a cotação do mesmo cliente e plano,
   await fetch(admin + "/api/cotacoes/" + c2, { method: "DELETE" });
   assert.equal(await abre(antigo), 404);
 });
+
+test("link de proposta vale 30 dias: depois, o não aceito some e é excluído; o aceito fica", async (t) => {
+  const { admin, publico, banco } = await subir(t, ativo);
+  const gerar = async (cliente) => new URL((await (await pedir(admin, { planos: ["plam-saude-pf"], vidas, over: {}, cliente, fone: "34999990099", opts })).json()).links[0].url).pathname;
+  const velho = await gerar("Velho"), aceito = await gerar("Aceito"), novo = await gerar("Novo");
+  const ha = (dias) => new Date(Date.now() - dias * 86_400_000).toISOString();
+  const mudar = banco.db.prepare("UPDATE propostas SET criado_em = ? WHERE token = ?");
+  mudar.run(ha(31), velho.slice(3));
+  mudar.run(ha(31), aceito.slice(3));
+  mudar.run(ha(29), novo.slice(3));
+  banco.db.prepare("UPDATE propostas SET aceito_em = ? WHERE token = ?").run(ha(31), aceito.slice(3));
+  // Antes da limpeza, o vencido já não abre nem aceita.
+  const pagina = await fetch(publico + velho);
+  assert.equal(pagina.status, 404);
+  assert.match(await pagina.text(), /valem 30 dias/);
+  assert.equal((await fetch(publico + velho + "/aceite", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "acomodacao=Enfermaria&confirmo=1" })).status, 404);
+  assert.equal((await fetch(publico + aceito)).status, 200);
+  assert.equal((await fetch(publico + novo)).status, 200);
+  // A limpeza exclui só o vencido não aceito.
+  assert.equal(banco.apagarPropostasVencidas(), 1);
+  assert.equal(banco.db.prepare("SELECT COUNT(*) n FROM propostas WHERE token = ?").get(velho.slice(3)).n, 0);
+  assert.equal(banco.db.prepare("SELECT COUNT(*) n FROM propostas").get().n, 2);
+});
+
+test("cotação reaberta depois de 30 dias gera um link novo no lugar do vencido", async (t) => {
+  const { admin, publico, banco } = await subir(t, ativo);
+  const corpo = { planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Reaberta", fone: "34999990098", opts };
+  const gerar = async () => new URL((await (await pedir(admin, corpo)).json()).links[0].url).pathname;
+  const antigo = await gerar();
+  // Mesmo pedido, mesmo dia: reaproveita o link.
+  assert.equal(await gerar(), antigo);
+  banco.db.prepare("UPDATE propostas SET criado_em = ? WHERE token = ?").run(new Date(Date.now() - 31 * 86_400_000).toISOString(), antigo.slice(3));
+  const novo = await gerar();
+  assert.notEqual(novo, antigo);
+  assert.equal((await fetch(publico + novo)).status, 200);
+  assert.equal((await fetch(publico + antigo)).status, 404);
+});
+
+test("cotação reaberta em outro dia usa o mesmo link enquanto ele valer", async (t) => {
+  const { admin, banco } = await subir(t, ativo);
+  const corpo = { planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Outro dia", fone: "34999990097", opts };
+  const gerar = async () => new URL((await (await pedir(admin, corpo)).json()).links[0].url).pathname;
+  const link = await gerar();
+  // Simula a proposta feita há 10 dias (com a data daquele dia na página).
+  const token = link.slice(3), p = banco.db.prepare("SELECT dados FROM propostas WHERE token = ?").get(token);
+  banco.db.prepare("UPDATE propostas SET criado_em = ?, dados = ? WHERE token = ?").run(new Date(Date.now() - 10 * 86_400_000).toISOString(), JSON.stringify({ ...JSON.parse(p.dados), data: "01/12/2026" }), token);
+  assert.equal(await gerar(), link);
+  // Com outra quantidade de vidas, é outra proposta: link novo.
+  assert.notEqual(new URL((await (await pedir(admin, { ...corpo, vidas: [2, 0, 0, 1, 1, 0, 0, 0, 0, 0] })).json()).links[0].url).pathname, link);
+});
