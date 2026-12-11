@@ -677,6 +677,14 @@ const MIGRACOES = [
   },
   // Sem mudança na estrutura: marca a chegada da EVO Saúde Uberaba por adesão, da Unicor (ver PLANOS_NOVOS).
   () => {},
+  // De qual cotação do histórico saiu cada link de proposta: ao excluir a cotação, os links dela saem juntos.
+  // O mesmo link pode servir a duas cotações iguais; ele só sai quando nenhuma das duas existir mais.
+  `CREATE TABLE IF NOT EXISTS propostas_cotacoes (
+     token TEXT NOT NULL,
+     cotacao_id TEXT NOT NULL,
+     PRIMARY KEY (token, cotacao_id)
+   );
+   CREATE INDEX IF NOT EXISTS idx_propostas_cotacoes_cotacao ON propostas_cotacoes (cotacao_id);`,
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -1405,8 +1413,42 @@ export class Banco {
     return { ...this.obterCotacao(id), contratoRemovido };
   }
 
+  ligarPropostaACotacao(token, cotacaoId) {
+    this.db.prepare("INSERT OR IGNORE INTO propostas_cotacoes (token, cotacao_id) VALUES (?, ?)").run(token, cotacaoId);
+  }
+
+  // A cotação sai do histórico com os links de proposta que só ela usava. Ficam os links que o cliente já
+  // aceitou (estão em Aceites, com os documentos, e podem estar num contrato) e os que outra cotação usa.
+  // Links de antes da ligação com a cotação: saem os do mesmo cliente (telefone), corretor e plano, quando
+  // nenhuma outra cotação desse cliente e corretor tem o plano.
   excluirCotacao(id) {
-    return this.db.prepare("DELETE FROM cotacoes WHERE id = ?").run(id).changes > 0;
+    const c = this.db.prepare("SELECT * FROM cotacoes WHERE id = ?").get(id);
+    if (!c) return false;
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare("DELETE FROM cotacoes WHERE id = ?").run(id);
+      const ligados = this.db.prepare("SELECT token FROM propostas_cotacoes WHERE cotacao_id = ?").all(id).map((l) => l.token);
+      this.db.prepare("DELETE FROM propostas_cotacoes WHERE cotacao_id = ?").run(id);
+      const aindaUsado = this.db.prepare("SELECT 1 FROM propostas_cotacoes WHERE token = ?");
+      const sair = ligados.filter((t) => !aindaUsado.get(t));
+      const planosDe = (json) => { try { return JSON.parse(json).map((p) => p.id); } catch { return []; } };
+      const planosDaCotacao = new Set(planosDe(c.planos));
+      const outros = new Set(this.db.prepare("SELECT planos FROM cotacoes WHERE fone = ? AND usuario_id = ?").all(c.fone, c.usuario_id).flatMap((l) => planosDe(l.planos)));
+      const antigos = this.db.prepare("SELECT token, dados FROM propostas WHERE fone = ? AND token NOT IN (SELECT token FROM propostas_cotacoes)").all(c.fone);
+      for (const p of antigos) {
+        let d;
+        try { d = JSON.parse(p.dados); } catch { continue; }
+        const plano = d?.plano?.id;
+        if (plano && planosDaCotacao.has(plano) && !outros.has(plano) && (d.corretor?.usuarioId ?? "") === c.usuario_id) sair.push(p.token);
+      }
+      const apagar = this.db.prepare("DELETE FROM propostas WHERE token = ? AND aceito_em IS NULL AND contrato_id IS NULL");
+      for (const t of new Set(sair)) apagar.run(t);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    return true;
   }
 
   /* ---------- resgate ---------- */

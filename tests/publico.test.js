@@ -826,3 +826,53 @@ test("ao atualizar, todos os planos PF e CNPJ pedem a carta de permanência, uma
   banco.abrir();
   assert.deepEqual(banco.documentosDoPlano("plam-saude-pf"), ["RG"]);
 });
+
+test("excluir a cotação do histórico apaga os links dela, menos os aceitos e os que outra cotação usa", async (t) => {
+  const { admin, publico, banco } = await subir(t, ativo);
+  const fone = "34999990077";
+  const cotar = async (planos) => (await (await fetch(admin + "/api/cotacoes", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fone, cliente: "Maria", tipo: "PF", vidas, planos: planos.map((id) => ({ id, nome: id, enf: 1, apto: 2 })), mensagem: "Olá " + planos.join() }) })).json()).id;
+  const gerar = async (planos, cotacaoId) => (await (await pedir(admin, { planos, vidas, over: {}, cliente: "Maria", fone, opts, cotacaoId })).json()).links.map((l) => new URL(l.url).pathname);
+  const abre = async (caminho) => (await fetch(publico + caminho)).status;
+  const excluir = (id) => fetch(admin + "/api/cotacoes/" + id, { method: "DELETE" });
+
+  // Link ligado à cotação: sai junto com ela.
+  const c1 = await cotar(["plam-saude-pf"]);
+  const [l1] = await gerar(["plam-saude-pf"], c1);
+  assert.equal(await abre(l1), 200);
+  assert.equal((await excluir(c1)).status, 204);
+  assert.equal(await abre(l1), 404);
+
+  // O mesmo link em duas cotações: só sai quando as duas forem excluídas.
+  const c2 = await cotar(["amil-ouro-total"]), c3 = await cotar(["amil-ouro-total", "plam-saude-pf"]);
+  const [l2] = await gerar(["amil-ouro-total"], c2);
+  assert.equal((await gerar(["amil-ouro-total"], c3))[0], l2);
+  await excluir(c2);
+  assert.equal(await abre(l2), 200);
+  await excluir(c3);
+  assert.equal(await abre(l2), 404);
+
+  // Link aceito pelo cliente fica (está em Aceites, com os documentos).
+  const c4 = await cotar(["plam-saude-pf"]);
+  const [l4] = await gerar(["plam-saude-pf"], c4);
+  banco.db.prepare("UPDATE propostas SET aceito_em = ? WHERE token = ?").run(new Date().toISOString(), l4.slice(3));
+  await excluir(c4);
+  assert.equal(await abre(l4), 200);
+});
+
+test("links de antes da ligação saem com a cotação do mesmo cliente e plano, se nenhuma outra tiver o plano", async (t) => {
+  const { admin, publico, banco } = await subir(t, ativo);
+  const fone = "34999990088";
+  const cotar = async (planos) => (await (await fetch(admin + "/api/cotacoes", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fone, cliente: "Ana", tipo: "PF", vidas, planos: planos.map((id) => ({ id, nome: id, enf: 1, apto: 2 })), mensagem: "Oi " + planos.join() }) })).json()).id;
+  const gerar = async (planos) => (await (await pedir(admin, { planos, vidas, over: {}, cliente: "Ana", fone, opts })).json()).links.map((l) => new URL(l.url).pathname);
+  const abre = async (caminho) => (await fetch(publico + caminho)).status;
+  const [antigo] = await gerar(["plam-saude-pf"]);
+  const c1 = await cotar(["plam-saude-pf"]), c2 = await cotar(["plam-saude-pf", "amil-ouro-total"]);
+  assert.equal(banco.db.prepare("SELECT COUNT(*) n FROM propostas_cotacoes").get().n, 0);
+  // Outra cotação do cliente ainda tem o plano: o link fica.
+  await fetch(admin + "/api/cotacoes/" + c1, { method: "DELETE" });
+  assert.equal(await abre(antigo), 200);
+  await fetch(admin + "/api/cotacoes/" + c2, { method: "DELETE" });
+  assert.equal(await abre(antigo), 404);
+});

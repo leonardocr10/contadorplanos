@@ -818,9 +818,11 @@ async function copiarLink() {
   const caixa = $("#links-gerados");
   let texto, links;
   try {
+    // Salva a cotação antes, para o link ficar ligado a ela: ao excluí-la do histórico, o link sai junto.
+    await salvar();
     ({ links } = await api("/api/propostas", {
       metodo: "POST",
-      json: { planos: planosEscolhidos().map((p) => p.id), vidas: S.vidas, over: S.over, cliente: nomeCliente(), fone: normFone($("#fone").value), opts: opcoes(), municipio: S.municipio },
+      json: { planos: planosEscolhidos().map((p) => p.id), vidas: S.vidas, over: S.over, cliente: nomeCliente(), fone: normFone($("#fone").value), opts: opcoes(), municipio: S.municipio, cotacaoId: auto.id },
     }));
     texto = textoDosLinks(links);
   } catch (e) {
