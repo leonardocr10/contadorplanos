@@ -397,8 +397,8 @@ test("cria link por plano, reaproveita o mesmo e o cliente abre a página", asyn
   const { links } = await r.json();
   assert.equal(links.length, 2);
   assert.notEqual(links[0].url, links[1].url);
-  // O nome do plano e 8 letras e números sorteados.
-  assert.match(links[0].url, /^https:\/\/teste\.trycloudflare\.com\/p\/PlamSaude-[A-Za-z0-9]{8}$/);
+  // 8 letras e números sorteados e a primeira palavra do plano.
+  assert.match(links[0].url, /^https:\/\/teste\.trycloudflare\.com\/p\/[A-Za-z0-9]{8}-Plam$/);
   assert.equal((await (await pedir(admin, corpo)).json()).links[0].url, links[0].url);
 
   const pagina = await fetch(publico + new URL(links[0].url).pathname);
@@ -411,12 +411,14 @@ test("os links de antes, só com o código longo, continuam abrindo", async (t) 
   const { admin, publico, banco } = await subir(t, ativo);
   const { links } = await (await pedir(admin, { planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Maria", opts })).json();
   const novo = new URL(links[0].url).pathname.slice(3);
-  const antigo = "dlMrPVYQSMcNrslTR4bPwA";
-  banco.db.prepare("UPDATE propostas SET token = ? WHERE token = ?").run(antigo, novo);
-  assert.equal((await fetch(publico + "/p/" + antigo)).status, 200);
+  // Os dois formatos de antes: só o código longo, e o nome do plano antes do código curto.
+  for (const antigo of ["dlMrPVYQSMcNrslTR4bPwA", "PlamSaude-7K3mQ2xa"]) {
+    banco.db.prepare("UPDATE propostas SET token = ?").run(antigo);
+    assert.equal((await fetch(publico + "/p/" + antigo)).status, 200, antigo);
+  }
   assert.equal((await fetch(publico + "/p/" + novo)).status, 404);
   // Nome do plano sem o código, ou com código curto demais, não abre nada.
-  for (const tentativa of ["PlamSaude", "PlamSaude-", "PlamSaude-abc"]) assert.equal((await fetch(publico + "/p/" + tentativa)).status, 404, tentativa);
+  for (const tentativa of ["Plam", "-Plam", "abc-Plam", "Plam-abc"]) assert.equal((await fetch(publico + "/p/" + tentativa)).status, 404, tentativa);
 });
 
 test("página guarda os valores da época mesmo se o plano mudar", async (t) => {
