@@ -308,7 +308,7 @@ function barraLateral(P, { foneCorretor, agente = "" } = {}, aceiteNoCelular = "
     </div>
     ${P.beneficios.length ? `<div class="stack" style="gap:12px"><span class="eyebrow">Incluso no plano</span><div class="stack" style="gap:12px">${P.beneficios.map((b) =>
       `<div class="item">${svg(b.icone)}<span>${esc(b.texto)}${b.detalhe ? ` <span class="small">${esc(b.detalhe)}</span>` : ""}</span></div>`).join("")}</div></div>` : ""}
-    ${P.rede.hospitais.length ? `<div class="stack" style="gap:8px"><span class="eyebrow">${esc(P.rede.titulo)}</span><div class="stack" style="gap:8px">${P.rede.hospitais.map((h) =>
+    ${P.rede.hospitais.length ? `<div class="stack rede-bloco" style="gap:8px"><span class="eyebrow">${esc(P.rede.titulo)}</span><div class="stack" style="gap:8px">${P.rede.hospitais.map((h) =>
       `<div class="item">${svg("pin", 16)}<span>${esc(h)}</span></div>`).join("")}</div></div>` : ""}
     ${P.observacao ? `<div class="stack observacao" style="gap:8px"><span class="eyebrow">Observação</span><p>${esc(P.observacao)}</p></div>` : ""}
     ${aceiteNoCelular ? `<div class="aceite-celular">${aceiteNoCelular}</div>` : ""}
@@ -512,7 +512,7 @@ label.sel select,label.sel .fs{width:420px;max-width:100%}
 .para-quem{display:none}
 .aceite-celular{display:none}
 /* No celular: o aceite sai do topo e fica logo acima do consultor; com uma vida só, a tabela por faixa etária some. */
-@media (max-width:909px){.lado .aceitar{display:none}.aceite-celular{display:flex}.aceite-celular .aceitar{width:100%}.aceite-celular .aceitar summary{width:100%}.faixas.uma-vida{display:none}.side{order:2;border-right:0;border-bottom:0;border-top:1px solid var(--line)}.side .quem{display:none}.para-quem{display:block}}
+@media (max-width:909px){.side .rede-bloco{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}.lado .aceitar{display:none}.aceite-celular{display:flex;margin-top:8px}.aceite-celular .aceitar{width:100%}.aceite-celular .aceitar summary{width:100%}.faixas.uma-vida{display:none}.side{order:2;border-right:0;border-bottom:0;border-top:1px solid var(--line)}.side .quem{display:none}.para-quem{display:block}}
 `;
 
 // Imagem só com as tabelas de coparticipação e carências do plano, para mandar à parte no WhatsApp.
