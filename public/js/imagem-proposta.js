@@ -49,18 +49,26 @@ async function medirAltura(doc, largura, alturaMinima) {
       document.body.append(quadro);
     });
     const interno = quadro.contentDocument;
+    // Sem barra de rolagem: ela estreitaria a página e as medidas sairiam diferentes da imagem.
+    interno.documentElement.style.overflow = "hidden";
     await interno.fonts.ready;
     await Promise.all([...interno.images].map((img) => img.decode().catch(() => {})));
-    return Math.ceil(interno.documentElement.scrollHeight);
+    // Onde a página pode ser dividida no PDF: o começo de cada bloco marcado com data-quebra.
+    // data-quebra="bloco" é o começo de um assunto: o PDF prefere virar a página ali.
+    const quebras = [...interno.querySelectorAll("[data-quebra]")].map((el) => ({
+      y: Math.floor(el.getBoundingClientRect().top + interno.defaultView.scrollY), bloco: el.dataset.quebra === "bloco",
+    }));
+    return { altura: Math.ceil(interno.documentElement.scrollHeight), quebras };
   } finally {
     quadro.remove();
   }
 }
 
-export async function paginaParaPng(html, { largura = LARGURA, alturaMinima = ALTURA_MINIMA } = {}) {
+// Com comQuebras, devolve também os pontos em que o PDF pode virar a página (em pixels da página).
+export async function paginaParaPng(html, { largura = LARGURA, alturaMinima = ALTURA_MINIMA, comQuebras = false } = {}) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   await embutirArquivos(doc);
-  const altura = await medirAltura(doc, largura, alturaMinima);
+  const { altura, quebras } = await medirAltura(doc, largura, alturaMinima);
 
   // A página usa 100vh; aqui a altura é fixa para o painel lateral ir até o fim da imagem.
   const ajuste = doc.createElement("style");
@@ -81,5 +89,6 @@ export async function paginaParaPng(html, { largura = LARGURA, alturaMinima = AL
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return new Promise((ok, erro) => canvas.toBlob((b) => (b ? ok(b) : erro(new Error("Não consegui gerar a imagem."))), "image/png"));
+  const blob = await new Promise((ok, erro) => canvas.toBlob((b) => (b ? ok(b) : erro(new Error("Não consegui gerar a imagem."))), "image/png"));
+  return comQuebras ? { blob, quebras, largura } : blob;
 }

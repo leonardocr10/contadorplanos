@@ -23,9 +23,10 @@ async function gerar(planos, pedido) {
   area.innerHTML = `<div class="status">Montando o comparativo…</div>`;
   try {
     const { html } = await api("/api/propostas/comparativo", { metodo: "POST", json: { ...pedido, planos: escolhidos(planos) } });
-    const blob = await paginaParaPng(html);
+    // Largura de folha em pé: o PDF sai em páginas A4, virando só entre uma linha e outra.
+    const { blob, quebras, largura } = await paginaParaPng(html, { largura: 1100, alturaMinima: 400, comQuebras: true });
     if (seq !== sequencia || !area.isConnected) return;
-    atual = { titulo: "Comparativo de planos", blob, url: URL.createObjectURL(blob) };
+    atual = { titulo: "Comparativo de planos", blob, url: URL.createObjectURL(blob), paginas: { quebras, largura } };
     area.innerHTML = `<img src="${atual.url}" alt="Comparativo dos planos">`;
     botoes.hidden = false;
   } catch (e) {

@@ -24,48 +24,45 @@ function celulas(html, titulo) {
   return [...linha[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((m) => m[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
 }
 
-// Valores em destaque de uma linha de faixa ou do total, por plano.
-function destaquesDaLinha(html, titulo) {
-  const linha = html.match(new RegExp(`<tr class="faixa[^"]*"><th scope="row">${titulo}</th>(.*?)</tr>`));
-  assert.ok(linha, `linha ${titulo} não encontrada`);
-  const rotulos = ["Enf.", "Apto"];
-  return [...linha[1].matchAll(/<td>(.*?)<\/td>/g)].map((c) => [...c[1].matchAll(/<span( class="menor")?>/g)].flatMap((m, i) => (m[1] ? [rotulos[i]] : [])));
+// Card de cada plano: os valores mensais, quais estão em verde (menor valor) e se tem o selo.
+function cardsDe(html) {
+  return [...html.matchAll(/<article class="card( melhor)?"[^>]*>([\s\S]*?)<\/article>/g)].map((m) => {
+    const precos = [...m[2].matchAll(/<span class="preco( menor)?"><b>(.*?)<\/b>/g)];
+    return {
+      melhor: !!m[1],
+      valores: precos.map((p) => p[2]),
+      menores: precos.flatMap((p, i) => (p[1] ? [["Enf.", "Apto"][i]] : [])),
+      extras: [...m[2].matchAll(/<div class="extras">(.*?)<\/div>/g)].map((e) => e[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).join(""),
+    };
+  });
 }
 
 test("compara valores e destaca só o menor de cada acomodação", () => {
   const html = comparar("plam-saude-pf", "amil-ouro-total", "unimed-udiplan-on-pf");
-  assert.deepEqual(celulas(html, "Total mensal"), ["R$ 346,06 R$ 543,48", "R$ 725,30 R$ 805,10", "R$ 526,36 R$ 679,38"]);
-  // Os nomes das acomodações aparecem uma vez em cada plano, no alto da seção.
-  assert.equal(html.match(/<span>Enfermaria<\/span><span>Apartamento<\/span>/g).length, 3);
-  assert.deepEqual(destaquesDaLinha(html, "Total mensal"), [["Enf.", "Apto"], [], []]);
-  assert.deepEqual(celulas(html, "Taxa associativa"), ["R$ 7,00", "—", "R$ 4,00"]);
+  const cards = cardsDe(html);
+  assert.deepEqual(cards.map((c) => c.valores), [["R$ 346,06", "R$ 543,48"], ["R$ 725,30", "R$ 805,10"], ["R$ 526,36", "R$ 679,38"]]);
+  assert.deepEqual(cards.map((c) => c.menores), [["Enf.", "Apto"], [], []]);
+  assert.deepEqual(cards.map((c) => c.melhor), [true, false, false]);
+  assert.equal(html.match(/Menor valor/g).length, 1);
+  assert.deepEqual(cards.map((c) => c.extras), ["Taxa associativa: R$ 7,00", "", "Taxa associativa: R$ 4,00"]);
   for (const logo of ["plam", "amil", "unimed"]) assert.ok(html.includes(`/img/logo-${logo}.png`));
   assert.ok(html.includes("Maria"));
   assert.ok(!html.includes("não consta na tabela"));
 });
 
-test("mostra o valor por pessoa de cada faixa etária", () => {
+test("sem a tabela de valor por pessoa: as faixas ficam no topo e o total nos cards", () => {
   const varias = { ...pedido, vidas: [2, 0, 1, 0, 0, 0, 0, 0, 0, 0] };
   const html = renderizarComparativo(["plam-saude-pf", "amil-platinum-r1-total"].map((id) => montarSnapshot(plano(id), varias, corretor)));
-  const [plam, amil] = celulas(html, "0 a 18 anos · 2 vidas");
-  assert.equal(plam, "R$ 173,03 R$ 271,74");
-  // Sem enfermaria no plano, a coluna fica vazia em vez de sumir.
-  assert.match(amil, /^— R\$/);
-  assert.equal(celulas(html, "24 a 28 anos · 1 vida").length, 2);
-  // O total é só mais uma linha, logo depois das faixas e sem seção própria.
-  assert.ok(html.indexOf("24 a 28 anos · 1 vida") < html.indexOf("Total mensal"));
-  assert.ok(!html.includes("Valor total mensal"));
+  assert.ok(!html.includes("Valor por pessoa") && !html.includes("Total mensal"));
+  assert.ok(html.includes("Maria · 3 vidas · 0 a 18 e 24 a 28 anos"));
+  // Sem enfermaria no plano, o card mostra o traço em vez de sumir com a acomodação.
+  assert.equal(cardsDe(html)[1].valores[0], "—");
 });
 
-test("destaca o menor valor de cada acomodação em cada faixa", () => {
-  const html = comparar("plam-saude-pf", "amil-ouro-total", "unimed-udiplan-on-pf");
-  assert.deepEqual(destaquesDaLinha(html, "0 a 18 anos · 2 vidas"), [["Enf.", "Apto"], [], []]);
-});
-
-test("plano sem a acomodação não concorre ao menor valor da faixa", () => {
-  const html = comparar("amil-platinum-r1-total", "unimed-udiplan-on-pf");
+test("plano sem a acomodação não concorre ao menor valor", () => {
+  const cards = cardsDe(comparar("amil-platinum-r1-total", "unimed-udiplan-on-pf"));
   // Só um plano tem enfermaria, então não há o que destacar nela.
-  assert.deepEqual(destaquesDaLinha(html, "0 a 18 anos · 2 vidas"), [[], ["Apto"]]);
+  assert.deepEqual(cards.map((c) => c.menores), [[], ["Apto"]]);
 });
 
 test("plano da Aurora entra no comparativo com logo, exames simples e rede sem a cidade", () => {
@@ -84,18 +81,16 @@ test("plano da Aurora entra no comparativo com logo, exames simples e rede sem a
 test("compara pessoa física com CNPJ e mostra o tipo de cada coluna", () => {
   const html = comparar("plam-saude-pf", "plam-total-cnpj");
   assert.deepEqual([...html.matchAll(/<span class="tipo">(.*?)<\/span>/g)].map((m) => m[1]), ["Pessoa física", "CNPJ"]);
-  assert.equal(celulas(html, "Total mensal").length, 2);
+  assert.equal(cardsDe(html).length, 2);
 });
 
-test("plano com faixas agrupadas mostra o valor nas faixas detalhadas dos outros", () => {
+test("plano com faixas agrupadas não esconde as faixas detalhadas dos outros", () => {
   const vidas = { ...pedido, vidas: [0, 0, 1, 0, 1, 0, 0, 0, 0, 0] };
   for (const ids of [["plam-total-cnpj", "plamedh-basic-pme"], ["plamedh-basic-pme", "plam-total-cnpj"]]) {
     const html = renderizarComparativo(ids.map((id) => montarSnapshot(plano(id), vidas, corretor)));
-    const coluna = ids.indexOf("plamedh-basic-pme");
-    // A tabela do Basic junta 19 a 58 anos em um só valor.
-    assert.equal(celulas(html, "24 a 28 anos · 1 vida")[coluna], "R$ 275,85 —");
-    assert.equal(celulas(html, "34 a 38 anos · 1 vida")[coluna], "R$ 275,85 —");
+    // A tabela do Basic junta 19 a 58 anos em um só valor; o topo traz as faixas detalhadas.
     assert.ok(html.includes("24 a 28 e 34 a 38 anos"));
+    assert.equal(cardsDe(html)[ids.indexOf("plamedh-basic-pme")].valores[0], "R$ 551,70");
   }
 });
 
@@ -105,8 +100,8 @@ test("planos do mesmo tipo não repetem o tipo nas colunas", () => {
 
 test("valores iguais não recebem destaque", () => {
   const html = comparar("plam-saude-pf", "plamedh-pf");
-  assert.deepEqual(destaquesDaLinha(html, "Total mensal"), [[], []]);
-  assert.deepEqual(destaquesDaLinha(html, "0 a 18 anos · 2 vidas"), [[], []]);
+  assert.deepEqual(cardsDe(html).map((c) => c.menores), [[], []]);
+  assert.ok(!html.includes("Menor valor"));
 });
 
 test("encontra a mesma coparticipação nas tabelas de cada operadora", () => {

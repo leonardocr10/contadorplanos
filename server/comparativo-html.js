@@ -1,6 +1,5 @@
 // Página do comparativo: vários planos lado a lado, para virar imagem e PDF.
 // Cada operadora escreve as tabelas do seu jeito, por isso as linhas são localizadas pelo assunto.
-import { r2 } from "../public/js/calculo.js";
 import { FONTE, esc, logoDoPlano, moeda, paletaProposta, paraProposta } from "./proposta-html.js";
 
 export const MAX_PLANOS_COMPARATIVO = 6;
@@ -90,149 +89,149 @@ function menoresValores(valores) {
 
 const valorDe = (P, rotulo) => P.precos.find((p) => p.label === rotulo)?.valor ?? null;
 
-const linhaTexto = (titulo, celulas) => `<tr><th scope="row">${esc(titulo)}</th>${celulas.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`;
-const secao = (titulo, colunas) => `<tr class="secao"><th colspan="${colunas + 1}" scope="colgroup">${esc(titulo)}</th></tr>`;
+// Linha de tabela: o rótulo em <th> e um <td> por plano. data-quebra marca onde o PDF pode mudar de página.
+const linhaTexto = (titulo, celulas, classe = "") =>
+  `<tr${classe ? ` class="${classe}"` : ""} data-quebra><th scope="row">${esc(titulo)}</th>${celulas.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`;
 
-// Algumas tabelas agrupam idades ("19 a 58"), então a faixa de cada linha é localizada pelas idades que cobre.
+// Cada assunto é uma tabela própria, com o cabeçalho escuro trazendo o nome dos planos.
+// A primeira linha não é ponto de corte: o título e o cabeçalho nunca ficam sozinhos no fim da folha.
+function tabela(titulo, primeira, nomes, linhas) {
+  if (!linhas) return "";
+  return `<section class="bloco" data-quebra="bloco">
+    <h2>${esc(titulo)}</h2>
+    <table>
+      <colgroup><col class="rotulos">${nomes.map(() => "<col>").join("")}</colgroup>
+      <thead><tr><th scope="col">${esc(primeira)}</th>${nomes.map((n) => `<th scope="col">${esc(n)}</th>`).join("")}</tr></thead>
+      <tbody>${linhas.replace(" data-quebra", "")}</tbody>
+    </table>
+  </section>`;
+}
+
+// Algumas tabelas agrupam idades ("19 a 58"); a faixa etária do topo vem do plano mais detalhado.
 function idadesDaFaixa(faixa) {
   const [de, ate] = String(faixa).match(/\d+/g).map(Number);
   return { de, ate: ate ?? Infinity };
 }
 
-// As linhas do comparativo vêm do plano com as faixas mais detalhadas.
 function propostaMaisDetalhada(propostas) {
   const amplitude = (P) => P.faixas.linhas.reduce((soma, l) => { const { de, ate } = idadesDaFaixa(l.faixa); return soma + Math.min(ate, 120) - de; }, 0);
   return [...propostas].sort((a, b) => b.faixas.linhas.length - a.faixas.linhas.length || amplitude(a) - amplitude(b))[0];
 }
 
-// Valor por pessoa em cada faixa, igual à proposta de cada plano, e o total da cotação na última linha.
-// A snapshot guarda o subtotal da faixa.
-function blocoValores(propostas) {
-  const n = propostas.length, linhas = propostaMaisDetalhada(propostas).faixas.linhas;
-  const totaisEnf = propostas.map((P) => valorDe(P, "Enfermaria")), totaisApto = propostas.map((P) => valorDe(P, "Apartamento"));
-  const temEnf = totaisEnf.some((v) => v != null), temApto = totaisApto.some((v) => v != null);
-  const titulo = secao(linhas.length ? "Valor por pessoa, por faixa etária" : "Valor mensal", n);
-  if (!temEnf && !temApto) return titulo;
-
-  // Enfermaria e apartamento lado a lado em cada plano; os nomes aparecem uma vez só, no alto da seção.
-  const par = (a, b) => `<div class="par">${temEnf ? a : ""}${temApto ? b : ""}</div>`;
-  const coluna = (valores) => {
-    const menores = menoresValores(valores);
-    return valores.map((v, i) => `<span${menores.includes(i) ? ' class="menor"' : ""}>${v != null ? moeda(v) : VAZIO}</span>`);
-  };
-  const linha = (classe, rotulo, enf, apto) => {
-    const colunaEnf = coluna(enf), colunaApto = coluna(apto);
-    return `<tr class="${classe}"><th scope="row">${esc(rotulo)}</th>${propostas.map((_, i) => `<td>${par(colunaEnf[i], colunaApto[i])}</td>`).join("")}</tr>`;
-  };
-  const nomes = `<tr class="acomodacoes"><th scope="row"></th>${propostas.map(() => `<td>${par("<span>Enfermaria</span>", "<span>Apartamento</span>")}</td>`).join("")}</tr>`;
-  const porPessoa = (P, faixa, campo, tem) => {
-    const idades = idadesDaFaixa(faixa);
-    const l = P.faixas.linhas.find((x) => { const { de, ate } = idadesDaFaixa(x.faixa); return de <= idades.de && ate >= idades.ate; });
-    return tem && l?.[campo] != null ? r2(l[campo] / l.n) : null;
-  };
-  const faixas = linhas.map((l) => linha(
-    "faixa",
-    `${l.faixa} anos · ${l.n} ${l.n === 1 ? "vida" : "vidas"}`,
-    propostas.map((P) => porPessoa(P, l.faixa, "enf", P.faixas.temEnf)),
-    propostas.map((P) => porPessoa(P, l.faixa, "apto", P.faixas.temApto)),
-  ));
-  // Com IOF em algum plano: o valor do IOF e o total final (sem IOF, o total final é o próprio total mensal).
-  const temIof = propostas.some((P) => P.iof);
-  const iof = (campo, total, P, i) => (P.iof ? P.iof[campo]?.[total] ?? null : total === "total" ? [totaisEnf, totaisApto][campo === "enf" ? 0 : 1][i] : null);
-  const linhasIof = temIof
-    ? linha("faixa", "IOF", propostas.map((P, i) => iof("enf", "valor", P, i)), propostas.map((P, i) => iof("apto", "valor", P, i)))
-      + linha("faixa total", "Total com IOF", propostas.map((P, i) => iof("enf", "total", P, i)), propostas.map((P, i) => iof("apto", "total", P, i)))
-    : "";
-  return titulo + nomes + faixas.join("") + linha("faixa total", "Total mensal", totaisEnf, totaisApto) + linhasIof;
-}
-
 const MARCA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sim"><path d="M20 6 9 17l-5-5"/></svg>';
 
-function blocoRede(propostas) {
-  const rede = montarRede(propostas);
-  if (!rede.length) return "";
-  return secao(propostas[0].rede.titulo.replace("Rede Credenciada", "Rede credenciada"), propostas.length) + rede.map((item) => `<tr class="rede"><th scope="row">${esc(item.nome)}</th>${propostas.map((P, i) => `<td>${
+function linhasRede(propostas, rede) {
+  return rede.map((item) => `<tr data-quebra><th scope="row">${esc(item.nome)}</th>${propostas.map((P, i) => `<td>${
     !P.rede.hospitais.length ? "Não informada" : item.planos.has(i) ? `<span class="sim">${MARCA}</span>` : VAZIO
   }</td>`).join("")}</tr>`).join("");
 }
 
+// Card de cada plano: o total mensal de cada acomodação, a taxa e a fidelidade.
+// O menor valor de cada acomodação fica em verde, e o plano que tem algum deles ganha o selo.
+function cards(snapshots, propostas, misturados) {
+  const enf = propostas.map((P) => valorDe(P, "Enfermaria")), apto = propostas.map((P) => valorDe(P, "Apartamento"));
+  const menorEnf = menoresValores(enf), menorApto = menoresValores(apto);
+  const temEnf = enf.some((v) => v != null), temApto = apto.some((v) => v != null);
+  const valor = (rotulo, v, menor, iof) => `<div class="valor"><span class="rot">${rotulo}</span><span class="preco${menor ? " menor" : ""}"><b>${v != null ? moeda(v) : VAZIO}</b>${v != null ? "<small>/mês</small>" : ""}</span>${iof ? `<span class="iof">Total com IOF: ${moeda(iof.total)}</span>` : ""}</div>`;
+  return propostas.map((P, i) => {
+    const plano = snapshots[i].plano;
+    const melhor = menorEnf.includes(i) || menorApto.includes(i);
+    const tipo = misturados ? `<span class="tipo">${plano.categoria === "CNPJ" ? "CNPJ" : "Pessoa física"}</span>` : "";
+    const extras = [plano.taxa ? `Taxa associativa: ${moeda(plano.taxa)}` : "", P.fidelidade ? `Fidelidade: ${P.fidelidade} meses` : ""].filter(Boolean);
+    const valores = !temEnf && !temApto
+      ? `<div class="valor"><span class="rot">Valor mensal</span><span class="preco"><b>Sob consulta</b></span></div>`
+      : (temEnf ? valor("Enfermaria", enf[i], menorEnf.includes(i), P.iof?.enf) : "") + (temApto ? valor("Apartamento", apto[i], menorApto.includes(i), P.iof?.apto) : "");
+    return `<article class="card${melhor ? " melhor" : ""}" style="--cor:${paletaProposta(plano).navy}">
+      <div class="card-logo">${logoDoPlano(P.plano)}${melhor ? '<span class="selo">Menor valor</span>' : ""}</div>
+      <span class="nome">${esc(P.plano)}</span>${tipo}
+      ${P.subtitulo ? `<span class="sub">${esc(P.subtitulo)}</span>` : ""}
+      <div class="valores">${valores}</div>
+      ${extras.length ? `<div class="extras">${extras.map((e) => `<span>${esc(e)}</span>`).join("")}</div>` : ""}
+    </article>`;
+  }).join("");
+}
+
 const CSS = `${FONTE}
 *{box-sizing:border-box}
-:root{--ink:#10243a;--muted:#4a5d70;--navy:#12324a;--line:#d9e2e8;--zebra:#f6f9fa;--verde:#0a6b3d;--verde-claro:#e4f4ea}
-body{margin:0;background:#fff;color:var(--ink);font-family:Manrope,system-ui,sans-serif}
-.page{min-height:100vh;display:flex;flex-direction:column;gap:20px;padding:32px 40px}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;padding-bottom:16px;border-bottom:2px solid var(--navy)}
-h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.02em;color:var(--navy)}
-.cliente{font-size:15px;font-weight:700;margin-top:4px}
-.dados{font-size:13px;color:var(--muted);margin-top:2px}
-.consultor{text-align:right;font-size:13px;line-height:1.4;color:var(--muted)}
-.consultor b{display:block;font-size:15px;font-weight:800;color:var(--navy)}
-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;font-variant-numeric:tabular-nums}
-col.rotulos{width:25%}
-thead th{padding:14px 12px;vertical-align:top;font-weight:800;border-top:5px solid var(--cor)}
-thead th:first-child{border-top:0}
-.logo-plano{display:block;height:44px;width:auto;max-width:170px;object-fit:contain;margin:0 auto 10px}
-.nome{display:block;font-size:16px;line-height:1.2;color:var(--cor)}
-.tipo{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:800;line-height:1.4;color:#fff;background:var(--cor)}
-.sub{display:block;margin-top:4px;font-size:12px;font-weight:500;line-height:1.3;color:var(--muted)}
-tbody th{padding:7px 12px;font-weight:600;text-align:left;border-bottom:1px solid var(--line)}
-tbody td{padding:7px 12px;text-align:center;border-bottom:1px solid var(--line);border-left:1px solid var(--line);overflow-wrap:anywhere}
-tbody tr:not(.secao):nth-child(even){background:var(--zebra)}
-.secao th{padding:16px 12px 6px;font-size:15px;font-weight:800;color:var(--navy);border-bottom:2px solid var(--navy)}
-.acomodacoes td,.faixa td{padding-left:4px;padding-right:4px}
-.par{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;align-items:center;justify-items:center;white-space:nowrap}
-.par span{padding:1px 5px;border-radius:6px}
-.acomodacoes td{font-size:12px;font-weight:700;color:var(--muted)}
-.faixa td{font-weight:700}
-.faixa .menor{background:var(--verde-claro);color:var(--verde)}
-.total th{font-weight:800}
-.total td{font-size:15px;font-weight:800}
+:root{--ink:#111827;--muted:#5b6472;--escuro:#0f1b2d;--line:#e6e9ef;--fundo:#eef1f5;--verde:#0a7a42;--verde-claro:#dcf5e6;--verde-borda:#22c55e}
+body{margin:0;background:var(--fundo);color:var(--ink);font-family:Manrope,system-ui,sans-serif}
+.page{position:relative;min-height:100vh;display:flex;flex-direction:column;gap:30px;padding:0 44px 36px}
+.page::before{content:"";position:absolute;inset:0 0 auto;height:236px;background:var(--escuro)}
+.page>*{position:relative}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-top:40px;color:#fff}
+.data{display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.13);font-size:12.5px;font-weight:700}
+h1{margin:10px 0 0;font-size:38px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
+.dados{margin-top:8px;font-size:15px;color:#c3cad6}
+.consultor{text-align:right;font-size:14px;line-height:1.5;color:#c3cad6}
+.consultor b{display:block;font-size:16px;font-weight:800;color:#fff}
+.cards{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:16px}
+.card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:20px;background:#fff;border:2px solid #fff;border-radius:18px;box-shadow:0 12px 30px -14px rgba(15,27,45,.35)}
+.card.melhor{border-color:var(--verde-borda)}
+.card-logo{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin-bottom:6px}
+.logo-plano{display:block;height:36px;width:auto;max-width:140px;object-fit:contain}
+.selo{flex:none;padding:3px 10px;border-radius:999px;background:var(--verde-claro);color:var(--verde);font-size:11.5px;font-weight:800;white-space:nowrap}
+.nome{font-size:17px;font-weight:800;line-height:1.25;color:var(--cor)}
+.tipo{align-self:flex-start;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:800;color:#fff;background:var(--cor)}
+.sub{font-size:12.5px;line-height:1.4;color:var(--muted)}
+.valores{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.valor{display:flex;flex-direction:column;gap:1px}
+.rot{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.preco b{font-size:25px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.preco small{margin-left:2px;font-size:13px;font-weight:600;color:var(--muted)}
+.preco.menor b{color:var(--verde)}
+.iof{font-size:12px;font-weight:600;color:var(--muted)}
+.extras{display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.valores+.extras{margin-top:12px}
+.bloco{display:flex;flex-direction:column;gap:12px}
+h2{margin:0;font-size:21px;font-weight:800;letter-spacing:-.01em}
+table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:14px;font-variant-numeric:tabular-nums;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(15,27,45,.06)}
+col.rotulos{width:28%}
+thead th{padding:13px 10px;background:var(--escuro);color:#fff;font-size:13px;font-weight:700;text-align:center;line-height:1.3}
+thead th:first-child{padding-left:16px;text-align:left}
+tbody th{padding:12px 16px;font-weight:700;text-align:left;line-height:1.35;border-top:1px solid var(--line)}
+tbody td{padding:12px 10px;text-align:center;line-height:1.35;border-top:1px solid var(--line);overflow-wrap:break-word}
+tbody tr:first-child>*{border-top:0}
+tr.situacao>*{color:var(--muted);font-weight:600}
 .sim{display:inline-flex;color:var(--verde);vertical-align:middle}
-footer{font-size:12px;line-height:1.5;color:var(--muted)}
+footer{text-align:center;font-size:12.5px;line-height:1.5;color:var(--muted)}
 /* Com 5 ou 6 planos, cada coluna precisa caber em menos espaço. */
-.muitos table{font-size:12.5px}
-.muitos col.rotulos{width:16%}
-.muitos thead th{padding:12px 6px}
-.muitos .logo-plano{height:34px;max-width:120px}
-.muitos .nome{font-size:13.5px}
+.muitos{padding-left:28px;padding-right:28px}
+.muitos .cards{gap:10px}
+.muitos .card{padding:14px 12px;border-radius:14px}
+.muitos .card-logo{flex-direction:column;align-items:flex-start;min-height:0}
+.muitos .logo-plano{height:28px;max-width:110px}
+.muitos .nome{font-size:14px}
 .muitos .sub{font-size:11px}
-.muitos tbody th{padding:6px 8px}
-.muitos tbody td{padding:6px 4px}
-.muitos .acomodacoes td{font-size:10.5px}
-.muitos .par span{padding:1px 2px}
-.muitos .total td{font-size:12.5px}
+.muitos .preco b{font-size:18px}
+.muitos .preco small{font-size:11px}
+.muitos .extras{font-size:11px}
+.muitos table{font-size:12.5px}
+.muitos col.rotulos{width:19%}
+.muitos thead th{padding:11px 4px;font-size:11.5px}
+.muitos tbody th{padding:10px}
+.muitos tbody td{padding:10px 4px}
 `;
 
 export function renderizarComparativo(snapshots) {
   const propostas = snapshots.map(paraProposta);
   const n = propostas.length, base = propostas[0];
   const faixaEtaria = propostaMaisDetalhada(propostas).faixaEtaria;
-  const vidas = base.vidas ? `${base.vidas} ${base.vidas === 1 ? "vida" : "vidas"}${faixaEtaria ? ` · ${faixaEtaria}` : ""}` : "";
+  const resumo = [base.cliente, base.vidas ? `${base.vidas} ${base.vidas === 1 ? "vida" : "vidas"}` : "", faixaEtaria].filter(Boolean).join(" · ");
   // Só quando há os dois tipos na comparação: aí o tipo é o que separa as colunas.
   const misturados = new Set(snapshots.map((s) => s.plano.categoria)).size > 1;
-  const colunas = snapshots.map((s, i) => {
-    const cores = paletaProposta(s.plano);
-    const tipo = misturados ? `<span class="tipo">${s.plano.categoria === "CNPJ" ? "CNPJ" : "Pessoa física"}</span>` : "";
-    return `<th scope="col" style="--cor:${cores.navy}">${logoDoPlano(propostas[i].plano)}<span class="nome">${esc(propostas[i].plano)}</span>${tipo}${propostas[i].subtitulo ? `<span class="sub">${esc(propostas[i].subtitulo)}</span>` : ""}</th>`;
-  }).join("");
+  const nomes = propostas.map((P) => P.plano);
 
-  const taxas = snapshots.map((s) => s.plano.taxa || null);
-  const temFidelidade = propostas.some((P) => P.fidelidade);
   const temCoparticipacao = propostas.some((P) => P.coparticipacao.length);
   const temCarencias = propostas.some((P) => P.carencias.length);
   // Tabela de uma coluna só traz o título "Período", que não é uma situação do plano anterior.
   const situacoes = propostas.map((P) => (!P.situacoes[0] || /^per[ií]odo$/i.test(P.situacoes[0]) ? "Padrão" : P.situacoes[0]));
+  const rede = montarRede(propostas);
 
-  const corpo = [
-    blocoValores(propostas),
-    taxas.some(Boolean) ? linhaTexto("Taxa associativa", taxas.map((t) => (t ? moeda(t) : VAZIO))) : "",
-    temFidelidade ? linhaTexto("Fidelidade", propostas.map((P) => (P.fidelidade ? `${P.fidelidade} meses` : VAZIO))) : "",
-    temCoparticipacao ? secao("Coparticipação", n) : "",
-    temCoparticipacao ? COPARTICIPACAO.map((r) => linhaTexto(r.titulo, propostas.map((P) => (P.coparticipacao.length ? linhaDeCoparticipacao(r, P) : "Ver proposta")))).join("") : "",
-    temCarencias ? secao("Carências", n) : "",
-    temCarencias ? linhaTexto("Situação considerada", situacoes) : "",
-    temCarencias ? CARENCIAS.map((r) => linhaTexto(r.titulo, propostas.map((P) => (P.carencias.length ? linhaDeCarencia(r, P) : "Ver proposta")))).join("") : "",
-    blocoRede(propostas),
+  const blocos = [
+    temCoparticipacao ? tabela("Coparticipação", "Serviço", nomes, COPARTICIPACAO.map((r) => linhaTexto(r.titulo, propostas.map((P) => (P.coparticipacao.length ? linhaDeCoparticipacao(r, P) : "Ver proposta")))).join("")) : "",
+    temCarencias ? tabela("Carências", "Cobertura", nomes, linhaTexto("Situação considerada", situacoes, "situacao")
+      + CARENCIAS.map((r) => linhaTexto(r.titulo, propostas.map((P) => (P.carencias.length ? linhaDeCarencia(r, P) : "Ver proposta")))).join("")) : "",
+    rede.length ? tabela(base.rede.titulo.replace("Rede Credenciada", "Rede credenciada"), "Hospital", nomes, linhasRede(propostas, rede)) : "",
   ].join("");
 
   return `<!doctype html>
@@ -245,21 +244,18 @@ export function renderizarComparativo(snapshots) {
 <style>${CSS}</style>
 </head>
 <body>
-<div class="page${n >= 5 ? " muitos" : ""}">
+<div class="page${n >= 5 ? " muitos" : ""}" style="--n:${n}">
   <header>
     <div>
+      <span class="data">Cotação · ${esc(base.cotacao)}</span>
       <h1>Comparativo de planos</h1>
-      ${base.cliente ? `<div class="cliente">${esc(base.cliente)}</div>` : ""}
-      <div class="dados">Cotação de ${esc(base.cotacao)}${vidas ? ` · ${esc(vidas)}` : ""}</div>
+      ${resumo ? `<div class="dados">${esc(resumo)}</div>` : ""}
     </div>
     <div class="consultor"><b>${esc(base.consultor.nome)}</b>${esc(base.consultor.corretora)}<br>${esc(base.consultor.telefone)}</div>
   </header>
-  <table>
-    <colgroup><col class="rotulos">${snapshots.map(() => "<col>").join("")}</colgroup>
-    <thead><tr><th></th>${colunas}</tr></thead>
-    <tbody>${corpo}</tbody>
-  </table>
-  <footer>Em verde, o menor valor. Resumo para comparação: os detalhes e as condições completas estão na proposta de cada plano.</footer>
+  <div class="cards" data-quebra>${cards(snapshots, propostas, misturados)}</div>
+  ${blocos}
+  <footer data-quebra="bloco">Valores mensais. Em verde, o menor valor. Resumo para comparação: os detalhes e as condições completas estão na proposta de cada plano.</footer>
 </div>
 </body>
 </html>`;

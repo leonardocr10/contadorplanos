@@ -746,7 +746,7 @@ function saveCard(m) {
 async function savePdf(m, botao) {
   botao.disabled = true;
   try {
-    const url = URL.createObjectURL(await imagemParaPdf(m.blob));
+    const url = URL.createObjectURL(await imagemParaPdf(m.blob, m.paginas));
     baixarArquivo(url, fileName(m, "pdf"));
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } catch (e) {
