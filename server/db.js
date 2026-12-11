@@ -848,13 +848,22 @@ function linhaParaMensalidade(l) {
 }
 
 // Código do link da proposta: 8 letras e números sorteados, que ninguém adivinha (62^8, mais de 200 trilhões de
-// combinações), e a primeira palavra do plano, para o cliente reconhecer. Ex.: "7K3mQ2xa-Evo". Os links de antes (só o
+// combinações), e o nome curto do plano, para o cliente reconhecer: a primeira palavra (a operadora) e, quando a
+// operadora tem planos diferentes cadastrados, também a segunda. Ex.: "7K3mQ2xa-Evo", "7K3mQ2xa-Amil.Prata".
+// Os links de antes (só o
 // código longo, ou o nome antes do código) continuam valendo.
 const LETRAS_DO_CODIGO = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-export function nomeNoLink(nome) {
-  const palavras = String(nome ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[A-Za-z0-9]+/g) ?? [];
-  const p = palavras[0];
-  return p ? (p[0].toUpperCase() + p.slice(1).toLowerCase()).slice(0, 20) : "Proposta";
+const palavrasDoNome = (nome) => String(nome ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[A-Za-z0-9]+/g) ?? [];
+const comMaiuscula = (p) => (p[0].toUpperCase() + p.slice(1).toLowerCase()).slice(0, 20);
+export function nomeNoLink(nome, planosCadastrados = []) {
+  const [primeira, segunda] = palavrasDoNome(nome);
+  if (!primeira) return "Proposta";
+  // A segunda palavra entra quando outro plano da mesma operadora tem uma segunda palavra diferente
+  // (AMIL PRATA e AMIL OURO viram Amil.Prata e Amil.Ouro; EVO SAÚDE, sozinha, fica Evo).
+  const mesma = (p) => p.toLowerCase();
+  const segundas = new Set(planosCadastrados.map(palavrasDoNome).filter(([a]) => a && mesma(a) === mesma(primeira)).map(([, b]) => mesma(b ?? "")));
+  segundas.add(mesma(segunda ?? ""));
+  return segunda && segundas.size > 1 ? `${comMaiuscula(primeira)}.${comMaiuscula(segunda)}` : comMaiuscula(primeira);
 }
 function codigoCurto(tamanho = 8) {
   let codigo = "";
@@ -1687,7 +1696,7 @@ export class Banco {
     const chave = createHash("sha256").update(`${fone}\n${json}`).digest("hex");
     const existente = this.db.prepare("SELECT token FROM propostas WHERE chave = ?").get(chave);
     if (existente) return existente.token;
-    const nome = nomeNoLink(dados?.plano?.nome);
+    const nome = nomeNoLink(dados?.plano?.nome, this.db.prepare("SELECT nome FROM planos").all().map((l) => l.nome));
     const usado = this.db.prepare("SELECT 1 FROM propostas WHERE token = ?");
     let token;
     do token = `${codigoCurto()}-${nome}`; while (usado.get(token));

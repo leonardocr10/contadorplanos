@@ -65,8 +65,9 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads }) {
   app.use(cabecalhosDeSeguranca({ quadros: "DENY" }));
 
   const scriptMinificado = criarCacheMinificado({ lerArquivo: (a) => readFileSync(a, "utf8"), dataDoArquivo: (a) => statSync(a).mtimeMs });
-  // Links novos: 8 letras e números e "-NomeDoPlano". Os de antes: o nome antes do código, ou 22 caracteres sorteados.
-  const buscar = (token) => (/^(?:[A-Za-z0-9]{8}-[A-Za-z0-9]{1,30}|[A-Za-z0-9]{1,30}-[A-Za-z0-9]{8}|[\w-]{20,})$/.test(token) ? banco.obterProposta(token) : null);
+  // Links novos: 8 letras e números e "-Operadora" ou "-Operadora.Plano". Os de antes: o nome antes do código,
+  // ou 22 caracteres sorteados.
+  const buscar = (token) => (/^(?:[A-Za-z0-9]{8}-[A-Za-z0-9]{1,20}(?:\.[A-Za-z0-9]{1,20})?|[A-Za-z0-9]{1,30}-[A-Za-z0-9]{8}|[\w-]{20,})$/.test(token) ? banco.obterProposta(token) : null);
 
   // Telefone atual do corretor que fez a proposta. As propostas de antes dos logins usam o telefone geral.
   const foneDoCorretor = (proposta) => {
@@ -233,7 +234,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads }) {
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, _next) => {
     // O envio de documentos conversa em JSON: o erro precisa chegar legível à página.
-    if (/^\/p\/[\w-]+\/documentos\//.test(req.path)) {
+    if (/^\/p\/[\w.-]+\/documentos\//.test(req.path)) {
       if (err.type === "entity.too.large") return res.status(413).json({ erro: "Este arquivo passa de 20 MB. Envie uma foto ou um PDF menor." });
       console.error(err);
       return res.status(500).json({ erro: "Não deu para concluir agora. Tente de novo em instantes." });

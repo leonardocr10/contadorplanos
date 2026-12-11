@@ -397,8 +397,8 @@ test("cria link por plano, reaproveita o mesmo e o cliente abre a página", asyn
   const { links } = await r.json();
   assert.equal(links.length, 2);
   assert.notEqual(links[0].url, links[1].url);
-  // 8 letras e números sorteados e a primeira palavra do plano.
-  assert.match(links[0].url, /^https:\/\/teste\.trycloudflare\.com\/p\/[A-Za-z0-9]{8}-Plam$/);
+  // 8 letras e números sorteados e o nome curto do plano (PLAM tem outros planos: entra o segundo nome).
+  assert.match(links[0].url, /^https:\/\/teste\.trycloudflare\.com\/p\/[A-Za-z0-9]{8}-Plam\.Saude$/);
   assert.equal((await (await pedir(admin, corpo)).json()).links[0].url, links[0].url);
 
   const pagina = await fetch(publico + new URL(links[0].url).pathname);
@@ -418,7 +418,18 @@ test("os links de antes, só com o código longo, continuam abrindo", async (t) 
   }
   assert.equal((await fetch(publico + "/p/" + novo)).status, 404);
   // Nome do plano sem o código, ou com código curto demais, não abre nada.
-  for (const tentativa of ["Plam", "-Plam", "abc-Plam", "Plam-abc"]) assert.equal((await fetch(publico + "/p/" + tentativa)).status, 404, tentativa);
+  for (const tentativa of ["Plam", "-Plam", "abc-Plam", "Plam-abc", "Plam.Saude", "abc-Plam.Saude"]) assert.equal((await fetch(publico + "/p/" + tentativa)).status, 404, tentativa);
+});
+
+test("o nome no link ganha o segundo nome só quando a operadora tem planos diferentes", async () => {
+  const { nomeNoLink } = await import("../server/db.js");
+  const cadastrados = ["AMIL PRATA MG I", "AMIL OURO", "AMIL OURO PARCIAL", "EVO SAÚDE", "PLAMEDH", "PLAMEDH KIDS"];
+  assert.equal(nomeNoLink("AMIL PRATA MG I", cadastrados), "Amil.Prata");
+  assert.equal(nomeNoLink("AMIL OURO", cadastrados), "Amil.Ouro");
+  assert.equal(nomeNoLink("EVO SAÚDE", cadastrados), "Evo");
+  assert.equal(nomeNoLink("PLAMEDH", cadastrados), "Plamedh");
+  assert.equal(nomeNoLink("PLAMEDH KIDS", cadastrados), "Plamedh.Kids");
+  assert.equal(nomeNoLink("", cadastrados), "Proposta");
 });
 
 test("página guarda os valores da época mesmo se o plano mudar", async (t) => {
