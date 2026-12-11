@@ -41,7 +41,7 @@ test("teste 1: PLAM SAÚDE é idêntico ao modelo", () => {
     "➕ R$ 7,00 de taxa associativa",
     "",
     "🏨 *Rede Credenciada em Uberlândia*",
-    "• Hospital de Clínicas do Triângulo",
+    "• Hospital do Triângulo",
     "• Hospital Santa Marta",
     "• Hospital Madrecor",
     "• Laboratório Exame",

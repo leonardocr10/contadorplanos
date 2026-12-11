@@ -121,7 +121,8 @@ function propostaMaisDetalhada(propostas) {
 const SIM = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const NAO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 // Na tabela da rede o nome aparece sem o "Hospital" do começo: a coluna já diz que é hospital.
-const semHospital = (nome) => nome.replace(/^hospital\s+(?:(?:de|do|da|dos|das)\s+)?(?=\S)/i, "");
+// "Hospital do Triângulo" fica inteiro: sem o "Hospital do", sobraria só o nome da região.
+const semHospital = (nome) => (/^hospital\s+(de|do|da|dos|das)\s/i.test(nome) ? nome : nome.replace(/^hospital\s+(?=\S)/i, ""));
 
 function linhasRede(propostas, rede) {
   return rede.map((item) => `<tr data-quebra><th scope="row">${esc(semHospital(item.nome))}</th>${propostas.map((P, i) => `<td>${

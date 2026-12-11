@@ -685,6 +685,9 @@ const MIGRACOES = [
      PRIMARY KEY (token, cotacao_id)
    );
    CREATE INDEX IF NOT EXISTS idx_propostas_cotacoes_cotacao ON propostas_cotacoes (cotacao_id);`,
+  // "Hospital de Clínicas do Triângulo" passa a se chamar "Hospital do Triângulo" na rede dos planos.
+  // Mensagens e propostas já enviadas ficam como foram mandadas.
+  "UPDATE planos SET rede = REPLACE(rede, 'Hospital de Clínicas do Triângulo', 'Hospital do Triângulo') WHERE rede LIKE '%Hospital de Clínicas do Triângulo%'",
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
