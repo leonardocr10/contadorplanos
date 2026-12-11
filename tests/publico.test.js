@@ -370,7 +370,10 @@ test("no celular: aceite acima do consultor e, com uma vida, sem a tabela por fa
   assert.doesNotMatch(h2, /<section class="faixas[^"]*uma-vida/);
   // O aceite repetido vem antes do cartão do consultor, e o CSS só o mostra em tela estreita.
   assert.ok(h1.indexOf('<div class="aceite-celular">') > 0 && h1.indexOf('<div class="aceite-celular">') < h1.indexOf('<div class="consultant">'));
-  assert.match(h1, /@media \(max-width:909px\)\{\.lado \.aceitar\{display:none\}\.aceite-celular\{display:flex\}/);
+  const celular = h1.match(/@media \(max-width:909px\)\{([^\n]*)\}/)?.[1] ?? "";
+  assert.ok(celular.includes(".lado .aceitar{display:none}") && celular.includes(".aceite-celular{display:flex"));
+  // No celular, o cartão do consultor fica sem o título "Seu consultor".
+  assert.ok(celular.includes(".consultant .eyebrow{display:none}"));
   // A imagem não leva o aceite repetido.
   const imagem = renderizarProposta(montarSnapshot(plano("amil-ouro-total"), { vidas: uma, over: {}, cliente: "Maria", opts }, corretor), {}, { paraImagem: true });
   assert.ok(!imagem.includes('<div class="aceite-celular">'));

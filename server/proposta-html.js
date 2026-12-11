@@ -512,7 +512,7 @@ label.sel select,label.sel .fs{width:420px;max-width:100%}
 .para-quem{display:none}
 .aceite-celular{display:none}
 /* No celular: o aceite sai do topo e fica logo acima do consultor; com uma vida só, a tabela por faixa etária some. */
-@media (max-width:909px){.side .rede-bloco{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}.lado .aceitar{display:none}.aceite-celular{display:flex;margin-top:8px}.aceite-celular .aceitar{width:100%}.aceite-celular .aceitar summary{width:100%}.faixas.uma-vida{display:none}.side{order:2;border-right:0;border-bottom:0;border-top:1px solid var(--line)}.side .quem{display:none}.para-quem{display:block}}
+@media (max-width:909px){.consultant .eyebrow{display:none}.side .rede-bloco{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}.lado .aceitar{display:none}.aceite-celular{display:flex;margin-top:8px}.aceite-celular .aceitar{width:100%}.aceite-celular .aceitar summary{width:100%}.faixas.uma-vida{display:none}.side{order:2;border-right:0;border-bottom:0;border-top:1px solid var(--line)}.side .quem{display:none}.para-quem{display:block}}
 `;
 
 // Imagem só com as tabelas de coparticipação e carências do plano, para mandar à parte no WhatsApp.
