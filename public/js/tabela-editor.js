@@ -78,3 +78,58 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
   desenhar();
   return { recarregar: () => { tabela = lerTabela(campo.value, titulosPadrao); desenhar(); } };
 }
+
+// Listas de uma coluna (entidades e rede hospitalar), no mesmo visual de planilha. O campo continua com um
+// item por linha, como antes: o editor só lê e escreve nele. A última linha fica vazia para incluir um item;
+// apagar o texto de uma linha tira o item ao salvar, como apagar a linha no texto.
+export const lerLista = (texto) => String(texto || "").split("\n").filter((l) => l.trim());
+export const escreverLista = (itens) => itens.filter((l) => String(l).trim()).join("\n");
+
+export function montarEditorDeLista(campo, { titulo, exemplo = "" }) {
+  const caixa = document.createElement("div");
+  caixa.className = "tg tg-lista";
+  campo.before(caixa);
+  campo.classList.add("tg-fonte");
+  campo.hidden = true;
+  let itens = lerLista(campo.value);
+
+  const linha = (texto, r, nova) => `<div class="tg-linha${nova ? " tg-nova" : ""}" data-linha="${r}">
+      <span class="tg-num">${nova ? "+" : r + 1}</span>
+      <input class="tg-texto" data-linha="${r}" value="${esc(texto)}" title="${esc(texto)}" placeholder="${nova ? esc(exemplo) : ""}" aria-label="${esc(titulo)}, ${nova ? "novo item" : `linha ${r + 1}`}">
+    </div>`;
+
+  function desenhar(foco) {
+    caixa.innerHTML = `<div class="tg-rolagem"><div class="tg-grade" style="--valores:0">
+        <div class="tg-cab"><span class="tg-num" aria-hidden="true">#</span><span class="tg-titulo">${esc(titulo)}</span></div>
+        ${itens.map((t, r) => linha(t, r)).join("")}${linha("", itens.length, true)}
+      </div></div>`;
+    if (foco) {
+      const alvo = caixa.querySelector(foco);
+      alvo?.focus();
+      alvo?.setSelectionRange?.(alvo.value.length, alvo.value.length);
+    }
+  }
+
+  caixa.addEventListener("input", (e) => {
+    const alvo = e.target;
+    if (!alvo.classList.contains("tg-texto")) return;
+    const r = Number(alvo.dataset.linha);
+    itens[r] = alvo.value;
+    alvo.title = alvo.value;
+    campo.value = escreverLista(itens);
+    // Escreveu na linha vazia: ela vira item e aparece outra vazia embaixo.
+    if (r === itens.length - 1 && alvo.closest(".tg-nova")) desenhar(`.tg-texto[data-linha="${r}"]`);
+  });
+
+  caixa.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || !e.target.matches(".tg-texto")) return;
+    e.preventDefault();
+    const campos = [...caixa.querySelectorAll(".tg-texto")];
+    campos[campos.indexOf(e.target) + 1]?.focus();
+  });
+
+  // O texto muda por fora quando o material da operadora preenche a rede.
+  campo.addEventListener("input", () => { itens = lerLista(campo.value); desenhar(); });
+
+  desenhar();
+}

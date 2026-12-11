@@ -1685,6 +1685,12 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 .tg-cab>.tg-titulo:not(:focus){background:color-mix(in srgb,var(--bg) 70%,var(--surface))}
 .tg-vazia{margin:0;padding:12px;font-size:13px;color:var(--muted);text-align:center}
 .tg-fonte{min-height:220px}
+/* Listas de uma coluna (entidades e rede): a rede pode ser longa, então a lista rola dentro do quadro. */
+.tg-lista .tg-grade{grid-template-columns:40px minmax(0,1fr);min-width:0}
+.tg-lista .tg-rolagem{max-height:360px;overflow-y:auto}
+.tg-lista .tg-cab>.tg-titulo{padding:0 8px}
+.tg-lista .tg-nova>*:not(.tg-num){background:var(--surface)}
+.tg-lista .tg-nova .tg-num{color:var(--accent);font-size:14px}
 @media (max-width:640px){
   .tg-grade{grid-template-columns:28px 200px repeat(var(--valores),110px)}
 }

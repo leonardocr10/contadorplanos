@@ -37,3 +37,14 @@ test("a barra digitada num campo não quebra as colunas", () => {
   const tabela = { titulos: ["Procedimento", "Valor"], itens: [["Consulta | PS", "R$ 30,00"], ["", ""], ["Exame\ncomplementar", "R$ 5,00"]] };
   assert.equal(escreverTabela(tabela), "Procedimento | Valor\nConsulta / PS | R$ 30,00\nExame complementar | R$ 5,00");
 });
+
+test("entidades e rede em linhas: abrir e salvar não muda nenhum plano", async () => {
+  const { lerLista, escreverLista } = await import("../public/js/tabela-editor.js");
+  for (const p of planos) {
+    for (const campo of ["rede", "entidades"]) {
+      const texto = String(p[campo] || "").trim();
+      assert.equal(escreverLista(lerLista(texto)), texto.split("\n").filter((l) => l.trim()).join("\n"), `${p.id} ${campo}`);
+    }
+  }
+  assert.equal(escreverLista(["Hospital A", "", "  ", "Hospital B"]), "Hospital A\nHospital B");
+});

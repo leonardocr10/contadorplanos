@@ -251,7 +251,7 @@ function renderReview(box) {
       if (on("uc-taxa")) $("#e-taxa").value = $("#uv-taxa").value;
       if (on("uc-cidade")) $("#e-cidade").value = $("#uv-cidade").value;
       if (on("uc-area")) $("#e-area").value = $("#uv-area").value;
-      if (on("uc-rede")) $("#e-rede").value = $("#uv-rede").value;
+      if (on("uc-rede")) { $("#e-rede").value = $("#uv-rede").value; $("#e-rede").dispatchEvent(new Event("input")); }
       if (on("uc-extras")) $("#e-extras").value = $("#uv-extras").value;
       if (on("uc-desc")) $("#e-desc").value = $("#uv-desc").value;
       if (on("uc-copart")) $("#e-copart").value = $("#uv-copart").value;
