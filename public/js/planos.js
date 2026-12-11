@@ -3,7 +3,7 @@ import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeVidas, h
 import { $, S, api, avisoCentral, carregarPlanos, esc, pode, render, toast } from "./estado.js";
 import { wireUpdater } from "./atualizar.js";
 import { filtrarOpcoes } from "./filtro-select.js";
-import { montarEditorDeLista, montarEditorDeTabela } from "./tabela-editor.js";
+import { juntarEntidade, montarEditorDeLista, montarEditorDeTabela, partesDaEntidade } from "./tabela-editor.js";
 
 const IMAGES = {
   "img/plam-carencia-2026.jpg": "PLAM – carências (mar/2026)", "img/plam-copart-2026.jpg": "PLAM – coparticipação (mar/2026)",
@@ -229,7 +229,7 @@ function openEditor(p) {
   <section id="e-adesao" class="ed-secao"${p.categoria === "CNPJ" ? " hidden" : ""}>
     <h3 class="ed-titulo">Adesão<span class="ed-titulo-extra">só pessoa física</span></h3>
     <div class="field"><label for="e-adm">Administradora</label><input id="e-adm" type="text" list="e-adm-lista" value="${esc(p.administradora || "")}" placeholder="Ex.: Qualicorp"><datalist id="e-adm-lista">${[...new Set(S.plans.map((x) => String(x.administradora || "").trim()).filter(Boolean))].sort().map((a) => `<option value="${esc(a)}">`).join("")}</datalist></div>
-    <div class="field"><span class="label ed-rotulo-tabela">Entidades que o titular pode usar</span><small class="ed-ajuda">Uma por linha: sigla – público, como UNIPRO – Profissionais liberais. Na cotação, escolher a entidade mostra só os planos que a aceitam.</small><textarea id="e-ent" style="min-height:72px" aria-label="Entidades em texto">${esc(p.entidades || "")}</textarea></div>
+    <div class="field"><span class="label ed-rotulo-tabela">Entidades que o titular pode usar</span><small class="ed-ajuda">A sigla e o público de cada entidade, como UNIPRO e Profissionais liberais. Na cotação, escolher a entidade mostra só os planos que a aceitam.</small><textarea id="e-ent" style="min-height:72px" aria-label="Entidades em texto">${esc(p.entidades || "")}</textarea></div>
   </section>
   <section class="ed-secao">
     <h3 class="ed-titulo">Onde vale</h3>
@@ -259,8 +259,8 @@ function openEditor(p) {
   // Coparticipação e carências em linhas: um campo para o texto e um para cada valor.
   montarEditorDeTabela($("#e-tcop"), { titulosPadrao: ["Procedimento", "Valor"], exemplo: ["Ex.: Consulta médica", "Ex.: R$ 30,00"] });
   // Entidades e rede hospitalar no mesmo visual: um item por linha, como antes.
-  montarEditorDeLista($("#e-ent"), { titulo: "Entidade", exemplo: "Ex.: UNIPRO – Profissionais liberais" });
-  montarEditorDeLista($("#e-rede"), { titulo: "Hospital", exemplo: "Ex.: Hospital Santa Marta" });
+  montarEditorDeLista($("#e-ent"), { titulo: "Entidade", colunas: ["Sigla", "Público"], exemplo: ["Ex.: UNIPRO", "Ex.: Profissionais liberais"], partes: partesDaEntidade, juntar: juntarEntidade });
+  montarEditorDeLista($("#e-rede"), { titulo: "Hospital", exemplo: ["Ex.: Hospital Santa Marta"] });
   montarEditorDeTabela($("#e-tcar"), { titulosPadrao: ["Cobertura", "Carência contratual"], exemplo: ["Ex.: Urgência e emergência", "Ex.: 24 horas"] });
   // Com 3 faixas, a linha de 19 a 23 vale para todas as idades até 58 anos.
   const aplicarModeloFaixas = () => {

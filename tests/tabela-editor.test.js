@@ -48,3 +48,18 @@ test("entidades e rede em linhas: abrir e salvar não muda nenhum plano", async 
   }
   assert.equal(escreverLista(["Hospital A", "", "  ", "Hospital B"]), "Hospital A\nHospital B");
 });
+
+test("entidade em duas colunas: o cotador lê sigla e público como antes", async () => {
+  const { partesDaEntidade, juntarEntidade } = await import("../public/js/tabela-editor.js");
+  const { entidadesDoPlano } = await import("../public/js/calculo.js");
+  for (const p of planos) {
+    const linhas = String(p.entidades || "").split("\n").filter((l) => l.trim());
+    // Refazer a linha pelas duas colunas dá o mesmo texto, e a leitura do cotador dá a mesma sigla e público.
+    const refeitas = linhas.map((l) => juntarEntidade(...partesDaEntidade(l)));
+    assert.deepEqual(entidadesDoPlano({ entidades: refeitas.join("\n") }), entidadesDoPlano(p), p.id);
+    refeitas.forEach((l, i) => assert.equal(l, linhas[i].trim(), p.id));
+  }
+  assert.deepEqual(partesDaEntidade("ASPROFI"), ["ASPROFI", ""]);
+  assert.equal(juntarEntidade("UNIPRO", "Profissionais liberais"), "UNIPRO – Profissionais liberais");
+  assert.equal(juntarEntidade("ASPROFI", ""), "ASPROFI");
+});

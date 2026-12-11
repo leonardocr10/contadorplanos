@@ -85,24 +85,38 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
 export const lerLista = (texto) => String(texto || "").split("\n").filter((l) => l.trim());
 export const escreverLista = (itens) => itens.filter((l) => String(l).trim()).join("\n");
 
-export function montarEditorDeLista(campo, { titulo, exemplo = "" }) {
+// Entidade em duas partes, como o cotador lê: "UNIPRO – Profissionais liberais" (sem traço, a linha toda é a sigla).
+export function partesDaEntidade(linha) {
+  const m = String(linha).match(/^(.*?)\s+([–-])\s+(.*)$/);
+  return m ? [m[1], m[3]] : [String(linha), ""];
+}
+export function juntarEntidade(sigla, publico) {
+  const [a, b] = [String(sigla).trim(), String(publico).trim()];
+  return b ? `${a} – ${b}` : a;
+}
+
+// colunas: títulos das colunas (uma ou duas). Com duas, a linha é dividida por partes() e refeita por juntar().
+export function montarEditorDeLista(campo, { titulo, colunas = [titulo], exemplo = [], partes = (l) => [l], juntar = (a) => a }) {
   const caixa = document.createElement("div");
   caixa.className = "tg tg-lista";
+  if (colunas.length > 1) caixa.classList.add("tg-duas");
   campo.before(caixa);
   campo.classList.add("tg-fonte");
   campo.hidden = true;
   let itens = lerLista(campo.value);
+  const exemplos = [].concat(exemplo);
+  const nome = titulo.toLowerCase();
 
   const X = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
   const linha = (texto, r, nova) => `<div class="tg-linha${nova ? " tg-nova" : ""}" data-linha="${r}">
-      ${nova ? `<span class="tg-num"><button type="button" class="tg-btn tg-mais" title="Cadastrar ${esc(titulo.toLowerCase())}" aria-label="Cadastrar ${esc(titulo.toLowerCase())}">+</button></span>` : `<span class="tg-num">${r + 1}</span>`}
-      <input class="tg-texto" data-linha="${r}" value="${esc(texto)}" title="${esc(texto)}" placeholder="${nova ? esc(exemplo) : ""}" aria-label="${esc(titulo)}, ${nova ? "novo item" : `linha ${r + 1}`}">
-      <span class="tg-acoes">${nova ? "" : `<button type="button" class="tg-btn tg-tirar" data-linha="${r}" title="Excluir" aria-label="Excluir ${esc(titulo.toLowerCase())} da linha ${r + 1}">${X}</button>`}</span>
+      ${nova ? `<span class="tg-num"><button type="button" class="tg-btn tg-mais" title="Cadastrar ${esc(nome)}" aria-label="Cadastrar ${esc(nome)}">+</button></span>` : `<span class="tg-num">${r + 1}</span>`}
+      ${partes(texto).map((v, c) => `<input class="tg-texto" data-linha="${r}" data-col="${c}" value="${esc(v)}" title="${esc(v)}" placeholder="${nova ? esc(exemplos[c] || "") : ""}" aria-label="${esc(colunas[c])}, ${nova ? "novo item" : `linha ${r + 1}`}">`).join("")}
+      <span class="tg-acoes">${nova ? "" : `<button type="button" class="tg-btn tg-tirar" data-linha="${r}" title="Excluir" aria-label="Excluir ${esc(nome)} da linha ${r + 1}">${X}</button>`}</span>
     </div>`;
 
   function desenhar(foco) {
-    caixa.innerHTML = `<div class="tg-rolagem"><div class="tg-grade" style="--valores:0">
-        <div class="tg-cab"><span class="tg-num" aria-hidden="true">#</span><span class="tg-titulo">${esc(titulo)}</span><span></span></div>
+    caixa.innerHTML = `<div class="tg-rolagem"><div class="tg-grade">
+        <div class="tg-cab"><span class="tg-num" aria-hidden="true">#</span>${colunas.map((c) => `<span class="tg-titulo">${esc(c)}</span>`).join("")}<span></span></div>
         ${itens.map((t, r) => linha(t, r)).join("")}${linha("", itens.length, true)}
       </div></div>`;
     if (foco) {
@@ -115,12 +129,15 @@ export function montarEditorDeLista(campo, { titulo, exemplo = "" }) {
   caixa.addEventListener("input", (e) => {
     const alvo = e.target;
     if (!alvo.classList.contains("tg-texto")) return;
-    const r = Number(alvo.dataset.linha);
-    itens[r] = alvo.value;
+    const r = Number(alvo.dataset.linha), c = Number(alvo.dataset.col);
+    const nova = !!alvo.closest(".tg-nova");
+    // A linha só é refeita quando alguma parte dela muda; as outras ficam como estavam.
+    const valores = [...alvo.closest(".tg-linha").querySelectorAll(".tg-texto")].map((x) => x.value);
+    itens[r] = colunas.length > 1 ? juntar(...valores) : valores[0];
     alvo.title = alvo.value;
     campo.value = escreverLista(itens);
     // Escreveu na linha vazia: ela vira item e aparece outra vazia embaixo.
-    if (r === itens.length - 1 && alvo.closest(".tg-nova")) desenhar(`.tg-texto[data-linha="${r}"]`);
+    if (nova) desenhar(`.tg-texto[data-linha="${r}"][data-col="${c}"]`);
   });
 
   caixa.addEventListener("keydown", (e) => {
@@ -140,7 +157,7 @@ export function montarEditorDeLista(campo, { titulo, exemplo = "" }) {
     const texto = String(itens[r] || "").trim();
     if (texto) {
       const { confirmar } = await import("./grade.js");
-      if (!(await confirmar({ titulo: `Excluir ${titulo.toLowerCase()}`, texto: `Deseja realmente excluir <b>${esc(texto)}</b>?`, botao: "Excluir", perigo: true }))) return;
+      if (!(await confirmar({ titulo: `Excluir ${nome}`, texto: `Deseja realmente excluir <b>${esc(texto)}</b>?`, botao: "Excluir", perigo: true }))) return;
     }
     itens.splice(r, 1);
     campo.value = escreverLista(itens);
