@@ -46,7 +46,7 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
           <div class="tg-cab">
             <span class="tg-num" aria-hidden="true">#</span>
             <input class="tg-titulo" data-col="0" value="${esc(tabela.titulos[0])}" aria-label="Título da coluna do texto">
-            ${valores.map((t, i) => `<span class="tg-titulo-valor"><input class="tg-titulo" data-col="${i + 1}" value="${esc(t)}" aria-label="Título da coluna ${i + 2}">${n > 2 ? `<button type="button" class="tg-btn tg-tirar-col" data-col="${i + 1}" title="Remover a coluna ${esc(t || i + 2)}" aria-label="Remover a coluna ${esc(t || i + 2)}">${svg("tirar")}</button>` : ""}</span>`).join("")}
+            ${valores.map((t, i) => `<input class="tg-titulo" data-col="${i + 1}" value="${esc(t)}" title="${esc(t)}" aria-label="Título da coluna ${i + 2}">`).join("")}
             <span></span>
           </div>
           ${tabela.itens.map((l, r) => `<div class="tg-linha" data-linha="${r}">
@@ -81,22 +81,17 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
     campos[campos.indexOf(e.target) + 1]?.focus();
   });
 
-  caixa.addEventListener("click", (e) => {
+  // A janela de confirmação do sistema vem na hora do clique: assim os testes leem este arquivo sem a tela.
+  const perguntar = async (opcoes) => (await import("./grade.js")).confirmar(opcoes);
+
+  caixa.addEventListener("click", async (e) => {
     const botao = e.target.closest("button");
     if (!botao) return;
-    if (botao.classList.contains("tg-tirar-col")) {
-      const col = Number(botao.dataset.col);
-      const comValor = tabela.itens.some((l) => l[col]);
-      if (comValor && !confirm(`Remover a coluna "${tabela.titulos[col]}" e os valores dela?`)) return;
-      tabela.titulos.splice(col, 1);
-      tabela.itens.forEach((l) => l.splice(col, 1));
-      salvar();
-      desenhar();
-      return;
-    }
     const r = Number(botao.closest(".tg-linha")?.dataset.linha);
     if (Number.isNaN(r)) return;
     if (botao.dataset.acao !== "tirar") return;
+    const item = tabela.itens[r].filter(Boolean).join(" · ");
+    if (item && !(await perguntar({ titulo: "Excluir linha", texto: `Deseja realmente excluir a linha <b>${esc(item)}</b>?`, botao: "Excluir", perigo: true }))) return;
     tabela.itens.splice(r, 1);
     salvar();
     desenhar(tabela.itens.length ? `.tg-linha[data-linha="${Math.min(r, tabela.itens.length - 1)}"] [data-acao="tirar"]` : null);

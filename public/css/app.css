@@ -1670,6 +1670,9 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 .tg-cab>*,.tg-linha>*{display:flex;align-items:center;height:30px;padding:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
 .tg-cab>:last-child,.tg-linha>:last-child{border-right:0}
 .tg-linha:last-child>*{border-bottom:0}
+/* Linhas alternadas, como numa planilha: a grade começa pelo cabeçalho, por isso a 2ª, 4ª... linha são os filhos ímpares a partir do 3º. */
+.tg-linha:nth-child(2n+3)>*:not(.tg-num){background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+.tg-linha:hover>*:not(.tg-num){background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
 .tg-cab>*{background:color-mix(in srgb,var(--bg) 70%,var(--surface))}
 .tg-num{justify-content:center;font-size:11.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--bg) 70%,var(--surface))}
 .tg-titulo,.tg-texto,.tg-valor{width:100%;min-width:0;height:100%;padding:0 8px;border:0;border-radius:0;background:transparent;box-shadow:none;font-family:inherit;color:var(--ink)}
@@ -1680,13 +1683,11 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 .tg-titulo:focus,.tg-texto:focus,.tg-valor:focus{outline:2px solid var(--accent);outline-offset:-2px;box-shadow:none;background:var(--surface)}
 .tg-texto::placeholder,.tg-valor::placeholder{color:color-mix(in srgb,var(--muted) 70%,transparent)}
 .tg-cab>.tg-titulo:not(:focus){background:color-mix(in srgb,var(--bg) 70%,var(--surface))}
-.tg-titulo-valor{gap:0}
 .tg-acoes{justify-content:center}
 .tg-btn{display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:0;background:transparent;color:var(--muted);cursor:pointer}
 .tg-btn svg{width:14px;height:14px}
 .tg-btn:hover{color:var(--danger)}
 .tg-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.tg-cab .tg-tirar-col{flex:none;margin-right:4px}
 .tg-vazia{margin:0;padding:12px;font-size:13px;color:var(--muted);text-align:center}
 .tg-fonte{min-height:220px}
 @media (max-width:640px){
