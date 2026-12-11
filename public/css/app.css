@@ -1691,11 +1691,7 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 .tg-btn:focus-visible{outline:0;box-shadow:var(--ring)}
 .tg-cab .tg-tirar-col{width:24px;height:24px;flex:none}
 .tg-vazia{margin:0;padding:16px;font-size:13px;color:var(--muted);text-align:center}
-.tg-rodape{display:flex;flex-wrap:wrap;gap:8px}
-.tg-rodape .btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;font-size:13px}
-.tg-rodape .tg-modo{margin-left:auto}
 .tg-fonte{min-height:220px}
 @media (max-width:640px){
   .tg-grade{grid-template-columns:24px 200px repeat(var(--valores),120px) 36px}
-  .tg-rodape .tg-modo{margin-left:0}
 }

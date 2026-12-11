@@ -5,9 +5,6 @@ import { esc } from "./html.js";
 
 const ICONE = {
   tirar: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-  mais: '<path d="M12 5v14"/><path d="M5 12h14"/>',
-  texto: '<path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/>',
-  grade: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
 };
 const svg = (n) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE[n]}</svg>`;
 
@@ -36,7 +33,6 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
   campo.before(caixa);
   campo.classList.add("tg-fonte");
   campo.hidden = true;
-  let modoTexto = false;
   let tabela = lerTabela(campo.value, titulosPadrao);
 
   const salvar = () => { campo.value = escreverTabela(tabela); };
@@ -45,7 +41,7 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
     const n = tabela.titulos.length;
     const valores = tabela.titulos.slice(1);
     caixa.innerHTML = `
-      <div class="tg-rolagem"${modoTexto ? " hidden" : ""}>
+      <div class="tg-rolagem">
         <div class="tg-grade" style="--valores:${n - 1}">
           <div class="tg-cab">
             <span class="tg-num" aria-hidden="true">#</span>
@@ -62,18 +58,9 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
             </span>
           </div>`).join("")}
         </div>
-        ${tabela.itens.length ? "" : '<p class="tg-vazia">Nenhuma linha ainda. Sem tabela, a proposta usa a imagem escolhida em "Imagens da proposta".</p>'}
+        ${tabela.itens.length ? "" : '<p class="tg-vazia">Nenhuma linha ainda: as linhas vêm da tabela importada em "Atualizar com nova tabela". Sem tabela, a proposta usa a imagem escolhida em "Imagens da proposta".</p>'}
       </div>
-      <div class="tg-rodape">
-        ${modoTexto ? "" : `<button type="button" class="btn compacto tg-nova-linha">${svg("mais")}Adicionar linha</button>
-        <button type="button" class="btn compacto tg-nova-col">${svg("mais")}Adicionar coluna</button>`}
-        <button type="button" class="btn compacto tg-modo" aria-pressed="${modoTexto}">${svg(modoTexto ? "grade" : "texto")}${modoTexto ? "Voltar para as linhas" : "Editar como texto"}</button>
-      </div>`;
-    if (modoTexto) {
-      campo.hidden = false;
-    } else {
-      campo.hidden = true;
-    }
+`;
     if (foco) caixa.querySelector(foco)?.focus();
   }
 
@@ -86,44 +73,17 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
     salvar();
   });
 
-  // Enter no último campo da linha abre uma linha nova, como numa planilha.
+  // Enter passa para o próximo campo, como numa planilha.
   caixa.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.shiftKey || !e.target.matches(".tg-valor, .tg-texto")) return;
     e.preventDefault();
-    const r = Number(e.target.dataset.linha);
-    if (r === tabela.itens.length - 1 && e.target.matches(".tg-valor:last-of-type")) {
-      tabela.itens.push(tabela.titulos.map(() => ""));
-      salvar();
-      desenhar(`.tg-texto[data-linha="${r + 1}"]`);
-    } else {
-      const campos = [...caixa.querySelectorAll(".tg-texto, .tg-valor")];
-      campos[campos.indexOf(e.target) + 1]?.focus();
-    }
+    const campos = [...caixa.querySelectorAll(".tg-texto, .tg-valor")];
+    campos[campos.indexOf(e.target) + 1]?.focus();
   });
 
   caixa.addEventListener("click", (e) => {
     const botao = e.target.closest("button");
     if (!botao) return;
-    if (botao.classList.contains("tg-modo")) {
-      if (modoTexto) tabela = lerTabela(campo.value, titulosPadrao);
-      modoTexto = !modoTexto;
-      desenhar(modoTexto ? null : ".tg-modo");
-      if (modoTexto) campo.focus();
-      return;
-    }
-    if (botao.classList.contains("tg-nova-linha")) {
-      tabela.itens.push(tabela.titulos.map(() => ""));
-      desenhar(`.tg-texto[data-linha="${tabela.itens.length - 1}"]`);
-      salvar();
-      return;
-    }
-    if (botao.classList.contains("tg-nova-col")) {
-      tabela.titulos.push(`Coluna ${tabela.titulos.length + 1}`);
-      tabela.itens.forEach((l) => l.push(""));
-      salvar();
-      desenhar(`.tg-titulo[data-col="${tabela.titulos.length - 1}"]`);
-      return;
-    }
     if (botao.classList.contains("tg-tirar-col")) {
       const col = Number(botao.dataset.col);
       const comValor = tabela.itens.some((l) => l[col]);
@@ -131,7 +91,7 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
       tabela.titulos.splice(col, 1);
       tabela.itens.forEach((l) => l.splice(col, 1));
       salvar();
-      desenhar(".tg-nova-col");
+      desenhar();
       return;
     }
     const r = Number(botao.closest(".tg-linha")?.dataset.linha);
@@ -139,11 +99,11 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
     if (botao.dataset.acao !== "tirar") return;
     tabela.itens.splice(r, 1);
     salvar();
-    desenhar(tabela.itens.length ? `.tg-linha[data-linha="${Math.min(r, tabela.itens.length - 1)}"] [data-acao="tirar"]` : ".tg-nova-linha");
+    desenhar(tabela.itens.length ? `.tg-linha[data-linha="${Math.min(r, tabela.itens.length - 1)}"] [data-acao="tirar"]` : null);
   });
 
-  // O texto pode mudar por fora: no modo texto e quando o material da operadora preenche a tabela.
-  campo.addEventListener("input", () => { tabela = lerTabela(campo.value, titulosPadrao); if (!modoTexto) desenhar(); });
+  // O texto muda por fora quando o material da operadora preenche a tabela.
+  campo.addEventListener("input", () => { tabela = lerTabela(campo.value, titulosPadrao); desenhar(); });
 
   desenhar();
   return { recarregar: () => { tabela = lerTabela(campo.value, titulosPadrao); desenhar(); } };
