@@ -847,6 +847,23 @@ function linhaParaMensalidade(l) {
   return { id: l.id, usuarioId: l.usuario_id, competencia: l.competencia, vencimento: l.vencimento, valor: l.valor, pagoEm: l.pago_em ?? null, forma: l.forma, observacao: l.observacao, dispensada: !!l.dispensada };
 }
 
+// Código do link da proposta: o nome do plano, para o cliente reconhecer, e 8 letras e números sorteados, que
+// ninguém adivinha (62^8, mais de 200 trilhões de combinações). Ex.: "EvoSaude-7K3mQ2xa". Os links de antes,
+// só com o código longo, continuam valendo.
+const LETRAS_DO_CODIGO = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+export function nomeNoLink(nome) {
+  const palavras = String(nome ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").match(/[A-Za-z0-9]+/g) ?? [];
+  return palavras.map((p) => p[0].toUpperCase() + p.slice(1).toLowerCase()).join("").slice(0, 30) || "Proposta";
+}
+function codigoCurto(tamanho = 8) {
+  let codigo = "";
+  while (codigo.length < tamanho) {
+    // 248 é o maior múltiplo de 62 abaixo de 256: assim todas as letras têm a mesma chance.
+    for (const b of randomBytes(tamanho * 2)) if (b < 248 && codigo.length < tamanho) codigo += LETRAS_DO_CODIGO[b % 62];
+  }
+  return codigo;
+}
+
 function linhaParaUsuario(l) {
   return { id: l.id, login: l.login, email: l.email, perfil: l.perfil, permissoes: permissoesDoUsuario(l.perfil, l.permissoes), nome: l.nome, fone: l.fone, empresa: l.empresa, foto: l.foto, ativo: !!l.ativo, criadoEm: l.criado_em, vistoEm: l.visto_em ?? null };
 }
@@ -1669,7 +1686,10 @@ export class Banco {
     const chave = createHash("sha256").update(`${fone}\n${json}`).digest("hex");
     const existente = this.db.prepare("SELECT token FROM propostas WHERE chave = ?").get(chave);
     if (existente) return existente.token;
-    const token = randomBytes(16).toString("base64url");
+    const nome = nomeNoLink(dados?.plano?.nome);
+    const usado = this.db.prepare("SELECT 1 FROM propostas WHERE token = ?");
+    let token;
+    do token = `${nome}-${codigoCurto()}`; while (usado.get(token));
     this.db.prepare("INSERT INTO propostas (token, chave, dados, criado_em, fone) VALUES (?, ?, ?, ?, ?)").run(token, chave, json, new Date().toISOString(), fone);
     return token;
   }

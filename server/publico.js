@@ -65,7 +65,8 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads }) {
   app.use(cabecalhosDeSeguranca({ quadros: "DENY" }));
 
   const scriptMinificado = criarCacheMinificado({ lerArquivo: (a) => readFileSync(a, "utf8"), dataDoArquivo: (a) => statSync(a).mtimeMs });
-  const buscar = (token) => (/^[\w-]{20,}$/.test(token) ? banco.obterProposta(token) : null);
+  // Links novos: "NomeDoPlano-" e 8 letras e números; os de antes: 22 caracteres sorteados.
+  const buscar = (token) => (/^(?:[A-Za-z0-9]{1,30}-[A-Za-z0-9]{8}|[\w-]{20,})$/.test(token) ? banco.obterProposta(token) : null);
 
   // Telefone atual do corretor que fez a proposta. As propostas de antes dos logins usam o telefone geral.
   const foneDoCorretor = (proposta) => {
