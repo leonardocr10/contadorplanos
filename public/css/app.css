@@ -1660,3 +1660,42 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 .sessao-aviso .men-modal-corpo p{margin:0 0 8px}
 .sessao-aviso [data-falta]{font-variant-numeric:tabular-nums}
 .sessao-aviso form{margin:0}
+
+/* Tabelas de coparticipação e carências do editor de planos: uma linha por item, com o texto e os valores. */
+.ed-rotulo-tabela{font-size:13px;font-weight:650;color:var(--ink)}
+.tg{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tg-rolagem{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}
+.tg-rolagem[hidden]{display:none}
+.tg-grade{display:grid;grid-template-columns:28px minmax(260px,1fr) repeat(var(--valores),140px) 40px;min-width:min-content}
+.tg-cab,.tg-linha{display:contents}
+.tg-cab>*{display:flex;align-items:center;min-height:40px;padding:6px 6px;background:color-mix(in srgb,var(--bg) 70%,var(--surface));border-bottom:1px solid var(--line)}
+.tg-cab>.tg-num{justify-content:center}
+.tg-titulo{width:100%;min-width:0;min-height:30px;padding:4px 8px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;font-family:inherit;font-size:11.5px;font-weight:700;line-height:1.3;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.tg-titulo:hover{border-color:var(--line)}
+.tg-titulo:focus{border-color:var(--accent);background:var(--surface);color:var(--ink);outline:0;box-shadow:var(--ring)}
+.tg-titulo-valor{gap:2px}
+.tg-linha>*{display:flex;align-items:center;height:52px;padding:6px;border-bottom:1px solid var(--line)}
+.tg-linha:last-child>*{border-bottom:0}
+.tg-linha:nth-child(odd)>*{background:color-mix(in srgb,var(--bg) 35%,var(--surface))}
+.tg-num{justify-content:center;font-size:11.5px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.tg-texto,.tg-valor{width:100%;min-width:0;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);font-family:inherit;font-size:14px;font-weight:500;line-height:1.35;color:var(--ink)}
+.tg-texto{text-overflow:ellipsis}
+.tg-valor{font-weight:650;font-variant-numeric:tabular-nums}
+.tg-texto:focus,.tg-valor:focus{border-color:var(--accent);outline:0;box-shadow:var(--ring)}
+.tg-texto::placeholder,.tg-valor::placeholder{color:color-mix(in srgb,var(--muted) 70%,transparent);font-weight:500}
+.tg-acoes{gap:2px;justify-content:flex-end}
+.tg-btn{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--muted);cursor:pointer}
+.tg-btn:hover:not([disabled]){background:var(--hover);color:var(--ink)}
+.tg-btn.tg-perigo:hover{background:var(--danger-soft);color:var(--danger)}
+.tg-btn[disabled]{opacity:.3;cursor:default}
+.tg-btn:focus-visible{outline:0;box-shadow:var(--ring)}
+.tg-cab .tg-tirar-col{width:24px;height:24px;flex:none}
+.tg-vazia{margin:0;padding:16px;font-size:13px;color:var(--muted);text-align:center}
+.tg-rodape{display:flex;flex-wrap:wrap;gap:8px}
+.tg-rodape .btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;font-size:13px}
+.tg-rodape .tg-modo{margin-left:auto}
+.tg-fonte{min-height:220px}
+@media (max-width:640px){
+  .tg-grade{grid-template-columns:24px 200px repeat(var(--valores),120px) 36px}
+  .tg-rodape .tg-modo{margin-left:0}
+}

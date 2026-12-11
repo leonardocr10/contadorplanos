@@ -255,9 +255,10 @@ function renderReview(box) {
       if (on("uc-extras")) $("#e-extras").value = $("#uv-extras").value;
       if (on("uc-desc")) $("#e-desc").value = $("#uv-desc").value;
       if (on("uc-copart")) $("#e-copart").value = $("#uv-copart").value;
-      if (on("uc-tcop")) $("#e-tcop").value = $("#uv-tcop").value;
+      // O evento atualiza também o editor em linhas da tela do plano.
+      if (on("uc-tcop")) { $("#e-tcop").value = $("#uv-tcop").value; $("#e-tcop").dispatchEvent(new Event("input")); }
       if (on("uc-cores")) { $("#e-cor1").value = $("#uv-cor1").value; $("#e-cor2").value = $("#uv-cor2").value; }
-      if (on("uc-tcar")) $("#e-tcar").value = $("#uv-tcar").value;
+      if (on("uc-tcar")) { $("#e-tcar").value = $("#uv-tcar").value; $("#e-tcar").dispatchEvent(new Event("input")); }
       for (const [cid, ce, sid] of [["uc-imgcop", ce1, "#e-imgcop"], ["uc-imgcar", ce2, "#e-imgcar"]]) {
         if (!on(cid)) continue;
         uMsg("Enviando imagens das tabelas…");

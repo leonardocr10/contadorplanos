@@ -3,6 +3,7 @@ import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeVidas, h
 import { $, S, api, avisoCentral, carregarPlanos, esc, pode, render, toast } from "./estado.js";
 import { wireUpdater } from "./atualizar.js";
 import { filtrarOpcoes } from "./filtro-select.js";
+import { montarEditorDeTabela } from "./tabela-editor.js";
 
 const IMAGES = {
   "img/plam-carencia-2026.jpg": "PLAM – carências (mar/2026)", "img/plam-copart-2026.jpg": "PLAM – coparticipação (mar/2026)",
@@ -243,10 +244,10 @@ function openEditor(p) {
   </section>
   <section class="ed-secao">
     <h3 class="ed-titulo">Tabelas da proposta</h3>
-    <p class="ed-ajuda">1ª linha com os títulos; colunas separadas por | . Quando preenchida, a tabela substitui a imagem.</p>
-    <div class="field"><label for="e-tcop">Coparticipação</label><textarea id="e-tcop" class="mono">${esc(p.copartTabela || "")}</textarea></div>
+    <p class="ed-ajuda">Uma linha por item: o texto à esquerda e o valor de cada coluna ao lado. Os títulos das colunas também podem ser editados. Quando preenchida, a tabela substitui a imagem.</p>
+    <div class="field"><span class="label ed-rotulo-tabela">Coparticipação</span><textarea id="e-tcop" class="mono" aria-label="Tabela de coparticipação em texto">${esc(p.copartTabela || "")}</textarea></div>
     <div class="field"><label for="e-ncop">Observação abaixo da coparticipação <span class="ed-opcional">opcional</span></label><input id="e-ncop" type="text" value="${esc(p.copartNota || "")}"></div>
-    <div class="field"><label for="e-tcar">Carências</label><textarea id="e-tcar" class="mono">${esc(p.carenciaTabela || "")}</textarea></div>
+    <div class="field"><span class="label ed-rotulo-tabela">Carências</span><textarea id="e-tcar" class="mono" aria-label="Tabela de carências em texto">${esc(p.carenciaTabela || "")}</textarea></div>
     <div class="field"><label for="e-ncar">Observação abaixo das carências <span class="ed-opcional">opcional</span></label><input id="e-ncar" type="text" value="${esc(p.carenciaNota || "")}"></div>
   </section>
   </div></div>
@@ -255,6 +256,9 @@ function openEditor(p) {
 `;
   $("#modal").scrollTop = 0;
   setTimeout(() => $("#e-nome").focus(), 0);
+  // Coparticipação e carências em linhas: um campo para o texto e um para cada valor.
+  montarEditorDeTabela($("#e-tcop"), { titulosPadrao: ["Procedimento", "Valor"], exemplo: ["Ex.: Consulta médica", "Ex.: R$ 30,00"] });
+  montarEditorDeTabela($("#e-tcar"), { titulosPadrao: ["Cobertura", "Carência contratual"], exemplo: ["Ex.: Urgência e emergência", "Ex.: 24 horas"] });
   // Com 3 faixas, a linha de 19 a 23 vale para todas as idades até 58 anos.
   const aplicarModeloFaixas = () => {
     const tres = $("#e-fx3").checked;
