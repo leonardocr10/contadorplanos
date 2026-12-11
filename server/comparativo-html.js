@@ -157,40 +157,40 @@ const CSS = `${FONTE}
 *{box-sizing:border-box}
 :root{--ink:#111827;--muted:#5b6472;--escuro:#0f1b2d;--line:#e6e9ef;--fundo:#eef1f5;--verde:#0a7a42;--verde-claro:#dcf5e6;--verde-borda:#22c55e}
 body{margin:0;background:var(--fundo);color:var(--ink);font-family:Manrope,system-ui,sans-serif}
-.page{position:relative;min-height:100vh;display:flex;flex-direction:column;gap:30px;padding:0 44px 36px}
-.page::before{content:"";position:absolute;inset:0 0 auto;height:236px;background:var(--escuro)}
+.page{position:relative;min-height:100vh;display:flex;flex-direction:column;gap:20px;padding:0 40px 28px}
+.page::before{content:"";position:absolute;inset:0 0 auto;height:206px;background:var(--escuro)}
 .page>*{position:relative}
-header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-top:40px;color:#fff}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-top:30px;color:#fff}
 .data{display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.13);font-size:12.5px;font-weight:700}
-h1{margin:10px 0 0;font-size:38px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
+h1{margin:8px 0 0;font-size:34px;font-weight:800;letter-spacing:-.025em;line-height:1.1}
 .dados{margin-top:8px;font-size:15px;color:#c3cad6}
 .consultor{text-align:right;font-size:14px;line-height:1.5;color:#c3cad6}
 .consultor b{display:block;font-size:16px;font-weight:800;color:#fff}
 .cards{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:16px}
-.card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:20px;background:#fff;border:2px solid #fff;border-radius:18px;box-shadow:0 12px 30px -14px rgba(15,27,45,.35)}
+.card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:16px 18px;background:#fff;border:2px solid #fff;border-radius:18px;box-shadow:0 12px 30px -14px rgba(15,27,45,.35)}
 .card.melhor{border-color:var(--verde-borda)}
-.card-logo{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin-bottom:6px}
+.card-logo{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;margin-bottom:4px}
 .logo-plano{display:block;height:36px;width:auto;max-width:140px;object-fit:contain}
 .selo{flex:none;padding:3px 10px;border-radius:999px;background:var(--verde-claro);color:var(--verde);font-size:11.5px;font-weight:800;white-space:nowrap}
 .nome{font-size:17px;font-weight:800;line-height:1.25;color:var(--cor)}
 .tipo{align-self:flex-start;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:800;color:#fff;background:var(--cor)}
-.valores{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.valores{display:flex;flex-direction:column;gap:8px;margin-top:4px}
 .valor{display:flex;flex-direction:column;gap:1px}
 .rot{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
-.preco b{font-size:25px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.preco b{font-size:23px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .preco small{margin-left:2px;font-size:13px;font-weight:600;color:var(--muted)}
 .preco.menor b{color:var(--verde)}
 .iof{font-size:12px;font-weight:600;color:var(--muted)}
 .extras{display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
 .valores+.extras{margin-top:12px}
-.bloco{display:flex;flex-direction:column;gap:12px}
-h2{margin:0;font-size:21px;font-weight:800;letter-spacing:-.01em}
+.bloco{display:flex;flex-direction:column;gap:8px}
+h2{margin:0;font-size:19px;font-weight:800;letter-spacing:-.01em}
 table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:14px;font-variant-numeric:tabular-nums;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(15,27,45,.06)}
 col.rotulos{width:28%}
-thead th{padding:13px 10px;background:var(--escuro);color:#fff;font-size:13px;font-weight:700;text-align:center;line-height:1.3}
+thead th{padding:10px 10px;background:var(--escuro);color:#fff;font-size:13px;font-weight:700;text-align:center;line-height:1.3}
 thead th:first-child{padding-left:16px;text-align:left}
-tbody th{padding:12px 16px;font-weight:700;text-align:left;line-height:1.35;border-top:1px solid var(--line)}
-tbody td{padding:12px 10px;text-align:center;line-height:1.35;border-top:1px solid var(--line);overflow-wrap:break-word}
+tbody th{padding:8px 16px;font-weight:700;text-align:left;line-height:1.35;border-top:1px solid var(--line)}
+tbody td{padding:8px 10px;text-align:center;line-height:1.35;border-top:1px solid var(--line);overflow-wrap:break-word}
 tbody tr:first-child>*{border-top:0}
 tr.situacao>*{color:var(--muted);font-weight:600}
 .sim,.nao{display:inline-flex;align-items:center;gap:5px;font-weight:700;white-space:nowrap}
@@ -209,9 +209,9 @@ footer{text-align:center;font-size:12.5px;line-height:1.5;color:var(--muted)}
 .muitos .extras{font-size:11px}
 .muitos table{font-size:12.5px}
 .muitos col.rotulos{width:19%}
-.muitos thead th{padding:11px 4px;font-size:11.5px}
-.muitos tbody th{padding:10px}
-.muitos tbody td{padding:10px 4px}
+.muitos thead th{padding:9px 4px;font-size:11.5px}
+.muitos tbody th{padding:7px 10px}
+.muitos tbody td{padding:7px 4px}
 `;
 
 export function renderizarComparativo(snapshots) {

@@ -3,6 +3,9 @@
 const LARGURA_PAGINA = 842; // em pontos: o lado maior de uma folha A4
 
 const A4 = { largura: 595, altura: 842 }, MARGEM_CONTINUACAO = 24;
+// Até esta proporção da folha, a página inteira é reduzida para caber numa folha só; acima, a letra
+// ficaria pequena demais para ler e o PDF passa a ter mais de uma folha.
+export const REDUCAO_MAXIMA = 1.7;
 
 export function montarPdf(jpeg, larguraImagem, alturaImagem) {
   const altura = Math.round((LARGURA_PAGINA * alturaImagem / larguraImagem) * 100) / 100;
@@ -18,9 +21,14 @@ export function montarPdfPaginas(paginas) {
   for (const p of paginas) {
     const id = objetos.length + 1;
     kids.push(`${id} 0 R`);
-    const alturaDesenho = n2(p.largura * p.alturaImagem / p.larguraImagem);
-    const fundo = p.fundo ? `${p.fundo.map((c) => n2(c / 255)).join(" ")} rg 0 0 ${p.largura} ${p.altura} re f ` : "";
-    const desenho = `${fundo}q ${p.largura} 0 0 ${alturaDesenho} 0 ${n2(p.altura - p.topo - alturaDesenho)} cm /Img Do Q`;
+    // larguraDesenho e x: a imagem reduzida e centralizada para caber numa folha só.
+    const larguraDesenho = p.larguraDesenho ?? p.largura, x = p.x ?? 0;
+    const alturaDesenho = n2(larguraDesenho * p.alturaImagem / p.larguraImagem);
+    const cor = (c) => c.map((v) => n2(v / 255)).join(" ");
+    const fundo = (p.fundo ? `${cor(p.fundo)} rg 0 0 ${p.largura} ${p.altura} re f ` : "")
+      // Faixa do alto da imagem (o topo escuro do comparativo) estendida até as bordas da folha.
+      + (p.faixa ? `${cor(p.faixa.cor)} rg 0 ${n2(p.altura - p.topo - p.faixa.altura)} ${p.largura} ${n2(p.faixa.altura)} re f ` : "");
+    const desenho = `${fundo}q ${larguraDesenho} 0 0 ${alturaDesenho} ${n2(x)} ${n2(p.altura - p.topo - alturaDesenho)} cm /Img Do Q`;
     objetos.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.largura} ${p.altura}] /Resources << /XObject << /Img ${id + 1} 0 R >> >> /Contents ${id + 2} 0 R >>`,
       [`<< /Type /XObject /Subtype /Image /Width ${p.larguraImagem} /Height ${p.alturaImagem} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`, p.jpeg, "\nendstream"],
@@ -101,6 +109,20 @@ export async function imagemParaPdf(blob, paginas = null) {
       return new Blob([montarPdf(await paraJpeg(canvas), canvas.width, canvas.height)], { type: "application/pdf" });
     }
     const escala = figura.width / paginas.largura, pxPorPonto = figura.width / A4.largura;
+    const alturaFolha = A4.altura * pxPorPonto;
+    if (figura.height <= alturaFolha * REDUCAO_MAXIMA) {
+      // Folha única: a imagem inteira, reduzida se preciso, centralizada e com o fundo da própria imagem.
+      const { canvas, ctx } = fatia(0, figura.height);
+      const fundo = [...ctx.getImageData(2, canvas.height - 2, 1, 1).data.slice(0, 3)];
+      const larguraDesenho = Math.min(A4.largura, A4.largura * alturaFolha / figura.height);
+      // Altura da faixa do alto: até onde a primeira coluna de pixels mantém a cor do canto.
+      const coluna = ctx.getImageData(2, 0, 1, canvas.height).data, topo = [...coluna.slice(0, 3)];
+      let fimFaixa = 0;
+      while (fimFaixa < canvas.height && Math.abs(coluna[fimFaixa * 4] - topo[0]) + Math.abs(coluna[fimFaixa * 4 + 1] - topo[1]) + Math.abs(coluna[fimFaixa * 4 + 2] - topo[2]) < 24) fimFaixa++;
+      const faixa = fimFaixa > 0 && fimFaixa < canvas.height ? { cor: topo, altura: fimFaixa * larguraDesenho / canvas.width } : null;
+      const pagina = { jpeg: await paraJpeg(canvas), larguraImagem: canvas.width, alturaImagem: canvas.height, largura: A4.largura, altura: A4.altura, topo: 0, fundo, faixa, larguraDesenho, x: (A4.largura - larguraDesenho) / 2 };
+      return new Blob([montarPdfPaginas([pagina])], { type: "application/pdf" });
+    }
     const quebras = paginas.quebras.map((q) => ({ y: Math.round(q.y * escala), bloco: q.bloco }));
     const cortes = cortesDasPaginas(figura.height, Math.floor(A4.altura * pxPorPonto), Math.floor((A4.altura - MARGEM_CONTINUACAO) * pxPorPonto), quebras);
     const lista = [];
