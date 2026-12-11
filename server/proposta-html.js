@@ -248,7 +248,8 @@ function blocoFaixas({ temEnf, temApto, totalEnf, totalApto, linhas }, iof = nul
   const porPessoa = (subtotal, n) => `<td class="r">${moeda(r2(subtotal / n))}</td>`;
   const total = linhas.reduce((a, l) => a + l.n, 0);
   // A última linha traz o total da cotação: a soma de todas as vidas, igual ao valor em destaque.
-  return `<section class="faixas${linhas.length >= 4 ? " compacta" : ""}">
+  // Com uma vida só, a tabela repete o valor em destaque: no celular ela some (classe uma-vida).
+  return `<section class="faixas${linhas.length >= 4 ? " compacta" : ""}${total === 1 ? " uma-vida" : ""}">
       ${cabecalho("pessoas", "<h2>Valor por faixa etária</h2>")}
       <div class="faixas-rolagem"><table>
         <thead><tr><th>Faixa etária</th><th class="r">Vidas</th>${temEnf ? `<th class="r">Enfermaria por pessoa</th>` : ""}${temApto ? `<th class="r">Apartamento por pessoa</th>` : ""}</tr></thead>
@@ -290,7 +291,8 @@ export function logoDoPlano(nome) {
   return logo ? `<img class="logo-plano" src="/img/logo-${logo[1]}.png" alt="${logo[2]}">` : "";
 }
 
-function barraLateral(P, { foneCorretor, agente = "" } = {}) {
+// aceiteNoCelular: o botão de aceite repetido logo acima do consultor, que só aparece no celular.
+function barraLateral(P, { foneCorretor, agente = "" } = {}, aceiteNoCelular = "") {
   const vidas = P.vidas ? `${P.vidas} ${P.vidas === 1 ? "vida" : "vidas"}${P.faixaEtaria ? ` · ${P.faixaEtaria}` : ""}${P.tabelaVidas ? ` · preço de ${P.tabelaVidas}` : ""}` : "";
   // Vale o telefone atual de Meus dados; o guardado na proposta só quando ele não estiver preenchido.
   const atual = normFone(foneCorretor ?? "");
@@ -309,6 +311,7 @@ function barraLateral(P, { foneCorretor, agente = "" } = {}) {
     ${P.rede.hospitais.length ? `<div class="stack" style="gap:8px"><span class="eyebrow">${esc(P.rede.titulo)}</span><div class="stack" style="gap:8px">${P.rede.hospitais.map((h) =>
       `<div class="item">${svg("pin", 16)}<span>${esc(h)}</span></div>`).join("")}</div></div>` : ""}
     ${P.observacao ? `<div class="stack observacao" style="gap:8px"><span class="eyebrow">Observação</span><p>${esc(P.observacao)}</p></div>` : ""}
+    ${aceiteNoCelular ? `<div class="aceite-celular">${aceiteNoCelular}</div>` : ""}
     ${P.consultor.nome || fone ? `<div class="consultant">
       <span class="eyebrow">Seu consultor</span>
       ${P.consultor.nome ? `<span style="font-size:16px;font-weight:800">${esc(P.consultor.nome)}</span>` : ""}
@@ -507,7 +510,9 @@ label.sel select,label.sel .fs{width:420px;max-width:100%}
    aceite; depois as tabelas; por último o que está incluso, a rede e o consultor. O nome do cliente sobe para o
    topo. A imagem é gerada com 1440 px de largura e não muda. */
 .para-quem{display:none}
-@media (max-width:909px){.side{order:2;border-right:0;border-bottom:0;border-top:1px solid var(--line)}.side .quem{display:none}.para-quem{display:block}}
+.aceite-celular{display:none}
+/* No celular: o aceite sai do topo e fica logo acima do consultor; com uma vida só, a tabela por faixa etária some. */
+@media (max-width:909px){.lado .aceitar{display:none}.aceite-celular{display:flex}.aceite-celular .aceitar{width:100%}.aceite-celular .aceitar summary{width:100%}.faixas.uma-vida{display:none}.side{order:2;border-right:0;border-bottom:0;border-top:1px solid var(--line)}.side .quem{display:none}.para-quem{display:block}}
 `;
 
 // Imagem só com as tabelas de coparticipação e carências do plano, para mandar à parte no WhatsApp.
@@ -713,7 +718,7 @@ export function renderizarProposta(s, aceitacao = {}, { paraImagem = false } = {
 </head>
 <body>
 <div class="page">
-  ${barraLateral(P, aceitacao)}
+  ${barraLateral(P, aceitacao, paraImagem ? "" : botaoAceite(s, aceitacao, paraImagem))}
   <main class="main">
     ${avisoAceito(s, aceitacao)}
     <div class="hero">

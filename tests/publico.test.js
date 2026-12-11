@@ -357,8 +357,23 @@ test("versão para imagem é a página do link, sem script nem formulário", () 
   const html = renderizarProposta(s, {}, { paraImagem: true });
   assert.ok(!html.includes("<script") && !html.includes("<form"));
   assert.ok(html.includes("Aceitar proposta") && html.includes('id="situacao"'));
-  const semAceite = (h) => h.replace(/<details class="aceitar">.*?<\/details>/s, "").replace(/<script.*<\/script>/, "");
+  // O link tem também o aceite repetido acima do consultor, que só aparece no celular.
+  const semAceite = (h) => h.replace(/<div class="aceite-celular">.*?<\/details><\/div>/s, "").replace(/<details class="aceitar">.*?<\/details>/s, "").replace(/<script.*<\/script>/, "");
   assert.equal(semAceite(html), semAceite(renderizarProposta(s, { token: "x".repeat(22) })));
+});
+
+test("no celular: aceite acima do consultor e, com uma vida, sem a tabela por faixa etária", () => {
+  const uma = [0, 0, 0, 0, 0, 0, 1, 0, 0, 0];
+  const html = (v) => renderizarProposta(montarSnapshot(plano("amil-ouro-total"), { vidas: v, over: {}, cliente: "Maria", opts }, corretor), { token: "x".repeat(22) });
+  const h1 = html(uma), h2 = html(vidas);
+  assert.match(h1, /<section class="faixas[^"]*uma-vida/);
+  assert.doesNotMatch(h2, /<section class="faixas[^"]*uma-vida/);
+  // O aceite repetido vem antes do cartão do consultor, e o CSS só o mostra em tela estreita.
+  assert.ok(h1.indexOf('<div class="aceite-celular">') > 0 && h1.indexOf('<div class="aceite-celular">') < h1.indexOf('<div class="consultant">'));
+  assert.match(h1, /@media \(max-width:909px\)\{\.lado \.aceitar\{display:none\}\.aceite-celular\{display:flex\}/);
+  // A imagem não leva o aceite repetido.
+  const imagem = renderizarProposta(montarSnapshot(plano("amil-ouro-total"), { vidas: uma, over: {}, cliente: "Maria", opts }, corretor), {}, { paraImagem: true });
+  assert.ok(!imagem.includes('<div class="aceite-celular">'));
 });
 
 test("imagem só com as tabelas: coparticipação e carências do plano, sem preço nem script", () => {
