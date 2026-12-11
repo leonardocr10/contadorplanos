@@ -63,3 +63,22 @@ test("número do cliente fica só com dígitos e sem o 55", () => {
   assert.equal(normFone("(55) 99999-0000"), "55999990000");
   assert.equal(fmtFone("34999990000"), "(34) 99999-0000");
 });
+
+test("plano com valor só para algumas faixas fica fora com quem é de outra faixa", async () => {
+  const { planPrices: precos } = await import("../public/js/calculo.js");
+  const kids = { id: "kids", nome: "PLAMEDH KIDS", faixasEnf: [353.9, null, null, null, null, null, null, null, null, null], faixasApto: Array(10).fill(null) };
+  const vidas = (...pares) => { const v = Array(10).fill(0); for (const [i, n] of pares) v[i] = n; return v; };
+  // Só crianças: tem preço.
+  assert.equal(precos(kids, vidas([0, 2])).enf, 707.8);
+  assert.equal(precos(kids, vidas([0, 2])).soFaixas, undefined);
+  // Um adulto, sozinho ou com crianças: fora, dizendo para quem o plano é.
+  for (const v of [vidas([1, 1]), vidas([0, 1], [1, 1])]) {
+    const r = precos(kids, v);
+    assert.equal(r.soFaixas, "a faixa de 0 a 18 anos");
+    assert.equal(r.enf, null);
+  }
+  // Plano só de apartamento (enfermaria vazia em todas as faixas) continua valendo.
+  const soApto = { id: "apto", nome: "X", faixasEnf: Array(10).fill(null), faixasApto: Array(10).fill(100) };
+  assert.equal(precos(soApto, vidas([4, 1])).apto, 100);
+  assert.equal(precos(soApto, vidas([4, 1])).soFaixas, undefined);
+});

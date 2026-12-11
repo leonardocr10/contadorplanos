@@ -71,6 +71,13 @@ function nomeDoGrupoDeVidas(p, total) {
   return gruposDeVidas(p).filter((g) => total >= g.de).pop()?.nome ?? "";
 }
 
+// "a faixa de 0 a 18 anos", "as faixas de 0 a 18 e 19 a 23 anos".
+export function textoDasFaixas(indices) {
+  const nomes = indices.map((i) => FAIXAS[i]);
+  if (nomes.length === 1) return `a faixa de ${nomes[0]}${/mais/.test(nomes[0]) ? "" : " anos"}`;
+  return `as faixas de ${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}${/mais/.test(nomes.at(-1)) ? "" : " anos"}`;
+}
+
 export function planPrices(p, vidas, over = {}) {
   if (hasFaixas(p) && totalVidas(vidas) > 0) {
     const total = totalVidas(vidas);
@@ -93,6 +100,13 @@ export function planPrices(p, vidas, over = {}) {
       if (a == null) aOk = false; else apto += a * n;
       linhas.push({ i, n, enf: e, apto: a, faixa: FAIXAS[i] });
     });
+    // Plano com valor só para algumas faixas (ex.: PLAMEDH KIDS, só de 0 a 18 anos): com alguém de outra faixa,
+    // o plano não tem preço e fica fora da cotação.
+    const temValor = (i) => tabelaEnf?.[i] != null || tabelaApto?.[i] != null;
+    const comValor = FAIXAS.map((_, i) => i).filter(temValor);
+    if (comValor.length && vidas.some((n, i) => n && !temValor(i))) {
+      return { porFaixa: true, linhas: [], enf: null, apto: null, soFaixas: textoDasFaixas(comValor), tabelaVidas: "" };
+    }
     return { porFaixa: true, linhas: agruparLinhas(linhas, p.faixasModelo), enf: eOk ? r2(enf) : null, apto: aOk ? r2(apto) : null, tabelaVidas: nomeDoGrupoDeVidas(p, total) };
   }
   const o = over[p.id] || {};

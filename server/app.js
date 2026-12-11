@@ -631,6 +631,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const v = planPrices(plano, pedido.vidas, pedido.over);
     if (v.minimo) throw new ErroEntrada(`${plano.nome} é para grupos a partir de ${v.minimo} vidas.`);
     if (v.maximo) throw new ErroEntrada(`${plano.nome} é para grupos de até ${v.maximo} vidas.`);
+    if (v.soFaixas) throw new ErroEntrada(`${plano.nome} é só para ${v.soFaixas}.`);
     return plano;
   });
 

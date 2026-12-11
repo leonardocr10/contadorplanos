@@ -20,6 +20,8 @@ const corretor = () => ({ nome: S.cor.nome.trim(), fone: S.cor.fone.trim(), empr
 // Coparticipação, rede e legenda de acomodação vão em toda cotação: texto, imagem, PDF e link.
 const opcoes = () => ({ copart: true, rede: true, acom: true });
 const prices = (p) => planPrices(p, S.vidas, S.over);
+// Plano que não aceita estes beneficiários: grupo pequeno ou grande demais, ou faixa etária sem valor.
+const limiteDoPreco = (v) => (v.minimo ? `Para grupos a partir de ${v.minimo} vidas` : v.maximo ? `Para grupos de até ${v.maximo} vidas` : v.soFaixas ? `Só para ${v.soFaixas}` : "");
 
 /* ---------- beneficiários ---------- */
 // Nome e WhatsApp do cliente são obrigatórios: as faixas etárias só liberam depois dos dois.
@@ -228,13 +230,14 @@ function renderFiltroPlanos(list) {
   $("#filtro-planos").hidden = list.length < 6 && !filtroPlanos.texto && !filtroPlanos.operadora;
 }
 
-// Plano fora do tamanho de grupo que aceita sai da proposta, para não ir sem preço.
+// Plano fora do tamanho de grupo que aceita, ou sem valor para alguma faixa marcada, sai da proposta, para não ir sem preço.
 function tirarForaDoGrupo() {
-  const fora = todosEscolhidos().filter((p) => { const v = prices(p); return v.minimo || v.maximo; });
+  const fora = todosEscolhidos().filter((p) => limiteDoPreco(prices(p)));
   if (!fora.length) return;
   S.selected = S.selected.filter((id) => !fora.some((p) => p.id === id));
   const n = totalVidas(S.vidas), grupo = `${n} ${n === 1 ? "vida" : "vidas"}`;
-  toast(fora.length === 1 ? `${fora[0].nome} saiu da cotação: não aceita grupos de ${grupo}` : `${fora.length} planos saíram da cotação: não aceitam grupos de ${grupo}`);
+  const v = prices(fora[0]);
+  toast(fora.length === 1 ? `${fora[0].nome} saiu da cotação: ${v.soFaixas ? `é só para ${v.soFaixas}` : `não aceita grupos de ${grupo}`}` : `${fora.length} planos saíram da cotação: não aceitam estes beneficiários`);
 }
 
 // Planos da mesma linha ("AMIL PRATA 30%", "AMIL PRATA 30% MEI", "AMIL PRATA PARCIAL"...) ficam num cartão só,
@@ -270,8 +273,8 @@ function cartaoDoPlano(rep, titulo = esc(rep.nome)) {
   const a = adesaoDoPlano(p, S.over);
   const adesao = escolhida && (a.administradora || a.entidade) ? `<span>${esc([a.administradora, a.entidade?.sigla].filter(Boolean).join(" · "))}</span>` : "";
   const semArea = S.uf && !lerArea(p.areaComercializacao).estados.length ? `<span>Área de comercialização não informada</span>` : "";
-  if (v.minimo || v.maximo) {
-    const limite = v.minimo ? `Para grupos a partir de ${v.minimo} vidas` : `Para grupos de até ${v.maximo} vidas`;
+  const limite = limiteDoPreco(v);
+  if (limite) {
     return `<button class="plan" aria-pressed="false" aria-disabled="true" data-id="${esc(p.id)}" data-limite="${esc(limite)}"><b>${titulo}</b><span>${limite}</span>${semArea}</button>`;
   }
   const grupo = v.tabelaVidas && !pendente ? `<span>Preço de ${esc(v.tabelaVidas)}</span>` : "";
@@ -291,21 +294,20 @@ function cartaoDoPlano(rep, titulo = esc(rep.nome)) {
 function limiteDaLinha(planos) {
   if (!totalVidas(S.vidas)) return "Informe a faixa etária dos beneficiários";
   const precos = planos.map(prices);
-  if (!precos.every((v) => v.minimo || v.maximo)) return "";
-  const v = precos[0];
-  return v.minimo ? `Para grupos a partir de ${v.minimo} vidas` : `Para grupos de até ${v.maximo} vidas`;
+  if (!precos.every(limiteDoPreco)) return "";
+  return limiteDoPreco(precos[0]);
 }
 
 // O título e o detalhe do cartão podem ser outros que o nome da linha (ex.: as tabelas da SulAmérica PME).
 function cartaoDaLinha(nome, planos, aberto, { titulo = esc(nome), detalhe = "" } = {}) {
   const comValor = planos.map((p) => varianteEscolhida(p) ?? (exigeEscolha(p) ? null : p)).filter(Boolean);
-  const precos = comValor.map(prices).filter((v) => v.porFaixa && !v.minimo && !v.maximo);
+  const precos = comValor.map(prices).filter((v) => v.porFaixa && !limiteDoPreco(v));
   const menor = (k) => { const x = precos.map((v) => v[k]).filter((n) => n != null); return x.length ? Math.min(...x) : null; };
-  const limite = planos.map(prices).find((v) => v.minimo || v.maximo);
+  const limite = limiteDoPreco(planos.map(prices).find(limiteDoPreco) ?? {});
   const resumo = !totalVidas(S.vidas) ? "Informe os beneficiários para ver os valores"
     // Linha só de apartamento (ex.: Platinum) não mostra enfermaria.
     : precos.length ? `A partir de ${[menor("enf") != null && valor("Enf.", menor("enf")), menor("apto") != null && valor("Apto", menor("apto"))].filter(Boolean).join(" · ")}`
-    : limite?.minimo ? `Para grupos a partir de ${limite.minimo} vidas` : limite?.maximo ? `Para grupos de até ${limite.maximo} vidas`
+    : limite ? limite
     : planos.some(exigeEscolha) ? "escolha a administradora e a entidade para ver os valores" : "Valores sob consulta";
   const tabela = precos.find((v) => v.tabelaVidas)?.tabelaVidas;
   const marcados = planos.filter((p) => varianteEscolhida(p)).length;

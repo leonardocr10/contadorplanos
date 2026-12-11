@@ -416,6 +416,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     const memoriaNova = { idades };
     if (v.minimo) return resposta(`O **${plano.nome}** é para grupos a partir de ${v.minimo} vidas (você passou ${plural(idades.length, "pessoa", "pessoas")}).`, { consultas: ["Cálculo de preço"], contexto, memoria: memoriaNova });
     if (v.maximo) return resposta(`O **${plano.nome}** é para grupos de até ${v.maximo} vidas (você passou ${plural(idades.length, "pessoa", "pessoas")}).`, { consultas: ["Cálculo de preço"], contexto, memoria: memoriaNova });
+    if (v.soFaixas) return resposta(`O **${plano.nome}** é só para ${v.soFaixas} (você passou ${idades.join(", ")} anos).`, { consultas: ["Cálculo de preço"], contexto, memoria: memoriaNova });
     const linhas = (v.linhas || []).map((l) => [`${l.faixa} anos`, l.n, l.enf != null ? moeda(Math.round(l.enf * l.n * 100) / 100) : "—", l.apto != null ? moeda(Math.round(l.apto * l.n * 100) / 100) : "—"]);
     linhas.push(["**Total**", idades.length, v.enf != null ? `**${moeda(v.enf)}**` : "—", v.apto != null ? `**${moeda(v.apto)}**` : "—"]);
     const iofE = comIof(plano.iof, v.enf), iofA = comIof(plano.iof, v.apto);
