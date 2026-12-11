@@ -3,11 +3,6 @@
 // original (1ª linha com os títulos, colunas separadas por |): o editor só lê e escreve nele.
 import { esc } from "./html.js";
 
-const ICONE = {
-  tirar: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-};
-const svg = (n) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE[n]}</svg>`;
-
 // Texto do plano para linhas e colunas. A barra separa as colunas, por isso ela não pode ficar dentro de um campo.
 export function lerTabela(texto, titulosPadrao) {
   const linhas = String(texto || "").split("\n").map((l) => l.split("|").map((c) => c.trim())).filter((l) => l.some(Boolean));
@@ -47,15 +42,11 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
             <span class="tg-num" aria-hidden="true">#</span>
             <input class="tg-titulo" data-col="0" value="${esc(tabela.titulos[0])}" aria-label="Título da coluna do texto">
             ${valores.map((t, i) => `<input class="tg-titulo" data-col="${i + 1}" value="${esc(t)}" title="${esc(t)}" aria-label="Título da coluna ${i + 2}">`).join("")}
-            <span></span>
           </div>
           ${tabela.itens.map((l, r) => `<div class="tg-linha" data-linha="${r}">
             <span class="tg-num">${r + 1}</span>
             <input class="tg-texto" data-linha="${r}" data-col="0" value="${esc(l[0])}" title="${esc(l[0])}" placeholder="${esc(exemplo[0] || tabela.titulos[0])}" aria-label="${esc(tabela.titulos[0] || "Texto")}, linha ${r + 1}">
             ${valores.map((t, i) => `<input class="tg-valor" data-linha="${r}" data-col="${i + 1}" value="${esc(l[i + 1])}" placeholder="${esc(exemplo[i + 1] || t)}" aria-label="${esc(t || "Valor")}, linha ${r + 1}" data-rotulo="${esc(t)}">`).join("")}
-            <span class="tg-acoes">
-              <button type="button" class="tg-btn tg-perigo" data-acao="tirar" title="Remover a linha" aria-label="Remover a linha ${r + 1}">${svg("tirar")}</button>
-            </span>
           </div>`).join("")}
         </div>
         ${tabela.itens.length ? "" : '<p class="tg-vazia">Nenhuma linha ainda: as linhas vêm da tabela importada em "Atualizar com nova tabela". Sem tabela, a proposta usa a imagem escolhida em "Imagens da proposta".</p>'}
@@ -79,22 +70,6 @@ export function montarEditorDeTabela(campo, { titulosPadrao, exemplo = [] }) {
     e.preventDefault();
     const campos = [...caixa.querySelectorAll(".tg-texto, .tg-valor")];
     campos[campos.indexOf(e.target) + 1]?.focus();
-  });
-
-  // A janela de confirmação do sistema vem na hora do clique: assim os testes leem este arquivo sem a tela.
-  const perguntar = async (opcoes) => (await import("./grade.js")).confirmar(opcoes);
-
-  caixa.addEventListener("click", async (e) => {
-    const botao = e.target.closest("button");
-    if (!botao) return;
-    const r = Number(botao.closest(".tg-linha")?.dataset.linha);
-    if (Number.isNaN(r)) return;
-    if (botao.dataset.acao !== "tirar") return;
-    const item = tabela.itens[r].filter(Boolean).join(" · ");
-    if (item && !(await perguntar({ titulo: "Excluir linha", texto: `Deseja realmente excluir a linha <b>${esc(item)}</b>?`, botao: "Excluir", perigo: true }))) return;
-    tabela.itens.splice(r, 1);
-    salvar();
-    desenhar(tabela.itens.length ? `.tg-linha[data-linha="${Math.min(r, tabela.itens.length - 1)}"] [data-acao="tirar"]` : null);
   });
 
   // O texto muda por fora quando o material da operadora preenche a tabela.
