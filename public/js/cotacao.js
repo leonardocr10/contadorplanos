@@ -821,7 +821,13 @@ async function copiarLink() {
     toast(e.message, "erro");
     return;
   }
-  caixa.textContent = texto;
+  // Cada link com o próprio botão de copiar (copia só o endereço).
+  caixa.innerHTML = links.map((l, i) => `<div class="link-gerado"><div>${links.length > 1 ? `<b>${esc(l.nome)}</b>` : ""}<span>${esc(l.url)}</span></div><button type="button" class="btn" data-copiar-link="${i}">Copiar</button></div>`).join("");
+  caixa.querySelectorAll("[data-copiar-link]").forEach((b) => (b.onclick = async () => {
+    const l = links[+b.dataset.copiarLink];
+    if (await copiarTexto(l.url)) toast(`Link de ${l.nome} copiado: cole na conversa do cliente`, "sucesso");
+    else toast("O navegador bloqueou a cópia: selecione o link e copie", "erro");
+  }));
   caixa.hidden = false;
   // Com várias propostas o botão é "Mostrar links": os links só ficam à vista, um por plano, sem copiar.
   if (links.length > 1) {
