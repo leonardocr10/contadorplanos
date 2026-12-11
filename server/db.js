@@ -662,6 +662,19 @@ const MIGRACOES = [
   (db) => {
     if (!db.prepare("PRAGMA table_info(usuarios)").all().some((c) => c.name === "visto_em")) db.exec("ALTER TABLE usuarios ADD COLUMN visto_em TEXT");
   },
+  // Amil PME Interior MG 1 com coparticipação 40% e parcial (tabela impressa em 10/12/2026; ver PLANOS_NOVOS): abre
+  // espaço na ordem para os 16 planos novos, que ficam ao lado dos 30% de cada produto, como nos planos Amil da capital.
+  // Banco que já tem os planos novos (ou ainda não tem planos) fica como está.
+  (db) => {
+    if (!db.prepare("SELECT 1 FROM planos WHERE id = 'amil-pme-interior-mg1-prata-30'").get()) return;
+    if (db.prepare("SELECT 1 FROM planos WHERE id = 'amil-pme-interior-mg1-prata-40'").get()) return;
+    db.exec("UPDATE planos SET ordem = ordem + 8 WHERE ordem >= 300");
+    const ordem = db.prepare("UPDATE planos SET ordem = ? WHERE id = ?");
+    for (const [i, prod] of ["prata", "ouro", "platinum-r1", "platinum-r2"].entries()) {
+      ordem.run(284 + 6 * i, `amil-pme-interior-mg1-${prod}-30`);
+      ordem.run(285 + 6 * i, `amil-pme-interior-mg1-${prod}-30-mei`);
+    }
+  },
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -754,7 +767,10 @@ const PLANOS_NOVOS = [{ id: "plamedh-basic-pme", versao: 6 }, { id: "plam-total-
   // Hapvida individual (PF) de Uberlândia e Uberaba.
   ...["hapvida-pf-uberlandia-total", "hapvida-pf-uberlandia-parcial", "hapvida-pf-uberaba-total", "hapvida-pf-uberaba-parcial"].map((id) => ({ id, versao: 69, documentosDe: "hapvida-nosso-plano-total" })),
   // SulAmérica PME (tabela MG-TM): 7 produtos em PME, Flex e MEI, com e sem coparticipação, 12 e 24 meses.
-  ...SULAMERICA_PME.map((id) => ({ id, versao: 72, documentosDe: "amil-pme-prata-30" }))];
+  ...SULAMERICA_PME.map((id) => ({ id, versao: 72, documentosDe: "amil-pme-prata-30" })),
+  // Amil PME Interior MG 1 com coparticipação 40% e parcial: os documentos do plano Interior 30% do mesmo produto.
+  ...["prata", "ouro", "platinum-r1", "platinum-r2"].flatMap((prod) => ["40", "parcial"].flatMap((c) => ["", "-mei"].map((s) =>
+    ({ id: `amil-pme-interior-mg1-${prod}-${c}${s}`, versao: 84, documentosDe: `amil-pme-interior-mg1-${prod}-30${s}` }))))];
 
 function migrar(db) {
   const versao = db.prepare("PRAGMA user_version").get().user_version;

@@ -429,8 +429,8 @@ test("ao atualizar e ao salvar, a tabela recebe as duas linhas", async (t) => {
 
 test("Amil PME: o preço muda com o total de vidas, de 2 a 99", () => {
   const amil = planos.filter((p) => p.id.startsWith("amil-pme-"));
-  assert.equal(amil.length, 32);
-  assert.equal(new Set(amil.map((p) => p.nome)).size, 32);
+  assert.equal(amil.length, 48);
+  assert.equal(new Set(amil.map((p) => p.nome)).size, 48);
   const prata = amil.find((p) => p.id === "amil-pme-prata-30");
   const grupo = (n, faixa = 0) => { const vidas = Array(10).fill(0); vidas[faixa] = n; return planPrices(prata, vidas); };
   assert.deepEqual(gruposDeVidas(prata).map((g) => g.nome), ["2 a 4 vidas", "5 a 29 vidas", "30 a 99 vidas"]);
@@ -485,7 +485,7 @@ test("restaurar um backup antigo traz os planos e as correções das versões se
   antigo.fechar();
   const banco = new Banco(join(pasta, "atual.db"), seed);
   banco.restaurar(backup);
-  assert.equal(banco.listarPlanos().filter((p) => p.id.startsWith("amil-pme-")).length, 32);
+  assert.equal(banco.listarPlanos().filter((p) => p.id.startsWith("amil-pme-")).length, 48);
   assert.ok(banco.obterPlano("amil-pme-prata-30").carenciaTabela.startsWith("Tipo de Carência"));
   assert.ok(banco.obterPlano("amil-pme-prata-30").extras.includes("📱 Telemedicina"));
   assert.equal(banco.obterPlano("unimed-pleno-on-pme").vidasMinimas, 2);
@@ -708,9 +708,55 @@ test("Amil PME Interior MG 1 (30%): planos novos ao lado dos atuais, com a tabel
   novo.fechar();
 });
 
+test("Amil PME Interior MG 1 (40% e parcial): planos novos ao lado dos 30%, com a tabela da região", (t) => {
+  const ids = ["prata", "ouro", "platinum-r1", "platinum-r2"].flatMap((prod) => ["40", "parcial"].flatMap((c) => ["", "-mei"].map((s) => `amil-pme-interior-mg1-${prod}-${c}${s}`)));
+  const novos = ids.map((id) => planos.find((p) => p.id === id));
+  assert.ok(novos.every(Boolean));
+  const plano = (id) => planos.find((p) => p.id === id);
+  assert.equal(plano("amil-pme-interior-mg1-prata-40").nome, "AMIL PRATA INTERIOR MG 1 40%");
+  assert.equal(plano("amil-pme-interior-mg1-platinum-r2-parcial-mei").nome, "AMIL PLATINUM R2 INTERIOR MG 1 PARCIAL MEI");
+  // 2 a 4 vidas, 5 a 29 e 30 a 99 (compulsório), da tabela impressa em 10/12/2026.
+  const prata40 = plano("amil-pme-interior-mg1-prata-40"), ouroParcialMei = plano("amil-pme-interior-mg1-ouro-parcial-mei"), r1Parcial = plano("amil-pme-interior-mg1-platinum-r1-parcial");
+  assert.deepEqual([prata40.faixasEnf[0], prata40.faixasApto[9], plano("amil-pme-interior-mg1-prata-40-mei").faixasEnf[0], plano("amil-pme-interior-mg1-prata-parcial").faixasEnf[0]], [154.08, 1017.77, 184.13, 226.79]);
+  assert.equal(r1Parcial.faixasEnf[0], null);
+  assert.equal(planPrices(prata40, [5, 0, 0, 0, 0, 0, 0, 0, 0, 0]).enf, 692.9);
+  assert.equal(planPrices(prata40, [30, 0, 0, 0, 0, 0, 0, 0, 0, 0]).enf, 4035.6);
+  assert.equal(planPrices(plano("amil-pme-interior-mg1-prata-parcial-mei"), [5, 0, 0, 0, 0, 0, 0, 0, 0, 0]).enf, 1218.8);
+  // Coparticipação da linha da capital; o resto, do plano Interior 30% do mesmo produto.
+  for (const p of novos) {
+    const capital = plano(p.id.replace("interior-mg1-", "")), base = plano(p.id.replace(/-(40|parcial)(-mei)?$/, "-30$2"));
+    assert.equal(p.copartTexto, capital.copartTexto, p.id);
+    assert.equal(p.copartTabela, capital.copartTabela, p.id);
+    for (const k of ["rede", "areaComercializacao", "extras", "carenciaTabela", "descricao", "vidasMinimas"]) assert.deepEqual(p[k], base[k], `${p.id} ${k}`);
+  }
+  assert.ok(nomesEm("MG", "Uberaba").includes("amil-pme-interior-mg1-ouro-parcial"));
+  assert.ok(!nomesEm("MG", "Belo Horizonte").includes("amil-pme-interior-mg1-ouro-40"));
+  // O banco da versão anterior recebe os 16 planos ao lado dos 30%, com os documentos do plano Interior 30%.
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-amil-interior-40-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  const antigo = new Banco(caminho, seed);
+  const doc = Number(antigo.db.prepare("INSERT INTO documentos (nome, tipo) VALUES (?, ?)").run("Contrato social", "CNPJ").lastInsertRowid);
+  antigo.db.prepare("INSERT INTO documentos_planos (documento_id, plano_id) VALUES (?, ?)").run(doc, "amil-pme-interior-mg1-ouro-30-mei");
+  const ordemAntes = antigo.db.prepare("SELECT id FROM planos ORDER BY ordem, nome").all().map((l) => l.id);
+  antigo.db.exec(`DELETE FROM planos WHERE id LIKE 'amil-pme-interior-mg1-%-40%' OR id LIKE 'amil-pme-interior-mg1-%-parcial%';
+    UPDATE planos SET ordem = ordem - 8 WHERE ordem >= 308;
+    UPDATE planos SET ordem = 284 + (SELECT COUNT(*) FROM planos b WHERE b.id LIKE 'amil-pme-interior-mg1-%' AND b.ordem < planos.ordem) WHERE id LIKE 'amil-pme-interior-mg1-%';
+    PRAGMA user_version = 83`);
+  antigo.fechar();
+  const novo = new Banco(caminho, seed);
+  for (const id of ids) assert.ok(novo.obterPlano(id), id);
+  assert.deepEqual(novo.db.prepare("SELECT id FROM planos ORDER BY ordem, nome").all().map((l) => l.id), ordemAntes);
+  const docs = (id) => novo.db.prepare("SELECT documento_id FROM documentos_planos WHERE plano_id = ?").all(id).map((l) => l.documento_id);
+  assert.ok(docs("amil-pme-interior-mg1-ouro-40-mei").includes(doc));
+  assert.ok(docs("amil-pme-interior-mg1-ouro-parcial-mei").includes(doc));
+  assert.ok(!docs("amil-pme-interior-mg1-ouro-40").includes(doc));
+  novo.fechar();
+});
+
 test("Amil Interior MG 1: a rede de cada cidade é a do plano Amil de mesma linha, sem prestadores de outras cidades", (t) => {
   const novos = planos.filter((p) => p.id.startsWith("amil-pme-interior-mg1-"));
-  assert.equal(novos.length, 8);
+  assert.equal(novos.length, 24);
   for (const p of novos) {
     const base = planos.find((x) => x.id === p.id.replace("interior-mg1-", ""));
     for (const cidade of ["Uberlândia", "Uberaba", "Araguari", "Indianópolis", "Monte Alegre de Minas", "Prata", "Tupaciguara"]) {
