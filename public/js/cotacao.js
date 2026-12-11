@@ -627,7 +627,7 @@ const soltarUrls = (lista) => comTabelas(lista).forEach((m) => URL.revokeObjectU
 function figuraDaImagem(m, i) {
   const tabelas = m.tipo === "tabelas";
   const botoes = !pode("cotacao", "editar") ? ""
-    : tabelas ? `<button class="btn primary" data-cp="${i}">Copiar tabelas</button>`
+    : tabelas ? `<button class="btn primary" data-cp="${i}">Copiar e baixar</button>`
       : `<button class="btn primary" data-cp="${i}">Copiar e baixar</button><button class="btn" data-pdf="${i}">Baixar PDF</button>`;
   const rotulo = tabelas ? `as tabelas de ${m.p.nome}` : `a proposta de ${m.p.nome}`;
   return `<figure${tabelas ? ` class="so-tabelas"` : ""}><button type="button" class="imgs-abrir" data-ver="${i}" title="Clique para ampliar" aria-label="Ampliar ${esc(rotulo)}"><img src="${m.url}" alt=""></button><figcaption title="${esc(m.rotulo)}">${esc(m.rotulo)}</figcaption>${botoes}</figure>`;
