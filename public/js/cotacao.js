@@ -200,7 +200,7 @@ function iniciarEscolhaAdesao() {
 // Filtro da lista de planos: busca no nome e no subtítulo e escolha da operadora. Só esconde cartões; a seleção fica.
 const filtroPlanos = { texto: "", operadora: "" };
 const normal = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const NOMES_OPERADORAS = { AMIL: "Amil", UNIMED: "Unimed", PLAM: "PLAM", PLAMEDH: "Plamedh", HAPVIDA: "Hapvida", AURORA: "Aurora Saúde" };
+const NOMES_OPERADORAS = { AMIL: "Amil", UNIMED: "Unimed", PLAM: "PLAM", PLAMEDH: "Plamedh", HAPVIDA: "Hapvida", AURORA: "Aurora Saúde", EVO: "EVO Saúde" };
 function operadoraDe(p) {
   if (/^sul\s?america/.test(normal(p.nome))) return "SulAmérica";
   const primeira = String(p.nome || "").trim().split(/\s+/)[0].toUpperCase();

@@ -282,6 +282,7 @@ const LOGOS = [
   [/^SUL\s?AM[ÉE]RICA/i, "sulamerica", "SulAmérica"],
   [/^AURORA/i, "aurora", "Aurora Saúde"],
   [/^HAPVIDA/i, "hapvida", "Hapvida"],
+  [/^EVO\s/i, "evo", "EVO Saúde"],
 ];
 
 export function logoDoPlano(nome) {

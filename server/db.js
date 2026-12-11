@@ -675,6 +675,8 @@ const MIGRACOES = [
       ordem.run(285 + 6 * i, `amil-pme-interior-mg1-${prod}-30-mei`);
     }
   },
+  // Sem mudança na estrutura: marca a chegada da EVO Saúde Uberaba por adesão, da Unicor (ver PLANOS_NOVOS).
+  () => {},
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -770,7 +772,9 @@ const PLANOS_NOVOS = [{ id: "plamedh-basic-pme", versao: 6 }, { id: "plam-total-
   ...SULAMERICA_PME.map((id) => ({ id, versao: 72, documentosDe: "amil-pme-prata-30" })),
   // Amil PME Interior MG 1 com coparticipação 40% e parcial: os documentos do plano Interior 30% do mesmo produto.
   ...["prata", "ouro", "platinum-r1", "platinum-r2"].flatMap((prod) => ["40", "parcial"].flatMap((c) => ["", "-mei"].map((s) =>
-    ({ id: `amil-pme-interior-mg1-${prod}-${c}${s}`, versao: 84, documentosDe: `amil-pme-interior-mg1-${prod}-30${s}` }))))];
+    ({ id: `amil-pme-interior-mg1-${prod}-${c}${s}`, versao: 84, documentosDe: `amil-pme-interior-mg1-${prod}-30${s}` })))),
+  // EVO Saúde Uberaba por adesão (Unicor, tabela de outubro de 2026): os documentos do Nosso Plano Uberaba, também da Unicor.
+  { id: "evo-saude-uberaba", versao: 85, documentosDe: "hapvida-nosso-plano-uberaba-total" }];
 
 function migrar(db) {
   const versao = db.prepare("PRAGMA user_version").get().user_version;

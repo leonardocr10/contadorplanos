@@ -620,7 +620,7 @@ test("todos os planos da base têm área válida", () => {
 
 test("as tabelas definem quais planos aparecem em cada cidade", () => {
   // Uberlândia está na área de todos os planos, menos da Aurora, dos planos de Uberaba da Hapvida e da Unimed BH.
-  assert.deepEqual(planos.filter((p) => !vendidoEm(p, "MG", "Uberlândia") && !p.id.startsWith("unimed-bh-") && !p.id.startsWith("sulamerica-classico-100")).map((p) => p.id), ["aurora-saude-pf", "hapvida-nosso-plano-pme-uberaba-total", "hapvida-nosso-plano-pme-uberaba-parcial", "hapvida-nosso-plano-uberaba-total", "hapvida-nosso-plano-uberaba-parcial", "hapvida-pf-uberaba-total", "hapvida-pf-uberaba-parcial"]);
+  assert.deepEqual(planos.filter((p) => !vendidoEm(p, "MG", "Uberlândia") && !p.id.startsWith("unimed-bh-") && !p.id.startsWith("sulamerica-classico-100")).map((p) => p.id), ["aurora-saude-pf", "hapvida-nosso-plano-pme-uberaba-total", "hapvida-nosso-plano-pme-uberaba-parcial", "hapvida-nosso-plano-uberaba-total", "hapvida-nosso-plano-uberaba-parcial", "evo-saude-uberaba", "hapvida-pf-uberaba-total", "hapvida-pf-uberaba-parcial"]);
   // Só a tabela Union da Plamedh chega a Goiás.
   assert.deepEqual(nomesEm("GO", ""), ["plamedh-pf", "plamedh-kids-pf"]);
   assert.deepEqual(nomesEm("GO", "Catalão"), ["plamedh-pf", "plamedh-kids-pf"]);

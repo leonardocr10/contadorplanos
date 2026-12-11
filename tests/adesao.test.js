@@ -214,3 +214,36 @@ test("Nosso Plano por adesão: a administradora é a Unicor, com ASPROFI, CAEEPP
     novo.fechar();
   }
 });
+
+test("EVO Saúde Uberaba por adesão: Unicor, 4 entidades, odonto incluso e a tabela de outubro de 2026", (t) => {
+  const evo = plano("evo-saude-uberaba");
+  assert.equal(evo.nome, "EVO SAÚDE");
+  assert.equal(evo.administradora, "Unicor");
+  assert.equal(evo.taxa, 7);
+  assert.deepEqual(entidadesDoPlano(evo).map((e) => e.sigla), ["ASPROFI", "CESP", "Mais Comerciários", "SINDIMÓVEIS/MG"]);
+  assert.deepEqual([evo.faixasEnf[0], evo.faixasEnf[9], evo.faixasApto[0], evo.faixasApto[9]], [174.8, 1048.29, 249.33, 1499.27]);
+  // Como na tabela: o apartamento de 59 ou mais (1.499,27) passa um pouco de 6 vezes a primeira faixa (1.495,98).
+  assert.ok(evo.faixasEnf[9] <= 6 * evo.faixasEnf[0] + 0.01);
+  // Só em Uberaba; a rede é toda de lá.
+  assert.ok(vendidoEm(evo, "MG", "Uberaba") && !vendidoEm(evo, "MG", "Uberlândia"));
+  assert.ok(evo.rede.split("\n").every((l) => l.endsWith(" – Uberaba")));
+  // O odonto faz parte do plano o tempo todo: fica nos extras, não no "12 meses de odontológico incluso".
+  assert.equal(evo.odonto, false);
+  assert.ok(evo.extras.includes("🦷 Odontológico incluso"));
+  // Banco existente recebe o plano, com os documentos do Nosso Plano Uberaba.
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-evo-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  const antigo = new Banco(caminho, seed);
+  const doc = Number(antigo.db.prepare("INSERT INTO documentos (nome, tipo) VALUES (?, ?)").run("RG e CPF", "PF").lastInsertRowid);
+  antigo.db.prepare("INSERT INTO documentos_planos (documento_id, plano_id) VALUES (?, ?)").run(doc, "hapvida-nosso-plano-uberaba-total");
+  antigo.db.exec("DELETE FROM planos WHERE id = 'evo-saude-uberaba'; PRAGMA user_version = 84");
+  antigo.fechar();
+  const novo = new Banco(caminho, seed);
+  try {
+    assert.equal(novo.obterPlano("evo-saude-uberaba").nome, "EVO SAÚDE");
+    assert.ok(novo.db.prepare("SELECT 1 FROM documentos_planos WHERE plano_id = 'evo-saude-uberaba' AND documento_id = ?").get(doc));
+  } finally {
+    novo.fechar();
+  }
+});
