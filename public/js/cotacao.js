@@ -521,8 +521,9 @@ function renderSel() {
 }
 
 /* ---------- mensagem ---------- */
-let manual = false, lastAuto = "";
-const currentMsg = () => (manual ? $("#rawtxt").value : lastAuto);
+// O texto da mensagem é sempre o montado a partir da cotação.
+let lastAuto = "";
+const currentMsg = () => lastAuto;
 
 function paintChat(msg) {
   const chat = $("#chat");
@@ -595,7 +596,6 @@ export async function novaCotacao() {
   S.nascimentos = [];
   $("#cliente").value = "";
   $("#fone").value = "";
-  $("#raw").open = false;
   auto.id = null;
   auto.fone = "";
   S.recomecarHistorico = true;
@@ -855,13 +855,10 @@ export function renderCotacao() {
   $("#pv-nome").textContent = nome || "Cliente";
   $("#av").textContent = (nome[0] || "?").toUpperCase();
   lastAuto = buildMsg({ items: planosEscolhidos(), vidas: S.vidas, over: S.over, nome, corretor: corretor(), opts: opcoes(), cidade: S.municipio });
-  $("#nota-envio").textContent = "Abrir no WhatsApp leva só o texto. Para enviar a imagem, use Copiar (e aperte Ctrl+V na conversa) ou Baixar em cada imagem. A cotação fica salva no histórico automaticamente quando tem nome, WhatsApp e plano.";
   $("#links-gerados").hidden = true;
   $("#copiar-link").textContent = planosEscolhidos().length > 1 ? "Mostrar links" : "Copiar link";
   $("#comparar").hidden = planosEscolhidos().length < 2 || !pode("cotacao", "editar");
   $("#limpar-planos").disabled = !S.selected.length;
-  manual = false;
-  $("#rawtxt").value = lastAuto;
   paintChat(lastAuto);
   if (S.recomecarHistorico) {
     S.recomecarHistorico = false;
@@ -910,7 +907,6 @@ export function iniciarCotacao() {
   for (const id of ["cliente", "fone"]) $("#" + id).addEventListener("input", render);
   $("#limpar-vidas").onclick = () => { S.vidas = Array(10).fill(0); S.nascimentos = []; render(); };
   iniciarNascimentos();
-  $("#rawtxt").addEventListener("input", () => { manual = true; paintChat($("#rawtxt").value); agendarSalvar(); });
 
   $("#copy").onclick = async () => {
     if (!currentMsg()) { toast("Escolha um plano primeiro"); return; }
@@ -921,12 +917,7 @@ export function iniciarCotacao() {
       const ok = await salvar();
       toast(ok ? "Mensagem copiada e salva no histórico" : `Mensagem copiada. ${AVISO_SEM_DADOS}`, ok ? "sucesso" : "aviso");
     } else {
-      $("#raw").open = true;
-      const ta = $("#rawtxt");
-      ta.value = t;
-      ta.focus();
-      ta.select();
-      toast("Selecionei o texto: use Ctrl+C");
+      toast("O navegador bloqueou a cópia: tente de novo ou use Abrir no WhatsApp", "erro");
       salvar();
     }
   };

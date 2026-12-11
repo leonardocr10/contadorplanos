@@ -242,7 +242,7 @@ O link é importante: é por ele que o cliente aceita o plano e envia os documen
     id: "texto-mensagem",
     fortes: [/(mud|alter|edit|ajust)\w* (o )?texto|ajustar o texto/],
     fracos: [/mensagem|whats/],
-    resposta: `Em Nova Cotação, abra **Ajustar o texto antes de enviar**, abaixo da prévia, e mude o que quiser. A prévia mostra a mensagem como o cliente vai ver.`,
+    resposta: `O texto da mensagem é montado sozinho a partir da cotação: o cliente, os planos, as vidas e as opções marcadas. Para mudá-lo, ajuste a cotação em Nova Cotação; a prévia à direita mostra a mensagem como o cliente vai ver.`,
   },
   {
     id: "administradora-entidade",
