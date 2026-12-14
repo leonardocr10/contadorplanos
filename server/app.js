@@ -1,13 +1,16 @@
 // Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o cotador.js.
 import express from "express";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { pipeline } from "node:stream/promises";
 import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { completarCarencias, lerArea, normFone, planPrices } from "../public/js/calculo.js";
 import { ErroBackup, STATUS, tipoImagem } from "./db.js";
 import { ErroBackupDaAtualizacao } from "./sistema.js";
 import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
+import { completarCopiaSemTravar } from "./completar-copia.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { ErroLeitura, MODELO_PADRAO, lerTabela } from "./claude.js";
 import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js";
@@ -389,10 +392,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.status(201).json({ caminho: `uploads/${nome}` });
   });
 
-  app.post("/api/restaurar", soAdmin, express.raw({ type: "application/octet-stream", limit: "2gb" }), (req, res) => {
-    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new ErroEntrada("Escolha um arquivo de backup.");
-    mkdirSync(pastaBackups, { recursive: true });
-    banco.restaurar(req.body, join(pastaBackups, `cotador-antes-de-restaurar-${carimbo()}.db`), pastaUploads);
+  // O arquivo vai direto para o disco: com muitos documentos, ele pode não caber na memória.
+  app.post("/api/restaurar", soAdmin, async (req, res) => {
+    const tamanho = Number(req.get("Content-Length"));
+    if (!req.is("application/octet-stream") || !(tamanho > 0)) throw new ErroEntrada("Escolha um arquivo de backup.");
+    const disco = statfsSync(tmpdir());
+    if (disco.bavail * disco.bsize < tamanho * 2) throw new ErroEntrada("Não há espaço no disco do servidor para restaurar este backup.");
+    const recebido = join(tmpdir(), `cotador-restaurar-${randomUUID()}.db`);
+    try {
+      await pipeline(req, createWriteStream(recebido));
+      mkdirSync(pastaBackups, { recursive: true });
+      banco.restaurar(recebido, join(pastaBackups, `cotador-antes-de-restaurar-${carimbo()}.db`), pastaUploads);
+    } finally {
+      rmSync(recebido, { force: true });
+    }
     res.json({ ok: true });
   });
 
@@ -1196,10 +1209,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json({ apagadas, ...backup.situacao() });
   });
 
-  app.get("/api/backup", soAdmin, (_req, res) => {
-    res.setHeader("Content-Type", "application/octet-stream");
-    res.setHeader("Content-Disposition", `attachment; filename="cotador-${carimbo()}.db"`);
-    res.send(banco.gerarBackup(pastaUploads));
+  app.get("/api/backup", soAdmin, async (_req, res) => {
+    const copia = join(tmpdir(), `cotador-backup-${randomUUID()}.db`);
+    try {
+      banco.copiarBanco(copia);
+      await completarCopiaSemTravar(copia, { pastaImagens: pastaUploads, pastaDocumentos: banco.pastaDocumentos });
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader("Content-Disposition", `attachment; filename="cotador-${carimbo()}.db"`);
+      await new Promise((ok, erro) => res.sendFile(copia, { cacheControl: false, etag: false, lastModified: false, dotfiles: "allow" }, (e) => {
+        // Quem fechou a tela no meio do download não é um erro do servidor.
+        if (e && !res.headersSent) erro(e); else ok();
+      }));
+    } finally {
+      rmSync(copia, { force: true });
+    }
   });
 
   /* ---------- assistente ---------- */

@@ -1,10 +1,11 @@
 // Banco local em node:sqlite: migrações versionadas, seed e acesso a planos, cotações e configuração.
 import { DatabaseSync } from "node:sqlite";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { completarCarencias, linhaDoPlano, redeDaCidade } from "../public/js/calculo.js";
+import { TABELAS_DE_DOCUMENTOS, apagarDoDisco, documentosNoDisco, gravarNoDisco, guardarDocumentosNaCopia, lerDoDisco, nomeNoDisco } from "./documentos-disco.js";
 import { permissoesDoUsuario } from "./permissoes.js";
 import { comRecibos, soOsPagos } from "../public/js/comissao.js";
 import { competenciasDevidas, somarDias, vencimentoDe } from "../public/js/mensalidade.js";
@@ -699,6 +700,14 @@ const MIGRACOES = [
       gravar.run(Object.keys(ajustes).length ? JSON.stringify(ajustes) : "", l.id);
     }
   },
+  // Os documentos dos clientes saem do banco para a pasta dados\documentos (ver tirarDocumentosDoBanco). A fila guarda
+  // o que já foi excluído e ainda falta apagar do disco: se o cotador cair no meio, termina ao abrir.
+  (db) => {
+    for (const tabela of TABELAS_DE_DOCUMENTOS) {
+      if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === "arquivo")) db.exec(`ALTER TABLE ${tabela} ADD COLUMN arquivo TEXT NOT NULL DEFAULT ''`);
+    }
+    db.exec("CREATE TABLE IF NOT EXISTS documentos_a_apagar (arquivo TEXT PRIMARY KEY)");
+  },
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -950,8 +959,9 @@ const slug = (s) =>
   String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "plano";
 
 export class Banco {
-  constructor(caminho, caminhoSeed) {
+  constructor(caminho, caminhoSeed, pastaDocumentos = join(dirname(caminho), "documentos")) {
     this.caminho = caminho;
+    this.pastaDocumentos = pastaDocumentos;
     this.caminhoSeed = caminhoSeed;
     this.abrir();
   }
@@ -982,6 +992,79 @@ export class Banco {
     this.preencherAdministradoras(versaoAntes);
     this.preencherEntidadesAmil(versaoAntes);
     this.atualizarEntidadesSulamerica(versaoAntes);
+    this.apagarDocumentosExcluidos();
+    this.tirarDocumentosDoBanco();
+  }
+
+  // Passa para arquivos os documentos que ainda estão dentro do banco (versões antigas e backups restaurados). Um de
+  // cada vez, e só sai do banco depois de estar no disco: se faltar espaço ou o computador cair, nada se perde.
+  tirarDocumentosDoBanco() {
+    let n = 0;
+    try {
+      for (const tabela of TABELAS_DE_DOCUMENTOS) {
+        const ler = this.db.prepare(`SELECT dados FROM ${tabela} WHERE id = ?`), tirar = this.db.prepare(`UPDATE ${tabela} SET arquivo = ?, dados = x'' WHERE id = ?`);
+        for (const { id } of this.db.prepare(`SELECT id FROM ${tabela} WHERE arquivo = '' AND length(dados) > 0`).all()) {
+          const nome = nomeNoDisco(tabela, id), dados = Buffer.from(ler.get(id).dados);
+          gravarNoDisco(this.pastaDocumentos, nome, dados);
+          if (!lerDoDisco(this.pastaDocumentos, nome)?.equals(dados)) throw new Error("o arquivo gravado não confere");
+          tirar.run(nome, id);
+          n++;
+        }
+      }
+    } catch (e) {
+      console.error("Documentos: não consegui passar todos para a pasta documentos; os que faltam continuam no banco.", e.message);
+    }
+    if (n) this.liberarEspaco();
+    return n;
+  }
+
+  lerDocumento(l) {
+    if (!l) return null;
+    const dados = l.arquivo ? lerDoDisco(this.pastaDocumentos, l.arquivo) : Buffer.from(l.dados);
+    if (dados?.length) return { nome: l.nome, tipo: l.tipo, dados };
+    console.error(`Documentos: o arquivo de "${l.arquivo}" não está na pasta ${this.pastaDocumentos}.`);
+    return null;
+  }
+
+  // Grava o arquivo e depois a linha; sem a linha, o arquivo não fica.
+  gravarDocumento(tabela, id, dados, inserir) {
+    const nome = nomeNoDisco(tabela, id);
+    gravarNoDisco(this.pastaDocumentos, nome, dados);
+    try {
+      inserir(nome);
+    } catch (e) {
+      apagarDoDisco(this.pastaDocumentos, nome);
+      throw e;
+    }
+  }
+
+  // Exclui as linhas e deixa os arquivos na fila, tudo na mesma transação de quem chama (ou numa só instrução por vez).
+  excluirDocumentos(tabela, onde, ...args) {
+    this.db.prepare(`INSERT OR IGNORE INTO documentos_a_apagar (arquivo) SELECT arquivo FROM ${tabela} WHERE ${onde} AND arquivo <> ''`).run(...args);
+    return this.db.prepare(`DELETE FROM ${tabela} WHERE ${onde}`).run(...args).changes > 0;
+  }
+
+  // Apaga do disco o que está na fila. O aceite e o contrato dele dividem o mesmo arquivo: só sai quando ninguém mais usa.
+  // O que não der para apagar agora (aberto em outro programa, por exemplo) fica na fila para a próxima vez.
+  apagarDocumentosExcluidos() {
+    const tirar = this.db.prepare("DELETE FROM documentos_a_apagar WHERE arquivo = ?");
+    const emUso = this.db.prepare(`SELECT 1 FROM (${TABELAS_DE_DOCUMENTOS.map((t) => `SELECT arquivo FROM ${t}`).join(" UNION ALL ")}) WHERE arquivo = ? LIMIT 1`);
+    for (const { arquivo } of this.db.prepare("SELECT arquivo FROM documentos_a_apagar").all()) {
+      try {
+        if (!emUso.get(arquivo)) apagarDoDisco(this.pastaDocumentos, arquivo);
+        tirar.run(arquivo);
+      } catch (e) {
+        console.error("Documentos: não consegui apagar um arquivo excluído; tento de novo depois.", e.message);
+      }
+    }
+  }
+
+  // Depois de restaurar um backup: os documentos dos dados anteriores, que já estão na cópia de segurança, saem do disco.
+  apagarDocumentosSemDono() {
+    const usados = new Set(TABELAS_DE_DOCUMENTOS.flatMap((t) => this.db.prepare(`SELECT arquivo FROM ${t} WHERE arquivo <> ''`).all().map((l) => l.arquivo)));
+    const por = this.db.prepare("INSERT OR IGNORE INTO documentos_a_apagar (arquivo) VALUES (?)");
+    for (const nome of documentosNoDisco(this.pastaDocumentos)) if (!usados.has(nome)) por.run(nome);
+    this.apagarDocumentosExcluidos();
   }
 
   // SulAmérica por adesão: a tabela que já existia é a da ANAPROLIE 002 e das 24 entidades do guia de MG, com o mesmo
@@ -1613,7 +1696,7 @@ export class Banco {
     let apagou = false;
     this.db.exec("BEGIN");
     try {
-      this.db.prepare("DELETE FROM contratos_arquivos WHERE contrato_id = ?").run(id);
+      this.excluirDocumentos("contratos_arquivos", "contrato_id = ?", id);
       this.db.prepare("UPDATE cotacoes SET status = CASE status WHEN 'Vendida' THEN 'Em Negociação' ELSE status END, contrato_id = NULL WHERE contrato_id = ?").run(id);
       this.db.prepare("UPDATE propostas SET contrato_id = NULL WHERE contrato_id = ?").run(id);
       apagou = this.db.prepare("DELETE FROM contratos WHERE id = ?").run(id).changes > 0;
@@ -1626,8 +1709,9 @@ export class Banco {
     return apagou;
   }
 
-  // Devolve ao disco o espaço do que foi apagado.
+  // Devolve ao disco o espaço do que foi apagado, no banco e na pasta dos documentos.
   liberarEspaco() {
+    this.apagarDocumentosExcluidos();
     this.db.exec("PRAGMA incremental_vacuum");
   }
 
@@ -1642,18 +1726,17 @@ export class Banco {
 
   guardarArquivoDoContrato(contratoId, { nome, tipo, dados }) {
     const id = randomBytes(9).toString("base64url");
-    this.db.prepare("INSERT INTO contratos_arquivos (id, contrato_id, nome, tipo, tamanho, dados, criado_em) VALUES (?,?,?,?,?,?,?)")
-      .run(id, contratoId, nome, tipo, dados.length, dados, new Date().toISOString());
+    this.gravarDocumento("contratos_arquivos", id, dados, (arquivo) => this.db.prepare("INSERT INTO contratos_arquivos (id, contrato_id, nome, tipo, tamanho, dados, arquivo, criado_em) VALUES (?,?,?,?,?,x'',?,?)")
+      .run(id, contratoId, nome, tipo, dados.length, arquivo, new Date().toISOString()));
     return this.arquivosDosContratos([contratoId]).get(contratoId).find((a) => a.id === id);
   }
 
   lerArquivoDoContrato(contratoId, id) {
-    const l = this.db.prepare("SELECT nome, tipo, dados FROM contratos_arquivos WHERE contrato_id = ? AND id = ?").get(contratoId, id);
-    return l ? { nome: l.nome, tipo: l.tipo, dados: Buffer.from(l.dados) } : null;
+    return this.lerDocumento(this.db.prepare("SELECT nome, tipo, dados, arquivo FROM contratos_arquivos WHERE contrato_id = ? AND id = ?").get(contratoId, id));
   }
 
   excluirArquivoDoContrato(contratoId, id) {
-    const apagou = this.db.prepare("DELETE FROM contratos_arquivos WHERE contrato_id = ? AND id = ?").run(contratoId, id).changes > 0;
+    const apagou = this.excluirDocumentos("contratos_arquivos", "contrato_id = ? AND id = ?", contratoId, id);
     if (apagou) this.liberarEspaco();
     return apagou;
   }
@@ -1835,7 +1918,7 @@ export class Banco {
     this.db.exec("BEGIN");
     try {
       apagou = this.db.prepare("DELETE FROM propostas WHERE token = ? AND aceito_em IS NOT NULL").run(token).changes > 0;
-      if (apagou) this.db.prepare("DELETE FROM propostas_arquivos WHERE token = ?").run(token);
+      if (apagou) this.excluirDocumentos("propostas_arquivos", "token = ?", token);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
@@ -1877,18 +1960,17 @@ export class Banco {
 
   guardarArquivoDaProposta(token, { documento, nome, tipo, dados }) {
     const id = randomBytes(9).toString("base64url");
-    this.db.prepare("INSERT INTO propostas_arquivos (id, token, documento, nome, tipo, tamanho, dados, criado_em) VALUES (?,?,?,?,?,?,?,?)")
-      .run(id, token, documento, nome, tipo, dados.length, dados, new Date().toISOString());
+    this.gravarDocumento("propostas_arquivos", id, dados, (arquivo) => this.db.prepare("INSERT INTO propostas_arquivos (id, token, documento, nome, tipo, tamanho, dados, arquivo, criado_em) VALUES (?,?,?,?,?,?,x'',?,?)")
+      .run(id, token, documento, nome, tipo, dados.length, arquivo, new Date().toISOString()));
     return id;
   }
 
   lerArquivoDaProposta(token, id) {
-    const l = this.db.prepare("SELECT nome, tipo, dados FROM propostas_arquivos WHERE token = ? AND id = ?").get(token, id);
-    return l ? { nome: l.nome, tipo: l.tipo, dados: Buffer.from(l.dados) } : null;
+    return this.lerDocumento(this.db.prepare("SELECT nome, tipo, dados, arquivo FROM propostas_arquivos WHERE token = ? AND id = ?").get(token, id));
   }
 
   excluirArquivoDaProposta(token, id) {
-    const apagou = this.db.prepare("DELETE FROM propostas_arquivos WHERE token = ? AND id = ?").run(token, id).changes > 0;
+    const apagou = this.excluirDocumentos("propostas_arquivos", "token = ? AND id = ?", token, id);
     if (apagou) this.liberarEspaco();
     return apagou;
   }
@@ -1914,8 +1996,8 @@ export class Banco {
     this.db.exec("BEGIN");
     try {
       const novo = this.criarContrato(contrato);
-      this.db.prepare(`INSERT INTO contratos_arquivos (id, contrato_id, nome, tipo, tamanho, dados, criado_em)
-        SELECT lower(hex(randomblob(9))), ?, nome, tipo, tamanho, dados, criado_em FROM propostas_arquivos WHERE token = ? ORDER BY criado_em, rowid`).run(novo.id, token);
+      this.db.prepare(`INSERT INTO contratos_arquivos (id, contrato_id, nome, tipo, tamanho, dados, arquivo, criado_em)
+        SELECT lower(hex(randomblob(9))), ?, nome, tipo, tamanho, dados, arquivo, criado_em FROM propostas_arquivos WHERE token = ? ORDER BY criado_em, rowid`).run(novo.id, token);
       this.db.prepare("UPDATE propostas SET contrato_id = ? WHERE token = ?").run(novo.id, token);
       this.db.exec("COMMIT");
       return novo;
@@ -2389,27 +2471,41 @@ export class Banco {
   }
 
   /* ---------- backup ---------- */
-  // VACUUM INTO gera uma cópia consistente do banco, mesmo com o servidor em uso.
-  // Com a pasta das imagens, elas entram na própria cópia, e o backup continua sendo um arquivo só.
+  // VACUUM INTO gera uma cópia consistente do banco, mesmo com o servidor em uso. Os documentos e as imagens ainda
+  // precisam entrar nela (completarCopia), para o backup continuar sendo um arquivo só.
+  copiarBanco(destino) {
+    this.db.prepare("VACUUM INTO ?").run(destino);
+  }
+
+  gravarBackup(destino, pastaImagens) {
+    try {
+      this.copiarBanco(destino);
+      completarCopia(destino, { pastaImagens, pastaDocumentos: this.pastaDocumentos });
+    } catch (e) {
+      rmSync(destino, { force: true });
+      throw e;
+    }
+  }
+
   gerarBackup(pastaImagens) {
     const destino = join(tmpdir(), `cotador-backup-${randomUUID()}.db`);
     try {
-      this.db.prepare("VACUUM INTO ?").run(destino);
-      if (pastaImagens && existsSync(pastaImagens)) guardarImagensNoBackup(destino, pastaImagens);
+      this.gravarBackup(destino, pastaImagens);
       return readFileSync(destino);
     } finally {
       rmSync(destino, { force: true });
     }
   }
 
-  // Valida o arquivo numa cópia temporária antes de trocar o banco em uso.
+  // Valida o arquivo numa cópia temporária antes de trocar o banco em uso. Com o caminho de um arquivo no lugar dos
+  // dados, ele mesmo é usado como temporário (e apagado no fim): um backup grande não precisa caber na memória.
   restaurar(dados, caminhoCopiaSeguranca, pastaImagens) {
-    if (dados.subarray(0, 16).toString("latin1") !== "SQLite format 3\0") {
-      throw new ErroBackup("Este arquivo não é um backup do cotador.");
-    }
-    const temporario = join(tmpdir(), `cotador-restaurar-${randomUUID()}.db`);
-    writeFileSync(temporario, dados);
+    const temporario = typeof dados === "string" ? dados : join(tmpdir(), `cotador-restaurar-${randomUUID()}.db`);
     try {
+      if (typeof dados !== "string") writeFileSync(temporario, dados);
+      const inicio = Buffer.alloc(16), f = openSync(temporario, "r");
+      try { readSync(f, inicio, 0, 16, 0); } finally { closeSync(f); }
+      if (inicio.toString("latin1") !== "SQLite format 3\0") throw new ErroBackup("Este arquivo não é um backup do cotador.");
       let imagens = [];
       let versaoDoBackup;
       const teste = new DatabaseSync(temporario);
@@ -2433,7 +2529,10 @@ export class Banco {
       } finally {
         teste.close();
       }
-      if (caminhoCopiaSeguranca) writeFileSync(caminhoCopiaSeguranca, this.gerarBackup(pastaImagens));
+      // Outra restauração no mesmo minuto não passa por cima da cópia da primeira.
+      let seguranca = caminhoCopiaSeguranca;
+      for (let i = 2; seguranca && existsSync(seguranca); i++) seguranca = caminhoCopiaSeguranca.replace(/(\.db)?$/, `-${i}.db`);
+      if (seguranca) this.gravarBackup(seguranca, pastaImagens);
       // Nenhuma imagem atual é apagada: um backup antigo ainda pode depender dela.
       if (pastaImagens && imagens.length) {
         mkdirSync(pastaImagens, { recursive: true });
@@ -2447,6 +2546,7 @@ export class Banco {
       } finally {
         this.abrir(copiou ? versaoDoBackup : undefined);
       }
+      if (caminhoCopiaSeguranca) this.apagarDocumentosSemDono();
     } finally {
       rmSync(temporario, { force: true });
     }
@@ -2470,7 +2570,27 @@ function imagemValida(nome, dados) {
   return !!m && tipoImagem(dados) === m[1];
 }
 
-export function guardarImagensNoBackup(caminhoBanco, pasta) {
+// Termina a cópia do banco feita com VACUUM INTO: põe nela os documentos e as imagens e confere se ficou boa.
+export function completarCopia(caminho, { pastaImagens, pastaDocumentos } = {}) {
+  let faltando = 0;
+  const copia = new DatabaseSync(caminho);
+  try {
+    copia.exec("PRAGMA journal_mode = MEMORY");
+    if (pastaDocumentos) faltando = guardarDocumentosNaCopia(copia, pastaDocumentos);
+  } finally {
+    copia.close();
+  }
+  if (pastaImagens && existsSync(pastaImagens)) guardarImagensNoBackup(caminho, pastaImagens);
+  const pronta = new DatabaseSync(caminho, { readOnly: true });
+  try {
+    if (pronta.prepare("PRAGMA quick_check").get().quick_check !== "ok") throw new Error("a cópia ficou com defeito");
+  } finally {
+    pronta.close();
+  }
+  return { faltando };
+}
+
+function guardarImagensNoBackup(caminhoBanco, pasta) {
   const copia = new DatabaseSync(caminhoBanco);
   try {
     copia.exec(`CREATE TABLE ${TABELA_IMAGENS} (nome TEXT PRIMARY KEY, dados BLOB NOT NULL)`);

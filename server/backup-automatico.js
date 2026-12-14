@@ -1,10 +1,12 @@
 // Backup automático: uma cópia por dia e outra antes de cada atualização, sem ninguém precisar lembrar.
-// Cada cópia é um arquivo só (banco e imagens), igual ao do botão Fazer backup: volta pelo Restaurar backup.
+// Cada cópia é um arquivo só (banco, documentos e imagens), igual ao do botão Fazer backup: volta pelo Restaurar backup.
 import { copyFile, rename, rm } from "node:fs/promises";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { VERSAO_DO_BANCO, guardarImagensNoBackup } from "./db.js";
+import { VERSAO_DO_BANCO, completarCopia } from "./db.js";
+import { completarCopiaSemTravar } from "./completar-copia.js";
+import { tamanhoDaPasta } from "./documentos-disco.js";
 
 // A cópia do dia sai na primeira volta depois desta hora; com o cotador fechado de madrugada, sai ao abrir.
 export const HORA_DO_BACKUP = 3;
@@ -15,7 +17,7 @@ const FOLGA = 100 * 1024 * 1024;
 // Só arquivos com estes nomes são apagados: as cópias feitas à mão nunca entram na limpeza.
 const NOME = /^cotador-(diario|antes-de-atualizar)-(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})\.db$/;
 
-// Cópias feitas à mão, na pasta backups: as do backup.bat (banco e imagens), as de antes de restaurar e as de manutenção.
+// Cópias feitas à mão, na pasta backups: as do backup.bat, as de antes de restaurar e as de manutenção.
 const A_MAO = /^(cotador-.*\.db|uploads-\d{4}-\d{2}-\d{2}_\d{4})$/;
 // Prazos que o administrador pode escolher para elas, em dias. 0 = nunca apagar.
 export const PRAZOS_DAS_COPIAS = [0, 7, 15, 30, 60, 90, 180];
@@ -57,20 +59,23 @@ export function listarCopiasAMao(pasta) {
 }
 
 function limpar(pasta) {
+  // Cópia interrompida no meio (o cotador foi fechado): o pedaço que ficou não serve.
+  for (const n of readdirSync(pasta)) if (n.endsWith(".db.parcial") && NOME.test(n.slice(0, -8))) rmSync(join(pasta, n), { force: true });
   for (const c of copiasVencidas(listarCopias(pasta))) rmSync(join(pasta, c.nome), { force: true });
 }
 
 // pastaExtra (BACKUP_PASTA_EXTRA no .env): outra pasta que recebe as mesmas cópias, como um HD externo, uma pasta
 // de rede ou a pasta sincronizada de um serviço de nuvem, para não perder tudo se este computador estragar.
-export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pastaExtra = "", pastaAMao = "", lerPrazo = () => 0, relogio = () => new Date() }) {
-  let erro = "", erroExtra = "", timer = null, copiandoExtra = null;
+export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pastaDocumentos, pasta, pastaExtra = "", pastaAMao = "", lerPrazo = () => 0, relogio = () => new Date() }) {
+  let erro = "", erroExtra = "", timer = null, copiandoExtra = null, faltando = 0, fila = Promise.resolve(), andamento = 0;
+  const pastas = { pastaImagens, pastaDocumentos };
 
   // O nome definitivo só aparece depois de conferida: uma cópia pela metade nunca parece boa.
-  function copiar(tipo) {
+  function comecar(tipo) {
     mkdirSync(pasta, { recursive: true });
     const nome = nomeDe(tipo, relogio()), final = join(pasta, nome), parcial = `${final}.parcial`;
     const disco = statfsSync(pasta);
-    if (disco.bavail * disco.bsize < statSync(caminhoBanco).size + FOLGA) throw new Error("não há espaço no disco para o backup");
+    if (disco.bavail * disco.bsize < statSync(caminhoBanco).size + tamanhoDaPasta(pastaDocumentos) + tamanhoDaPasta(pastaImagens) + FOLGA) throw new Error("não há espaço no disco para o backup");
     try {
       rmSync(parcial, { force: true });
       const origem = new DatabaseSync(caminhoBanco);
@@ -79,19 +84,11 @@ export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pasta
       } finally {
         origem.close();
       }
-      if (pastaImagens && existsSync(pastaImagens)) guardarImagensNoBackup(parcial, pastaImagens);
-      const copia = new DatabaseSync(parcial, { readOnly: true });
-      try {
-        if (copia.prepare("PRAGMA quick_check").get().quick_check !== "ok") throw new Error("a cópia ficou com defeito");
-      } finally {
-        copia.close();
-      }
-      renameSync(parcial, final);
     } catch (e) {
       rmSync(parcial, { force: true });
       throw e;
     }
-    return nome;
+    return { nome, parcial, final };
   }
 
   async function copiarParaExtra(nome) {
@@ -110,19 +107,51 @@ export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pasta
     }
   }
 
-  // Faz a cópia e devolve o nome dela; se não der, lança o erro (que também aparece na tela Backup).
+  function terminar({ nome, parcial, final }, r) {
+    renameSync(parcial, final);
+    erro = "";
+    faltando = r.faltando;
+    if (faltando) console.error(`Backup: ${faltando} documento(s) não estão na pasta ${pastaDocumentos} e ficaram de fora da cópia.`);
+    try { limpar(pasta); } catch (e) { console.error("Backup: não consegui apagar as cópias antigas.", e.message); }
+    if (pastaExtra) copiandoExtra = (copiandoExtra ?? Promise.resolve()).then(() => copiarParaExtra(nome));
+    console.log(`Backup automático salvo: ${join(pasta, nome)}`);
+    return nome;
+  }
+
+  function falhou(e, copia) {
+    if (copia) rmSync(copia.parcial, { force: true });
+    erro = e.message;
+    console.error("Backup automático: não deu certo.", e.message);
+    return e;
+  }
+
+  // Faz a cópia sem parar o cotador e devolve o nome dela; se não der, lança o erro (que também aparece na tela Backup).
+  // Uma de cada vez: a segunda espera a primeira.
   function fazer(tipo) {
+    andamento++;
+    const vez = fila.then(async () => {
+      let copia;
+      try {
+        copia = comecar(tipo);
+        return terminar(copia, await completarCopiaSemTravar(copia.parcial, pastas));
+      } catch (e) {
+        throw falhou(e, copia);
+      } finally {
+        andamento--;
+      }
+    });
+    fila = vez.catch(() => {});
+    return vez;
+  }
+
+  // Ao abrir, antes de atender alguém: aqui pode esperar.
+  function fazerAgora(tipo) {
+    let copia;
     try {
-      const nome = copiar(tipo);
-      erro = "";
-      try { limpar(pasta); } catch (e) { console.error("Backup: não consegui apagar as cópias antigas.", e.message); }
-      if (pastaExtra) copiandoExtra = (copiandoExtra ?? Promise.resolve()).then(() => copiarParaExtra(nome));
-      console.log(`Backup automático salvo: ${join(pasta, nome)}`);
-      return nome;
+      copia = comecar(tipo);
+      return terminar(copia, completarCopia(copia.parcial, pastas));
     } catch (e) {
-      erro = e.message;
-      console.error("Backup automático: não deu certo.", e.message);
-      throw e;
+      throw falhou(e, copia);
     }
   }
 
@@ -144,12 +173,13 @@ export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pasta
     return n;
   }
 
-  function doDia() {
+  async function doDia() {
     const agora = relogio();
+    if (andamento) return null;
     if (agora.getHours() < HORA_DO_BACKUP) return null;
     if (listarCopias(pasta).some((c) => c.tipo === "diario" && c.dia === diaDe(agora))) return null;
     try {
-      const nome = fazer("diario");
+      const nome = await fazer("diario");
       limparAMao();
       return nome;
     } catch {
@@ -175,7 +205,7 @@ export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pasta
       }
       if (versao === 0 || versao >= VERSAO_DO_BANCO) return null;
       try {
-        return fazer("antes-de-atualizar");
+        return fazerAgora("antes-de-atualizar");
       } catch {
         return null;
       }
@@ -185,7 +215,7 @@ export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pasta
       const aMao = pastaAMao ? listarCopiasAMao(pastaAMao) : [];
       const soma = (l) => ({ quantas: l.length, tamanho: l.reduce((n, c) => n + c.tamanho, 0) });
       return {
-        pasta, quantas: copias.length, erro, pastaExtra, erroExtra,
+        pasta, quantas: copias.length, erro, faltando, pastaExtra, erroExtra,
         aMao: {
           pasta: pastaAMao, ...soma(aMao), prazo: lerPrazo(),
           maisAntiga: aMao.length ? new Date(Math.min(...aMao.map((c) => c.quando))).toISOString() : null,

@@ -30,7 +30,7 @@ export function criarSistema({ raiz, reiniciar, podeReiniciar, rodarGit, fazerBa
         if (await git("rev-list", "--count", "HEAD..@{u}") === "0") return { atualizado: false };
         // Sem a cópia de segurança, a versão nova não entra.
         try {
-          fazerBackup();
+          await fazerBackup();
         } catch (e) {
           throw new ErroBackupDaAtualizacao(`Não atualizei: o backup de segurança falhou (${e.message}).`);
         }

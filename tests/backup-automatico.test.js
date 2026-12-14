@@ -23,17 +23,17 @@ function preparar(t, extra = {}) {
   return { raiz, caminhoBanco, pastaImagens, pasta, banco, relogio, backup };
 }
 
-test("uma cópia por dia, depois das 3h, e ela restaura o banco e as imagens", (t) => {
+test("uma cópia por dia, depois das 3h, e ela restaura o banco e as imagens", async (t) => {
   const { pasta, banco, relogio, backup, pastaImagens } = preparar(t);
   banco.criarUsuario({ login: "ana", senhaHash: "x" });
   relogio.agora = new Date(2026, 11, 14, 2, 59);
-  assert.equal(backup.doDia(), null);
+  assert.equal(await backup.doDia(), null);
   relogio.agora = new Date(2026, 11, 14, 3, 5);
-  const nome = backup.doDia();
+  const nome = await backup.doDia();
   assert.equal(nome, "cotador-diario-2026-12-14_030500.db");
-  assert.equal(backup.doDia(), null);
+  assert.equal(await backup.doDia(), null);
   relogio.agora = new Date(2026, 11, 15, 8, 0);
-  assert.ok(backup.doDia());
+  assert.ok(await backup.doDia());
   assert.deepEqual([backup.situacao().quantas, backup.situacao().erro], [2, ""]);
   assert.ok(readdirSync(pasta).every((n) => n.endsWith(".db")));
 
@@ -44,7 +44,7 @@ test("uma cópia por dia, depois das 3h, e ela restaura o banco e as imagens", (
   assert.ok(readFileSync(join(pastaImagens, "foto.png")).equals(PNG));
 });
 
-test("limpeza: 7 diárias, uma por semana em 5 semanas e 3 de atualização; o resto da pasta não é tocado", (t) => {
+test("limpeza: 7 diárias, uma por semana em 5 semanas e 3 de atualização; o resto da pasta não é tocado", async (t) => {
   const { pasta, relogio, backup } = preparar(t);
   mkdirSync(pasta);
   const p = (n) => String(n).padStart(2, "0");
@@ -54,7 +54,7 @@ test("limpeza: 7 diárias, uma por semana em 5 semanas e 3 de atualização; o r
   }
   for (let i = 1; i <= 5; i++) writeFileSync(join(pasta, `cotador-antes-de-atualizar-2026-12-0${i}_100000.db`), "x");
   for (const meu of ["cotador-2026-01-01_1000.db", "cotador-antes-de-restaurar-2026-01-01_1000.db", "anotacoes.txt"]) writeFileSync(join(pasta, meu), "x");
-  backup.doDia();
+  await backup.doDia();
   const copias = listarCopias(pasta), diarios = copias.filter((c) => c.tipo === "diario");
   assert.equal(diarios[0].dia, "2026-12-14");
   assert.ok(diarios.length >= 10 && diarios.length <= 12, String(diarios.length));
@@ -62,14 +62,14 @@ test("limpeza: 7 diárias, uma por semana em 5 semanas e 3 de atualização; o r
   assert.equal(copias.filter((c) => c.tipo !== "diario").length, 3);
   assert.ok(existsSync(join(pasta, "cotador-2026-01-01_1000.db")) && existsSync(join(pasta, "cotador-antes-de-restaurar-2026-01-01_1000.db")) && existsSync(join(pasta, "anotacoes.txt")));
   // Dia após dia, as cópias semanais continuam existindo.
-  for (let i = 1; i <= 40; i++) { relogio.agora = new Date(2026, 11, 14 + i, 9); backup.doDia(); }
+  for (let i = 1; i <= 40; i++) { relogio.agora = new Date(2026, 11, 14 + i, 9); await backup.doDia(); }
   const dias = listarCopias(pasta).filter((c) => c.tipo === "diario");
   assert.ok(dias.length >= 10);
   assert.ok((dias[0].quando - dias.at(-1).quando) / 86_400_000 >= 21);
   assert.equal(copiasVencidas(listarCopias(pasta)).length, 0);
 });
 
-test("ao abrir com uma versão que muda o banco, guarda antes uma cópia de como ele estava", (t) => {
+test("ao abrir com uma versão que muda o banco, guarda antes uma cópia de como ele estava", async (t) => {
   const { caminhoBanco, pasta, banco, backup } = preparar(t);
   assert.equal(backup.antesDeMigrar(), null);
   banco.db.exec(`PRAGMA user_version = ${VERSAO_DO_BANCO - 1}`);
@@ -79,28 +79,28 @@ test("ao abrir com uma versão que muda o banco, guarda antes uma cópia de como
   assert.equal(criarBackupAutomatico({ caminhoBanco: caminhoBanco + "-nao-existe", pasta }).antesDeMigrar(), null);
 });
 
-test("falha aparece na situação, não deixa arquivo pela metade e é tentada de novo", (t) => {
+test("falha aparece na situação, não deixa arquivo pela metade e é tentada de novo", async (t) => {
   const { raiz, caminhoBanco, pasta, backup, relogio } = preparar(t);
   const quebrado = join(raiz, "quebrado.db");
   writeFileSync(quebrado, "isto não é um banco de dados, só um texto qualquer para o teste");
   const ruim = criarBackupAutomatico({ caminhoBanco: quebrado, pasta, relogio: () => relogio.agora });
-  assert.equal(ruim.doDia(), null);
+  assert.equal(await ruim.doDia(), null);
   assert.ok(ruim.situacao().erro);
-  assert.throws(() => ruim.fazer("antes-de-atualizar"));
+  await assert.rejects(ruim.fazer("antes-de-atualizar"));
   assert.deepEqual(readdirSync(pasta), []);
-  assert.ok(existsSync(caminhoBanco) && backup.doDia());
+  assert.ok(existsSync(caminhoBanco) && await backup.doDia());
 });
 
 test("a segunda pasta recebe a mesma cópia; se ela sumir, avisa e o backup local continua", async (t) => {
   const { raiz, pasta, caminhoBanco, relogio } = preparar(t);
   const pastaExtra = join(raiz, "hd-externo"), b = criarBackupAutomatico({ caminhoBanco, pasta, pastaExtra, relogio: () => relogio.agora });
-  b.doDia();
+  await b.doDia();
   await b.extraPronta();
   assert.match(b.situacao().erroExtra, /não foi encontrada/);
   assert.equal(b.situacao().quantas, 1);
   mkdirSync(pastaExtra);
   relogio.agora = new Date(2026, 11, 15, 9, 0);
-  const nome = b.doDia();
+  const nome = await b.doDia();
   await b.extraPronta();
   assert.equal(b.situacao().erroExtra, "");
   assert.ok(readFileSync(join(pastaExtra, nome)).equals(readFileSync(join(pasta, nome))));
@@ -129,14 +129,14 @@ test("cópias feitas à mão: só saem com prazo escolhido, pela idade, e só as
   assert.equal((await prazo(30)).corpo.apagadas, 0);
   assert.equal(readdirSync(pastaAMao).length, 5);
   depois(10);
-  backup.fazer("diario");
+  await backup.fazer("diario");
   const { aMao } = backup.situacao();
   assert.deepEqual([aMao.quantas, aMao.prazo, aMao.porPrazo.find((p) => p.dias === 7).quantas, aMao.porPrazo.find((p) => p.dias === 30).quantas], [3, 30, 3, 0]);
   assert.equal((await prazo(30)).corpo.apagadas, 0);
   // A volta diária aplica o prazo.
   depois(31);
   relogio.agora.setHours(12);
-  assert.ok(backup.doDia());
+  assert.ok(await backup.doDia());
   assert.deepEqual(readdirSync(pastaAMao).sort(), ["anotacoes.txt", "outro.db"]);
   assert.deepEqual(banco.lerConfig(), { nome: "", fone: "", empresa: "" });
 });

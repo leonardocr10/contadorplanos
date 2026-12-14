@@ -123,7 +123,7 @@ Depois de aceitar, o cliente vê na própria proposta o botão **Enviar document
 - **Fotos grandes:** são reduzidas no próprio celular antes de subir, para o envio ser rápido.
 - **Concluir:** ao terminar, o cliente toca em **Concluir envio**. Ele pode concluir com documentos faltando e também reabrir para trocar ou acrescentar algum.
 - **Para o corretor:** a tela **Aceites** mostra quantos documentos chegaram e, em **Documentos do cliente**, cada arquivo para abrir ou baixar. **Copiar link de envio** copia o endereço para mandar ao cliente.
-- **Privacidade:** os arquivos ficam no banco de dados e entram no backup. Pela internet, o cliente vê só o nome dos arquivos que enviou e pode removê-los; o conteúdo só abre dentro do cotador, com login. Excluir o aceite apaga os documentos dele.
+- **Privacidade:** os arquivos ficam na pasta `dados\documentos`, sem endereço próprio, e entram no backup. Pela internet, o cliente vê só o nome dos arquivos que enviou e pode removê-los; o conteúdo só abre dentro do cotador, com login. Excluir o aceite apaga os documentos dele.
 
 O aceite registra o interesse do cliente, mas não substitui a assinatura do contrato com a operadora.
 
@@ -137,7 +137,7 @@ Cadastre cada venda com o nome e o telefone do cliente, o plano contratado, o va
 
 A venda também entra pelo **Histórico**: ao mudar a situação de uma cotação para **Vendida**, abre uma janela com o plano e a acomodação cotados (o valor vem da cotação e pode ser ajustado), a data de ativação, o nome, o telefone e o e-mail. Ao clicar em **Cadastrar venda**, a cotação fica como Vendida e o contrato entra em Contratos Vendidos. Cancelar volta a situação de antes. Tirar a cotação de Vendida depois (Em Negociação, Enviada ou Negativa) tira de Contratos Vendidos o contrato que ela gerou, com os documentos dele; contratos vindos do Aceites ou cadastrados direto na tela ficam. A **maleta** na linha do cliente faz o mesmo pela última cotação; ela fica em destaque quando o cliente já está como Vendida e ainda não tem contrato. Cada cliente entra uma vez só: com um contrato do mesmo telefone (ou o contrato que uma cotação dele gerou), a maleta fica marcada e trocar para Vendida só muda a situação. Pelo **Aceites**, a venda continua entrando com os documentos do cliente.
 
-Em **Documentos**, cada contrato guarda os arquivos que o cliente enviou (PDF, JPG, PNG ou WebP), sem limite de quantidade. As fotos são reduzidas antes do envio. Os arquivos ficam dentro do banco: entram no backup e não têm link público. Cada usuário vê só os contratos que cadastrou, inclusive o administrador. Excluir um contrato apaga também os documentos dele.
+Em **Documentos**, cada contrato guarda os arquivos que o cliente enviou (PDF, JPG, PNG ou WebP), sem limite de quantidade. As fotos são reduzidas antes do envio. Os arquivos ficam na pasta `dados\documentos`, com nomes em código: entram no backup e não têm link público. Cada usuário vê só os contratos que cadastrou, inclusive o administrador. Excluir um contrato apaga também os documentos dele.
 
 ## Resgate
 
@@ -280,12 +280,12 @@ Sem a chave, todo o resto funciona normalmente, inclusive sem internet. Para atu
 
 ## Backup
 
-Os planos, o histórico, os contratos vendidos e os documentos dos clientes ficam em `dados\cotador.db`, e as imagens enviadas ficam em `dados\uploads`.
+Os planos, o histórico, os contratos vendidos e os documentos dos clientes ficam na pasta `dados`: os arquivos dos documentos em `dados\documentos`, as imagens enviadas em `dados\uploads` e o resto em `dados\cotador.db`.
 
 - **Automático**: o cotador guarda sozinho, em `backups\automaticos`, uma cópia por dia (depois das 3h, ou ao abrir) e outra antes de cada atualização. Ficam as 7 cópias diárias mais novas, uma por semana das últimas 5 semanas e as 3 últimas de antes de atualizar; as mais antigas são apagadas. Um documento excluído no sistema some dessas cópias em cerca de 5 semanas. Se o backup falhar, a atualização pela tela não acontece, e o motivo aparece em **Configurações > Backup**. Para ter as cópias também fora do computador, preencha `BACKUP_PASTA_EXTRA` no `.env` com uma pasta que já exista (HD externo, rede ou a pasta sincronizada do Google Drive ou OneDrive) e reinicie. As cópias têm dados de clientes e não são criptografadas: use um lugar de acesso restrito. Para voltar uma cópia, use **Restaurar backup**.
 - **Cópias feitas à mão** (as do `backup.bat`, as de antes de restaurar e as outras `cotador-*.db` da pasta `backups`): ficam para sempre, a não ser que o administrador escolha um prazo em **Configurações > Backup**. A tela mostra quantas são e quanto ocupam, e pede confirmação antes de apagar. Com o prazo, elas são conferidas uma vez por dia. Nada é apagado sem haver uma cópia automática guardada.
-- **Configurações > Backup**: **Fazer backup** baixa um único arquivo com o banco e as imagens de `dados\uploads`, inclusive as fotos dos usuários. **Restaurar backup** troca os dados atuais pelos do arquivo e devolve as imagens dele. Antes de trocar, o cotador guarda uma cópia dos dados atuais em `backups`. Backups antigos, feitos sem as imagens, continuam funcionando e deixam as imagens atuais como estão.
-- **`backup.bat`**: copia o banco e a pasta de imagens para `backups`, com data e hora no nome. Para voltar essa cópia, devolva os dois para a pasta `dados` com o cotador fechado.
+- **Configurações > Backup**: **Fazer backup** baixa um único arquivo com o banco, os documentos dos clientes e as imagens de `dados\uploads`, inclusive as fotos dos usuários. **Restaurar backup** troca os dados atuais pelos do arquivo e devolve as imagens dele. Antes de trocar, o cotador guarda uma cópia dos dados atuais em `backups`. Backups antigos, feitos sem as imagens, continuam funcionando e deixam as imagens atuais como estão.
+- **`backup.bat`**: guarda em `backups` uma cópia com data e hora no nome, num arquivo só (banco, documentos e imagens). Para voltar, use **Restaurar backup**. Copiar só o arquivo `dados\cotador.db` não leva os documentos dos clientes.
 
 ## Para quem for mexer no código
 

@@ -249,6 +249,7 @@ async function verBackupAutomatico() {
     const mb = (n) => (n / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
     const falhas = [
       b.erro && `<b class="fin-falta">O último backup automático falhou: ${esc(b.erro)}.</b> O cotador tenta de novo a cada 15 minutos.`,
+      b.faltando && `<b class="fin-falta">${b.faltando} ${b.faltando === 1 ? "documento de cliente não foi achado" : "documentos de clientes não foram achados"} na pasta documentos e ${b.faltando === 1 ? "ficou" : "ficaram"} fora do backup.</b>`,
       b.erroExtra && `<b class="fin-falta">A cópia para ${esc(b.pastaExtra)} falhou: ${esc(b.erroExtra)}.</b>`,
     ].filter(Boolean);
     const ultima = b.ultima

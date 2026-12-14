@@ -33,9 +33,9 @@ const abrirNavegador = () => {
 const pastaDados = process.env.COTADOR_PASTA_DADOS || join(raiz, "dados");
 mkdirSync(pastaDados, { recursive: true });
 const pastaPublica = join(raiz, "public"), pastaUploads = join(pastaDados, "uploads");
-const pastaBackups = join(raiz, "backups");
+const pastaBackups = join(raiz, "backups"), pastaDocumentos = join(pastaDados, "documentos");
 const backup = criarBackupAutomatico({
-  caminhoBanco: join(pastaDados, "cotador.db"), pastaImagens: pastaUploads,
+  caminhoBanco: join(pastaDados, "cotador.db"), pastaImagens: pastaUploads, pastaDocumentos,
   // Com os dados em outra pasta (como numa cópia de teste), os backups automáticos ficam junto deles.
   pasta: join(process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups, "automaticos"),
   pastaExtra: (process.env.BACKUP_PASTA_EXTRA || "").trim(),
@@ -43,7 +43,7 @@ const backup = criarBackupAutomatico({
   lerPrazo: () => banco.lerPrazoDosBackups(),
 });
 backup.antesDeMigrar();
-const banco = new Banco(join(pastaDados, "cotador.db"), join(raiz, "dados", "planos.json"));
+const banco = new Banco(join(pastaDados, "cotador.db"), join(raiz, "dados", "planos.json"), pastaDocumentos);
 let estadoLinks = { estado: "conectando", url: null, local: true };
 const sistema = criarSistema({
   raiz,
