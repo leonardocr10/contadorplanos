@@ -4,7 +4,9 @@ import { execFile } from "node:child_process";
 
 export const CODIGO_REINICIAR = 75;
 
-export function criarSistema({ raiz, reiniciar, podeReiniciar, rodarGit }) {
+export class ErroBackupDaAtualizacao extends Error {}
+
+export function criarSistema({ raiz, reiniciar, podeReiniciar, rodarGit, fazerBackup = () => {} }) {
   const git = rodarGit ?? ((...args) => new Promise((ok, erro) => {
     execFile("git", ["-C", raiz, ...args], { timeout: 120_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } }, (e, stdout, stderr) => {
       if (e) erro(new Error(String(stderr || e.message).trim()));
@@ -24,6 +26,14 @@ export function criarSistema({ raiz, reiniciar, podeReiniciar, rodarGit }) {
       emAndamento = true;
       try {
         const antes = await commitAtual();
+        await git("fetch", "--quiet");
+        if (await git("rev-list", "--count", "HEAD..@{u}") === "0") return { atualizado: false };
+        // Sem a cópia de segurança, a versão nova não entra.
+        try {
+          fazerBackup();
+        } catch (e) {
+          throw new ErroBackupDaAtualizacao(`Não atualizei: o backup de segurança falhou (${e.message}).`);
+        }
         await git("pull", "--ff-only");
         const depois = await commitAtual();
         if (antes === depois) return { atualizado: false };

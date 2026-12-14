@@ -1,5 +1,5 @@
 // Ponto de entrada: navegação entre as abas, dados do usuário, backup e carga inicial.
-import { $, S, VIEWS, abrirGrupoDoMenu, api, avisoCentral, carregarPlanos, definirRender, pode, render, show, toast } from "./estado.js";
+import { $, S, VIEWS, abrirGrupoDoMenu, api, avisoCentral, carregarPlanos, definirRender, esc, pode, render, show, toast } from "./estado.js";
 import { iniciarCotacao, novaCotacao, renderCotacao } from "./cotacao.js";
 import { iniciarPlanos, renderCat } from "./planos.js";
 import { carregarHistorico, iniciarHistorico, renderHist } from "./historico.js";
@@ -205,6 +205,30 @@ $("#b-fazer").onclick = async () => {
   botao.disabled = false;
   botao.textContent = "Fazer backup";
 };
+
+/* ---------- backup automático ---------- */
+async function verBackupAutomatico() {
+  const caixa = $("#b-auto");
+  try {
+    const b = await api("/api/backup/automatico");
+    caixa.hidden = !b;
+    if (!b) return;
+    const mb = (n) => (n / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+    const falhas = [
+      b.erro && `<b class="fin-falta">O último backup automático falhou: ${esc(b.erro)}.</b> O cotador tenta de novo a cada 15 minutos.`,
+      b.erroExtra && `<b class="fin-falta">A cópia para ${esc(b.pastaExtra)} falhou: ${esc(b.erroExtra)}.</b>`,
+    ].filter(Boolean);
+    const ultima = b.ultima
+      ? `<b>Último backup automático: ${esc(new Date(b.ultima.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}</b> (${mb(b.ultima.tamanho)} MB).`
+      : "<b>Ainda não há backup automático.</b> O primeiro sai em instantes.";
+    const fora = b.pastaExtra ? `Uma cópia também vai para ${esc(b.pastaExtra)}.` : "As cópias ficam neste mesmo computador: de vez em quando, guarde um backup em outro lugar.";
+    caixa.innerHTML = `${falhas.map((f) => `${f}<br>`).join("")}${ultima} O cotador guarda uma cópia por dia e outra antes de cada atualização, em ${esc(b.pasta)}. ${fora}`;
+  } catch (e) {
+    caixa.hidden = false;
+    caixa.textContent = `Não deu para ver o backup automático agora: ${e.message}`;
+  }
+}
+document.querySelector('#cfg-menu [data-abre="backup"]').addEventListener("click", verBackupAutomatico);
 
 /* ---------- restaurar backup ---------- */
 let arquivoBackup = null;

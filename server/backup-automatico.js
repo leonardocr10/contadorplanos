@@ -1,0 +1,161 @@
+// Backup automático: uma cópia por dia e outra antes de cada atualização, sem ninguém precisar lembrar.
+// Cada cópia é um arquivo só (banco e imagens), igual ao do botão Fazer backup: volta pelo Restaurar backup.
+import { copyFile, rename, rm } from "node:fs/promises";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, statfsSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { VERSAO_DO_BANCO, guardarImagensNoBackup } from "./db.js";
+
+// A cópia do dia sai na primeira volta depois desta hora; com o cotador fechado de madrugada, sai ao abrir.
+export const HORA_DO_BACKUP = 3;
+// Ficam as 7 cópias diárias mais novas, a mais nova de cada uma das últimas 5 semanas e 3 de antes de atualizar.
+const DIARIOS = 7, SEMANAS = 5, DE_ATUALIZACAO = 3;
+const VOLTA = 15 * 60_000, DIA = 86_400_000;
+const FOLGA = 100 * 1024 * 1024;
+// Só arquivos com estes nomes são apagados: as cópias feitas à mão nunca entram na limpeza.
+const NOME = /^cotador-(diario|antes-de-atualizar)-(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})\.db$/;
+
+const p2 = (n) => String(n).padStart(2, "0");
+const diaDe = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const nomeDe = (tipo, d) => `cotador-${tipo}-${diaDe(d)}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.db`;
+
+// As cópias de uma pasta, da mais nova para a mais antiga.
+export function listarCopias(pasta) {
+  if (!existsSync(pasta)) return [];
+  return readdirSync(pasta).flatMap((nome) => {
+    const m = NOME.exec(nome);
+    return m ? [{ nome, tipo: m[1], dia: `${m[2]}-${m[3]}-${m[4]}`, quando: new Date(+m[2], m[3] - 1, +m[4], +m[5], +m[6], +m[7]) }] : [];
+  }).sort((a, b) => b.quando - a.quando);
+}
+
+// Quais cópias já podem sair.
+export function copiasVencidas(copias) {
+  const diarios = copias.filter((c) => c.tipo === "diario"), ficam = new Set(diarios.slice(0, DIARIOS));
+  const semanas = new Map();
+  for (const c of diarios) {
+    const semana = Math.floor(Date.parse(`${c.dia}T00:00:00Z`) / (7 * DIA));
+    if (!semanas.has(semana)) semanas.set(semana, c);
+  }
+  for (const c of [...semanas.values()].slice(0, SEMANAS)) ficam.add(c);
+  for (const c of copias.filter((x) => x.tipo !== "diario").slice(0, DE_ATUALIZACAO)) ficam.add(c);
+  return copias.filter((c) => !ficam.has(c));
+}
+
+function limpar(pasta) {
+  for (const c of copiasVencidas(listarCopias(pasta))) rmSync(join(pasta, c.nome), { force: true });
+}
+
+// pastaExtra (BACKUP_PASTA_EXTRA no .env): outra pasta que recebe as mesmas cópias, como um HD externo, uma pasta
+// de rede ou a pasta sincronizada de um serviço de nuvem, para não perder tudo se este computador estragar.
+export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pastaExtra = "", relogio = () => new Date() }) {
+  let erro = "", erroExtra = "", timer = null, copiandoExtra = null;
+
+  // O nome definitivo só aparece depois de conferida: uma cópia pela metade nunca parece boa.
+  function copiar(tipo) {
+    mkdirSync(pasta, { recursive: true });
+    const nome = nomeDe(tipo, relogio()), final = join(pasta, nome), parcial = `${final}.parcial`;
+    const disco = statfsSync(pasta);
+    if (disco.bavail * disco.bsize < statSync(caminhoBanco).size + FOLGA) throw new Error("não há espaço no disco para o backup");
+    try {
+      rmSync(parcial, { force: true });
+      const origem = new DatabaseSync(caminhoBanco);
+      try {
+        origem.prepare("VACUUM INTO ?").run(parcial);
+      } finally {
+        origem.close();
+      }
+      if (pastaImagens && existsSync(pastaImagens)) guardarImagensNoBackup(parcial, pastaImagens);
+      const copia = new DatabaseSync(parcial, { readOnly: true });
+      try {
+        if (copia.prepare("PRAGMA quick_check").get().quick_check !== "ok") throw new Error("a cópia ficou com defeito");
+      } finally {
+        copia.close();
+      }
+      renameSync(parcial, final);
+    } catch (e) {
+      rmSync(parcial, { force: true });
+      throw e;
+    }
+    return nome;
+  }
+
+  async function copiarParaExtra(nome) {
+    const parcial = join(pastaExtra, `${nome}.parcial`);
+    try {
+      // A pasta não é criada: se o HD externo estiver desligado, o aviso precisa aparecer.
+      if (!existsSync(pastaExtra)) throw new Error("a pasta não foi encontrada");
+      await copyFile(join(pasta, nome), parcial);
+      await rename(parcial, join(pastaExtra, nome));
+      limpar(pastaExtra);
+      erroExtra = "";
+    } catch (e) {
+      await rm(parcial, { force: true }).catch(() => {});
+      erroExtra = e.message;
+      console.error(`Backup: não consegui copiar para ${pastaExtra}.`, e.message);
+    }
+  }
+
+  // Faz a cópia e devolve o nome dela; se não der, lança o erro (que também aparece na tela Backup).
+  function fazer(tipo) {
+    try {
+      const nome = copiar(tipo);
+      erro = "";
+      try { limpar(pasta); } catch (e) { console.error("Backup: não consegui apagar as cópias antigas.", e.message); }
+      if (pastaExtra) copiandoExtra = (copiandoExtra ?? Promise.resolve()).then(() => copiarParaExtra(nome));
+      console.log(`Backup automático salvo: ${join(pasta, nome)}`);
+      return nome;
+    } catch (e) {
+      erro = e.message;
+      console.error("Backup automático: não deu certo.", e.message);
+      throw e;
+    }
+  }
+
+  function doDia() {
+    const agora = relogio();
+    if (agora.getHours() < HORA_DO_BACKUP) return null;
+    if (listarCopias(pasta).some((c) => c.tipo === "diario" && c.dia === diaDe(agora))) return null;
+    try {
+      return fazer("diario");
+    } catch {
+      return null; // tenta de novo na próxima volta
+    }
+  }
+
+  return {
+    fazer,
+    doDia,
+    extraPronta: () => copiandoExtra ?? Promise.resolve(),
+    // Ao abrir, antes de tocar no banco: se a versão nova vai mudar a estrutura dele, guarda uma cópia de como estava.
+    // Vale também para quem atualizou por fora da tela (git pull). Sem conseguir copiar, o cotador abre e avisa.
+    antesDeMigrar() {
+      if (!existsSync(caminhoBanco)) return null;
+      const db = new DatabaseSync(caminhoBanco);
+      let versao;
+      try {
+        versao = db.prepare("PRAGMA user_version").get().user_version;
+      } finally {
+        db.close();
+      }
+      if (versao === 0 || versao >= VERSAO_DO_BANCO) return null;
+      try {
+        return fazer("antes-de-atualizar");
+      } catch {
+        return null;
+      }
+    },
+    situacao() {
+      const copias = listarCopias(pasta), ultima = copias[0];
+      return {
+        pasta, quantas: copias.length, erro, pastaExtra, erroExtra,
+        ultima: ultima ? { quando: ultima.quando.toISOString(), tamanho: statSync(join(pasta, ultima.nome)).size } : null,
+      };
+    },
+    iniciar() {
+      if (timer) return;
+      timer = setInterval(doDia, VOLTA);
+      timer.unref?.();
+      setTimeout(doDia, 30_000).unref?.();
+    },
+  };
+}

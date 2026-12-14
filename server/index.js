@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Banco } from "./db.js";
+import { criarBackupAutomatico } from "./backup-automatico.js";
 import { CODIGO_REINICIAR, criarSistema } from "./sistema.js";
 import { criarApp } from "./app.js";
 import { criarResgate } from "./resgate.js";
@@ -31,11 +32,20 @@ const abrirNavegador = () => {
 
 const pastaDados = process.env.COTADOR_PASTA_DADOS || join(raiz, "dados");
 mkdirSync(pastaDados, { recursive: true });
-const banco = new Banco(join(pastaDados, "cotador.db"), join(raiz, "dados", "planos.json"));
 const pastaPublica = join(raiz, "public"), pastaUploads = join(pastaDados, "uploads");
+const pastaBackups = join(raiz, "backups");
+const backup = criarBackupAutomatico({
+  caminhoBanco: join(pastaDados, "cotador.db"), pastaImagens: pastaUploads,
+  // Com os dados em outra pasta (como numa cópia de teste), os backups automáticos ficam junto deles.
+  pasta: join(process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups, "automaticos"),
+  pastaExtra: (process.env.BACKUP_PASTA_EXTRA || "").trim(),
+});
+backup.antesDeMigrar();
+const banco = new Banco(join(pastaDados, "cotador.db"), join(raiz, "dados", "planos.json"));
 let estadoLinks = { estado: "conectando", url: null, local: true };
 const sistema = criarSistema({
   raiz,
+  fazerBackup: () => backup.fazer("antes-de-atualizar"),
   podeReiniciar: () => process.env.COTADOR_PELO_BAT === "1",
   reiniciar: () => {
     servidorPublico?.close();
@@ -48,11 +58,12 @@ const sistema = criarSistema({
 const resgate = criarResgate({ banco });
 const opcoesCotador = {
   sistema,
+  backup,
   banco,
   resgate,
   pastaPublica,
   pastaUploads,
-  pastaBackups: join(raiz, "backups"),
+  pastaBackups,
   exigirLogin: true,
   linkPublico: () => estadoLinks,
 };
@@ -65,6 +76,7 @@ const servidor = app.listen(porta, "127.0.0.1", (erro) => {
   console.log(`Cotador disponível em ${endereco}`);
   resgate.iniciar();
   iniciarMensalidades();
+  backup.iniciar();
   if (resgate.configurado) console.log("Resgate: envio automático pelo WhatsApp ligado (Evolution API).");
   abrirNavegador();
   iniciarLinks();

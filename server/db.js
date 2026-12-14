@@ -798,6 +798,8 @@ const PLANOS_NOVOS = [{ id: "plamedh-basic-pme", versao: 6 }, { id: "plam-total-
   // EVO Saúde Uberaba por adesão (Unicor, tabela de outubro de 2026): os documentos do Nosso Plano Uberaba, também da Unicor.
   { id: "evo-saude-uberaba", versao: 85, documentosDe: "hapvida-nosso-plano-uberaba-total" }];
 
+export const VERSAO_DO_BANCO = MIGRACOES.length;
+
 function migrar(db) {
   const versao = db.prepare("PRAGMA user_version").get().user_version;
   if (versao > MIGRACOES.length) {
@@ -2454,7 +2456,7 @@ function imagemValida(nome, dados) {
   return !!m && tipoImagem(dados) === m[1];
 }
 
-function guardarImagensNoBackup(caminhoBanco, pasta) {
+export function guardarImagensNoBackup(caminhoBanco, pasta) {
   const copia = new DatabaseSync(caminhoBanco);
   try {
     copia.exec(`CREATE TABLE ${TABELA_IMAGENS} (nome TEXT PRIMARY KEY, dados BLOB NOT NULL)`);

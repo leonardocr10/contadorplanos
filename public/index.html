@@ -741,11 +741,12 @@
         <input id="b-file" type="file" accept=".db" hidden>
       </div>
       <p class="status b-andamento" id="b-andamento" role="status" hidden><span class="ctr-girando" aria-hidden="true"></span><span id="b-andamento-texto"></span></p>
+      <p class="status" id="b-auto" role="status" hidden></p>
       <div id="b-confirm" class="status" hidden>Trocar todos os dados atuais pelos de <b id="b-nome"></b>? Uma cópia dos dados atuais fica na pasta backups. <div class="actions" style="margin-top:8px"><button class="btn danger" id="b-sim">Sim, restaurar</button><button class="btn" id="b-nao">Cancelar</button></div></div>
     </div>
     <div class="panel cfg-painel" data-cfg="atualizar" hidden>
       <h2>Atualizar sistema</h2>
-      <p class="note">Baixa a versão mais recente do GitHub e reinicia o cotador. Os seus dados não são alterados, e os clientes ficam sem acesso aos links por alguns instantes.</p>
+      <p class="note">Baixa a versão mais recente do GitHub e reinicia o cotador. Antes, guarda uma cópia dos dados. Os clientes ficam sem acesso aos links por alguns instantes.</p>
       <p class="note" id="cfg-versao"></p>
       <div class="actions"><button class="btn primary" id="cfg-atualizar">Atualizar agora</button></div>
       <p class="note" id="cfg-msg" role="status"></p>

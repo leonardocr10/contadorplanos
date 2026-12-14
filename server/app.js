@@ -6,6 +6,7 @@ import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { completarCarencias, lerArea, normFone, planPrices } from "../public/js/calculo.js";
 import { ErroBackup, STATUS, tipoImagem } from "./db.js";
+import { ErroBackupDaAtualizacao } from "./sistema.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { ErroLeitura, MODELO_PADRAO, lerTabela } from "./claude.js";
 import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js";
@@ -315,7 +316,7 @@ function validarPedidoDeLinks(b) {
   };
 }
 
-export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env = process.env, exigirLogin = false, aceitarQualquerHost = false, sistema, clienteClaude, linkPublico = () => ({ estado: "indisponivel", url: null }), hoje = () => hojeLocal(), enviarEmail = criarEnviadorDeEmail(env), resgate = criarResgate({ banco, env }) }) {
+export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env = process.env, exigirLogin = false, aceitarQualquerHost = false, sistema, backup = null, clienteClaude, linkPublico = () => ({ estado: "indisponivel", url: null }), hoje = () => hojeLocal(), enviarEmail = criarEnviadorDeEmail(env), resgate = criarResgate({ banco, env }) }) {
   const app = express();
   app.disable("x-powered-by");
   // Respostas comprimidas: a lista de planos tem centenas de KB de texto repetido (rede, área).
@@ -686,6 +687,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
         res.json(await sistema.atualizar());
       } catch (e) {
         console.error(e);
+        if (e instanceof ErroBackupDaAtualizacao) return res.status(500).json({ erro: e.message });
         res.status(500).json({ erro: "O GitHub não aceitou a atualização. Veja a janela do cotador no servidor." });
       }
     });
@@ -1172,6 +1174,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     apagarFoto(banco.excluirUsuario(alvo.id)?.foto);
     res.status(204).end();
   });
+
+  app.get("/api/backup/automatico", soAdmin, (_req, res) => res.json(backup ? backup.situacao() : null));
 
   app.get("/api/backup", soAdmin, (_req, res) => {
     res.setHeader("Content-Type", "application/octet-stream");

@@ -564,6 +564,7 @@ A **calculadora** da linha mostra cada pagamento e deixa mudar o percentual só 
 
 - **Fazer backup** baixa um arquivo com planos, usuários, histórico e contratos com documentos.
 - **Restaurar backup** troca todos os dados pelos do arquivo. Antes, uma cópia dos dados atuais fica guardada na pasta backups.
+- **Automático**: o cotador guarda sozinho uma cópia por dia (depois das 3h, ou ao abrir) e outra antes de cada atualização. A tela mostra quando foi a última.
 
 Dica: faça um por semana e guarde fora do computador do cotador (pen drive ou nuvem).`,
   },
