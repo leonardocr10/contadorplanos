@@ -260,7 +260,7 @@ test("Nosso Plano de Uberlândia pela Affix: mesmos preços da Unicor, com as en
       assert.equal(p.taxa, taxa, p.id);
       assert.deepEqual(entidadesDoPlano(p).map((e) => e.sigla), siglas);
       // Mesmo nome: na cotação é um cartão só, com a administradora a escolher.
-      for (const k of ["nome", "ordem", "faixasEnf", "faixasApto", "copartTabela", "carenciaTabela", "rede", "areaComercializacao"]) assert.deepEqual(p[k], unicor[k], `${p.id} ${k}`);
+      for (const k of ["nome", "ordem", "faixasEnf", "faixasApto", "carenciaTabela", "rede", "areaComercializacao"]) assert.deepEqual(p[k], unicor[k], `${p.id} ${k}`);
       // O desconto de 15% é da Unicor.
       assert.ok(!/15%|Unicor/.test(p.extras + p.descricao), p.id);
     }
@@ -371,6 +371,36 @@ test("toda entidade diz de quem é; no banco, a sigla sozinha ganha o público e
   try {
     for (const id of ["hapvida-nosso-plano-total", "sulamerica-direto-nacional"]) assert.equal(novo.obterPlano(id).entidades, plano(id).entidades);
     assert.equal(novo.obterPlano("hapvida-nosso-plano-parcial").entidades, "ASPROFI – Meu texto\nASPROFISSIONAL");
+  } finally {
+    novo.fechar();
+  }
+});
+
+test("Nosso Plano de Uberlândia pela Unicor: taxa e coparticipação da tabela da Unicor, sem mexer na Affix", (t) => {
+  const AFFIX = { total: "hapvida-nosso-plano-affix-total", parcial: "hapvida-nosso-plano-affix-parcial" };
+  for (const c of ["total", "parcial"]) {
+    const p = plano(`hapvida-nosso-plano-${c}`), uberaba = plano(`hapvida-nosso-plano-uberaba-${c}`);
+    assert.deepEqual([p.taxa, p.copartTabela, p.copartTexto], [7, uberaba.copartTabela, uberaba.copartTexto]);
+    assert.ok(plano(AFFIX[c]).copartTabela.includes("R$ 78,87"));
+  }
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-unicor-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  const antigo = new Banco(caminho, seed);
+  const por = antigo.db.prepare("UPDATE planos SET taxa = ?, copart_tabela = ?, copart_texto = ? WHERE id = ?");
+  for (const c of ["total", "parcial"]) por.run(c === "total" ? 10 : 8, plano(AFFIX[c]).copartTabela, plano(AFFIX[c]).copartTexto, `hapvida-nosso-plano-${c}`);
+  antigo.db.exec("PRAGMA user_version = 94");
+  antigo.fechar();
+  const novo = new Banco(caminho, seed);
+  try {
+    for (const c of ["total", "parcial"]) {
+      const p = novo.obterPlano(`hapvida-nosso-plano-${c}`), certo = plano(p.id);
+      assert.deepEqual([p.copartTabela, p.copartTexto, p.faixasEnf, p.faixasApto], [certo.copartTabela, certo.copartTexto, certo.faixasEnf, certo.faixasApto]);
+      // Taxa informada à mão fica.
+      assert.equal(p.taxa, c === "total" ? 7 : 8);
+      const affix = novo.obterPlano(AFFIX[c]);
+      assert.deepEqual([affix.taxa, affix.copartTabela], [10, plano(AFFIX[c]).copartTabela]);
+    }
   } finally {
     novo.fechar();
   }

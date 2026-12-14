@@ -56,7 +56,7 @@ test("a Hapvida segue a tabela: total e parcial, área, coparticipação, carên
     assert.equal(p.faixasEnf.length, 10);
     assert.equal(p.faixasApto.length, 10);
     assert.ok(vendidoEm(p, "MG", "Uberlândia") && !vendidoEm(p, "MG", "Uberaba"));
-    assert.equal(p.taxa, 10);
+    assert.equal(p.taxa, 7);
     assert.ok(!p.subtitulo.includes("Affix"));
   }
   const pedido = { vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, cliente: "", opts: { copart: true, rede: true, acom: true }, municipio: "Uberlândia" };
@@ -65,8 +65,8 @@ test("a Hapvida segue a tabela: total e parcial, área, coparticipação, carên
   assert.ok(html.includes("/img/logo-hapvida.png"));
   assert.ok(html.includes("R$ 209,00") && html.includes("R$ 389,36"));
   const linha = (titulo) => [...html.matchAll(new RegExp(`<th scope="row">${titulo}</th>((?:<td[^>]*>.*?</td>)+)`, "g"))][0]?.[1].match(/<td[^>]*>(.*?)<\/td>/g).map((c) => c.replace(/<[^>]+>/g, ""));
-  assert.deepEqual(linha("Consulta")?.slice(0, 2), ["R$ 43,63", "—"]);
-  assert.deepEqual(linha("Pronto-socorro"), ["R$ 61,82", "—"]);
+  assert.deepEqual(linha("Consulta")?.slice(0, 2), ["R$ 27,83", "—"]);
+  assert.deepEqual(linha("Pronto-socorro"), ["R$ 47,77", "—"]);
   assert.equal(linha("Exames básicos")[0], "30 dias");
   assert.equal(linha("Internação")[0], "180 dias");
   assert.equal(linha("Parto")[0], "300 dias");
@@ -87,7 +87,7 @@ test("a Hapvida segue a tabela: total e parcial, área, coparticipação, carên
   const novo = new Banco(caminho, seed);
   assert.equal(novo.obterPlano("hapvida-nosso-plano-total").rede, "Hospital e Maternidade Madrecor\nClínica e Diagnóstico Uberlândia\nClínica Marechal Deodoro");
   assert.equal(novo.obterPlano("hapvida-nosso-plano-parcial").rede, "Minha rede");
-  assert.equal(novo.obterPlano("hapvida-nosso-plano-total").taxa, 10);
+  assert.equal(novo.obterPlano("hapvida-nosso-plano-total").taxa, 7);
   assert.equal(novo.obterPlano("hapvida-nosso-plano-total").subtitulo, "Coparticipação total – Enfermaria e Apartamento, coletivo por adesão");
   assert.equal(novo.obterPlano("hapvida-nosso-plano-parcial").taxa, 12);
   novo.fechar();

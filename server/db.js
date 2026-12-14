@@ -728,6 +728,14 @@ const MIGRACOES = [
     trocar.run("Mais Comerciários", "Mais Comerciários – Comércio e serviços");
     trocar.run("AMB Magistrados – Associação dos Magistrados Brasileiros", "AMB Magistrados – Magistrados (Associação dos Magistrados Brasileiros)");
   },
+  // Nosso Plano de Uberlândia pela Unicor: a taxa e a coparticipação ainda eram as da tabela da Affix. Os preços são
+  // iguais. Só troca os valores que estão como vieram; os cadastros da Affix ficam como estão.
+  (db) => {
+    const ids = "id IN ('hapvida-nosso-plano-total', 'hapvida-nosso-plano-parcial') AND administradora = 'Unicor'";
+    db.exec(`UPDATE planos SET taxa = 7 WHERE ${ids} AND taxa = 10`);
+    const trocar = db.prepare(`UPDATE planos SET copart_texto = REPLACE(copart_texto, ?1, ?2), copart_tabela = REPLACE(copart_tabela, ?1, ?2) WHERE ${ids}`);
+    for (const [affix, unicor] of [["43,63", "27,83"], ["61,82", "47,77"], ["51,52", "50,14"], ["125,93", "125,36"], ["78,87", "86,36"], ["42,47", "26,58"]]) trocar.run(`R$ ${affix}`, `R$ ${unicor}`);
+  },
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
