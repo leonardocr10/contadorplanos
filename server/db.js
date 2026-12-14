@@ -708,6 +708,8 @@ const MIGRACOES = [
     }
     db.exec("CREATE TABLE IF NOT EXISTS documentos_a_apagar (arquivo TEXT PRIMARY KEY)");
   },
+  // Sem mudança na estrutura: marca a chegada do Nosso Plano de Uberlândia pela Affix (ver PLANOS_NOVOS).
+  () => {},
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -805,7 +807,10 @@ const PLANOS_NOVOS = [{ id: "plamedh-basic-pme", versao: 6 }, { id: "plam-total-
   ...["prata", "ouro", "platinum-r1", "platinum-r2"].flatMap((prod) => ["40", "parcial"].flatMap((c) => ["", "-mei"].map((s) =>
     ({ id: `amil-pme-interior-mg1-${prod}-${c}${s}`, versao: 84, documentosDe: `amil-pme-interior-mg1-${prod}-30${s}` })))),
   // EVO Saúde Uberaba por adesão (Unicor, tabela de outubro de 2026): os documentos do Nosso Plano Uberaba, também da Unicor.
-  { id: "evo-saude-uberaba", versao: 85, documentosDe: "hapvida-nosso-plano-uberaba-total" }];
+  { id: "evo-saude-uberaba", versao: 85, documentosDe: "hapvida-nosso-plano-uberaba-total" },
+  // Nosso Plano de Uberlândia pela Affix: os preços são os da Unicor, no mesmo cartão. Um cadastro por taxa associativa
+  // (FNEL, ASCOSERVI e ANSP R$ 10,00; UNIPRO R$ 5,00; FADESP R$ 7,00).
+  ...["total", "parcial"].flatMap((c) => ["", "-unipro", "-fadesp"].map((s) => ({ id: `hapvida-nosso-plano-affix-${c}${s}`, versao: 90, documentosDe: `hapvida-nosso-plano-${c}` })))];
 
 export const VERSAO_DO_BANCO = MIGRACOES.length;
 

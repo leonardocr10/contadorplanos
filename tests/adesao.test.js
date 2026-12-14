@@ -247,3 +247,40 @@ test("EVO Saúde Uberaba por adesão: Unicor, 4 entidades, odonto incluso e a ta
     novo.fechar();
   }
 });
+
+test("Nosso Plano de Uberlândia pela Affix: mesmos preços da Unicor, com as entidades e as taxas da Affix", (t) => {
+  const TAXAS = { "": [10, ["FNEL", "ASCOSERVI", "ANSP"]], "-unipro": [5, ["UNIPRO"]], "-fadesp": [7, ["FADESP"]] };
+  const ids = [];
+  for (const c of ["total", "parcial"]) {
+    const unicor = plano(`hapvida-nosso-plano-${c}`);
+    for (const [s, [taxa, siglas]] of Object.entries(TAXAS)) {
+      const p = plano(`hapvida-nosso-plano-affix-${c}${s}`);
+      ids.push(p.id);
+      assert.equal(p.administradora, "Affix");
+      assert.equal(p.taxa, taxa, p.id);
+      assert.deepEqual(entidadesDoPlano(p).map((e) => e.sigla), siglas);
+      // Mesmo nome: na cotação é um cartão só, com a administradora a escolher.
+      for (const k of ["nome", "ordem", "faixasEnf", "faixasApto", "copartTabela", "carenciaTabela", "rede", "areaComercializacao"]) assert.deepEqual(p[k], unicor[k], `${p.id} ${k}`);
+      // O desconto de 15% é da Unicor.
+      assert.ok(!/15%|Unicor/.test(p.extras + p.descricao), p.id);
+    }
+  }
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-affix-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  const antigo = new Banco(caminho, seed);
+  const doc = Number(antigo.db.prepare("INSERT INTO documentos (nome, tipo) VALUES (?, ?)").run("RG e CPF", "PF").lastInsertRowid);
+  antigo.db.prepare("INSERT INTO documentos_planos (documento_id, plano_id) VALUES (?, ?)").run(doc, "hapvida-nosso-plano-total");
+  antigo.db.exec("DELETE FROM planos WHERE id LIKE 'hapvida-nosso-plano-affix-%'; UPDATE planos SET taxa = 8 WHERE id = 'hapvida-nosso-plano-total'; PRAGMA user_version = 89");
+  antigo.fechar();
+  const novo = new Banco(caminho, seed);
+  try {
+    for (const id of ids) assert.equal(novo.obterPlano(id).administradora, "Affix", id);
+    assert.ok(novo.db.prepare("SELECT 1 FROM documentos_planos WHERE plano_id = 'hapvida-nosso-plano-affix-total-fadesp' AND documento_id = ?").get(doc));
+    // O cadastro da Unicor fica como está, e continua o primeiro do cartão.
+    assert.equal(novo.obterPlano("hapvida-nosso-plano-total").taxa, 8);
+    assert.equal(novo.listarPlanos().filter((p) => p.categoria === "PF" && p.nome === "HAPVIDA NOSSO PLANO")[0].id, "hapvida-nosso-plano-total");
+  } finally {
+    novo.fechar();
+  }
+});
