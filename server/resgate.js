@@ -193,7 +193,7 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
   };
 }
 
-// Junta a lista do resgate e envia as mensagens. iniciar() liga a rodada de cada minuto (só no index.js).
+// Junta a lista do resgate e envia as mensagens. iniciar() liga a rodada de cada minuto (só no cotador.js).
 export function criarResgate({ banco, env = process.env, evolution = criarEvolution(env), relogio = () => new Date(), sorteio = Math.random }) {
   // Último envio de cada vendedor e o sorteio da espera seguinte (0 = intervalo mínimo, 1 = máximo).
   // A espera é calculada com a configuração de agora: mudar o intervalo vale já para a próxima mensagem.

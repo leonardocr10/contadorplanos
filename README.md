@@ -7,6 +7,18 @@ Monta cotações por faixa etária e gera uma imagem de proposta por plano para 
 1. Dê dois cliques em **`iniciar.bat`**. Ele instala o que faltar, inclusive o Node.js, e pode levar alguns minutos na primeira vez. Se o Windows pedir permissão, clique em Sim. Depois, o cotador abre sozinho no navegador.
 2. Deixe a janela preta aberta enquanto usa o cotador. Para encerrar, feche essa janela.
 
+### Quando o cotador cai
+
+Se o sistema parar por um erro, ele liga de novo sozinho: espera 2 segundos na primeira queda e até 1 minuto quando as quedas se repetem. Quem estava usando precisa entrar de novo.
+
+Tudo o que aparece na janela preta fica também na pasta `logs`, um arquivo por dia, por 30 dias. Uma queda aparece como **ERRO GRAVE**, com o motivo. Os arquivos podem ter logins de usuários: não publique.
+
+### Ligar junto com o Windows (servidor)
+
+Para o cotador ligar sozinho quando o servidor reinicia, sem ninguém entrar no Windows, clique com o botão direito em **`iniciar-com-windows.bat`** e escolha **Executar como administrador**. O Windows pede a senha do usuário e cria a tarefa **Cotador de Planos**. Feche a janela preta, se estiver aberta, e reinicie o servidor. Desse jeito o cotador roda sem janela: para parar ou ligar, use o **Agendador de Tarefas** do Windows. Se a senha do Windows mudar, execute o arquivo de novo. Para desfazer, rode `iniciar-com-windows.bat remover` como administrador.
+
+A Evolution (`evolution.bat`), que envia o WhatsApp, é outro programa e não entra nessa tarefa.
+
 Se o Node.js não puder ser instalado automaticamente, baixe a versão LTS em https://nodejs.org e abra o `iniciar.bat` de novo.
 
 Nos planos de pessoa física por adesão, ao selecionar o plano na **Nova cotação** abre uma janela para escolher a **administradora** e a **entidade** do titular, e só depois aparecem os valores. Planos com o mesmo nome viram um cartão só, cada um com a sua tabela de preço: pode ser uma tabela por administradora ou, na mesma administradora, uma por entidade (como a Unimed BH da Qualicorp, com uma tabela para cada uma das 16 entidades). Na janela, escolher a entidade escolhe a tabela dela. A escolha fica salva com a cotação e define o preço, mas não aparece na mensagem, na imagem nem no link. Cada plano guarda a administradora e as entidades (uma por linha, `SIGLA – público`) em **Tabelas de Valores**.
@@ -284,4 +296,4 @@ npm install
 npm test
 ```
 
-As portas (`PORT`, padrão 3210, e `PORT_PUBLICA`, padrão 9090) e o modelo do Claude (`ANTHROPIC_MODEL`) ficam no `.env`. A porta pública é atendida por `server/publico.js` e só entrega as páginas das propostas.
+As portas (`PORT`, padrão 3210, e `PORT_PUBLICA`, padrão 9090) e o modelo do Claude (`ANTHROPIC_MODEL`) ficam no `.env`. O `server/index.js` só liga e vigia; o sistema começa em `server/cotador.js`. A porta pública é atendida por `server/publico.js` e só entrega as páginas das propostas.

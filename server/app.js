@@ -1,4 +1,4 @@
-// Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o index.js.
+// Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o cotador.js.
 import express from "express";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
