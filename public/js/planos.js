@@ -76,7 +76,7 @@ function entidadesEmLinha(p) {
 }
 const nomeDoCadastro = (p) => [p.administradora, entidadesEmLinha(p)].filter(Boolean).join(" · ");
 const grupoDoPlano = (p) => gruposDeAdesao(S.plans).find((g) => g.some((x) => x.id === p.id)) ?? [p];
-function escolhaDoCadastro(p) {
+function escolhaDoCadastro(p, prefixo = "cat") {
   const grupo = grupoDoPlano(p);
   if (grupo.length < 2) return "";
   const daAdm = grupo.filter((x) => nomeDaAdm(x) === nomeDaAdm(p));
@@ -86,8 +86,8 @@ function escolhaDoCadastro(p) {
   const nomes = daAdm.map(entidadesEmLinha);
   const texto = (x, i) => [nomes.filter((n) => n === nomes[i]).length > 1 ? lines(x.entidades).slice(0, 3).join(", ") || nomes[i] : nomes[i], x.taxa && `taxa de R$ ${brl(x.taxa)}`, x.ativo === false && "oculto"].filter(Boolean).join(" · ");
   return `<div class="row cat-escolha">
-    <div class="field"><label for="cat-adm">Administradora</label><select id="cat-adm"${adms.length < 2 ? " disabled" : ""}>${adms.map(([nome, x]) => opcao(nome === nomeDaAdm(p) ? p : x, nome)).join("")}</select></div>
-    <div class="field"><label for="cat-ent">Entidades</label><select id="cat-ent"${daAdm.length < 2 ? " disabled" : ""}>${daAdm.map((x, i) => opcao(x, texto(x, i))).join("")}</select></div>
+    <div class="field"><label for="${prefixo}-adm">Administradora</label><select id="${prefixo}-adm"${adms.length < 2 ? " disabled" : ""}>${adms.map(([nome, x]) => opcao(nome === nomeDaAdm(p) ? p : x, nome)).join("")}</select></div>
+    <div class="field"><label for="${prefixo}-ent">Entidades</label><select id="${prefixo}-ent"${daAdm.length < 2 ? " disabled" : ""}>${daAdm.map((x, i) => opcao(x, texto(x, i))).join("")}</select></div>
   </div>`;
 }
 
@@ -194,6 +194,8 @@ function openEditor(p) {
   openModal();
   ed.classList.add("editor-plano");
   ed.innerHTML = `<div class="modal-head"><h2 id="ed-title">${isNew ? "Novo plano" : "Editar " + esc(grupoDoPlano(p).length > 1 ? `${p.nome} · ${nomeDoCadastro(p)}` : p.nome)}</h2><button class="iconbtn" id="e-x" aria-label="Fechar">×</button></div>
+  ${isNew || grupoDoPlano(p).length < 2 ? "" : `<section class="ed-secao" id="ed-cadastro"><h3 class="ed-titulo">Tabela que você está editando<span class="ed-titulo-extra">cada uma tem os seus valores e regras</span></h3>${escolhaDoCadastro(p, "ed")}
+    <div id="ed-trocar" class="status" hidden>Há alterações não salvas nesta tabela. <div class="actions" style="margin-top:8px"><button type="button" class="btn danger" id="ed-trocar-sim">Trocar sem salvar</button><button type="button" class="btn" id="ed-trocar-nao">Continuar editando</button></div></div></section>`}
   <details class="upd"${isNew ? " open" : ""}>
     <summary class="label">Atualizar com nova tabela</summary>
     <div class="upd-corpo">
@@ -316,6 +318,23 @@ function openEditor(p) {
   // Escolher 12 ou 24 meses já liga o prazo de fidelidade.
   const mesesDeFidelidade = () => Number(ed.querySelector('input[name="e-fid-meses"]:checked')?.value) || 12;
   ed.querySelectorAll('input[name="e-fid-meses"]').forEach((r) => r.addEventListener("change", () => ($("#e-fid").checked = true)));
+  // Trocar a administradora ou as entidades abre a outra tabela do mesmo plano; com alteração não salva, pergunta antes.
+  const camposDoEditor = () => JSON.stringify([...ed.querySelectorAll('[id^="e-"], [name="e-fid-meses"]')].filter((c) => c.matches("input,select,textarea") && c.id !== "e-paste").map((c) => (c.matches('[type="checkbox"],[type="radio"]') ? c.checked : c.value)));
+  const aoAbrir = camposDoEditor();
+  const selAdm = $("#ed-adm"), selEnt = $("#ed-ent");
+  if (selAdm) {
+    const abrirCadastro = (id) => { planoVisto = id; renderCat(); closeModal(); openEditor(S.plans.find((x) => x.id === id)); };
+    const pedirTroca = (sel) => {
+      const id = sel.value;
+      if (id === p.id) return;
+      if (camposDoEditor() === aoAbrir) { abrirCadastro(id); return; }
+      $("#ed-trocar").hidden = false;
+      $("#ed-trocar-sim").onclick = () => abrirCadastro(id);
+      $("#ed-trocar-nao").onclick = () => { selAdm.value = selEnt.value = p.id; $("#ed-trocar").hidden = true; };
+    };
+    selAdm.onchange = () => pedirTroca(selAdm);
+    selEnt.onchange = () => pedirTroca(selEnt);
+  }
   $("#e-cancel").onclick = closeModal;
   $("#e-x").onclick = closeModal;
   wireUpdater();
