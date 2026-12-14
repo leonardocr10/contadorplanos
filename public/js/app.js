@@ -11,7 +11,7 @@ import { atualizarPlanosDoContrato, carregarContratos, conferirDiaDosContratos, 
 import { atualizarPlanosDaRegra, carregarFinanceiro, iniciarFinanceiro } from "./financeiro.js";
 import { abrirItem, aplicarPerfil, atualizarPresenca, avatarDoUsuario, carregarUsuarios, iniciarConfiguracoes, mostrarUsuarioLogado } from "./configuracoes.js";
 import { iniciarFiltroSelects } from "./filtro-select.js";
-import { iniciarBorrachas, iniciarOlhosDeSenha } from "./grade.js";
+import { confirmar, iniciarBorrachas, iniciarOlhosDeSenha } from "./grade.js";
 import { prepararAssistente } from "./assistente.js";
 import { montarManual } from "./manual.js";
 import { carregarMensalidades } from "./mensalidades.js";
@@ -207,11 +207,44 @@ $("#b-fazer").onclick = async () => {
 };
 
 /* ---------- backup automático ---------- */
+const tamanhoDe = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} GB` : `${(n / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`);
+const copias = (n) => `${n} ${n === 1 ? "cópia" : "cópias"}`;
+let copiasAMao = null;
+
+// Cópias feitas à mão, na pasta backups: quantas são, quanto ocupam e em quantos dias saem sozinhas.
+function desenharCopiasAMao(m) {
+  copiasAMao = m;
+  $("#b-amao").hidden = !m || (!m.quantas && !m.prazo);
+  if (!m) return;
+  $("#b-amao-texto").innerHTML = `<b>Cópias feitas à mão: ${m.quantas ? `${m.quantas}, com ${tamanhoDe(m.tamanho)}` : "nenhuma"}</b>${m.maisAntiga ? `, a mais antiga de ${esc(new Date(m.maisAntiga).toLocaleDateString("pt-BR"))}` : ""}. Ficam em ${esc(m.pasta)} e têm dados de clientes, inclusive dos que já foram excluídos do sistema.`;
+  $("#b-prazo").innerHTML = m.porPrazo.map((p) => `<option value="${p.dias}">${p.dias ? `Com mais de ${p.dias} dias` : "Nunca"}</option>`).join("");
+  $("#b-prazo").value = String(m.prazo);
+}
+$("#b-prazo-salvar").onclick = async () => {
+  const dias = Number($("#b-prazo").value), agora = copiasAMao?.porPrazo.find((p) => p.dias === dias);
+  if (dias && !(await confirmar({
+    titulo: `Apagar as cópias com mais de ${dias} dias?`,
+    texto: `${agora?.quantas ? `<b>${copias(agora.quantas)} (${tamanhoDe(agora.tamanho)})</b> ${agora.quantas === 1 ? "é apagada" : "são apagadas"} agora, e não dá para desfazer.` : "Nenhuma cópia passou deste prazo ainda."} Daqui em diante, cada cópia feita à mão sai sozinha depois de ${dias} dias. As cópias automáticas continuam.`,
+    botao: agora?.quantas ? `Apagar ${copias(agora.quantas)}` : "Aplicar", perigo: true,
+  }))) return;
+  const botao = $("#b-prazo-salvar");
+  botao.disabled = true;
+  try {
+    const r = await api("/api/backup/prazo", { metodo: "PUT", json: { dias } });
+    desenharCopiasAMao(r.aMao);
+    avisoCentral(r.apagadas ? `Prazo salvo. ${copias(r.apagadas)} ${r.apagadas === 1 ? "apagada" : "apagadas"}` : "Prazo salvo com sucesso");
+  } catch (e) {
+    toast(`Não deu para salvar: ${e.message}`, "erro");
+  }
+  botao.disabled = false;
+};
+
 async function verBackupAutomatico() {
   const caixa = $("#b-auto");
   try {
     const b = await api("/api/backup/automatico");
     caixa.hidden = !b;
+    desenharCopiasAMao(b?.aMao ?? null);
     if (!b) return;
     const mb = (n) => (n / 1024 / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
     const falhas = [

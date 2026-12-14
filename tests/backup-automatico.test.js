@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { criarApp } from "../server/app.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Banco, VERSAO_DO_BANCO } from "../server/db.js";
@@ -103,4 +104,39 @@ test("a segunda pasta recebe a mesma cópia; se ela sumir, avisa e o backup loca
   await b.extraPronta();
   assert.equal(b.situacao().erroExtra, "");
   assert.ok(readFileSync(join(pastaExtra, nome)).equals(readFileSync(join(pasta, nome))));
+});
+
+test("cópias feitas à mão: só saem com prazo escolhido, pela idade, e só as do cotador", async (t) => {
+  const { raiz, pasta, banco, caminhoBanco, relogio } = preparar(t);
+  const pastaAMao = join(raiz, "backups");
+  mkdirSync(join(pastaAMao, "uploads-2026-11-01_1000"), { recursive: true });
+  writeFileSync(join(pastaAMao, "uploads-2026-11-01_1000", "a.png"), PNG);
+  for (const n of ["cotador-2026-11-01_1000.db", "cotador-antes-de-restaurar-x.db", "outro.db", "anotacoes.txt"]) writeFileSync(join(pastaAMao, n), "x");
+  // As datas de criação não dá para forjar: quem anda é o relógio.
+  const dia = 86_400_000, depois = (n) => { relogio.agora = new Date(Date.now() + n * dia); };
+  const backup = criarBackupAutomatico({ caminhoBanco, pasta, pastaAMao, lerPrazo: () => banco.lerPrazoDosBackups(), relogio: () => relogio.agora });
+  const app = criarApp({ banco, backup, pastaPublica: raiz, pastaUploads: join(raiz, "uploads"), pastaBackups: pastaAMao, env: {} });
+  const servidor = await new Promise((r) => { const s = app.listen(0, "127.0.0.1", () => r(s)); });
+  t.after(() => new Promise((r) => { servidor.closeAllConnections(); servidor.close(r); }));
+  const prazo = async (dias) => {
+    const r = await fetch(`http://127.0.0.1:${servidor.address().port}/api/backup/prazo`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dias }) });
+    return { status: r.status, corpo: await r.json() };
+  };
+  depois(400);
+  assert.equal(backup.limparAMao(), 0);
+  for (const ruim of [1, "30", -7, null]) assert.equal((await prazo(ruim)).status, 400);
+  // Sem nenhuma cópia automática, nada é apagado.
+  assert.equal((await prazo(30)).corpo.apagadas, 0);
+  assert.equal(readdirSync(pastaAMao).length, 5);
+  depois(10);
+  backup.fazer("diario");
+  const { aMao } = backup.situacao();
+  assert.deepEqual([aMao.quantas, aMao.prazo, aMao.porPrazo.find((p) => p.dias === 7).quantas, aMao.porPrazo.find((p) => p.dias === 30).quantas], [3, 30, 3, 0]);
+  assert.equal((await prazo(30)).corpo.apagadas, 0);
+  // A volta diária aplica o prazo.
+  depois(31);
+  relogio.agora.setHours(12);
+  assert.ok(backup.doDia());
+  assert.deepEqual(readdirSync(pastaAMao).sort(), ["anotacoes.txt", "outro.db"]);
+  assert.deepEqual(banco.lerConfig(), { nome: "", fone: "", empresa: "" });
 });

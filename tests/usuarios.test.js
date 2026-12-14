@@ -294,6 +294,12 @@ test("cada usuário só vê e altera as próprias cotações, inclusive o admini
   assert.equal((await pedir(dois, `/api/cotacoes/${c.id}`, "PATCH", { status: "Vendida" })).status, 404);
   assert.equal((await pedir(dois, `/api/cotacoes/${c.id}`, "DELETE")).status, 404);
   assert.equal((await lista(um))[0].mensagem, "Olá");
+  // A lista do Histórico vem leve; a cotação completa sai só para o dono.
+  const [leve] = await (await pedir(um, "/api/cotacoes?resumo=1")).json(), inteira = await (await pedir(um, `/api/cotacoes/${c.id}`)).json();
+  assert.deepEqual([leve.id, "mensagem" in leve, "over" in leve], [c.id, false, false]);
+  assert.deepEqual({ ...leve, mensagem: inteira.mensagem, over: inteira.over }, inteira);
+  assert.equal((await pedir(dois, `/api/cotacoes/${c.id}`)).status, 404);
+  assert.equal((await pedir(um, "/api/cotacoes/nao-existe")).status, 404);
   assert.equal((await pedir(um, `/api/cotacoes/${c.id}`, "PATCH", { status: "Vendida" })).status, 200);
   for (const [metodo, corpo] of [["PUT", cotacao({ mensagem: "invadiu" })], ["PATCH", { status: "Negativa" }], ["DELETE"]]) {
     assert.equal((await pedir(admin, `/api/cotacoes/${c.id}`, metodo, corpo)).status, 404, metodo);

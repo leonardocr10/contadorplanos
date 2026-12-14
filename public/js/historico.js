@@ -22,7 +22,7 @@ const fmtDiaHist = (iso) => {
 export async function carregarHistorico() {
   if (!pode("historico")) return;
   try {
-    S.hist = await api("/api/cotacoes");
+    S.hist = await api("/api/cotacoes?resumo=1");
     S.histLoaded = true;
     S.histErr = null;
   } catch (e) {
@@ -33,6 +33,9 @@ export async function carregarHistorico() {
   // Sem nenhuma cotação, renderHist para antes de redesenhar a janela: ela fecha aqui.
   desenharCotacoes();
 }
+
+// A lista vem sem a mensagem e sem os valores digitados: eles são buscados na cotação que a pessoa abre.
+const cotacaoCompleta = (h) => (h.mensagem !== undefined ? h : api(`/api/cotacoes/${encodeURIComponent(h.id)}`));
 
 // Com id, atualiza a cotação em andamento; se ela foi excluída nesse meio-tempo, cria de novo.
 export async function saveQuote(dados, id = null) {
@@ -71,7 +74,7 @@ function quoteRow(h, withDelete) {
     <div class="hq-plans">${resumoPlanos(h)}</div>
     <div class="actions">${pode("cotacao") ? `<button class="btn" data-reopen="1">Reabrir cotação</button>` : ""}${withDelete && pode("historico", "editar") ? `<button class="btn danger" data-del="1">Excluir</button>` : ""}</div>
     <div class="status" data-confirm hidden>Excluir esta cotação do histórico? <span class="actions" style="margin-top:8px"><button class="btn danger" data-del2="1">Sim, excluir</button><button class="btn" data-delno="1">Manter</button></span></div>
-    <details><summary>Ver mensagem enviada</summary><div class="bubble" style="margin-top:8px;max-width:100%">${waHtml(h.mensagem || "")}</div></details>
+    <details data-mensagem><summary>Ver mensagem enviada</summary><div class="bubble" style="margin-top:8px;max-width:100%">Carregando…</div></details>
   </div>`;
 }
 
@@ -81,6 +84,17 @@ function wireRows(box) {
     if (!h) return;
     const reabrir = row.querySelector("[data-reopen]");
     if (reabrir) reabrir.onclick = () => reopen(h);
+    const msg = row.querySelector("[data-mensagem]");
+    msg.ontoggle = async () => {
+      if (!msg.open || msg.dataset.pronta) return;
+      const bolha = msg.querySelector(".bubble");
+      try {
+        bolha.innerHTML = waHtml((await cotacaoCompleta(h)).mensagem || "");
+        msg.dataset.pronta = "1";
+      } catch (e) {
+        bolha.textContent = `Não deu para carregar a mensagem: ${e.message}`;
+      }
+    };
     const st = row.querySelector(".hq-st");
     st.onchange = async () => {
       const nova = st.value;
@@ -230,7 +244,14 @@ function iniciarVenda() {
   });
 }
 
-function reopen(h) {
+async function reopen(resumo) {
+  let h;
+  try {
+    h = await cotacaoCompleta(resumo);
+  } catch (e) {
+    toast(`Não deu para reabrir a cotação: ${e.message}`, "erro");
+    return;
+  }
   if ($("#hist-cotacoes").open) $("#hist-cotacoes").close();
   S.tipo = h.tipo === "CNPJ" ? "CNPJ" : "PF";
   for (const x of $("#tipo").children) x.setAttribute("aria-pressed", x.dataset.t === S.tipo);

@@ -15,6 +15,11 @@ const FOLGA = 100 * 1024 * 1024;
 // Só arquivos com estes nomes são apagados: as cópias feitas à mão nunca entram na limpeza.
 const NOME = /^cotador-(diario|antes-de-atualizar)-(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})\.db$/;
 
+// Cópias feitas à mão, na pasta backups: as do backup.bat (banco e imagens), as de antes de restaurar e as de manutenção.
+const A_MAO = /^(cotador-.*\.db|uploads-\d{4}-\d{2}-\d{2}_\d{4})$/;
+// Prazos que o administrador pode escolher para elas, em dias. 0 = nunca apagar.
+export const PRAZOS_DAS_COPIAS = [0, 7, 15, 30, 60, 90, 180];
+
 const p2 = (n) => String(n).padStart(2, "0");
 const diaDe = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const nomeDe = (tipo, d) => `cotador-${tipo}-${diaDe(d)}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.db`;
@@ -41,13 +46,23 @@ export function copiasVencidas(copias) {
   return copias.filter((c) => !ficam.has(c));
 }
 
+export function listarCopiasAMao(pasta) {
+  if (!existsSync(pasta)) return [];
+  return readdirSync(pasta, { withFileTypes: true }).filter((d) => A_MAO.test(d.name) && (d.name.endsWith(".db") ? d.isFile() : d.isDirectory())).map((d) => {
+    const caminho = join(pasta, d.name), s = statSync(caminho);
+    const tamanho = d.isFile() ? s.size : readdirSync(caminho, { withFileTypes: true }).reduce((n, f) => n + (f.isFile() ? statSync(join(caminho, f.name)).size : 0), 0);
+    // A cópia de um arquivo guarda a data de alteração do original: vale a mais nova entre ela e a de criação.
+    return { nome: d.name, caminho, tamanho, quando: Math.max(s.mtimeMs, s.birthtimeMs) };
+  });
+}
+
 function limpar(pasta) {
   for (const c of copiasVencidas(listarCopias(pasta))) rmSync(join(pasta, c.nome), { force: true });
 }
 
 // pastaExtra (BACKUP_PASTA_EXTRA no .env): outra pasta que recebe as mesmas cópias, como um HD externo, uma pasta
 // de rede ou a pasta sincronizada de um serviço de nuvem, para não perder tudo se este computador estragar.
-export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pastaExtra = "", relogio = () => new Date() }) {
+export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pastaExtra = "", pastaAMao = "", lerPrazo = () => 0, relogio = () => new Date() }) {
   let erro = "", erroExtra = "", timer = null, copiandoExtra = null;
 
   // O nome definitivo só aparece depois de conferida: uma cópia pela metade nunca parece boa.
@@ -111,12 +126,32 @@ export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pasta
     }
   }
 
+  const passaramDe = (dias) => (dias > 0 ? listarCopiasAMao(pastaAMao).filter((c) => relogio().getTime() - c.quando > dias * DIA) : []);
+
+  // Apaga de vez as cópias à mão que passaram do prazo. Sem nenhuma cópia automática guardada, não apaga nada.
+  function limparAMao() {
+    if (!pastaAMao || !listarCopias(pasta).length) return 0;
+    let n = 0;
+    for (const c of passaramDe(lerPrazo())) {
+      try {
+        rmSync(c.caminho, { recursive: true, force: true });
+        n++;
+      } catch (e) {
+        console.error(`Backup: não consegui apagar ${c.nome}.`, e.message);
+      }
+    }
+    if (n) console.log(`Backup: ${n} cópia(s) antiga(s) apagada(s), com mais de ${lerPrazo()} dias.`);
+    return n;
+  }
+
   function doDia() {
     const agora = relogio();
     if (agora.getHours() < HORA_DO_BACKUP) return null;
     if (listarCopias(pasta).some((c) => c.tipo === "diario" && c.dia === diaDe(agora))) return null;
     try {
-      return fazer("diario");
+      const nome = fazer("diario");
+      limparAMao();
+      return nome;
     } catch {
       return null; // tenta de novo na próxima volta
     }
@@ -125,6 +160,7 @@ export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pasta
   return {
     fazer,
     doDia,
+    limparAMao,
     extraPronta: () => copiandoExtra ?? Promise.resolve(),
     // Ao abrir, antes de tocar no banco: se a versão nova vai mudar a estrutura dele, guarda uma cópia de como estava.
     // Vale também para quem atualizou por fora da tela (git pull). Sem conseguir copiar, o cotador abre e avisa.
@@ -146,8 +182,16 @@ export function criarBackupAutomatico({ caminhoBanco, pastaImagens, pasta, pasta
     },
     situacao() {
       const copias = listarCopias(pasta), ultima = copias[0];
+      const aMao = pastaAMao ? listarCopiasAMao(pastaAMao) : [];
+      const soma = (l) => ({ quantas: l.length, tamanho: l.reduce((n, c) => n + c.tamanho, 0) });
       return {
         pasta, quantas: copias.length, erro, pastaExtra, erroExtra,
+        aMao: {
+          pasta: pastaAMao, ...soma(aMao), prazo: lerPrazo(),
+          maisAntiga: aMao.length ? new Date(Math.min(...aMao.map((c) => c.quando))).toISOString() : null,
+          // Quanto sai agora com cada prazo, para a tela mostrar antes de confirmar.
+          porPrazo: PRAZOS_DAS_COPIAS.map((dias) => ({ dias, ...soma(passaramDe(dias)) })),
+        },
         ultima: ultima ? { quando: ultima.quando.toISOString(), tamanho: statSync(join(pasta, ultima.nome)).size } : null,
       };
     },

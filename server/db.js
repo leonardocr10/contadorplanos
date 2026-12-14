@@ -851,7 +851,9 @@ function linhaParaPlano(l) {
 function linhaParaCotacao(l) {
   return {
     id: l.id, fone: l.fone, cliente: l.cliente, criadoEm: l.criado_em, usuarioId: l.usuario_id, tipo: l.tipo, uf: l.uf, municipio: l.municipio, idades: l.idades,
-    vidas: JSON.parse(l.vidas), over: JSON.parse(l.overrides), planos: JSON.parse(l.planos), mensagem: l.mensagem, status: l.status,
+    vidas: JSON.parse(l.vidas), planos: JSON.parse(l.planos), status: l.status,
+    // Na lista do Histórico (resumo), a mensagem e os valores digitados ficam de fora.
+    ...(l.mensagem === undefined ? {} : { over: JSON.parse(l.overrides), mensagem: l.mensagem }),
     emContratos: !!l.em_contratos, contratoDaVenda: !!l.da_venda,
   };
 }
@@ -1359,19 +1361,22 @@ export class Banco {
   }
 
   /* ---------- cotações ---------- */
-  // Sem usuarioId, lista as cotações de todos.
-  listarCotacoes({ fone = "", q = "", status = "", usuarioId } = {}) {
+  // Sem usuarioId, lista as cotações de todos. Com resumo, vem sem a mensagem e sem os valores digitados, que são
+  // quase todo o peso da lista: a tela busca esses dois só na cotação que for aberta.
+  listarCotacoes({ fone = "", q = "", status = "", usuarioId, resumo = false, limite = 0 } = {}) {
     const where = [], args = [];
     if (usuarioId !== undefined) { where.push("c.usuario_id = ?"); args.push(usuarioId); }
     if (fone) { where.push("c.fone = ?"); args.push(fone); }
     if (status) { where.push("c.status = ?"); args.push(status); }
-    const sql = `SELECT c.*, ${EM_CONTRATOS} AS em_contratos, ${DA_VENDA} AS da_venda FROM cotacoes c ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY c.criado_em DESC, c.id DESC`;
+    const colunas = resumo ? "c.id, c.fone, c.cliente, c.criado_em, c.usuario_id, c.tipo, c.uf, c.municipio, c.idades, c.vidas, c.planos, c.status" : "c.*";
+    const sql = `SELECT ${colunas}, ${EM_CONTRATOS} AS em_contratos, ${DA_VENDA} AS da_venda FROM cotacoes c ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY c.criado_em DESC, c.id DESC${limite > 0 ? ` LIMIT ${Number(limite)}` : ""}`;
     let lista = this.db.prepare(sql).all(...args).map(linhaParaCotacao);
-    const busca = q.trim().toLowerCase();
+    const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const busca = semAcento(q.trim());
     if (busca) {
       const digitos = busca.replace(/\D/g, "");
       // LOWER do SQLite não trata acentos, então a busca por nome fica no JS.
-      lista = lista.filter((c) => (digitos.length >= 3 && c.fone.includes(digitos)) || c.cliente.toLowerCase().includes(busca));
+      lista = lista.filter((c) => (digitos.length >= 3 && c.fone.includes(digitos)) || semAcento(c.cliente).includes(busca));
     }
     return lista;
   }
@@ -1384,7 +1389,7 @@ export class Banco {
   // Devolve a última cotação do número em vez de duplicar se nada mudou. Além da mensagem, compara vidas
   // e valores: a legenda padrão não cita valores, então cotações diferentes podem ter a mesma legenda.
   salvarCotacao(c) {
-    const ultima = this.listarCotacoes({ fone: c.fone, usuarioId: c.usuarioId ?? "" })[0];
+    const ultima = this.listarCotacoes({ fone: c.fone, usuarioId: c.usuarioId ?? "", limite: 1 })[0];
     if (
       ultima && ultima.fone === c.fone && ultima.mensagem === c.mensagem && ultima.tipo === c.tipo && ultima.municipio === (c.municipio ?? "") &&
       JSON.stringify(ultima.vidas) === JSON.stringify(c.vidas) && JSON.stringify(ultima.planos) === JSON.stringify(c.planos)
@@ -1933,8 +1938,17 @@ export class Banco {
   /* ---------- configuração ---------- */
   lerConfig() {
     const cfg = { nome: "", fone: "", empresa: "" };
-    for (const { chave, valor } of this.db.prepare("SELECT chave, valor FROM config").all()) cfg[chave] = valor;
+    for (const { chave, valor } of this.db.prepare("SELECT chave, valor FROM config").all()) if (chave in cfg) cfg[chave] = valor;
     return cfg;
+  }
+
+  // Dias até apagar sozinho as cópias de backup feitas à mão (0 = nunca).
+  lerPrazoDosBackups() {
+    return Number(this.db.prepare("SELECT valor FROM config WHERE chave = 'prazoDosBackups'").get()?.valor) || 0;
+  }
+
+  gravarPrazoDosBackups(dias) {
+    this.db.prepare("INSERT INTO config (chave, valor) VALUES ('prazoDosBackups', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(String(dias));
   }
 
   gravarConfig(cfg) {

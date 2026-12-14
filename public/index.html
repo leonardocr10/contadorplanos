@@ -742,6 +742,13 @@
       </div>
       <p class="status b-andamento" id="b-andamento" role="status" hidden><span class="ctr-girando" aria-hidden="true"></span><span id="b-andamento-texto"></span></p>
       <p class="status" id="b-auto" role="status" hidden></p>
+      <div class="status" id="b-amao" hidden>
+        <p id="b-amao-texto" style="margin:0 0 10px"></p>
+        <div class="actions" style="align-items:flex-end">
+          <div class="field" style="margin:0"><label for="b-prazo">Apagar sozinho estas cópias</label><select id="b-prazo"></select></div>
+          <button class="btn" type="button" id="b-prazo-salvar">Aplicar</button>
+        </div>
+      </div>
       <div id="b-confirm" class="status" hidden>Trocar todos os dados atuais pelos de <b id="b-nome"></b>? Uma cópia dos dados atuais fica na pasta backups. <div class="actions" style="margin-top:8px"><button class="btn danger" id="b-sim">Sim, restaurar</button><button class="btn" id="b-nao">Cancelar</button></div></div>
     </div>
     <div class="panel cfg-painel" data-cfg="atualizar" hidden>

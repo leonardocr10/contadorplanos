@@ -7,6 +7,7 @@ import { gzipSync } from "node:zlib";
 import { completarCarencias, lerArea, normFone, planPrices } from "../public/js/calculo.js";
 import { ErroBackup, STATUS, tipoImagem } from "./db.js";
 import { ErroBackupDaAtualizacao } from "./sistema.js";
+import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { ErroLeitura, MODELO_PADRAO, lerTabela } from "./claude.js";
 import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js";
@@ -431,15 +432,23 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   /* ---------- cotações ---------- */
   app.get("/api/cotacoes", exige("historico", "ver"), (req, res) => {
-    const { fone, q, status } = req.query;
+    const { fone, q, status, resumo } = req.query;
     // Com login, o filtro do dono vai para o banco: cada login só lê as próprias cotações.
     const lista = banco.listarCotacoes({
       usuarioId: req.usuario ? req.usuario.id : undefined,
       fone: typeof fone === "string" ? normFone(fone) : "",
       q: typeof q === "string" ? q : "",
       status: typeof status === "string" ? status : "",
+      resumo: resumo === "1",
     });
     res.json(lista.filter((c) => minhaCotacao(req, c.usuarioId)));
+  });
+
+  // Uma cotação completa, com a mensagem enviada e os valores digitados.
+  app.get("/api/cotacoes/:id", exige("historico", "ver"), (req, res) => {
+    const c = cotacaoVisivel(req);
+    if (!c) return res.status(404).json(NAO_ACHOU_COTACAO);
+    res.json(c);
   });
 
   app.post("/api/cotacoes", exige("cotacao", "editar"), (req, res) => {
@@ -1176,6 +1185,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   app.get("/api/backup/automatico", soAdmin, (_req, res) => res.json(backup ? backup.situacao() : null));
+
+  // Prazo das cópias feitas à mão: grava e já apaga o que passou dele (a tela pede confirmação antes).
+  app.put("/api/backup/prazo", soAdmin, (req, res) => {
+    if (!backup) throw new ErroEntrada("O backup automático não está ligado.");
+    const dias = req.body?.dias;
+    if (!PRAZOS_DAS_COPIAS.includes(dias)) throw new ErroEntrada("Prazo inválido.");
+    banco.gravarPrazoDosBackups(dias);
+    const apagadas = backup.limparAMao();
+    res.json({ apagadas, ...backup.situacao() });
+  });
 
   app.get("/api/backup", soAdmin, (_req, res) => {
     res.setHeader("Content-Type", "application/octet-stream");

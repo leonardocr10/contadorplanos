@@ -39,6 +39,8 @@ const backup = criarBackupAutomatico({
   // Com os dados em outra pasta (como numa cópia de teste), os backups automáticos ficam junto deles.
   pasta: join(process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups, "automaticos"),
   pastaExtra: (process.env.BACKUP_PASTA_EXTRA || "").trim(),
+  pastaAMao: process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups,
+  lerPrazo: () => banco.lerPrazoDosBackups(),
 });
 backup.antesDeMigrar();
 const banco = new Banco(join(pastaDados, "cotador.db"), join(raiz, "dados", "planos.json"));
@@ -63,7 +65,7 @@ const opcoesCotador = {
   resgate,
   pastaPublica,
   pastaUploads,
-  pastaBackups,
+  pastaBackups: process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups,
   exigirLogin: true,
   linkPublico: () => estadoLinks,
 };
