@@ -287,3 +287,31 @@ test("régua: envia uma vez por etapa e canal, só no horário, e registra", asy
   agora = new Date("2026-11-13T13:00:00Z");
   assert.equal((await regua.rodada()).enviados, 0);
 });
+
+test("régua: lembrete sem confirmação não se repete; falha certa tenta de novo", async (t) => {
+  const relogio = { hoje: "2026-11-05" };
+  let resposta = { ok: false, erro: "fora do ar" }, saiu = 0, erroEmail = null, emails = 0;
+  const evolution = { estado: async () => ({ estado: "open", numero: "" }), enviarTexto: async () => { saiu++; if (resposta instanceof Error) throw resposta; return resposta; } };
+  const enviarEmail = async () => { emails++; if (erroEmail) throw erroEmail; };
+  const { banco, api } = await subir(t, relogio, { resgate: { evolution, coletar() {}, configurado: true }, enviarEmail });
+  const carla = banco.criarUsuario({ login: "carla", senhaHash: "x", fone: "34999990001", email: "carla@exemplo.com" });
+  await api(`/api/mensalidades/corretores/${carla.id}/assinatura`, "PUT", { valor: 89.9, dia: 10, inicio: "2026-11" });
+  await api("/api/mensalidades/regua", "PUT", { antes: 5, noDia: true, depois: 3, whatsapp: true, email: true });
+  const regua = criarRegua({ banco, evolution, enviarEmail, relogio: () => new Date("2026-11-05T13:00:00Z"), hoje: () => relogio.hoje, pausa: 0 });
+  const original = console.error;
+  console.error = () => {};
+  try {
+    erroEmail = new Error("recusado");
+    await regua.rodada();
+    await regua.rodada();
+    assert.deepEqual([saiu, emails], [2, 2]);
+    resposta = { ok: false, incerto: true, erro: "sem resposta" };
+    erroEmail = Object.assign(new Error("caiu"), { incerto: true });
+    for (let i = 0; i < 4; i++) await regua.rodada();
+    assert.deepEqual([saiu, emails], [3, 3]);
+  } finally {
+    console.error = original;
+  }
+  const avisos = (await api("/api/mensalidades")).corpo.corretores.find((c) => c.login === "carla").alteracoes.filter((a) => /^Não deu para confirmar/.test(a.descricao));
+  assert.equal(avisos.length, 2);
+});

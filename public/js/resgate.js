@@ -9,6 +9,7 @@ import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, de
 const SITUACOES = [
   { chave: "pendente", rotulo: "Na fila", classe: "st-neg" },
   { chave: "enviado", rotulo: "Enviada", classe: "st-ok" },
+  { chave: "incerto", rotulo: "Conferir envio", classe: "st-neg" },
   { chave: "erro", rotulo: "Não enviada", classe: "st-off" },
   { chave: "cancelado", rotulo: "Cancelada", classe: "st-env" },
 ];
@@ -166,22 +167,25 @@ const minutos = (n) => `${n} ${n === 1 ? "minuto" : "minutos"}`;
 const intervaloTexto = ({ intervaloMin: a, intervaloMax: b }) => (a === b ? minutos(a) : `${a} a ${minutos(b)}`);
 
 /* ---------- grade ---------- */
+const dataDoEnvio = (r) => (["enviado", "incerto"].includes(r.status) && r.enviadoEm) || "";
 const COLUNAS = [
   { campo: "cliente", rotulo: "Cliente", valor: (r) => normalizar(r.cliente || "") },
   { campo: "fone", rotulo: "Telefone", valor: (r) => r.fone },
   { campo: "plano", rotulo: "Plano cotado", valor: (r) => normalizar(r.plano || "") },
   { campo: "cotacao", rotulo: "Última cotação", valor: (r) => r.cotacaoEm },
   { campo: "situacao", rotulo: "Situação", valor: (r) => SITUACOES.findIndex((s) => s.chave === r.status) },
-  { campo: "envio", rotulo: "Data do envio", valor: (r) => (r.status === "enviado" && r.enviadoEm) || "" },
+  { campo: "envio", rotulo: "Data do envio", valor: (r) => dataDoEnvio(r) },
 ];
 
 function linha(r) {
   const s = situacao(r.status), aberto = abertos.has(r.id), editar = pode("resgate", "editar");
-  const dica = r.status === "enviado" ? `Enviada em ${diaHora(r.enviadoEm)}` : r.status === "erro" ? r.erro : r.status === "pendente" ? (r.erro ? `Vai tentar de novo. Última falha: ${r.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
+  const dica = r.status === "enviado" ? `Enviada em ${diaHora(r.enviadoEm)}` : ["erro", "incerto"].includes(r.status) ? r.erro : r.status === "pendente" ? (r.erro ? `Vai tentar de novo. Última falha: ${r.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
   const acoes = [
-    r.mensagem ? botaoIcone("ver", aberto ? "Fechar a mensagem" : "Ver a mensagem enviada", { atributos: `data-ver aria-expanded="${aberto}"` }) : "",
+    r.mensagem ? botaoIcone("ver", aberto ? "Fechar a mensagem" : r.status === "incerto" ? "Ver a mensagem" : "Ver a mensagem enviada", { atributos: `data-ver aria-expanded="${aberto}"` }) : "",
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(r.fone, "", navigator.userAgent) }),
     editar && r.status === "pendente" ? botaoIcone("excluir", "Não enviar para este cliente", { atributos: "data-cancelar" }) : "",
+    editar && r.status === "incerto" ? botaoIcone("contato", "Chegou: marcar como enviada", { atributos: "data-confirmar-envio" }) : "",
+    editar && r.status === "incerto" ? botaoIcone("desfazer", "Não chegou: colocar na fila de novo", { atributos: "data-reenviar-incerto" }) : "",
     editar && ["erro", "cancelado"].includes(r.status) ? botaoIcone("desfazer", "Colocar na fila de novo", { atributos: "data-reenviar" }) : "",
   ].join("");
   return `<tr class="grade-linha" data-id="${esc(r.id)}">
@@ -190,7 +194,7 @@ function linha(r) {
       <td><div class="grade-plano grade-plano-uma" title="${esc(r.plano)}">${esc(r.plano || "—")}</div></td>
       <td class="grade-data">${esc(dia(r.cotacaoEm))}</td>
       <td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
-      <td class="grade-data">${r.status === "enviado" && r.enviadoEm ? esc(diaHora(r.enviadoEm)) : "—"}</td>
+      <td class="grade-data">${dataDoEnvio(r) ? esc(diaHora(dataDoEnvio(r))) : "—"}</td>
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`res-${r.id}`, `Mensagem para ${r.cliente || "o cliente"}`, aberto ? `<div class="bubble res-previa">${waHtml(r.mensagem)}</div>` : "")}</td>
     </tr>`;
 }
@@ -247,7 +251,8 @@ export function renderResgate() {
     if (abertos.has(id)) abertos.delete(id); else abertos.add(id);
     renderResgate();
   }));
-  const acao = (nome, aviso) => (b) => (b.onclick = async () => {
+  const acao = (nome, aviso, pergunta) => (b) => (b.onclick = async () => {
+    if (pergunta && !(await confirmar(pergunta))) return;
     try {
       const novo = await api(`/api/resgate/${encodeURIComponent(doItem(b).id)}`, { metodo: "PATCH", json: { acao: nome } });
       Object.assign(doItem(b), novo);
@@ -258,6 +263,10 @@ export function renderResgate() {
     }
   });
   box.querySelectorAll("[data-cancelar]").forEach(acao("cancelar", "Este cliente não vai receber a mensagem"));
+  box.querySelectorAll("[data-confirmar-envio]").forEach(acao("confirmar", "Mensagem marcada como enviada"));
+  box.querySelectorAll("[data-reenviar-incerto]").forEach(acao("reenviar", "Cliente de volta na fila", {
+    titulo: "Enviar de novo?", texto: "Confira antes na conversa do WhatsApp: se a primeira mensagem chegou, o cliente vai receber a mesma mensagem outra vez.", botao: "Colocar na fila",
+  }));
   box.querySelectorAll("[data-reenviar]").forEach(acao("reenviar", "Cliente de volta na fila"));
 }
 

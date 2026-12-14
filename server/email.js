@@ -16,6 +16,14 @@ export function criarEnviadorDeEmail(env) {
       connectionTimeout: 15_000,
       socketTimeout: 30_000,
     });
-    await transporte.sendMail({ from: remetente, to: para, subject: assunto, text: texto });
+    // Conexão, certificado e senha são conferidos antes: uma falha aqui é certeza de que nada saiu.
+    await transporte.verify();
+    try {
+      await transporte.sendMail({ from: remetente, to: para, subject: assunto, text: texto });
+    } catch (e) {
+      // A ligação caiu ou demorou sem o servidor responder: o e-mail pode ter saído.
+      if (!e.responseCode && ["ETIMEDOUT", "ESOCKET", "ECONNECTION"].includes(e.code)) e.incerto = true;
+      throw e;
+    }
   };
 }

@@ -490,7 +490,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return resgate.evolution;
   };
   // Cancelar tira da fila; tentar de novo devolve à fila o que foi cancelado ou deu erro.
-  const ACOES_DO_RESGATE = { cancelar: ["pendente"], reenviar: ["erro", "cancelado"] };
+  const ACOES_DO_RESGATE = { cancelar: ["pendente"], reenviar: ["erro", "cancelado", "incerto"], confirmar: ["incerto"] };
+  const RECUSA_DO_RESGATE = { cancelar: "Esta mensagem já não está na fila.", reenviar: "Só dá para tentar de novo uma mensagem cancelada, com erro ou a conferir.", confirmar: "Só dá para confirmar uma mensagem a conferir." };
   const resgateParaTela = ({ usuarioId, ...r }) => r;
 
   app.get("/api/resgate", exige("resgate", "ver"), (req, res) => {
@@ -532,8 +533,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (!r || r.usuarioId !== precisaDeLogin(req)) return res.status(404).json({ erro: "Cliente não encontrado no resgate." });
     const acao = req.body?.acao;
     if (!ACOES_DO_RESGATE[acao]) throw new ErroEntrada("Ação inválida.");
-    if (!ACOES_DO_RESGATE[acao].includes(r.status)) throw new ErroEntrada(acao === "cancelar" ? "Esta mensagem já não está na fila." : "Só dá para tentar de novo uma mensagem cancelada ou com erro.");
-    res.json(resgateParaTela(banco.marcarResgate(r.id, acao === "cancelar" ? { status: "cancelado" } : { status: "pendente", tentativas: 0 })));
+    if (!ACOES_DO_RESGATE[acao].includes(r.status)) throw new ErroEntrada(RECUSA_DO_RESGATE[acao]);
+    const novo = { cancelar: { status: "cancelado" }, reenviar: { status: "pendente", tentativas: 0 }, confirmar: { status: "enviado", enviadoEm: r.enviadoEm } }[acao];
+    res.json(resgateParaTela(banco.marcarResgate(r.id, novo)));
   });
 
   app.get("/api/resgate/whatsapp", exige("resgate", "ver"), async (req, res) => {

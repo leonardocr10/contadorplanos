@@ -58,6 +58,12 @@ export const numeroComPais = (fone) => (fone.length <= 11 ? "55" + fone : fone);
 
 export class ErroWhatsApp extends Error {}
 
+// Envio incerto: o pedido saiu, mas a resposta não chegou (ou veio de erro interno do serviço). O cliente pode já ter
+// recebido, então o sistema não manda de novo sozinho.
+export const ENVIO_INCERTO = "Não deu para confirmar se a mensagem chegou. Confira na conversa do WhatsApp.";
+// Nestes erros a ligação com o serviço nem abriu: com certeza nada foi enviado.
+const NAO_CONECTOU = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
 // Conversa com a Evolution API. Sem EVOLUTION_URL ou EVOLUTION_API_KEY, devolve null e nada é enviado.
 export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promise((ok) => setTimeout(ok, ms))) {
   const url = (env.EVOLUTION_URL || "").trim().replace(/\/+$/, "");
@@ -72,8 +78,10 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
         body: corpo ? JSON.stringify(corpo) : undefined,
         signal: AbortSignal.timeout(20_000),
       });
-    } catch {
-      throw new ErroWhatsApp("Não consegui falar com o serviço de WhatsApp (Evolution API). Confira se ele está ligado.");
+    } catch (e) {
+      const erro = new ErroWhatsApp("Não consegui falar com o serviço de WhatsApp (Evolution API). Confira se ele está ligado.");
+      erro.naoConectou = NAO_CONECTOU.has(e?.cause?.code ?? e?.code);
+      throw erro;
     }
     return { ok: r.ok, status: r.status, dados: await r.json().catch(() => null) };
   };
@@ -162,16 +170,24 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
       if ([r, r2, apagar].some(ligacaoCaiu)) return { travada: true };
       throw falha(r);
     },
+    // Devolve { ok }, ou a falha: semWhatsApp (não adianta tentar), incerto (pode ter chegado) ou nenhum dos dois (não saiu).
     async enviarTexto(instancia, numero, texto) {
-      const r = await pedir("POST", `/message/sendText/${instancia}`, { number: numero, text: texto });
+      let r;
+      try {
+        r = await pedir("POST", `/message/sendText/${instancia}`, { number: numero, text: texto });
+      } catch (e) {
+        return e.naoConectou ? { ok: false, semWhatsApp: false, erro: e.message } : { ok: false, semWhatsApp: false, incerto: true, erro: ENVIO_INCERTO };
+      }
       if (r.ok) return { ok: true };
       // Ligação caída: o reinício mostra o estado real (desligado do celular, a fila para até conectar de novo).
       if (ligacaoCaiu(r)) {
-        await reiniciar(instancia);
+        await reiniciar(instancia).catch(() => {});
         return { ok: false, semWhatsApp: false, erro: "A ligação com o WhatsApp caiu. Confira a conexão na tela Resgate." };
       }
       // Número sem WhatsApp: a Evolution responde 400 com "exists": false.
-      const semWhatsApp = /"exists"\s*:\s*false/.test(JSON.stringify(r.dados ?? ""));
+      const resposta = JSON.stringify(r.dados ?? "");
+      if ((r.status >= 500 && r.status !== 503) || r.status === 408 || /time[d\s_-]*out/i.test(resposta)) return { ok: false, semWhatsApp: false, incerto: true, erro: ENVIO_INCERTO };
+      const semWhatsApp = /"exists"\s*:\s*false/.test(resposta);
       return { ok: false, semWhatsApp, erro: semWhatsApp ? "Este número não tem WhatsApp." : `O serviço de WhatsApp não enviou (erro ${r.status}).` };
     },
   };
@@ -194,15 +210,18 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
 
   async function enviar(r, usuario, cfg) {
     const texto = montarMensagem(cfg.mensagem, { cliente: r.cliente, plano: r.plano, corretor: usuario.nome || usuario.login, empresa: usuario.empresa });
+    // Sai da fila antes de enviar: se o sistema parar no meio do envio, a mensagem fica para conferir e não sai outra vez.
+    banco.marcarResgate(r.id, { status: "incerto", enviadoEm: relogio().toISOString(), erro: ENVIO_INCERTO, mensagem: texto });
     let res;
     try {
       res = await evolution.enviarTexto(instanciaDoLogin(banco, usuario.id), numeroComPais(r.fone), texto);
-    } catch (e) {
-      res = { ok: false, erro: e.message };
+    } catch {
+      res = { ok: false, incerto: true };
     }
+    if (res.incerto) return banco.obterResgate(r.id);
     if (res.ok) return banco.marcarResgate(r.id, { status: "enviado", enviadoEm: relogio().toISOString(), erro: "", mensagem: texto });
     const tentativas = r.tentativas + 1;
-    return banco.marcarResgate(r.id, { status: res.semWhatsApp || tentativas >= MAX_TENTATIVAS ? "erro" : "pendente", tentativas, erro: res.erro || "Falha no envio." });
+    return banco.marcarResgate(r.id, { status: res.semWhatsApp || tentativas >= MAX_TENTATIVAS ? "erro" : "pendente", tentativas, erro: res.erro || "Falha no envio.", mensagem: r.mensagem ?? "" });
   }
 
   // Uma volta: atualiza a lista e, no horário, envia no máximo uma mensagem por vendedor.

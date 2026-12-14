@@ -336,6 +336,13 @@ test("pela API, cada login vê só o próprio resgate, ajusta a mensagem e conec
   assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "reenviar" })).status, 400);
   assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "cancelar" })).corpo.status, "cancelado");
   assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "reenviar" })).corpo.status, "pendente");
+  // A conferir: o vendedor confirma que chegou ou devolve para a fila.
+  assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "confirmar" })).status, 400);
+  banco.marcarResgate(id, { status: "incerto", enviadoEm: AGORA });
+  const confirmado = (await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "confirmar" })).corpo;
+  assert.deepEqual([confirmado.status, confirmado.enviadoEm], ["enviado", AGORA]);
+  banco.marcarResgate(id, { status: "incerto", enviadoEm: AGORA });
+  assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "reenviar" })).corpo.status, "pendente");
 
   const cfg = await pedir(corretor, "/api/resgate/config", "PUT", { ativo: false, mensagem: "Oi {nome}!" });
   assert.deepEqual(cfg.corpo, { ativo: false, mensagem: "Oi {nome}!", dias: 90, limite: 30, intervaloMin: 2, intervaloMax: 5 });
@@ -488,4 +495,35 @@ test("na tela, a ligação é conferida: número desligado pelo celular aparece 
   const r = await evo.enviarTexto("cotador-u1", "5534999990001", "Oi");
   assert.deepEqual(r, { ok: false, semWhatsApp: false, erro: "A ligação com o WhatsApp caiu. Confira a conexão na tela Resgate." });
   assert.ok(pedidos.includes("POST /instance/restart/cotador-u1"));
+});
+
+test("envio sem confirmação não é repetido; falha certa volta para a fila", async (t) => {
+  const enviar = async (buscar) => criarEvolution({ EVOLUTION_URL: "http://evo", EVOLUTION_API_KEY: "k" }, buscar, async () => {}).enviarTexto("i", "5534999990001", "Oi");
+  const responde = (status, corpo) => async () => new Response(JSON.stringify(corpo), { status });
+  const quebra = (erro) => async () => { throw erro; };
+  // Pode ter chegado: tempo esgotado, ligação cortada no meio, erro interno do serviço ou o tempo do próprio WhatsApp.
+  for (const buscar of [quebra(new DOMException("t", "TimeoutError")), quebra(new TypeError("fetch failed", { cause: { code: "ECONNRESET" } })), responde(500, {}), responde(504, {}), responde(400, { message: "Timed Out" })]) {
+    const r = await enviar(buscar);
+    assert.deepEqual([r.ok, r.incerto], [false, true]);
+  }
+  // Com certeza não saiu.
+  for (const buscar of [quebra(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } })), responde(401, {}), responde(503, {}), responde(400, { message: [{ exists: false }] })]) {
+    assert.ok(!(await enviar(buscar)).incerto);
+  }
+
+  const banco = abrirBanco(t);
+  const ana = banco.criarUsuario({ login: "ana", senhaHash: "x" });
+  cotou(banco, ana.id, "34999990001", "Maria", 200);
+  let agora = SEGUNDA_14H, saiu = 0, noEnvio = "";
+  const evolution = { ...evolutionFalsa(), enviarTexto: async () => { saiu++; noEnvio = banco.listarResgates(ana.id)[0].status; return { ok: false, incerto: true, erro: "x" }; } };
+  const resgate = criarResgate({ banco, evolution, relogio: () => agora, sorteio: () => 0 });
+  for (let i = 0; i < 5; i++) { await resgate.rodada(); agora = new Date(agora.getTime() + 10 * 60_000); }
+  const [r] = banco.listarResgates(ana.id);
+  assert.deepEqual([saiu, noEnvio, r.status, r.tentativas], [1, "incerto", "incerto", 0]);
+  assert.ok(r.mensagem && r.enviadoEm);
+  // Conta no limite do dia e continua na lista mesmo sem a cotação.
+  assert.equal(banco.contarResgatesEnviados(ana.id, SEGUNDA_14H.toISOString()), 1);
+  banco.db.exec("DELETE FROM cotacoes");
+  resgate.coletar();
+  assert.equal(banco.listarResgates(ana.id).length, 1);
 });

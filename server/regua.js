@@ -19,7 +19,7 @@ export function criarRegua({ banco, evolution = null, enviarEmail = null, relogi
       const r = await evolution.enviarTexto(instanciaDoLogin(banco, banco.lerRegua().whatsappDe), numeroComPais(normFone(c.fone)), texto);
       if (r.ok) return { ok: true };
       // Número sem WhatsApp não adianta tentar de novo.
-      return { ok: false, definitivo: !!r.semWhatsApp, erro: r.erro };
+      return { ok: false, definitivo: !!r.semWhatsApp, incerto: !!r.incerto, erro: r.erro };
     }
     await enviarEmail({ para: c.email, assunto: assuntoDoLembrete(etapa, m), texto });
     return { ok: true };
@@ -55,23 +55,26 @@ export function criarRegua({ banco, evolution = null, enviarEmail = null, relogi
         for (const canal of canais) {
           if (banco.lembreteEnviado(m.id, etapa, canal)) continue;
           if (canal === "whatsapp" && ultimoWhatsApp) await esperar(pausa);
+          // Marca antes de enviar e desmarca só quando é certo que não saiu: na dúvida, o corretor não recebe em dobro.
+          banco.marcarLembrete(m.id, etapa, canal);
           let r;
           try {
             r = await enviarPorCanal(canal, m, etapa, texto);
           } catch (e) {
-            r = { ok: false, erro: e.message };
+            r = { ok: false, incerto: canal === "whatsapp" || !!e.incerto, erro: e.message };
           }
           if (canal === "whatsapp") ultimoWhatsApp = Date.now();
           const oQue = `${ETAPAS_DA_REGUA[etapa]} de ${nomeDaCompetencia(m.competencia)}`;
           if (r.ok) {
-            banco.marcarLembrete(m.id, etapa, canal);
             banco.registrarAlteracao(c.id, "Sistema", `Enviou por ${CANAIS[canal]} o ${oQue}.`);
             enviados++;
+          } else if (r.incerto) {
+            banco.registrarAlteracao(c.id, "Sistema", `Não deu para confirmar o envio por ${CANAIS[canal]} do ${oQue}. Confira com o corretor; o sistema não envia de novo.`);
           } else if (r.definitivo) {
-            banco.marcarLembrete(m.id, etapa, canal);
             banco.registrarAlteracao(c.id, "Sistema", `Não enviou por ${CANAIS[canal]} o ${oQue}: ${r.erro}`);
           } else {
-            // Falha passageira (serviço fora do ar): tenta de novo na próxima volta.
+            // Falha passageira (serviço fora do ar), com certeza de que não saiu: tenta de novo na próxima volta.
+            banco.desmarcarLembrete(m.id, etapa, canal);
             console.error(`Régua de cobrança: ${CANAIS[canal]} para ${c.login} falhou.`, r.erro);
           }
         }

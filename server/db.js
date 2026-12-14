@@ -1507,7 +1507,7 @@ export class Banco {
     }
     // Cliente que ficou sem nenhuma cotação (excluída no Histórico) sai da lista, a não ser que a mensagem já tenha
     // saído: o envio fica registrado.
-    this.db.prepare(`DELETE FROM resgates WHERE status <> 'enviado'
+    this.db.prepare(`DELETE FROM resgates WHERE status NOT IN ('enviado', 'incerto')
       AND NOT EXISTS (SELECT 1 FROM cotacoes c WHERE c.usuario_id = resgates.usuario_id AND c.fone = resgates.fone)`).run();
     return novos;
   }
@@ -1527,8 +1527,9 @@ export class Banco {
     return l ? linhaParaResgate(l) : null;
   }
 
+  // O envio incerto conta no limite do dia: a mensagem pode ter saído.
   contarResgatesEnviados(usuarioId, desdeIso) {
-    return this.db.prepare("SELECT COUNT(*) AS n FROM resgates WHERE usuario_id = ? AND status = 'enviado' AND enviado_em >= ?").get(usuarioId, desdeIso).n;
+    return this.db.prepare("SELECT COUNT(*) AS n FROM resgates WHERE usuario_id = ? AND status IN ('enviado', 'incerto') AND enviado_em >= ?").get(usuarioId, desdeIso).n;
   }
 
   marcarResgate(id, { status, enviadoEm = null, tentativas, erro = "", mensagem }) {
@@ -2157,6 +2158,10 @@ export class Banco {
   marcarLembrete(mensalidadeId, etapa, canal) {
     this.db.prepare("INSERT OR IGNORE INTO mensalidade_lembretes (mensalidade_id, etapa, canal, enviado_em) VALUES (?, ?, ?, ?)")
       .run(mensalidadeId, etapa, canal, new Date().toISOString());
+  }
+
+  desmarcarLembrete(mensalidadeId, etapa, canal) {
+    this.db.prepare("DELETE FROM mensalidade_lembretes WHERE mensalidade_id = ? AND etapa = ? AND canal = ?").run(mensalidadeId, etapa, canal);
   }
 
   // Bloqueio automático: com o bloqueio ligado, o corretor com um mês atrasado há mais dias que o escolhido
