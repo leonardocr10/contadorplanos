@@ -291,6 +291,24 @@ export function logoDoPlano(nome) {
   return logo ? `<img class="logo-plano" src="/img/logo-${logo[1]}.png" alt="${logo[2]}">` : "";
 }
 
+// Cartão que o WhatsApp mostra junto do link: a logo da operadora (ou o símbolo do HubSaúde) e o nome do plano.
+// Sem o nome do cliente nem valores: aparece para qualquer pessoa a quem o link for encaminhado.
+// A imagem precisa do endereço completo; sem ele, vai só o texto.
+function cartaoDoLink(nome, endereco) {
+  const logo = LOGOS.find(([regra]) => regra.test(nome || ""));
+  const imagem = endereco ? `
+<meta property="og:image" content="${esc(endereco)}/img/previa-${logo ? logo[1] : "hubsaude"}.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(logo ? logo[2] : "HubSaúde")}">
+<meta name="twitter:card" content="summary_large_image">` : "";
+  return `<meta property="og:type" content="website">
+<meta property="og:site_name" content="HubSaúde">
+<meta property="og:title" content="Sua proposta ${esc(nome)} está pronta">
+<meta property="og:description" content="Toque para ver valores, coparticipação e carências.">${imagem}`;
+}
+
 // aceiteNoCelular: o botão de aceite repetido logo acima do consultor, que só aparece no celular.
 function barraLateral(P, { foneCorretor, agente = "" } = {}, aceiteNoCelular = "") {
   const vidas = P.vidas ? `${P.vidas} ${P.vidas === 1 ? "vida" : "vidas"}${P.faixaEtaria ? ` · ${P.faixaEtaria}` : ""}${P.tabelaVidas ? ` · preço de ${P.tabelaVidas}` : ""}` : "";
@@ -703,7 +721,8 @@ export function renderizarMensagem({ plano, titulo, texto, corretor = {} }) {
 }
 
 // paraImagem: a mesma página do link, sem script e com o botão de aceite só desenhado.
-export function renderizarProposta(s, aceitacao = {}, { paraImagem = false } = {}) {
+// endereco: o endereço público do site, para a imagem do cartão do WhatsApp.
+export function renderizarProposta(s, aceitacao = {}, { paraImagem = false, endereco = "" } = {}) {
   const P = paraProposta(s);
   const titulo = `Proposta ${P.plano}`;
   const precos = P.precos.length
@@ -715,8 +734,7 @@ export function renderizarProposta(s, aceitacao = {}, { paraImagem = false } = {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta property="og:title" content="${esc(titulo)}">
-<meta property="og:description" content="Valores, coparticipação, carências e rede credenciada.">
+${cartaoDoLink(P.plano, endereco)}
 <title>${esc(titulo)}</title>
 <style>${variaveisDeCor(paletaProposta(s.plano))}${CSS}</style>
 </head>

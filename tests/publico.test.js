@@ -944,3 +944,22 @@ test("cotação reaberta em outro dia usa o mesmo link enquanto ele valer", asyn
   // Com outra quantidade de vidas, é outra proposta: link novo.
   assert.notEqual(new URL((await (await pedir(admin, { ...corpo, vidas: [2, 0, 0, 1, 1, 0, 0, 0, 0, 0] })).json()).links[0].url).pathname, link);
 });
+
+test("cartão do WhatsApp: logo da operadora e nome do plano, sem cliente nem valores", async () => {
+  const s = montarSnapshot(plano("plam-saude-pf"), { vidas, over: {}, cliente: "Maria Sigilosa", opts }, corretor);
+  const metas = (html) => html.match(/<meta (?:property="og:|name="twitter:)[^>]*>/g).join("\n");
+  const cartao = metas(renderizarProposta(s, {}, { endereco: "https://exemplo.com.br" }));
+  assert.match(cartao, /og:title" content="Sua proposta PLAM SAÚDE está pronta"/);
+  assert.match(cartao, /og:image" content="https:\/\/exemplo\.com\.br\/img\/previa-plam\.png"/);
+  assert.ok(!/Sigilosa|R\$/.test(cartao));
+  // Operadora sem logo usa o símbolo do HubSaúde; sem endereço público, vai só o texto.
+  const outra = { ...s, plano: { ...s.plano, nome: "OUTRA SAÚDE" } };
+  assert.match(metas(renderizarProposta(outra, {}, { endereco: "https://exemplo.com.br" })), /previa-hubsaude\.png/);
+  assert.ok(!metas(renderizarProposta(s)).includes("og:image"));
+  // Toda imagem de cartão existe, no tamanho que o WhatsApp mostra grande e com menos de 300 KB.
+  for (const n of ["amil", "aurora", "evo", "hapvida", "plam", "plamedh", "sulamerica", "unimed", "hubsaude"]) {
+    const png = readFileSync(join(raiz, "public", "img", `previa-${n}.png`));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630], n);
+    assert.ok(png.length < 300 * 1024, n);
+  }
+});

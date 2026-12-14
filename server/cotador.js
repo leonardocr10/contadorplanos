@@ -118,7 +118,7 @@ function iniciarValidadeDasPropostas() {
 
 let servidorPublico = null;
 function iniciarLinks() {
-  const publica = criarAppPublica({ banco, pastaPublica, pastaUploads });
+  const publica = criarAppPublica({ banco, pastaPublica, pastaUploads, endereco: () => estadoLinks.url ?? "" });
   const cotador = criarApp({ ...opcoesCotador, aceitarQualquerHost: true });
   servidorPublico = criarAppExterna({ publica, cotador }).listen(portaPublica, hostPublico, (erro) => {
     if (erro) {

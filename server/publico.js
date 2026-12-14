@@ -52,7 +52,8 @@ export function criarAppExterna({ publica, cotador }) {
   return app;
 }
 
-export function criarAppPublica({ banco, pastaPublica, pastaUploads }) {
+// endereco: devolve o endereço público dos links (PUBLIC_URL), usado na imagem do cartão do WhatsApp.
+export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "" }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(comprimir());
@@ -80,7 +81,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads }) {
     if (!proposta) return res.status(404).type("html").send(paginaErro);
     res.setHeader("Cache-Control", "no-store");
     const foneCorretor = foneDoCorretor(proposta);
-    res.type("html").send(renderizarProposta(proposta.dados, { token: proposta.token, aceite: proposta, foneCorretor, agente: req.get("user-agent") }));
+    res.type("html").send(renderizarProposta(proposta.dados, { token: proposta.token, aceite: proposta, foneCorretor, agente: req.get("user-agent") }, { endereco: endereco() }));
   });
 
   // O aceite só acontece por POST: quem apenas abre o link, como a prévia do WhatsApp, não aceita nada.
