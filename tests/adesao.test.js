@@ -328,3 +328,32 @@ test("Unimed por adesão da Allcare: as entidades da tabela, sem mudar o preço 
   // Entidades informadas à mão ficam.
   for (const p of preparar("XYZ – Outra")) assert.deepEqual([p.entidades, p.descricao], ["XYZ – Outra", "Minha nota."]);
 });
+
+test("Aurora e Plamedh: as entidades das tabelas entram no banco que não tinha, sem mudar preço nem taxa", (t) => {
+  const SIGLAS = {
+    "aurora-saude-pf": [12, ["CAPLA", "ASSEMES", "CAEEPP", "CAVA", "CAEBS", "CASDOM"]],
+    "plamedh-pf": [15, ["ANEC", "ANE BRASIL", "INDED", "INAPROF"]],
+    "plamedh-kids-pf": [15, ["ANEC", "ANE BRASIL", "INDED", "INAPROF"]],
+  };
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-aurora-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  const antigo = new Banco(caminho, seed);
+  antigo.db.exec("UPDATE planos SET entidades = '', descricao = 'Minha nota.' WHERE id IN ('aurora-saude-pf', 'plamedh-pf', 'plamedh-kids-pf'); UPDATE planos SET entidades = 'XYZ – Outra' WHERE id = 'plamedh-kids-pf'; PRAGMA user_version = 91");
+  antigo.fechar();
+  const novo = new Banco(caminho, seed);
+  try {
+    for (const [id, [taxa, siglas]] of Object.entries(SIGLAS)) {
+      assert.deepEqual(entidadesDoPlano(plano(id)).map((e) => e.sigla), siglas, id);
+      const p = novo.obterPlano(id);
+      assert.deepEqual([p.taxa, p.faixasEnf, p.faixasApto], [taxa, plano(id).faixasEnf, plano(id).faixasApto], id);
+      if (id === "plamedh-kids-pf") assert.deepEqual([p.entidades, p.descricao], ["XYZ – Outra", "Minha nota."]);
+      else {
+        assert.equal(p.entidades, plano(id).entidades);
+        assert.ok(p.descricao.startsWith("Minha nota. ") && plano(id).descricao.endsWith(p.descricao.slice("Minha nota. ".length)), id);
+      }
+    }
+  } finally {
+    novo.fechar();
+  }
+});

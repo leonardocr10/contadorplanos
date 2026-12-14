@@ -64,7 +64,7 @@
     "copartTexto": "Você paga a mensalidade normalmente e, quando usar, paga um valor fixo por item: consultas eletivas R$ 30,00, pronto atendimento R$ 50,00, exames simples R$ 15,00, exames complexos R$ 150,00, terapias R$ 60,00 por sessão e internação R$ 150,00 (enfermaria) ou R$ 250,00 (apartamento). Os valores vêm no boleto do mês seguinte.",
     "corEscura": "#0f5fb3",
     "corPrimaria": "#00b5e2",
-    "descricao": "Plano coletivo por adesão (Union Administradora), Ambulatorial + Hospitalar com Obstetrícia. Quem tem 12 meses ou mais em outro plano tem carência reduzida: consultas e exames básicos em 24 horas, exames especiais e internações em 90 dias (carência promocional, sujeita a análise). Titular a partir de 59 anos precisa incluir 1 dependente com menos de 58 anos.",
+    "descricao": "Plano coletivo por adesão (Union Administradora), Ambulatorial + Hospitalar com Obstetrícia. Quem tem 12 meses ou mais em outro plano tem carência reduzida: consultas e exames básicos em 24 horas, exames especiais e internações em 90 dias (carência promocional, sujeita a análise). Titular a partir de 59 anos precisa incluir 1 dependente com menos de 58 anos. O titular precisa ter vínculo com uma entidade. ANEC: registrado em empresa do comércio (óticas, concessionárias, atacadistas, farmácias, supermercados, contabilidades, lojas de shopping e varejistas). ANE BRASIL: estudante do ensino fundamental, médio ou superior, a partir de 5 anos, com declaração de matrícula. INDED: empregados domésticos, cuidadores de idosos, babás e outros. INAPROF: professores de instituições públicas ou privadas. ANEC, INDED e INAPROF comprovam com um destes: carteira de trabalho, ficha de registro, contracheque ou contrato de trabalho. Taxa associativa de R$ 15,00 por mês. Vigência nos dias 10, 15, 20 ou 25, com vencimento nos dias 05, 10, 15 ou 20. Reajuste em janeiro de 2027.",
     "enfermaria": 727.7,
     "extras": "🔬 Laboratórios: Bio-Diagnóstico, IPAC Patologia e LABAC (Uberlândia), Santa Isabel (Tupaciguara)\n🩻 Imagem: Pró-Imagem, Clima Clínica de Imagem e Medphoton (Uberlândia)",
     "faixasApto": [
@@ -103,7 +103,7 @@
     "id": "plamedh-pf",
     "areaComercializacao": "MG: Ituiutaba, Uberlândia, Araguari, Centralina, Araxá, Indianópolis, Tupaciguara, Prata\nGO: Catalão",
     "administradora": "Union",
-    "entidades": ""
+    "entidades": "ANEC – Empregados do comércio\nANE BRASIL – Estudantes a partir de 5 anos\nINDED – Trabalhadores domésticos, cuidadores e babás\nINAPROF – Professores"
   },
   {
     "apartamento": null,
@@ -117,7 +117,7 @@
     "copartTexto": "Você paga a mensalidade normalmente e, quando usar, paga um valor fixo por item: consultas eletivas R$ 30,00, pronto atendimento R$ 50,00, exames simples R$ 15,00, exames complexos R$ 150,00, terapias R$ 60,00 por sessão e internação R$ 150,00 (enfermaria) ou R$ 250,00 (apartamento). Os valores vêm no boleto do mês seguinte.",
     "corEscura": "#0f5fb3",
     "corPrimaria": "#00b5e2",
-    "descricao": "Plano só para a criança (de 6 meses a 17 anos), sem precisar incluir os pais. Ambulatorial + Hospitalar, acomodação em enfermaria.",
+    "descricao": "Plano só para a criança (de 6 meses a 17 anos), sem precisar incluir os pais. Ambulatorial + Hospitalar, acomodação em enfermaria. O titular precisa ter vínculo com uma entidade. ANEC: registrado em empresa do comércio (óticas, concessionárias, atacadistas, farmácias, supermercados, contabilidades, lojas de shopping e varejistas). ANE BRASIL: estudante do ensino fundamental, médio ou superior, a partir de 5 anos, com declaração de matrícula. INDED: empregados domésticos, cuidadores de idosos, babás e outros. INAPROF: professores de instituições públicas ou privadas. ANEC, INDED e INAPROF comprovam com um destes: carteira de trabalho, ficha de registro, contracheque ou contrato de trabalho. Taxa associativa de R$ 15,00 por mês. Vigência nos dias 10, 15, 20 ou 25, com vencimento nos dias 05, 10, 15 ou 20. Reajuste em janeiro de 2027.",
     "enfermaria": 353.9,
     "extras": "",
     "faixasApto": [
@@ -156,7 +156,7 @@
     "id": "plamedh-kids-pf",
     "areaComercializacao": "MG: Ituiutaba, Uberlândia, Araguari, Centralina, Araxá, Indianópolis, Tupaciguara, Prata\nGO: Catalão",
     "administradora": "Union",
-    "entidades": ""
+    "entidades": "ANEC – Empregados do comércio\nANE BRASIL – Estudantes a partir de 5 anos\nINDED – Trabalhadores domésticos, cuidadores e babás\nINAPROF – Professores"
   },
   {
     "apartamento": 1044.79,
@@ -1472,7 +1472,7 @@
     "mostrarObservacao": false,
     "cidade": "Triângulo Mineiro",
     "areaComercializacao": "MG: Araguari, Araxá, Campo Florido, Ituiutaba, Nova Ponte, Patos de Minas, Uberaba",
-    "descricao": "Plano coletivo por adesão (Quali Administradora de Benefícios), Ambulatorial + Hospitalar com Obstetrícia. O titular precisa ter vínculo com uma entidade de classe. Vigência e vencimento nos dias 05, 15 ou 25. Reajuste anual em abril de 2027. Quem vem de operadora congênere pode ter redução de carências.",
+    "descricao": "Plano coletivo por adesão (Quali Administradora de Benefícios), Ambulatorial + Hospitalar com Obstetrícia. O titular precisa ter vínculo com uma entidade de classe. Vigência e vencimento nos dias 05, 15 ou 25. Reajuste anual em abril de 2027. Quem vem de operadora congênere pode ter redução de carências. Comprovação por entidade. CAPLA: diploma do curso superior ou declaração de conclusão. ASSEMES: contracheque. CAEEPP: escola pública, declaração; escola particular, declaração ou um dos últimos 3 boletos pagos. CAVA: carteira profissional ou registro de vendedor ambulante, certidão de regularidade no cadastro municipal, alvará de licença ou autorização municipal e PIS/PASEP/NIT. CAEBS: contracheque ou contrato social. CASDOM: contribuição individual do INSS, contrato de trabalho ou contracheque. Taxa associativa de R$ 12,00 por mês em todas. Dependentes: cônjuge ou companheiro(a); filhos e enteados solteiros até 23 anos; filhos inválidos de qualquer idade; tutelados, curatelados e menores sob guarda até 20 anos. Titular estudante de até 17 anos pode incluir pai e mãe de até 64 anos.",
     "copartTexto": "Você paga a mensalidade normalmente e, quando usar, paga uma parte por item: consultas eletivas e telemedicina R$ 45,00, pronto-socorro R$ 60,00, exames simples R$ 6,50, exames especiais 40% (até R$ 150,00), terapias 40% (até R$ 150,00) e internação R$ 130,00 (enfermaria) ou R$ 200,00 (apartamento). Os valores vêm no boleto do mês seguinte.",
     "copartTabela": "Procedimento | Valor\nConsulta Eletiva / Telemedicina | R$ 45,00\nConsulta em Pronto Socorro / Hospital | R$ 60,00\nExames Simples | R$ 6,50\nExames Especiais | 40% limitado a R$ 150,00\nTerapias Simples | 40% limitado a R$ 150,00\nTerapias Especiais | 40% limitado a R$ 150,00\nAtendimento Ambulatorial | 40% limitado a R$ 150,00\nInternação Enfermaria | R$ 130,00\nInternação Apartamento | R$ 200,00",
     "copartNota": "",
@@ -1513,7 +1513,7 @@
     "rede": "Hospital Santa Lúcia – Uberaba\nHospital da Criança – Uberaba\nHospital Helio Angotti – Uberaba\nHospital São Marcos – Uberaba\nHospital Universitário Mario Palmerio – Uberaba\nLaboratório Salk – Uberaba\nClínica Diagnostic Center – Uberaba\nPRO X Imagem e Diagnóstico – Uberaba\nClínica Larissa Prata – Uberaba\nEndoclínica Endoscopia e Aparelho Digestivo – Uberaba\nHospital Vera Cruz – Patos de Minas\nHospital de Olhos Alto Paranaíba – Patos de Minas\nLaboratório Carlos Chagas – Patos de Minas\nClínica Mais Exames – Patos de Minas\nBiocint Medicina Nuclear – Patos de Minas\nClínica L&L – Patos de Minas\nInstituto TEAR – Patos de Minas\nCentro Oncológico AZ – Patos de Minas\nFisiomed – Patos de Minas\nKhronus Fisioterapia – Patos de Minas\nClínica do Rim do Alto Paranaíba – Patos de Minas\nClínica Neutra – Patos de Minas\nClínica Impar – Patos de Minas\nBiosom – Patos de Minas\nClínica Jardim América – Patos de Minas",
     "extras": "✈️ Transporte aeromédico (adicional): R$ 7,50\n🦷 Aurora Odonto (adicional): R$ 24,00\n🦷 Aurora Odonto Urgência e Emergência (adicional): R$ 11,50\n🧳 Seguro viagem (adicional): R$ 19,90",
     "administradora": "Quali",
-    "entidades": ""
+    "entidades": "CAPLA – Profissionais liberais com curso superior\nASSEMES – Servidores públicos ativos\nCAEEPP – Estudantes a partir de 14 anos\nCAVA – Autônomos\nCAEBS – Funcionários e sócios de empresas do comércio e serviços\nCASDOM – Empregados domésticos, diaristas, cuidadores e babás"
   },
   {
     "categoria": "PF",

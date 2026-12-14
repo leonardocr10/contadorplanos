@@ -712,11 +712,25 @@ const MIGRACOES = [
   () => {},
   // Unimed por adesão da Allcare (tabela de 10/11/2025): as entidades, que faltavam no cadastro. As regras delas vão para
   // a observação só onde ela não aparece para o cliente. Entidades já informadas ficam como estão.
+  (db) => preencherEntidades(db, "Allcare", ["unimed-pleno-on-pf", "unimed-udiplan-on-pf"], ENTIDADES_ALLCARE, REGRAS_ALLCARE),
+  // Aurora (Quali) e Plamedh (Union) por adesão: as entidades das tabelas, do mesmo jeito.
   (db) => {
-    const entidades = db.prepare("UPDATE planos SET entidades = ?, descricao = CASE WHEN mostrar_observacao = 0 THEN TRIM(descricao || ' ' || ?) ELSE descricao END WHERE id = ? AND administradora = 'Allcare' AND entidades = ''");
-    for (const id of ["unimed-pleno-on-pf", "unimed-udiplan-on-pf"]) entidades.run(ENTIDADES_ALLCARE, REGRAS_ALLCARE, id);
+    preencherEntidades(db, "Quali", ["aurora-saude-pf"], ENTIDADES_AURORA, REGRAS_AURORA);
+    preencherEntidades(db, "Union", ["plamedh-pf", "plamedh-kids-pf"], ENTIDADES_PLAMEDH, REGRAS_PLAMEDH);
   },
 ];
+
+// Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
+function preencherEntidades(db, administradora, ids, entidades, regras) {
+  const gravar = db.prepare("UPDATE planos SET entidades = ?, descricao = CASE WHEN mostrar_observacao = 0 THEN TRIM(descricao || ' ' || ?) ELSE descricao END WHERE id = ? AND administradora = ? AND entidades = ''");
+  for (const id of ids) gravar.run(entidades, regras, id, administradora);
+}
+
+// Aurora (Quali) e Plamedh (Union), pessoa física por adesão: entidades do titular e as regras de cada uma.
+const ENTIDADES_AURORA = "CAPLA – Profissionais liberais com curso superior\nASSEMES – Servidores públicos ativos\nCAEEPP – Estudantes a partir de 14 anos\nCAVA – Autônomos\nCAEBS – Funcionários e sócios de empresas do comércio e serviços\nCASDOM – Empregados domésticos, diaristas, cuidadores e babás";
+const REGRAS_AURORA = "Comprovação por entidade. CAPLA: diploma do curso superior ou declaração de conclusão. ASSEMES: contracheque. CAEEPP: escola pública, declaração; escola particular, declaração ou um dos últimos 3 boletos pagos. CAVA: carteira profissional ou registro de vendedor ambulante, certidão de regularidade no cadastro municipal, alvará de licença ou autorização municipal e PIS/PASEP/NIT. CAEBS: contracheque ou contrato social. CASDOM: contribuição individual do INSS, contrato de trabalho ou contracheque. Taxa associativa de R$ 12,00 por mês em todas. Dependentes: cônjuge ou companheiro(a); filhos e enteados solteiros até 23 anos; filhos inválidos de qualquer idade; tutelados, curatelados e menores sob guarda até 20 anos. Titular estudante de até 17 anos pode incluir pai e mãe de até 64 anos.";
+const ENTIDADES_PLAMEDH = "ANEC – Empregados do comércio\nANE BRASIL – Estudantes a partir de 5 anos\nINDED – Trabalhadores domésticos, cuidadores e babás\nINAPROF – Professores";
+const REGRAS_PLAMEDH = "O titular precisa ter vínculo com uma entidade. ANEC: registrado em empresa do comércio (óticas, concessionárias, atacadistas, farmácias, supermercados, contabilidades, lojas de shopping e varejistas). ANE BRASIL: estudante do ensino fundamental, médio ou superior, a partir de 5 anos, com declaração de matrícula. INDED: empregados domésticos, cuidadores de idosos, babás e outros. INAPROF: professores de instituições públicas ou privadas. ANEC, INDED e INAPROF comprovam com um destes: carteira de trabalho, ficha de registro, contracheque ou contrato de trabalho. Taxa associativa de R$ 15,00 por mês. Vigência nos dias 10, 15, 20 ou 25, com vencimento nos dias 05, 10, 15 ou 20. Reajuste em janeiro de 2027.";
 
 // Unimed pessoa física por adesão (Allcare): entidades do titular e as regras de cada uma.
 const ENTIDADES_ALLCARE = "ANCEPLA – Profissionais liberais com registro ativo\nUNASFEM – Servidores públicos ativos (municipais, estaduais e federais)\nSAEMG – Administradores com CRA ativo";
