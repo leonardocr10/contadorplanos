@@ -297,16 +297,25 @@ export function logoDoPlano(nome) {
 function cartaoDoLink(nome, endereco) {
   const logo = LOGOS.find(([regra]) => regra.test(nome || ""));
   const imagem = endereco ? `
-<meta property="og:image" content="${esc(endereco)}/img/previa-${logo ? logo[1] : "hubsaude"}.png">
-<meta property="og:image:type" content="image/png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image" content="${esc(endereco)}/img/previa-${logo ? logo[1] : "hubsaude"}.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="800">
+<meta property="og:image:height" content="420">
 <meta property="og:image:alt" content="${esc(logo ? logo[2] : "HubSaúde")}">
 <meta name="twitter:card" content="summary_large_image">` : "";
   return `<meta property="og:type" content="website">
 <meta property="og:site_name" content="HubSaúde">
 <meta property="og:title" content="Sua proposta ${esc(nome)} está pronta">
 <meta property="og:description" content="Toque para ver valores, coparticipação e carências.">${imagem}`;
+}
+
+// Quem só monta o cartão do link (o WhatsApp) recebe apenas o cabeçalho: chega mais rápido que a página inteira.
+export const soMontaCartao = (agente) => /^(WhatsApp\/|facebookexternalhit\/)/i.test(agente || "");
+export function renderizarCartao(s, endereco) {
+  const nome = paraProposta(s).plano;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow">
+${cartaoDoLink(nome, endereco)}
+<title>${esc(`Proposta ${nome}`)}</title></head><body></body></html>`;
 }
 
 // aceiteNoCelular: o botão de aceite repetido logo acima do consultor, que só aparece no celular.

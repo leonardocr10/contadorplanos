@@ -3,7 +3,7 @@
 import express from "express";
 import { comprimir } from "./compressao.js";
 import { join } from "node:path";
-import { opcoesDeAceite, renderizarProposta } from "./proposta-html.js";
+import { opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
 import { cacheDoArquivo, cacheDoEnvio } from "./cache.js";
 import { timingSafeEqual } from "node:crypto";
 import { normFone } from "../public/js/calculo.js";
@@ -80,6 +80,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const proposta = buscar(req.params.token);
     if (!proposta) return res.status(404).type("html").send(paginaErro);
     res.setHeader("Cache-Control", "no-store");
+    if (soMontaCartao(req.get("user-agent"))) return res.type("html").send(renderizarCartao(proposta.dados, endereco()));
     const foneCorretor = foneDoCorretor(proposta);
     res.type("html").send(renderizarProposta(proposta.dados, { token: proposta.token, aceite: proposta, foneCorretor, agente: req.get("user-agent") }, { endereco: endereco() }));
   });

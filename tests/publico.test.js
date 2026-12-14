@@ -950,16 +950,27 @@ test("cartão do WhatsApp: logo da operadora e nome do plano, sem cliente nem va
   const metas = (html) => html.match(/<meta (?:property="og:|name="twitter:)[^>]*>/g).join("\n");
   const cartao = metas(renderizarProposta(s, {}, { endereco: "https://exemplo.com.br" }));
   assert.match(cartao, /og:title" content="Sua proposta PLAM SAÚDE está pronta"/);
-  assert.match(cartao, /og:image" content="https:\/\/exemplo\.com\.br\/img\/previa-plam\.png"/);
+  assert.match(cartao, /og:image" content="https:\/\/exemplo\.com\.br\/img\/previa-plam\.jpg"/);
   assert.ok(!/Sigilosa|R\$/.test(cartao));
   // Operadora sem logo usa o símbolo do HubSaúde; sem endereço público, vai só o texto.
   const outra = { ...s, plano: { ...s.plano, nome: "OUTRA SAÚDE" } };
-  assert.match(metas(renderizarProposta(outra, {}, { endereco: "https://exemplo.com.br" })), /previa-hubsaude\.png/);
+  assert.match(metas(renderizarProposta(outra, {}, { endereco: "https://exemplo.com.br" })), /previa-hubsaude\.jpg/);
   assert.ok(!metas(renderizarProposta(s)).includes("og:image"));
-  // Toda imagem de cartão existe, no tamanho que o WhatsApp mostra grande e com menos de 300 KB.
+  // Toda imagem de cartão existe e é leve, para o cartão aparecer rápido.
   for (const n of ["amil", "aurora", "evo", "hapvida", "plam", "plamedh", "sulamerica", "unimed", "hubsaude"]) {
-    const png = readFileSync(join(raiz, "public", "img", `previa-${n}.png`));
-    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630], n);
-    assert.ok(png.length < 300 * 1024, n);
+    const jpg = readFileSync(join(raiz, "public", "img", `previa-${n}.jpg`));
+    assert.equal(jpg.readUInt16BE(0), 0xffd8, n);
+    assert.ok(jpg.length < 40 * 1024, n);
   }
+});
+
+test("o WhatsApp recebe só o cartão do link; o cliente recebe a página inteira", async (t) => {
+  const { admin, publico } = await subir(t, ativo);
+  const url = publico + new URL((await (await pedir(admin, { planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Maria Sigilosa", fone: "34999990096", opts })).json()).links[0].url).pathname;
+  const abrir = async (agente) => (await fetch(url, { headers: { "User-Agent": agente } })).text();
+  const cartao = await abrir("WhatsApp/2.23.20.0");
+  assert.match(cartao, /Sua proposta PLAM SAÚDE está pronta/);
+  assert.ok(cartao.length < 2000 && !cartao.includes("Sigilosa"));
+  // O navegador do celular, mesmo aberto de dentro do WhatsApp, vê a proposta.
+  assert.match(await abrir("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36 WhatsApp/2.23"), /Sigilosa/);
 });
