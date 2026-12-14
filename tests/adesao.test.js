@@ -32,7 +32,7 @@ test("as entidades são lidas uma por linha, com a sigla e o público", () => {
   const sula = entidadesDoPlano(plano("sulamerica-direto-nacional"));
   assert.equal(sula.length, 25);
   assert.deepEqual(sula[0], { sigla: "ANAPROLIE", publico: "Médicos, dentistas, direito, enfermagem, engenharia e outras (tabela 002)" });
-  assert.deepEqual(sula.find((e) => e.sigla === "AMB Magistrados"), { sigla: "AMB Magistrados", publico: "Associação dos Magistrados Brasileiros" });
+  assert.deepEqual(sula.find((e) => e.sigla === "AMB Magistrados"), { sigla: "AMB Magistrados", publico: "Magistrados (Associação dos Magistrados Brasileiros)" });
   assert.deepEqual(entidadesDoPlano({ entidades: "ABC\n  \nXYZ - Médicos" }), [{ sigla: "ABC", publico: "" }, { sigla: "XYZ", publico: "Médicos" }]);
 });
 
@@ -354,6 +354,23 @@ test("Aurora, Plamedh e PLAM: as entidades das tabelas entram no banco que não 
         assert.ok(p.descricao.startsWith("Minha nota. ") && plano(id).descricao.endsWith(p.descricao.slice("Minha nota. ".length)), id);
       }
     }
+  } finally {
+    novo.fechar();
+  }
+});
+
+test("toda entidade diz de quem é; no banco, a sigla sozinha ganha o público e o que foi editado à mão fica", (t) => {
+  for (const p of pf) for (const e of entidadesDoPlano(p)) assert.ok(e.publico, `${p.id}: ${e.sigla}`);
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-publico-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  const antigo = new Banco(caminho, seed);
+  antigo.db.exec("UPDATE planos SET entidades = 'ASPROFI' || char(10) || 'CAEEPP – Estudantes' || char(10) || 'Mais Comerciários' WHERE id = 'hapvida-nosso-plano-total'; UPDATE planos SET entidades = 'ASPROFI – Meu texto' || char(10) || 'ASPROFISSIONAL' WHERE id = 'hapvida-nosso-plano-parcial'; UPDATE planos SET entidades = REPLACE(entidades, 'Magistrados (Associação dos Magistrados Brasileiros)', 'Associação dos Magistrados Brasileiros') WHERE id = 'sulamerica-direto-nacional'; PRAGMA user_version = 93");
+  antigo.fechar();
+  const novo = new Banco(caminho, seed);
+  try {
+    for (const id of ["hapvida-nosso-plano-total", "sulamerica-direto-nacional"]) assert.equal(novo.obterPlano(id).entidades, plano(id).entidades);
+    assert.equal(novo.obterPlano("hapvida-nosso-plano-parcial").entidades, "ASPROFI – Meu texto\nASPROFISSIONAL");
   } finally {
     novo.fechar();
   }

@@ -222,6 +222,9 @@ export function entidadesDoPlano(plano) {
   }).filter((e) => e.sigla);
 }
 
+// A entidade por extenso: a sigla e, ao lado, de quem ela é.
+export const nomeDaEntidade = (e) => (e.publico ? `${e.sigla} – ${e.publico}` : e.sigla);
+
 // Administradora do plano de pessoa física e a entidade escolhida para ele na cotação (over[id].entidade).
 // Com uma entidade só, ela já vem escolhida.
 export function adesaoDoPlano(plano, over = {}) {

@@ -720,6 +720,14 @@ const MIGRACOES = [
   },
   // PLAM Saúde por adesão (Unicor, tabela de março/2026): as entidades, do mesmo jeito.
   (db) => preencherEntidades(db, "Unicor", ["plam-saude-pf"], ENTIDADES_PLAM, REGRAS_PLAM),
+  // Toda entidade diz de quem é: faltava na ASPROFI e na Mais Comerciários (Nosso Plano da Unicor), e a AMB Magistrados
+  // só trazia o nome da associação. Troca só a linha que está como veio; o que foi editado à mão fica.
+  (db) => {
+    const trocar = db.prepare("UPDATE planos SET entidades = TRIM(REPLACE(char(10) || entidades || char(10), char(10) || ? || char(10), char(10) || ? || char(10)), char(10)) WHERE categoria = 'PF' AND entidades <> ''");
+    trocar.run("ASPROFI", "ASPROFI – Profissionais liberais");
+    trocar.run("Mais Comerciários", "Mais Comerciários – Comércio e serviços");
+    trocar.run("AMB Magistrados – Associação dos Magistrados Brasileiros", "AMB Magistrados – Magistrados (Associação dos Magistrados Brasileiros)");
+  },
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.

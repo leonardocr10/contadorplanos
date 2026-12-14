@@ -1,5 +1,5 @@
 // Tela "Tabelas de valores" e o editor do plano em janela modal.
-import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeAdesao, gruposDeVidas, hasFaixas, lerArea, lines, parseBRL, redeDaCidade, resumoDaRede } from "./calculo.js";
+import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeAdesao, gruposDeVidas, hasFaixas, lerArea, lines, nomeDaEntidade, parseBRL, redeDaCidade, resumoDaRede } from "./calculo.js";
 import { $, S, api, avisoCentral, carregarPlanos, esc, pode, render, toast } from "./estado.js";
 import { wireUpdater } from "./atualizar.js";
 import { filtrarOpcoes } from "./filtro-select.js";
@@ -71,8 +71,8 @@ function pintarPlanoVisto() {
 // Cadastros do mesmo plano: a administradora e as entidades escolhidas definem os valores e as regras mostrados.
 const nomeDaAdm = (p) => String(p.administradora || "").trim() || "Administradora não informada";
 function entidadesEmLinha(p) {
-  const siglas = entidadesDoPlano(p).map((e) => e.sigla);
-  return siglas.length > 4 ? `${siglas.slice(0, 3).join(", ")} e mais ${siglas.length - 3}` : siglas.join(", ") || "Sem entidade";
+  const nomes = entidadesDoPlano(p).map(nomeDaEntidade);
+  return nomes.length > 4 ? `${nomes.slice(0, 3).join(" / ")} e mais ${nomes.length - 3}` : nomes.join(" / ") || "Sem entidade";
 }
 const nomeDoCadastro = (p) => [p.administradora, entidadesEmLinha(p)].filter(Boolean).join(" · ");
 const grupoDoPlano = (p) => gruposDeAdesao(S.plans).find((g) => g.some((x) => x.id === p.id)) ?? [p];
@@ -82,12 +82,10 @@ function escolhaDoCadastro(p, prefixo = "cat") {
   const daAdm = grupo.filter((x) => nomeDaAdm(x) === nomeDaAdm(p));
   const adms = [...new Map(grupo.map((x) => [nomeDaAdm(x), x]).reverse())].reverse();
   const opcao = (x, texto) => `<option value="${esc(x.id)}"${x.id === p.id ? " selected" : ""}>${esc(texto)}</option>`;
-  // Siglas repetidas (duas tabelas da mesma entidade) levam também o público, que diz qual é qual.
-  const nomes = daAdm.map(entidadesEmLinha);
-  const texto = (x, i) => [nomes.filter((n) => n === nomes[i]).length > 1 ? lines(x.entidades).slice(0, 3).join(", ") || nomes[i] : nomes[i], x.taxa && `taxa de R$ ${brl(x.taxa)}`, x.ativo === false && "oculto"].filter(Boolean).join(" · ");
+  const texto = (x) => [entidadesEmLinha(x), x.taxa && `taxa de R$ ${brl(x.taxa)}`, x.ativo === false && "oculto"].filter(Boolean).join(" · ");
   return `<div class="row cat-escolha">
     <div class="field"><label for="${prefixo}-adm">Administradora</label><select id="${prefixo}-adm"${adms.length < 2 ? " disabled" : ""}>${adms.map(([nome, x]) => opcao(nome === nomeDaAdm(p) ? p : x, nome)).join("")}</select></div>
-    <div class="field"><label for="${prefixo}-ent">Entidades</label><select id="${prefixo}-ent"${daAdm.length < 2 ? " disabled" : ""}>${daAdm.map((x, i) => opcao(x, texto(x, i))).join("")}</select></div>
+    <div class="field"><label for="${prefixo}-ent">Entidades</label><select id="${prefixo}-ent"${daAdm.length < 2 ? " disabled" : ""}>${daAdm.map((x) => opcao(x, texto(x))).join("")}</select></div>
   </div>`;
 }
 
@@ -155,7 +153,7 @@ function detalheDoPlano(p) {
   return `<header><h2>${esc(p.nome)}</h2>${p.subtitulo ? `<p>${esc(p.subtitulo)}</p>` : ""}<div class="cat-dados">${dados.map((d) => `<span class="pill">${esc(d)}</span>`).join("")}</div></header>
     ${escolhaDoCadastro(p)}
     ${secao("Valores por pessoa", valoresDoPlano(p))}
-    ${secao("Entidades", entidadesDoPlano(p).map((e) => `<span class="pill" title="${esc(e.publico)}"><b>${esc(e.sigla)}</b>${e.publico ? ` · ${esc(e.publico)}` : ""}</span>`).join(" "))}
+    ${secao("Entidades", entidadesDoPlano(p).map((e) => `<span class="pill" title="${esc(e.publico)}"><b>${esc(e.sigla)}</b>${e.publico ? ` – ${esc(e.publico)}` : ""}</span>`).join(" "))}
     ${secao("Área de comercialização", areaDoPlano(p))}
     ${secao("Coparticipação", `${p.copartTexto ? `<p>${esc(p.copartTexto)}</p>` : ""}${tabelaDeTexto(p.copartTabela) || imagem(p.imgCopart, "Tabela de coparticipação")}${p.copartNota ? `<p class="note">${esc(p.copartNota)}</p>` : ""}`)}
     ${secao("Carências", `${tabelaDeTexto(p.carenciaTabela) || imagem(p.imgCarencia, "Tabela de carências")}${p.carenciaNota ? `<p class="note">${esc(p.carenciaNota)}</p>` : ""}`)}
@@ -193,7 +191,7 @@ function openEditor(p) {
   let abaDaTabela = 0;
   openModal();
   ed.classList.add("editor-plano");
-  ed.innerHTML = `<div class="modal-head"><h2 id="ed-title">${isNew ? "Novo plano" : "Editar " + esc(grupoDoPlano(p).length > 1 ? `${p.nome} · ${nomeDoCadastro(p)}` : p.nome)}</h2><button class="iconbtn" id="e-x" aria-label="Fechar">×</button></div>
+  ed.innerHTML = `<div class="modal-head"><h2 id="ed-title">${isNew ? "Novo plano" : "Editar " + esc(grupoDoPlano(p).length > 1 ? `${p.nome} · ${nomeDaAdm(p)}` : p.nome)}</h2><button class="iconbtn" id="e-x" aria-label="Fechar">×</button></div>
   <details class="upd"${isNew ? " open" : ""}>
     <summary class="label">Atualizar com nova tabela</summary>
     <div class="upd-corpo">

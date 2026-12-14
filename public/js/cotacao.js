@@ -1,5 +1,5 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
-import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
+import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
 import { $, S, api, esc, pode, render, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
 import { paginaParaPng } from "./imagem-proposta.js";
@@ -146,7 +146,7 @@ function opcoesDeEntidade(adm) {
   return escolha.variantes.flatMap((v, i) => {
     if (nomeAdm(v) !== adm) return [];
     const { entidades } = adesaoDoPlano(v);
-    return entidades.length ? entidades.map((e) => ({ valor: `${i}|${e.sigla}`, texto: e.publico ? `${e.sigla} – ${e.publico}` : e.sigla })) : [{ valor: `${i}|`, texto: "" }];
+    return entidades.length ? entidades.map((e) => ({ valor: `${i}|${e.sigla}`, texto: nomeDaEntidade(e) })) : [{ valor: `${i}|`, texto: "" }];
   });
 }
 function abrirEscolhaAdesao(p) {
@@ -270,7 +270,7 @@ function cartaoDoPlano(rep, titulo = esc(rep.nome)) {
   const v = prices(p);
   const pendente = !escolhida && exigeEscolha(rep);
   const a = adesaoDoPlano(p, S.over);
-  const adesao = escolhida && (a.administradora || a.entidade) ? `<span>${esc([a.administradora, a.entidade?.sigla].filter(Boolean).join(" · "))}</span>` : "";
+  const adesao = escolhida && (a.administradora || a.entidade) ? `<span>${esc([a.administradora, a.entidade && nomeDaEntidade(a.entidade)].filter(Boolean).join(" · "))}</span>` : "";
   const semArea = S.uf && !lerArea(p.areaComercializacao).estados.length ? `<span>Área de comercialização não informada</span>` : "";
   const limite = limiteDoPreco(v);
   if (limite) {
@@ -478,7 +478,7 @@ function renderSel() {
   const escolhaAdesao = (p) => {
     const { administradora, entidades, entidade } = adesaoDoPlano(p, S.over);
     if (!administradora && !entidades.length) return "";
-    const partes = [administradora && `Administradora <b>${esc(administradora)}</b>`, entidade && `Entidade <b>${esc(entidade.sigla)}</b>${entidade.publico ? ` (${esc(entidade.publico)})` : ""}`,
+    const partes = [administradora && `Administradora <b>${esc(administradora)}</b>`, entidade && `Entidade <b>${esc(entidade.sigla)}</b>${entidade.publico ? ` – ${esc(entidade.publico)}` : ""}`,
       !entidades.length && `<span class="adesao-sem">entidade não cadastrada em Tabelas de Valores</span>`].filter(Boolean);
     const trocar = exigeEscolha(p) ? `<button type="button" class="btn compacto" data-adesao="1">Trocar</button>` : "";
     return `<div class="adesao-plano"><span class="adesao-adm">${partes.join(" · ")}</span>${trocar}</div>`;
