@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { completarCarencias, linhaDoPlano, redeDaCidade } from "../public/js/calculo.js";
 import { permissoesDoUsuario } from "./permissoes.js";
+import { comRecibos, soOsPagos } from "../public/js/comissao.js";
 import { competenciasDevidas, somarDias, vencimentoDe } from "../public/js/mensalidade.js";
 import { grupoDaMensagem, operadoraDoPlano } from "../public/js/mensagem.js";
 
@@ -688,6 +689,16 @@ const MIGRACOES = [
   // "Hospital de Clínicas do Triângulo" passa a se chamar "Hospital do Triângulo" na rede dos planos.
   // Mensagens e propostas já enviadas ficam como foram mandadas.
   "UPDATE planos SET rede = REPLACE(rede, 'Hospital de Clínicas do Triângulo', 'Hospital do Triângulo') WHERE rede LIKE '%Hospital de Clínicas do Triângulo%'",
+  // Comissão já marcada como paga passa a guardar os valores de quando foi paga: as que existem ficam com os de hoje.
+  (db) => {
+    const gravar = db.prepare("UPDATE contratos SET comissao_ajustes = ? WHERE id = ?");
+    for (const l of db.prepare("SELECT * FROM contratos WHERE comissao_ajustes LIKE '%\"pago\":true%'").all()) {
+      const r = db.prepare("SELECT r.*, c.nome AS corretora FROM comissao_regras r JOIN comissao_corretoras c ON c.id = r.corretora_id WHERE r.id = ?").get(l.regra_id ?? "");
+      if (!r) continue;
+      const ajustes = comRecibos({ valor: l.valor, ativacao: l.ativacao, ajustes: JSON.parse(l.comissao_ajustes) }, { ...linhaParaRegra(r), corretora: r.corretora });
+      gravar.run(Object.keys(ajustes).length ? JSON.stringify(ajustes) : "", l.id);
+    }
+  },
 ];
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
@@ -1679,12 +1690,23 @@ export class Banco {
     return this.db.prepare("UPDATE comissao_corretoras SET nome = ? WHERE id = ?").run(nome, id).changes > 0 ? this.obterCorretora(id) : null;
   }
 
+  // Os contratos que usavam estas regras ficam sem regra, mas o que já foi pago continua registrado neles.
+  tirarRegrasDosContratos(ids) {
+    const gravar = this.db.prepare("UPDATE contratos SET regra_id = NULL, comissao_ajustes = ? WHERE id = ?");
+    for (const regraId of ids) {
+      for (const l of this.db.prepare("SELECT id, comissao_ajustes FROM contratos WHERE regra_id = ?").all(regraId)) {
+        const pagos = soOsPagos(l.comissao_ajustes ? JSON.parse(l.comissao_ajustes) : {});
+        gravar.run(Object.keys(pagos).length ? JSON.stringify(pagos) : "", l.id);
+      }
+    }
+  }
+
   // As regras saem junto, e os contratos que usavam alguma delas ficam sem regra.
   excluirCorretora(id) {
     let apagou = false;
     this.db.exec("BEGIN");
     try {
-      this.db.prepare("UPDATE contratos SET regra_id = NULL, comissao_ajustes = '' WHERE regra_id IN (SELECT id FROM comissao_regras WHERE corretora_id = ?)").run(id);
+      this.tirarRegrasDosContratos(this.db.prepare("SELECT id FROM comissao_regras WHERE corretora_id = ?").all(id).map((r) => r.id));
       this.db.prepare("DELETE FROM comissao_regras WHERE corretora_id = ?").run(id);
       apagou = this.db.prepare("DELETE FROM comissao_corretoras WHERE id = ?").run(id).changes > 0;
       this.db.exec("COMMIT");
@@ -1727,12 +1749,26 @@ export class Banco {
   }
 
   excluirRegra(id) {
-    this.db.prepare("UPDATE contratos SET regra_id = NULL, comissao_ajustes = '' WHERE regra_id = ?").run(id);
-    return this.db.prepare("DELETE FROM comissao_regras WHERE id = ?").run(id).changes > 0;
+    this.db.exec("BEGIN");
+    try {
+      this.tirarRegrasDosContratos([id]);
+      const apagou = this.db.prepare("DELETE FROM comissao_regras WHERE id = ?").run(id).changes > 0;
+      this.db.exec("COMMIT");
+      return apagou;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
   }
 
+  // Trocar a regra refaz só o que falta receber: os pagamentos já feitos ficam no contrato.
   definirComissaoDoContrato(id, regraId, ajustes = {}) {
-    const json = regraId && Object.keys(ajustes).length ? JSON.stringify(ajustes) : "";
+    const c = this.obterContrato(id), r = regraId ? this.obterRegra(regraId) : null;
+    if (!c) return null;
+    const regra = r && { ...r, corretora: this.obterCorretora(r.corretoraId)?.nome ?? "" };
+    const trocou = (c.regraId ?? null) !== (regraId || null), antes = trocou ? soOsPagos(c.ajustes) : c.ajustes;
+    const novos = comRecibos({ valor: c.valor, ativacao: c.ativacao, ajustes: trocou ? { ...ajustes, ...antes } : ajustes }, regra, antes);
+    const json = Object.keys(novos).length ? JSON.stringify(novos) : "";
     this.db.prepare("UPDATE contratos SET regra_id = ?, comissao_ajustes = ? WHERE id = ?").run(regraId, json, id);
     return this.obterContrato(id);
   }

@@ -28,16 +28,39 @@ export function somarMeses(iso, n) {
 
 // Detalhamento: a angariação no ato da venda e cada parcela no mês correspondente, tudo sobre a mensalidade.
 // Os ajustes do contrato trocam o percentual e a data prevista de cada pagamento (chave "ang" ou "p0".."p3")
-// e marcam os pagamentos já recebidos (pago).
-export function calcularComissao({ valor, ativacao, ajustes = {} }, regra) {
-  if (!regra) return { itens: [], total: 0 };
+// e marcam os pagamentos já recebidos (pago). O pago traz um recibo com os valores do momento em que foi marcado:
+// mudar a regra, a mensalidade ou a ativação depois não altera o que já foi recebido.
+const CHAVES = ["ang", "p0", "p1", "p2", "p3"];
+export function calcularComissao({ valor, ativacao, ajustes }, regra) {
   const itens = [];
-  const item = (chave, rotulo, percRegra, dataRegra) => {
-    const a = ajustes?.[chave] ?? {};
-    const percentual = a.percentual ?? percRegra, data = a.data || dataRegra;
-    itens.push({ chave, rotulo, percentual, percentualDaRegra: percRegra, base: valor, data, dataDaRegra: dataRegra, ajustado: a.percentual !== undefined || !!a.data, pago: a.pago === true, valor: r2(valor * percentual / 100) });
-  };
-  if (regra.segmento !== "PME" && regra.angariacao > 0) item("ang", "Angariação", regra.angariacao, ativacao);
-  regra.parcelas.forEach((p, i) => { if (p) item(`p${i}`, `${i + 1}ª parcela`, p, somarMeses(ativacao, i)); });
+  CHAVES.forEach((chave, n) => {
+    const a = ajustes?.[chave] ?? {}, ang = chave === "ang", i = n - 1;
+    const percRegra = !regra ? 0 : ang ? (regra.segmento !== "PME" ? Number(regra.angariacao) || 0 : 0) : parcelaDe(regra, i);
+    const recibo = a.pago === true ? a.recibo : null;
+    if (!(percRegra > 0) && !recibo) return;
+    const dataRegra = ang ? ativacao : somarMeses(ativacao, i);
+    const percentual = a.percentual ?? percRegra;
+    itens.push({
+      chave, rotulo: ang ? "Angariação" : `${i + 1}ª parcela`, percentual, percentualDaRegra: percRegra, base: valor,
+      data: a.data || dataRegra, dataDaRegra: dataRegra, ajustado: a.percentual !== undefined || !!a.data, pago: a.pago === true,
+      valor: r2(valor * percentual / 100), corretoraId: regra?.corretoraId ?? "", corretora: regra?.corretora ?? "", ...recibo,
+    });
+  });
   return { itens, total: r2(itens.reduce((a, x) => a + x.valor, 0)) };
+}
+
+// Só os pagamentos já recebidos, sem os ajustes feitos sobre a regra: é o que fica quando a regra sai do contrato.
+export const soOsPagos = (ajustes) => Object.fromEntries(Object.entries(ajustes ?? {}).filter(([, a]) => a.pago && a.recibo).map(([k, a]) => [k, { pago: true, recibo: a.recibo }]));
+
+// Ajustes prontos para gravar: o pagamento marcado agora ganha o recibo, e o que já estava pago fica como estava.
+export function comRecibos({ valor, ativacao, ajustes }, regra, anteriores = {}) {
+  const itens = new Map(calcularComissao({ valor, ativacao, ajustes }, regra).itens.map((i) => [i.chave, i]));
+  const saida = {};
+  for (const [chave, a] of Object.entries(ajustes ?? {})) {
+    const antes = anteriores[chave], i = itens.get(chave);
+    if (a.pago && antes?.pago && antes.recibo) saida[chave] = antes;
+    else if (a.pago && i) saida[chave] = { ...a, recibo: { percentual: i.percentual, data: i.data, base: i.base, valor: i.valor, corretoraId: i.corretoraId, corretora: i.corretora } };
+    else if (regra && !a.pago) saida[chave] = a;
+  }
+  return saida;
 }

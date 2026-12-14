@@ -130,8 +130,8 @@ test("ao atualizar, saem as regras antigas que não são de um plano cadastrado"
     const contrato = banco.criarContrato({ nome: "Maria", fone: "34999990000", plano: "AMIL OURO", valor: 300, ativacao: "2026-12-01" });
     banco.definirComissaoDoContrato(contrato.id, antiga);
     const versao = banco.db.prepare("PRAGMA user_version").get().user_version;
-    // Volta antes da limpeza (e das migrações que vieram depois: separação por login, ajustes, fim da adesão, resgate, dias do resgate, mensalidades, o registro e a régua delas, a Amil Interior MG 1, a venda pelo Histórico, a rede dela, os índices, o aprendizado do assistente, o reajuste do PLAM TOTAL e as mensagens prontas, depois de cada login, por grupo e sem grupo na adesão, os índices de contrato das cotações e dos aceites as conexões de WhatsApp, o visto por último dos usuários, a Amil Interior MG 1 com 40% e parcial, a EVO Saúde, os links das propostas por cotação e o nome do Hospital do Triângulo).
-    banco.db.exec(`PRAGMA user_version = ${versao - 37}`);
+    // Volta antes da limpeza (e das migrações que vieram depois: separação por login, ajustes, fim da adesão, resgate, dias do resgate, mensalidades, o registro e a régua delas, a Amil Interior MG 1, a venda pelo Histórico, a rede dela, os índices, o aprendizado do assistente, o reajuste do PLAM TOTAL e as mensagens prontas, depois de cada login, por grupo e sem grupo na adesão, os índices de contrato das cotações e dos aceites as conexões de WhatsApp, o visto por último dos usuários, a Amil Interior MG 1 com 40% e parcial, a EVO Saúde, os links das propostas por cotação , o nome do Hospital do Triângulo e o recibo das comissões pagas).
+    banco.db.exec(`PRAGMA user_version = ${versao - 38}`);
     banco.fechar();
     banco = new Banco(arquivo, planos);
     assert.deepEqual(banco.listarCorretoras()[0].regras.map((r) => `${r.nome}|${r.segmento}`), ["AMIL OURO|PF", "AMIL OURO 30%|PME"]);
@@ -173,6 +173,71 @@ test("pagamento marcado como pago fica no contrato, sem contar como alteração"
   const r = (await api(`/api/financeiro/corretoras/${c.id}/regras`, "POST", { nome: "PLAM SAÚDE", segmento: "PF", parcelas: [50, 50] })).corpo;
   const contrato = (await api("/api/contratos", "POST", { nome: "Maria", fone: "34999990000", plano: "PLAM SAÚDE", valor: 400, ativacao: "2026-12-01" })).corpo;
   const salvo = (await api(`/api/contratos/${contrato.id}/comissao`, "PATCH", { regraId: r.id, ajustes: { p0: { pago: true }, p1: { pago: false } } })).corpo;
-  assert.deepEqual(salvo.ajustes, { p0: { pago: true } });
+  assert.deepEqual(salvo.ajustes, { p0: { pago: true, recibo: { percentual: 50, data: "2026-12-01", base: 400, valor: 200, corretoraId: c.id, corretora: "Corretora A" } } });
   assert.equal((await api(`/api/contratos/${contrato.id}/comissao`, "PATCH", { regraId: r.id, ajustes: { p0: { pago: "sim" } } })).status, 400);
+});
+
+test("comissão paga não muda quando a regra, o contrato ou a corretora mudam depois", async (t) => {
+  const { api } = await subir(t);
+  const c = (await api("/api/financeiro/corretoras", "POST", { nome: "Corretora A" })).corpo;
+  const b = (await api("/api/financeiro/corretoras", "POST", { nome: "Corretora B" })).corpo;
+  const regra = { nome: "PLAM SAÚDE", segmento: "PF", angariacao: 0, parcelas: [100, 50] };
+  const r = (await api(`/api/financeiro/corretoras/${c.id}/regras`, "POST", regra)).corpo;
+  const rb = (await api(`/api/financeiro/corretoras/${b.id}/regras`, "POST", { ...regra, parcelas: [80, 80] })).corpo;
+  const dados = { nome: "Maria", fone: "34999990000", plano: "PLAM SAÚDE", valor: 1000, ativacao: "2026-10-01" };
+  const { id } = (await api("/api/contratos", "POST", dados)).corpo;
+  const regras = async () => (await api("/api/financeiro/corretoras")).corpo.flatMap((x) => x.regras.map((y) => ({ ...y, corretora: x.nome })));
+  const itens = async () => {
+    const x = (await api("/api/contratos")).corpo.find((y) => y.id === id), lista = await regras();
+    return calcularComissao(x, lista.find((y) => y.id === x.regraId) ?? null).itens.map((i) => [i.chave, i.percentual, i.data, i.valor, i.pago, i.corretora]);
+  };
+  const definir = (regraId, ajustes) => api(`/api/contratos/${id}/comissao`, "PATCH", { regraId, ajustes });
+  const pago = ["p0", 100, "2026-10-01", 1000, true, "Corretora A"];
+
+  await definir(r.id, { p0: { pago: true } });
+  // Percentual da regra, mensalidade e ativação mudam: só o que falta receber acompanha.
+  await api(`/api/financeiro/regras/${r.id}`, "PUT", { ...regra, parcelas: [50, 20] });
+  await api(`/api/contratos/${id}`, "PUT", { ...dados, valor: 2000, ativacao: "2026-11-01" });
+  assert.deepEqual(await itens(), [pago, ["p1", 20, "2026-12-01", 400, false, "Corretora A"]]);
+  // Reenviar o pago com outro percentual ou um recibo inventado não altera o que foi gravado.
+  await definir(r.id, { p0: { pago: true, percentual: 1, recibo: { valor: 9 } }, p1: { percentual: 30 } });
+  assert.deepEqual(await itens(), [pago, ["p1", 30, "2026-12-01", 600, false, "Corretora A"]]);
+  // Parcela que sai da regra continua se já foi paga.
+  await api(`/api/financeiro/regras/${r.id}`, "PUT", { ...regra, parcelas: [0, 20] });
+  assert.deepEqual((await itens())[0], pago);
+  // Trocar a regra do contrato: o que falta vem da nova; o pago fica com quem pagou.
+  await definir(rb.id, {});
+  assert.deepEqual(await itens(), [pago, ["p1", 80, "2026-12-01", 1600, false, "Corretora B"]]);
+  // Excluir a regra ou a corretora deixa só o que já foi pago.
+  await api(`/api/financeiro/corretoras/${b.id}`, "DELETE");
+  assert.deepEqual(await itens(), [pago]);
+  await definir(r.id, {});
+  await api(`/api/financeiro/regras/${r.id}`, "DELETE");
+  assert.deepEqual(await itens(), [pago]);
+  // Voltar para Não solta o pagamento.
+  await definir(null, {});
+  assert.deepEqual(await itens(), []);
+});
+
+test("ao atualizar, a comissão que já estava paga guarda os valores atuais", () => {
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-fin-recibo-"));
+  const arquivo = join(pasta, "cotador.db"), planos = join(raiz, "dados", "planos.json");
+  let banco = new Banco(arquivo, planos);
+  try {
+    const c = banco.criarCorretora("Alfa");
+    const [r] = banco.criarRegras(c.id, [{ nome: "AMIL OURO", segmento: "PF", angariacao: 100, parcelas: [50] }]);
+    const { id } = banco.criarContrato({ nome: "Maria", fone: "34999990000", plano: "AMIL OURO", valor: 389, ativacao: "2026-12-01" });
+    banco.db.prepare("UPDATE contratos SET regra_id = ?, comissao_ajustes = ? WHERE id = ?")
+      .run(r.id, '{"ang":{"percentual":77.12,"data":"2026-11-18","pago":true},"p0":{"data":"2026-12-20"}}', id);
+    banco.db.exec("PRAGMA user_version = 87");
+    banco.fechar();
+    banco = new Banco(arquivo, planos);
+    assert.deepEqual(banco.obterContrato(id).ajustes, {
+      ang: { percentual: 77.12, data: "2026-11-18", pago: true, recibo: { percentual: 77.12, data: "2026-11-18", base: 389, valor: 300, corretoraId: c.id, corretora: "Alfa" } },
+      p0: { data: "2026-12-20" },
+    });
+  } finally {
+    banco.fechar();
+    rmSync(pasta, { recursive: true, force: true });
+  }
 });

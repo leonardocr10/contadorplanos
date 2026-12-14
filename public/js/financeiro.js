@@ -131,7 +131,7 @@ function linhaDaRegra(r) {
   ].join("") : "";
   const paineis = [
     editandoRegra === r.id ? `<form class="fin-form" data-form-regra="${esc(r.id)}" novalidate>${camposDaRegra("fin-ed", r)}<div class="actions fin-botoes"><button class="btn primary" type="submit">Salvar</button><button class="btn" type="button" data-cancelar-regra>Cancelar</button></div></form>` : "",
-    excluindoRegra === r.id ? `<div class="status" data-confirma>Excluir a regra <b>${esc(r.nome)} (${esc(rotuloDoSegmento(r.segmento))})</b>? Os contratos que usam esta regra ficam sem regra. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim-regra>Sim, excluir</button><button class="btn" data-nao-regra>Manter</button></span></div>` : "",
+    excluindoRegra === r.id ? `<div class="status" data-confirma>Excluir a regra <b>${esc(r.nome)} (${esc(rotuloDoSegmento(r.segmento))})</b>? Os contratos que usam esta regra ficam sem regra; o que já foi pago continua registrado. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim-regra>Sim, excluir</button><button class="btn" data-nao-regra>Manter</button></span></div>` : "",
   ].join("");
   return `<tr class="grade-linha" data-regra="${esc(r.id)}">
       <td><div class="grade-plano" title="${esc(nomeDaCorretora(r))}">${esc(nomeDaCorretora(r))}</div></td>
@@ -175,7 +175,7 @@ function linhaDaCorretora(c, colunas) {
   const painel = renomeandoCor === c.id
     ? `<form class="fin-acao" data-form-renomear novalidate><div class="field"><label for="cor-ren-nome">Novo nome da corretora</label><input id="cor-ren-nome" type="text" maxlength="120" value="${esc(c.nome)}"></div><div class="actions"><button type="submit" class="btn primary">Salvar</button><button type="button" class="btn" data-cancelar-cor>Cancelar</button></div></form>`
     : excluindoCor === c.id
-      ? `<div class="status">Excluir a corretora <b>${esc(c.nome)}</b> e as ${c.regras.length} regras dela? Os contratos que usam essas regras ficam sem regra. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim-cor>Sim, excluir</button><button class="btn" data-cancelar-cor>Manter</button></span></div>`
+      ? `<div class="status">Excluir a corretora <b>${esc(c.nome)}</b> e as ${c.regras.length} regras dela? Os contratos que usam essas regras ficam sem regra; o que já foi pago continua registrado. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim-cor>Sim, excluir</button><button class="btn" data-cancelar-cor>Manter</button></span></div>`
       : "";
   return `<tr class="grade-linha fin-linha-cor" data-cor="${esc(c.id)}" title="Clique para abrir as regras de ${esc(c.nome)}">
       <td><div class="grade-nome">${esc(c.nome)}</div></td>
@@ -347,17 +347,19 @@ function painelDaComissao(x) {
   const regras = regraPorId(), regra = regras.get(rascunho.regraId) ?? null;
   const conta = calcularComissao({ valor: x.c.valor, ativacao: x.c.ativacao, ajustes: rascunho.ajustes }, regra);
   const podeEditar = edita();
-  const algumAjuste = conta.itens.some((i) => i.ajustado);
+  const algumAjuste = !!regra && conta.itens.some((i) => i.ajustado && !i.pago);
+  // O que já foi pago fica travado com o valor de quando foi marcado; para corrigir, o Pago volta para Não.
+  const muda = (i) => podeEditar && !i.pago, travado = podeEditar ? ' title="Já pago: para alterar, volte o Pago para Não"' : "";
   // A regra é escolhida na linha da grade; aqui ficam o detalhamento e os ajustes, salvos ao mudar cada campo.
   return `<form class="fin-comissao" data-form-comissao novalidate>
     <div class="fin-com-cabecalho">
-      ${regra ? `<p class="note" style="margin:0">${esc(regra.corretora)} · ${esc(regra.nome)} (${esc(rotuloDoSegmento(regra.segmento))})${regra.observacao ? ` · ${esc(regra.observacao)}` : ""}${podeEditar ? " · altere o percentual ou a data de um pagamento: salva na hora." : ""}</p>` : `<p class="note" style="margin:0">Escolha a regra na coluna Regra para calcular a comissão.</p>`}
+      ${regra ? `<p class="note" style="margin:0">${esc(regra.corretora)} · ${esc(regra.nome)} (${esc(rotuloDoSegmento(regra.segmento))})${regra.observacao ? ` · ${esc(regra.observacao)}` : ""}${podeEditar ? " · altere o percentual ou a data de um pagamento: salva na hora." : ""}</p>` : `<p class="note" style="margin:0">${conta.itens.length ? "Sem regra: abaixo, só o que já foi pago. " : ""}Escolha a regra na coluna Regra para calcular a comissão.</p>`}
       ${podeEditar && algumAjuste ? `<button class="btn" type="button" data-restaurar-comissao title="Volta os percentuais e as datas para o que a regra calcula">Voltar ao da regra</button>` : ""}
     </div>
     ${conta.itens.length ? `<div class="grade-rolagem"><table class="grade-tabela fin-detalhe"><thead><tr><th>Pagamento</th><th>Previsto para</th><th class="dir">Percentual</th><th class="centro">Base</th><th class="dir">Valor</th><th class="centro" title="Marque Sim quando a comissão foi paga: só os pagos entram no card de comissão">Pago</th></tr></thead><tbody>
       ${conta.itens.map((i) => `<tr data-item="${i.chave}"${i.ajustado ? ' class="fin-ajustado"' : ""}><td>${esc(i.rotulo)}${i.ajustado ? ' <span class="ctr-sub" title="Alterado neste contrato">(alterado)</span>' : ""}</td>
-        <td class="grade-data">${podeEditar ? `<input type="date" class="fin-aj-data" data-aj-data value="${esc(i.data)}" aria-label="Data prevista: ${esc(i.rotulo)}" title="Pela regra: ${esc(fmtDia(i.dataDaRegra))}">` : esc(fmtDia(i.data))}</td>
-        <td class="dir">${podeEditar ? `<input type="text" inputmode="decimal" class="fin-aj-pct" data-aj-pct value="${esc(String(i.percentual).replace(".", ","))}" aria-label="Percentual: ${esc(i.rotulo)}" title="Pela regra: ${pct(i.percentualDaRegra)}"> %` : pct(i.percentual)}</td><td class="centro">R$ ${brl(i.base)}</td><td class="dir">R$ ${brl(i.valor)}</td>
+        <td class="grade-data"${i.pago ? travado : ""}>${muda(i) ? `<input type="date" class="fin-aj-data" data-aj-data value="${esc(i.data)}" aria-label="Data prevista: ${esc(i.rotulo)}" title="Pela regra: ${esc(fmtDia(i.dataDaRegra))}">` : esc(fmtDia(i.data))}</td>
+        <td class="dir"${i.pago ? travado : ""}>${muda(i) ? `<input type="text" inputmode="decimal" class="fin-aj-pct" data-aj-pct value="${esc(String(i.percentual).replace(".", ","))}" aria-label="Percentual: ${esc(i.rotulo)}" title="Pela regra: ${pct(i.percentualDaRegra)}"> %` : pct(i.percentual)}</td><td class="centro">R$ ${brl(i.base)}</td><td class="dir">R$ ${brl(i.valor)}</td>
         <td class="centro">${podeEditar ? `<select class="fin-aj-pago" data-aj-pago aria-label="Pago: ${esc(i.rotulo)}"><option value="nao"${i.pago ? "" : " selected"}>Não</option><option value="sim"${i.pago ? " selected" : ""}>Sim</option></select>` : (i.pago ? "Sim" : "Não")}</td></tr>`).join("")}
       <tr class="fin-total"><td colspan="4">Total da comissão</td><td class="dir">R$ ${brl(conta.total)}</td><td class="centro ctr-sub">Pago: R$ ${brl(conta.itens.filter((i) => i.pago).reduce((a, i) => a + i.valor, 0))}</td></tr>
     </tbody></table></div>` : ""}
@@ -365,7 +367,7 @@ function painelDaComissao(x) {
 }
 
 // Valor da linha: com um mês escolhido, só os pagamentos previstos nele; em todos os meses, o total do contrato.
-const valorDaLinha = (x) => (mesPagamento === "todos" || !x.itensDoMes ? x.comissao.total : Math.round(x.itensDoMes.reduce((a, i) => a + i.valor, 0) * 100) / 100);
+const valorDaLinha = (x) => (!x.itensDoMes ? x.comissao.total : Math.round(x.itensDoMes.reduce((a, i) => a + i.valor, 0) * 100) / 100);
 
 function linhaDaComissao(x) {
   const aberto = abertoCom === x.c.id;
@@ -378,7 +380,7 @@ function linhaDaComissao(x) {
         ? `<select data-regra-linha data-busca="Buscar corretora…" data-contagem="corretora|corretoras" aria-label="Regra de comissão de ${esc(x.c.nome)}" class="${x.regra ? "" : "fin-sem-regra"}">${opcoesDeRegra(x.c.regraId ?? "", x.c.plano)}</select>`
         : `<div class="grade-plano fin-regra" title="${esc(regraTxt)}">${x.regra ? esc(regraTxt) : `<span class="fin-falta">Sem regra</span>`}</div>`}</td>
       <td class="grade-data">${esc(fmtDia(x.c.ativacao))}</td>
-      <td class="grade-valor dir" title="${x.regra && mesPagamento !== "todos" ? `No mês: R$ ${brl(valorDaLinha(x))} · total do contrato: R$ ${brl(x.comissao.total)}` : ""}"><b>${x.regra ? `R$ ${brl(valorDaLinha(x))}` : "—"}</b></td>
+      <td class="grade-valor dir" title="${x.regra && mesPagamento !== "todos" ? `No mês: R$ ${brl(valorDaLinha(x))} · total do contrato: R$ ${brl(x.comissao.total)}` : ""}"><b>${x.regra || x.itensDoMes?.length ? `R$ ${brl(valorDaLinha(x))}` : "—"}</b></td>
       <td><div class="grade-acoes">${botaoIcone("calculadora", edita() ? "Ver o cálculo da comissão e ajustar os pagamentos" : "Ver o cálculo da comissão", { atributos: `data-abrir-com aria-expanded="${aberto}"` })}</div>${janelaDaGrade(`com-${x.c.id}`, `Comissão de ${x.c.nome}`, aberto ? painelDaComissao(x) : "")}</td>
     </tr>`;
 }
@@ -400,13 +402,15 @@ export function renderComissoes() {
   $("#com-limpar").disabled = !buscaCom.trim() && filtroCom === "todos" && corretoraCom === "todas";
 
   const termo = normalizar(buscaCom.trim());
+  // Com uma corretora escolhida, valem os pagamentos dela: o que já foi pago continua na corretora que pagou.
+  const daCorretora = (i) => corretoraCom === "todas" || corretoraCom === "sem" || i.corretoraId === corretoraCom;
   // Pagamentos de um contrato no mês escolhido; contrato sem regra (sem pagamentos) entra pelo mês de ativação.
   const noMes = (i) => mesPagamento === "todos" || i.data?.startsWith(mesPagamento);
-  for (const x of linhas) x.itensDoMes = x.comissao.itens.filter(noMes);
+  for (const x of linhas) x.itensDoMes = x.comissao.itens.filter((i) => noMes(i) && daCorretora(i));
   // Contrato sem regra aparece sempre, seja qual for o mês ou a corretora, até a regra ser escolhida (a busca vale).
   const base = linhas.filter((x) =>
     (!x.regra || mesPagamento === "todos" || x.itensDoMes.length > 0)
-    && (!x.regra || corretoraCom === "todas" || (corretoraCom !== "sem" && x.regra.corretoraId === corretoraCom))
+    && (!x.regra || corretoraCom === "todas" || (corretoraCom !== "sem" && (x.regra.corretoraId === corretoraCom || x.itensDoMes.length > 0)))
     && (!termo || normalizar(`${x.c.nome} ${x.c.plano} ${x.regra?.nome ?? ""} ${x.regra?.corretora ?? ""}`).includes(termo)));
   // A lista de meses traz o mês atual e os meses com algum pagamento previsto.
   const mesesPag = [...new Set([mesDeHoje(), ...linhas.flatMap((x) => x.comissao.itens.map((i) => i.data?.slice(0, 7)).filter(Boolean))])].sort();
@@ -451,7 +455,7 @@ export function renderComissoes() {
   desenharPaginacao(nav, pag, ["contrato", "contratos"], (p) => { paginaCom = p; renderComissoes(); box.scrollIntoView({ block: "nearest" }); });
   box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordemCom = proximaOrdem(ordemCom, b.dataset.ordem, COLUNAS_COM); paginaCom = 1; renderComissoes(); }));
   const daLinha = (el) => linhas.find((x) => x.c.id === el.closest("[data-com]").dataset.com);
-  // Trocar a regra na própria linha salva na hora; os ajustes da regra anterior saem.
+  // Trocar a regra na própria linha salva na hora; os ajustes da regra anterior saem e o que já foi pago fica.
   box.querySelectorAll("[data-regra-linha]").forEach((sel) => (sel.onchange = async () => {
     const x = daLinha(sel), regraId = sel.value || null;
     if (regraId === (x.c.regraId ?? null)) return;
@@ -459,7 +463,7 @@ export function renderComissoes() {
     try {
       const novo = await api(`/api/contratos/${encodeURIComponent(x.c.id)}/comissao`, { metodo: "PATCH", json: { regraId, ajustes: {} } });
       contratos = contratos.map((c) => (c.id === novo.id ? novo : c));
-      if (abertoCom === novo.id) rascunho = { regraId: novo.regraId ?? "", ajustes: {} };
+      if (abertoCom === novo.id) rascunho = { regraId: novo.regraId ?? "", ajustes: structuredClone(novo.ajustes ?? {}) };
       renderComissoes();
       avisoCentral(regraId ? "Regra salva com sucesso" : "Contrato ficou sem regra");
     } catch (e) { sel.disabled = false; sel.value = x.c.regraId ?? ""; toast(`Não deu para salvar: ${e.message}`, "erro"); }
@@ -508,7 +512,7 @@ export function renderComissoes() {
     form.querySelectorAll("[data-aj-pct]").forEach((el) => el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); el.dispatchEvent(new Event("change")); } }));
     // Voltar ao da regra desfaz percentual e data, mas mantém o que já foi marcado como pago.
     form.querySelector("[data-restaurar-comissao]")?.addEventListener("click", () => {
-      rascunho.ajustes = Object.fromEntries(Object.entries(rascunho.ajustes).filter(([, a]) => a.pago).map(([k]) => [k, { pago: true }]));
+      rascunho.ajustes = Object.fromEntries(Object.entries(rascunho.ajustes).filter(([, a]) => a.pago));
       salvar();
     });
     form.onsubmit = (e) => e.preventDefault();
@@ -527,8 +531,8 @@ function abrirListaCom(tipo) {
 
 // Os pagamentos do card: os do mês escolhido (todos, ou só os pagos), dos contratos que os filtros mostram.
 function pagamentosDaLista() {
-  return ultimaBase.flatMap((x) => x.comissao.itens
-    .filter((i) => (mesPagamento === "todos" || i.data?.startsWith(mesPagamento)) && (listaCom === "prevista" ? !i.pago : i.pago))
+  return ultimaBase.flatMap((x) => x.itensDoMes
+    .filter((i) => (listaCom === "prevista" ? !i.pago : i.pago))
     .map((i) => ({ x, i })))
     .sort((a, b) => (a.i.data || "").localeCompare(b.i.data || "") || a.x.c.nome.localeCompare(b.x.c.nome, "pt-BR"));
 }
@@ -545,7 +549,7 @@ function renderListaCom() {
   $("#com-excel").disabled = !lista.length;
   $("#com-lista-pag").innerHTML = lista.length
     ? `<div class="grade-rolagem"><table class="grade-tabela"><thead><tr><th>Cliente</th><th>Plano</th><th>Corretora</th><th>Pagamento</th><th>Previsto para</th><th class="dir">Percentual</th><th class="centro">Base</th><th class="dir">Valor</th><th class="centro">Pago</th></tr></thead><tbody>
-      ${lista.map(({ x, i }) => `<tr class="grade-linha"><td><div class="grade-nome" title="${esc(x.c.nome)}">${esc(x.c.nome)}</div></td><td><div class="grade-plano grade-plano-uma" title="${esc(x.c.plano)}">${esc(x.c.plano)}</div></td><td>${esc(x.regra?.corretora ?? "")}</td><td>${esc(i.rotulo)}</td><td class="grade-data">${esc(fmtDia(i.data))}</td><td class="dir">${pct(i.percentual)}</td><td class="centro">R$ ${brl(i.base)}</td><td class="dir"><b>R$ ${brl(i.valor)}</b></td><td class="centro">${i.pago ? "Sim" : "Não"}</td></tr>`).join("")}
+      ${lista.map(({ x, i }) => `<tr class="grade-linha"><td><div class="grade-nome" title="${esc(x.c.nome)}">${esc(x.c.nome)}</div></td><td><div class="grade-plano grade-plano-uma" title="${esc(x.c.plano)}">${esc(x.c.plano)}</div></td><td>${esc(i.corretora)}</td><td>${esc(i.rotulo)}</td><td class="grade-data">${esc(fmtDia(i.data))}</td><td class="dir">${pct(i.percentual)}</td><td class="centro">R$ ${brl(i.base)}</td><td class="dir"><b>R$ ${brl(i.valor)}</b></td><td class="centro">${i.pago ? "Sim" : "Não"}</td></tr>`).join("")}
       <tr class="fin-total"><td colspan="7">Total</td><td class="dir">R$ ${brl(total)}</td><td></td></tr>
     </tbody></table></div>`
     : `<div class="status">Nenhum pagamento ${listaCom === "recebidas" ? "marcado como pago" : "previsto"} em ${mes}.</div>`;
@@ -563,7 +567,7 @@ function gerarExcelDaLista() {
       { titulo: "Previsto para", tipo: "data", largura: 14 }, { titulo: "Percentual", tipo: "percentual", largura: 11 }, { titulo: "Base (mensalidade)", tipo: "moeda", largura: 18 },
       { titulo: "Valor", tipo: "moeda", largura: 14 }, { titulo: "Pago", tipo: "texto", largura: 8 },
     ],
-    linhas: lista.map(({ x, i }) => [x.c.nome, fmtFone(x.c.fone), x.c.plano, x.regra?.corretora ?? "", i.rotulo, x.c.ativacao, i.data, i.percentual, i.base, i.valor, i.pago ? "Sim" : "Não"]),
+    linhas: lista.map(({ x, i }) => [x.c.nome, fmtFone(x.c.fone), x.c.plano, i.corretora, i.rotulo, x.c.ativacao, i.data, i.percentual, i.base, i.valor, i.pago ? "Sim" : "Não"]),
   });
   const nome = `${TITULO_LISTA[listaCom]} - ${mes}.xlsx`.replace(/[\\/:*?"<>|]/g, "-");
   const link = document.createElement("a");

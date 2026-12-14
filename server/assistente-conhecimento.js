@@ -113,7 +113,7 @@ Enquanto isso, o contrato aparece no topo, em vermelho.`,
 - **Aceite**: some o aceite com os documentos, e o **link da proposta deixa de abrir** para o cliente.
 - **Contrato**: apaga também os **documentos** do contrato.
 - **Plano**: o botão **Excluir plano** fica no editor. As cotações já enviadas não mudam.
-- **Regra ou corretora**: os contratos que a usavam ficam **sem regra** em Comissões.`,
+- **Regra ou corretora**: os contratos que a usavam ficam **sem regra** em Comissões; o que já foi pago continua registrado.`,
   },
 
   /* ----- acesso, conta e aparência ----- */
@@ -494,7 +494,7 @@ Se o contrato veio de uma venda no **Histórico**, excluir volta aquela cotaçã
 4. Preencha os percentuais sobre a mensalidade: **angariação** (só PF) e **1ª a 4ª parcela**. Em branco vale zero.
 5. Clique em **Adicionar regra**.
 
-Excluir uma regra deixa sem regra os contratos que a usavam.`,
+Excluir uma regra deixa sem regra os contratos que a usavam; o que já foi pago continua registrado.`,
   },
   {
     id: "comissao-paga",
@@ -502,7 +502,7 @@ Excluir uma regra deixa sem regra os contratos que a usavam.`,
     fracos: [/comiss/],
     resposta: `Quando a comissão cair na conta, em **Financeiro > Comissões** marque **Pago = Sim** no pagamento.
 
-O valor sai de **Comissão prevista** e passa para **Comissões recebidas**.`,
+O valor sai de **Comissão prevista** e passa para **Comissões recebidas** e fica guardado: mudar a regra ou a mensalidade depois não altera o que já foi pago. Para corrigir, volte o Pago para **Não**, ajuste e marque **Sim** de novo.`,
   },
   {
     id: "comissao-excel",

@@ -21,10 +21,9 @@ test("banco antigo troca Hospital de Clínicas do Triângulo por Hospital do Tri
   t.after(() => rmSync(pasta, { recursive: true, force: true }));
   const arq = join(pasta, "cotador.db");
   let b = new Banco(arq, seed);
-  const versao = b.db.prepare("PRAGMA user_version").get().user_version;
   // Volta o banco para antes da troca, com o nome antigo na rede.
   b.db.exec("UPDATE planos SET rede = REPLACE(rede, 'Hospital do Triângulo', 'Hospital de Clínicas do Triângulo')");
-  b.db.exec(`PRAGMA user_version = ${versao - 1}`);
+  b.db.exec(`PRAGMA user_version = 86`);
   assert.ok(b.obterPlano("plam-saude-pf").rede.includes("Hospital de Clínicas do Triângulo"));
   b.fechar();
 
