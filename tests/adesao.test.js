@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adesaoDoPlano, entidadesDoPlano, vendidoEm } from "../public/js/calculo.js";
+import { adesaoDoPlano, entidadesDoPlano, gruposDeAdesao, vendidoEm } from "../public/js/calculo.js";
 import { buildMsg } from "../public/js/mensagem.js";
 import { montarSnapshot, renderizarProposta } from "../server/proposta-html.js";
 import { Banco } from "../server/db.js";
@@ -283,4 +283,17 @@ test("Nosso Plano de Uberlândia pela Affix: mesmos preços da Unicor, com as en
   } finally {
     novo.fechar();
   }
+});
+
+test("cadastros do mesmo plano por adesão se juntam num grupo só; CNPJ e outra cidade ficam separados", () => {
+  const grupos = gruposDeAdesao(planos);
+  const grupo = (id) => grupos.find((g) => g.some((p) => p.id === id)).map((p) => p.id);
+  assert.equal(grupos.flat().length, planos.length);
+  assert.deepEqual(grupo("hapvida-nosso-plano-affix-total-fadesp"), ["hapvida-nosso-plano-total", "hapvida-nosso-plano-affix-total", "hapvida-nosso-plano-affix-total-unipro", "hapvida-nosso-plano-affix-total-fadesp"]);
+  assert.equal(grupo("hapvida-nosso-plano-parcial").length, 4);
+  assert.equal(grupo("sulamerica-direto-nacional").length, 2);
+  assert.deepEqual(grupo("hapvida-nosso-plano-uberaba-total"), ["hapvida-nosso-plano-uberaba-total"]);
+  assert.ok(grupos.filter((g) => g[0].categoria === "CNPJ").every((g) => g.length === 1));
+  const p = { categoria: "PF", nome: "X" };
+  assert.equal(gruposDeAdesao([{ ...p, cidade: "Uberaba" }, { ...p, cidade: "Uberlândia" }]).length, 2);
 });

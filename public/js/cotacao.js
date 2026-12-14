@@ -1,5 +1,5 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
-import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
+import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
 import { $, S, api, esc, pode, render, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
 import { paginaParaPng } from "./imagem-proposta.js";
@@ -129,7 +129,6 @@ function aplicarLocal() {
 // O mesmo plano de pessoa física pode ter várias tabelas (cadastros com o mesmo nome): uma por administradora, ou
 // uma por entidade da mesma administradora, cada uma com o seu preço. Na cotação ele é um cartão só: ao selecionar,
 // o corretor escolhe a administradora e a entidade numa janela, e só então aparecem os valores daquela tabela.
-const chaveAdesao = (p) => `${p.categoria}|${normal(p.nome).trim()}`;
 function variantesDe(p) {
   if (p.categoria !== "PF") return [p];
   const v = S.plans.filter((x) => x.categoria === "PF" && x.ativo !== false && vendidoEm(x, S.uf, S.municipio) && chaveAdesao(x) === chaveAdesao(p));

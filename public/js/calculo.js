@@ -233,6 +233,20 @@ export function adesaoDoPlano(plano, over = {}) {
   return { administradora, entidades, entidade };
 }
 
+// O mesmo plano de pessoa física pode ter vários cadastros com o mesmo nome: um por administradora ou por entidade.
+export const chaveAdesao = (p) => `${p.categoria}|${semAcento(p.nome)}`;
+
+// Junta esses cadastros num grupo só, na ordem da lista. Cidade diferente é outro grupo; plano CNPJ fica sozinho.
+export function gruposDeAdesao(planos) {
+  const grupos = new Map();
+  for (const p of planos) {
+    const chave = p.categoria === "PF" ? `${chaveAdesao(p)}|${semAcento(p.cidade)}` : `id|${p.id}`;
+    if (!grupos.has(chave)) grupos.set(chave, []);
+    grupos.get(chave).push(p);
+  }
+  return [...grupos.values()];
+}
+
 // A rede que vale na cidade. "Hospital – Araxá" é de Araxá; a linha sem cidade é da cidade do plano.
 // O traço só indica cidade quando ela está na área: "LABAC – Laboratório" é parte do nome.
 export function redeDaCidade(plano, cidade) {

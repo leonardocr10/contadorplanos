@@ -1,5 +1,5 @@
 // Tela "Tabelas de valores" e o editor do plano em janela modal.
-import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeVidas, hasFaixas, lerArea, lines, parseBRL, redeDaCidade, resumoDaRede } from "./calculo.js";
+import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeAdesao, gruposDeVidas, hasFaixas, lerArea, lines, parseBRL, redeDaCidade, resumoDaRede } from "./calculo.js";
 import { $, S, api, avisoCentral, carregarPlanos, esc, pode, render, toast } from "./estado.js";
 import { wireUpdater } from "./atualizar.js";
 import { filtrarOpcoes } from "./filtro-select.js";
@@ -25,20 +25,25 @@ export function renderCat() {
   const box = $("#cat");
   if (!S.loaded) { box.innerHTML = `<div class="status">${S.dbErr ? esc(S.dbErr) : "Carregando planos…"}</div>`; return; }
   if (!S.plans.length) { box.innerHTML = `<div class="status">Nenhum plano cadastrado ainda.${pode("planos", "editar") ? " Clique em <b>Novo plano</b> para adicionar o primeiro." : ""}</div>`; return; }
-  const encontrados = filtrarOpcoes(S.plans.map((p) => ({ plano: p, texto: `${p.nome} ${p.subtitulo || ""}` })), $("#cat-busca").value).map((o) => o.plano);
+  const encontrados = filtrarOpcoes(S.plans.map((p) => ({ plano: p, texto: `${p.nome} ${p.subtitulo || ""} ${p.administradora || ""}` })), $("#cat-busca").value).map((o) => o.plano);
   if (!encontrados.length) { box.innerHTML = `<div class="status">Nenhum plano encontrado.</div>`; return; }
-  const daCategoria = (cat) => encontrados.filter((p) => p.categoria === cat);
+  // Cadastros do mesmo plano (um por administradora ou entidade) viram uma linha só; a escolha fica no painel.
+  const achados = new Set(encontrados.map((p) => p.id));
+  const grupos = gruposDeAdesao(S.plans).filter((g) => g.some((p) => achados.has(p.id)));
+  const daCategoria = (cat) => grupos.filter((g) => g[0].categoria === cat);
   // Na busca, se só a outra aba tem resultado, mostra ela sem mudar a aba escolhida.
   const buscando = !!$("#cat-busca").value.trim();
   const outra = abaDosPlanos === "PF" ? "CNPJ" : "PF";
   const aba = buscando && !daCategoria(abaDosPlanos).length ? outra : abaDosPlanos;
   const planosDaAba = daCategoria(aba);
-  if (!planosDaAba.some((p) => p.id === planoVisto)) planoVisto = null;
+  if (!planosDaAba.flat().some((p) => p.id === planoVisto)) planoVisto = null;
+  // Na busca pela administradora, a linha abre já no cadastro encontrado.
+  const abre = (g) => g.find((p) => p.id === planoVisto) ?? g.find((p) => achados.has(p.id));
   const abas = Object.entries(CATEGORIAS).map(([cat, nome]) => `<button type="button" class="cfg-item" data-aba="${cat}" aria-current="${cat === aba}">${nome} <span class="cat-qtd">${daCategoria(cat).length}</span></button>`).join("");
-  const lista = planosDaAba.map((p) => `<div class="catrow" data-ver="${esc(p.id)}"><button type="button" class="cat-nome">${p.ativo === false ? '<span class="pill off">OCULTO</span>' : ""}${esc(p.nome)}</button>${pode("planos", "editar") ? `<button class="btn" data-ed="${esc(p.id)}">Editar</button>` : ""}</div>`).join("") || `<div class="status">Nenhum plano de ${CATEGORIAS[aba]} cadastrado.</div>`;
+  const lista = planosDaAba.map((g) => [g, abre(g)]).map(([g, p]) => `<div class="catrow" data-ver="${esc(p.id)}" data-grupo="${esc(g.map((x) => x.id).join(" "))}"><button type="button" class="cat-nome">${g.every((x) => x.ativo === false) ? '<span class="pill off">OCULTO</span>' : ""}${esc(p.nome)}</button>${pode("planos", "editar") ? `<button class="btn" data-ed>Editar</button>` : ""}</div>`).join("") || `<div class="status">Nenhum plano de ${CATEGORIAS[aba]} cadastrado.</div>`;
   box.innerHTML = `<nav class="cfg-abas" aria-label="Tipo de contratação">${abas}</nav><div class="cat-mestre"><div class="cat cat-lista">${lista}</div><aside class="cat-detalhe" id="cat-detalhe" aria-live="polite"></aside></div>`;
   box.querySelectorAll("[data-aba]").forEach((b) => (b.onclick = () => { abaDosPlanos = b.dataset.aba; renderCat(); }));
-  box.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => openEditor(S.plans.find((p) => p.id === b.dataset.ed))));
+  box.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => openEditor(S.plans.find((p) => p.id === b.closest(".catrow").dataset.ver))));
   box.querySelectorAll(".catrow").forEach((row) => row.querySelector(".cat-nome").addEventListener("click", () => { planoVisto = row.dataset.ver; pintarPlanoVisto(); }));
   pintarPlanoVisto();
 }
@@ -48,13 +53,42 @@ let planoVisto = null;
 
 function pintarPlanoVisto() {
   for (const row of document.querySelectorAll("#cat .catrow")) {
-    const eh = row.dataset.ver === planoVisto;
+    const eh = !!planoVisto && row.dataset.grupo.split(" ").includes(planoVisto);
+    // O Editar da linha abre o cadastro que está no painel.
+    if (eh) row.dataset.ver = planoVisto;
     row.classList.toggle("visto", eh);
     row.querySelector(".cat-nome").setAttribute("aria-current", eh);
   }
   const painel = $("#cat-detalhe");
   painel.innerHTML = detalheDoPlano(S.plans.find((p) => p.id === planoVisto));
   painel.scrollTop = 0;
+  const trocar = (id, campo) => { planoVisto = id; pintarPlanoVisto(); $(campo)?.focus(); };
+  const adm = $("#cat-adm"), ent = $("#cat-ent");
+  if (adm) adm.onchange = () => trocar(adm.value, "#cat-adm");
+  if (ent) ent.onchange = () => trocar(ent.value, "#cat-ent");
+}
+
+// Cadastros do mesmo plano: a administradora e as entidades escolhidas definem os valores e as regras mostrados.
+const nomeDaAdm = (p) => String(p.administradora || "").trim() || "Administradora não informada";
+function entidadesEmLinha(p) {
+  const siglas = entidadesDoPlano(p).map((e) => e.sigla);
+  return siglas.length > 4 ? `${siglas.slice(0, 3).join(", ")} e mais ${siglas.length - 3}` : siglas.join(", ") || "Sem entidade";
+}
+const nomeDoCadastro = (p) => [p.administradora, entidadesEmLinha(p)].filter(Boolean).join(" · ");
+const grupoDoPlano = (p) => gruposDeAdesao(S.plans).find((g) => g.some((x) => x.id === p.id)) ?? [p];
+function escolhaDoCadastro(p) {
+  const grupo = grupoDoPlano(p);
+  if (grupo.length < 2) return "";
+  const daAdm = grupo.filter((x) => nomeDaAdm(x) === nomeDaAdm(p));
+  const adms = [...new Map(grupo.map((x) => [nomeDaAdm(x), x]).reverse())].reverse();
+  const opcao = (x, texto) => `<option value="${esc(x.id)}"${x.id === p.id ? " selected" : ""}>${esc(texto)}</option>`;
+  // Siglas repetidas (duas tabelas da mesma entidade) levam também o público, que diz qual é qual.
+  const nomes = daAdm.map(entidadesEmLinha);
+  const texto = (x, i) => [nomes.filter((n) => n === nomes[i]).length > 1 ? lines(x.entidades).slice(0, 3).join(", ") || nomes[i] : nomes[i], x.taxa && `taxa de R$ ${brl(x.taxa)}`, x.ativo === false && "oculto"].filter(Boolean).join(" · ");
+  return `<div class="row cat-escolha">
+    <div class="field"><label for="cat-adm">Administradora</label><select id="cat-adm"${adms.length < 2 ? " disabled" : ""}>${adms.map(([nome, x]) => opcao(nome === nomeDaAdm(p) ? p : x, nome)).join("")}</select></div>
+    <div class="field"><label for="cat-ent">Entidades</label><select id="cat-ent"${daAdm.length < 2 ? " disabled" : ""}>${daAdm.map((x, i) => opcao(x, texto(x, i))).join("")}</select></div>
+  </div>`;
 }
 
 function tabelaDeTexto(texto) {
@@ -119,6 +153,7 @@ function detalheDoPlano(p) {
   const imagem = (caminho, alt) => (caminho ? `<img src="${esc(caminho)}" alt="${alt}">` : "");
   const extras = lines(p.extras);
   return `<header><h2>${esc(p.nome)}</h2>${p.subtitulo ? `<p>${esc(p.subtitulo)}</p>` : ""}<div class="cat-dados">${dados.map((d) => `<span class="pill">${esc(d)}</span>`).join("")}</div></header>
+    ${escolhaDoCadastro(p)}
     ${secao("Valores por pessoa", valoresDoPlano(p))}
     ${secao("Entidades", entidadesDoPlano(p).map((e) => `<span class="pill" title="${esc(e.publico)}"><b>${esc(e.sigla)}</b>${e.publico ? ` · ${esc(e.publico)}` : ""}</span>`).join(" "))}
     ${secao("Área de comercialização", areaDoPlano(p))}
@@ -158,7 +193,7 @@ function openEditor(p) {
   let abaDaTabela = 0;
   openModal();
   ed.classList.add("editor-plano");
-  ed.innerHTML = `<div class="modal-head"><h2 id="ed-title">${isNew ? "Novo plano" : "Editar " + esc(p.nome)}</h2><button class="iconbtn" id="e-x" aria-label="Fechar">×</button></div>
+  ed.innerHTML = `<div class="modal-head"><h2 id="ed-title">${isNew ? "Novo plano" : "Editar " + esc(grupoDoPlano(p).length > 1 ? `${p.nome} · ${nomeDoCadastro(p)}` : p.nome)}</h2><button class="iconbtn" id="e-x" aria-label="Fechar">×</button></div>
   <details class="upd"${isNew ? " open" : ""}>
     <summary class="label">Atualizar com nova tabela</summary>
     <div class="upd-corpo">
@@ -251,7 +286,7 @@ function openEditor(p) {
   </section>
   </div></div>
   <div class="actions modal-acoes"><button class="btn primary" id="e-save">Salvar plano</button><button class="btn" id="e-cancel">Cancelar</button>${isNew ? "" : `<button class="btn danger" id="e-del">Excluir plano</button>`}</div>
-  <div id="e-confirm" hidden class="status">Excluir <b>${esc(p.nome)}</b> de vez? <div class="actions" style="margin-top:8px"><button class="btn danger" id="e-del2">Sim, excluir</button><button class="btn" id="e-del-no">Manter</button></div></div>
+  <div id="e-confirm" hidden class="status">Excluir <b>${esc(!isNew && grupoDoPlano(p).length > 1 ? `${p.nome} · ${nomeDoCadastro(p)}` : p.nome)}</b> de vez? <div class="actions" style="margin-top:8px"><button class="btn danger" id="e-del2">Sim, excluir</button><button class="btn" id="e-del-no">Manter</button></div></div>
 `;
   $("#modal").scrollTop = 0;
   setTimeout(() => $("#e-nome").focus(), 0);

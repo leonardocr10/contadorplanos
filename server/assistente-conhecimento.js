@@ -251,7 +251,7 @@ O link é importante: é por ele que o cliente aceita o plano e envia os documen
     resposta: `Administradora e entidade valem só para planos de **pessoa física por adesão**:
 
 - **Na cotação**: ao marcar o plano, abre uma janela para escolher a administradora e a entidade do titular. A escolha define o preço; para mudar, use **Trocar** no plano.
-- **No cadastro** (Tabelas de Valores): informe a administradora e as entidades, uma por linha. Outra tabela de preço vira outro plano com o mesmo nome; na cotação, os dois viram um cartão só.
+- **No cadastro** (Tabelas de Valores): informe a administradora e as entidades, uma por linha. Outra tabela de preço vira outro plano com o mesmo nome; na cotação e em Tabelas de Valores, os dois viram um só, e a administradora escolhida define os valores e as regras.
 
 Essa escolha não aparece na mensagem nem no link da proposta.`,
   },
