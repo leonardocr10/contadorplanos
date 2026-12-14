@@ -552,7 +552,7 @@ export function renderizarTabelas(s) {
 
 /* ---------- imagem da mensagem pronta ---------- */
 // O texto já preenchido vira uma imagem no visual da imagem das tabelas, nas cores do plano. Nada fica solto:
-// - o primeiro parágrafo é a abertura (ex.: "Olá, Ivo! Tudo bem?");
+// - o primeiro parágrafo é a abertura (ex.: "Olá, Ivo! Tudo bem?"), até onde começar uma lista numerada ou um link;
 // - linha que termina com ":" (ex.: "Passo a passo do portal:") ou curta com emoji (ex.: "Atenção 🚨") é um título:
 //   o que vem depois dela, até o próximo título, fica na seção dela;
 // - linhas "1. ..." viram cartões numerados; "Usuário: CPF" vira cartão de dado; um endereço sozinho na linha vira o
@@ -629,8 +629,12 @@ function corpoDaMensagem(blocos) {
     }
     if (atual.length) secoes.at(-1).blocos.push(atual);
   }
-  const [abertura, ...resto] = secoes[0].blocos;
-  const inicio = abertura ? `<p class="msg-intro">${abertura.map(comFormato).join("<br>")}</p>${cartoesDaMensagem(resto)}` : "";
+  const [primeiro = [], ...outros] = secoes[0].blocos;
+  // Mensagem que já começa em "1. ..." não tem abertura: o item 1 é um cartão como os outros.
+  const corte = primeiro.findIndex((l) => ["passo", "link"].includes(tipoDaLinha(l)));
+  const abertura = corte < 0 ? primeiro : primeiro.slice(0, corte);
+  const resto = corte < 0 ? outros : [primeiro.slice(corte), ...outros];
+  const inicio = !abertura.length ? cartoesDaMensagem(resto) : `<p class="msg-intro">${abertura.map(comFormato).join("<br>")}</p>${cartoesDaMensagem(resto)}`;
   return inicio + secoes.slice(1).map(({ titulo, blocos: bs }) => `<section class="msg-sec">
     <div class="sec-tit">${titulo.emoji ? caixaDoEmoji(titulo.emoji) : icone("info")}<h2>${comFormato(titulo.texto)}</h2></div>
     ${cartoesDaMensagem(bs)}

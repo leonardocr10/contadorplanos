@@ -279,3 +279,18 @@ test("mensagem pronta sem nome do cliente não deixa espaço antes da pontuaçã
   assert.equal(preencherMensagemPronta("Olá {nome}, tudo bem?", { cliente: "" }), "Olá, tudo bem?");
   assert.equal(preencherMensagemPronta("Olá {nome} ! Tudo bem?", { cliente: "Ivo Teodoro" }), "Olá Ivo ! Tudo bem?");
 });
+
+test("imagem da mensagem que começa direto na lista: o item 1 é um cartão como os outros", async () => {
+  const { renderizarMensagem } = await import("../server/proposta-html.js");
+  const corpo = (texto) => renderizarMensagem({ plano: { nome: "SULAMÉRICA" }, titulo: "SULAMÉRICA", texto }).split('<div class="msg-corpo">')[1];
+  const numeros = (h) => [...h.matchAll(/msg-num">(\d+)</g)].map((m) => m[1]);
+  let h = corpo("1. BAIXE O APP\n\nProcure na loja.\n\n2. ABRA O APLICATIVO\n\nToque em entrar.");
+  assert.deepEqual(numeros(h), ["1", "2"]);
+  assert.ok(!h.includes("msg-intro"));
+  // Saudação colada na lista: ela continua como abertura, e todos os itens viram cartões.
+  h = corpo("Olá, Maria!\n1. Baixe o app\n2. Entre com o CPF");
+  assert.match(h, /msg-intro">Olá, Maria!<\/p>/);
+  assert.deepEqual(numeros(h), ["1", "2"]);
+  assert.match(corpo("Olá, Maria!\n\nTudo bem?"), /msg-intro">Olá, Maria!<\/p><div class="msg-caixa">/);
+  assert.ok(!corpo("").includes("msg-intro"));
+});
