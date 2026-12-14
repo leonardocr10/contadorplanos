@@ -11,7 +11,7 @@
     "copartTexto": "Você paga a mensalidade normalmente e, quando usar, paga um valor fixo por item: consultas R$ 30,00, consultas em hospital R$ 50,00, exames R$ 5,00 (Grupo I) e R$ 15,00 (Grupo II), terapias R$ 30,00 (convencionais) e R$ 60,00 (especiais) por sessão e internação R$ 245,00 (enfermaria) ou R$ 330,00 (apartamento). Os valores vêm no boleto do mês seguinte.",
     "corEscura": "#00564d",
     "corPrimaria": "#007e70",
-    "descricao": "Plano coletivo por adesão (UniCor Benefícios), Ambulatorial + Hospitalar com Obstetrícia, com todas as coberturas da Lei 9.656/98. Quem tem no mínimo 6 meses em outro plano pode aproveitar as carências (exceto parto, doenças preexistentes e sessões de terapias).",
+    "descricao": "Plano coletivo por adesão (UniCor Benefícios), Ambulatorial + Hospitalar com Obstetrícia, com todas as coberturas da Lei 9.656/98. Quem tem no mínimo 6 meses em outro plano pode aproveitar as carências (exceto parto, doenças preexistentes e sessões de terapias). O titular precisa ter vínculo com uma entidade. ABEEPP: estudante da educação infantil (a partir de 6 meses, com os pais como responsáveis) ao superior, curso técnico ou pré-vestibular; comprova com declaração da instituição dos últimos 60 dias, carteirinha válida ou último boleto. ABIGRAF: contracheque ou, para microempresário, cartão CNPJ MEI e certificado. ASPROFI: profissional liberal com diploma, certificado de conclusão ou carteira profissional válida; empresário com cartão CNPJ e contrato social, requerimento de empresário ou certificado MEI. CESP: contracheque atual ou cartão de associado. Mais Comerciários: contracheque atual ou contrato de trabalho. SINESCONTÁBIL/MG: carteira profissional com CRC ativo. Taxa de filiação de R$ 7,00 por mês por titular em todas. Dependentes: cônjuge ou companheiro(a), filhos e enteados; como agregados, só irmãos. Vigência nos dias 01, 10 ou 20, com vencimento do boleto nos dias 10, 10 e 20. Reajuste anual em abril.",
     "enfermaria": 727.7,
     "extras": "Taxa associativa cobrada por titular",
     "faixasApto": [
@@ -50,7 +50,7 @@
     "id": "plam-saude-pf",
     "areaComercializacao": "MG: Uberlândia",
     "administradora": "Unicor",
-    "entidades": ""
+    "entidades": "ABEEPP – Estudantes a partir de 6 meses\nABIGRAF – Trabalhadores das indústrias e comércios gráficos\nASPROFI – Profissionais liberais e empresários\nCESP – Servidores públicos\nMais Comerciários – Comércio e serviços\nSINESCONTÁBIL/MG – Contadores e técnicos em contabilidade"
   },
   {
     "apartamento": 1168.14,

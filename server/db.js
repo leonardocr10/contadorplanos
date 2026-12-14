@@ -718,6 +718,8 @@ const MIGRACOES = [
     preencherEntidades(db, "Quali", ["aurora-saude-pf"], ENTIDADES_AURORA, REGRAS_AURORA);
     preencherEntidades(db, "Union", ["plamedh-pf", "plamedh-kids-pf"], ENTIDADES_PLAMEDH, REGRAS_PLAMEDH);
   },
+  // PLAM Saúde por adesão (Unicor, tabela de março/2026): as entidades, do mesmo jeito.
+  (db) => preencherEntidades(db, "Unicor", ["plam-saude-pf"], ENTIDADES_PLAM, REGRAS_PLAM),
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
@@ -725,6 +727,10 @@ function preencherEntidades(db, administradora, ids, entidades, regras) {
   const gravar = db.prepare("UPDATE planos SET entidades = ?, descricao = CASE WHEN mostrar_observacao = 0 THEN TRIM(descricao || ' ' || ?) ELSE descricao END WHERE id = ? AND administradora = ? AND entidades = ''");
   for (const id of ids) gravar.run(entidades, regras, id, administradora);
 }
+
+// PLAM Saúde pessoa física por adesão (Unicor): entidades do titular e as regras de cada uma.
+const ENTIDADES_PLAM = "ABEEPP – Estudantes a partir de 6 meses\nABIGRAF – Trabalhadores das indústrias e comércios gráficos\nASPROFI – Profissionais liberais e empresários\nCESP – Servidores públicos\nMais Comerciários – Comércio e serviços\nSINESCONTÁBIL/MG – Contadores e técnicos em contabilidade";
+const REGRAS_PLAM = "O titular precisa ter vínculo com uma entidade. ABEEPP: estudante da educação infantil (a partir de 6 meses, com os pais como responsáveis) ao superior, curso técnico ou pré-vestibular; comprova com declaração da instituição dos últimos 60 dias, carteirinha válida ou último boleto. ABIGRAF: contracheque ou, para microempresário, cartão CNPJ MEI e certificado. ASPROFI: profissional liberal com diploma, certificado de conclusão ou carteira profissional válida; empresário com cartão CNPJ e contrato social, requerimento de empresário ou certificado MEI. CESP: contracheque atual ou cartão de associado. Mais Comerciários: contracheque atual ou contrato de trabalho. SINESCONTÁBIL/MG: carteira profissional com CRC ativo. Taxa de filiação de R$ 7,00 por mês por titular em todas. Dependentes: cônjuge ou companheiro(a), filhos e enteados; como agregados, só irmãos. Vigência nos dias 01, 10 ou 20, com vencimento do boleto nos dias 10, 10 e 20. Reajuste anual em abril.";
 
 // Aurora (Quali) e Plamedh (Union), pessoa física por adesão: entidades do titular e as regras de cada uma.
 const ENTIDADES_AURORA = "CAPLA – Profissionais liberais com curso superior\nASSEMES – Servidores públicos ativos\nCAEEPP – Estudantes a partir de 14 anos\nCAVA – Autônomos\nCAEBS – Funcionários e sócios de empresas do comércio e serviços\nCASDOM – Empregados domésticos, diaristas, cuidadores e babás";

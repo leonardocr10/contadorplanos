@@ -329,9 +329,10 @@ test("Unimed por adesão da Allcare: as entidades da tabela, sem mudar o preço 
   for (const p of preparar("XYZ – Outra")) assert.deepEqual([p.entidades, p.descricao], ["XYZ – Outra", "Minha nota."]);
 });
 
-test("Aurora e Plamedh: as entidades das tabelas entram no banco que não tinha, sem mudar preço nem taxa", (t) => {
+test("Aurora, Plamedh e PLAM: as entidades das tabelas entram no banco que não tinha, sem mudar preço nem taxa", (t) => {
   const SIGLAS = {
     "aurora-saude-pf": [12, ["CAPLA", "ASSEMES", "CAEEPP", "CAVA", "CAEBS", "CASDOM"]],
+    "plam-saude-pf": [7, ["ABEEPP", "ABIGRAF", "ASPROFI", "CESP", "Mais Comerciários", "SINESCONTÁBIL/MG"]],
     "plamedh-pf": [15, ["ANEC", "ANE BRASIL", "INDED", "INAPROF"]],
     "plamedh-kids-pf": [15, ["ANEC", "ANE BRASIL", "INDED", "INAPROF"]],
   };
@@ -339,7 +340,7 @@ test("Aurora e Plamedh: as entidades das tabelas entram no banco que não tinha,
   t.after(() => rmSync(pasta, { recursive: true, force: true }));
   const caminho = join(pasta, "c.db");
   const antigo = new Banco(caminho, seed);
-  antigo.db.exec("UPDATE planos SET entidades = '', descricao = 'Minha nota.' WHERE id IN ('aurora-saude-pf', 'plamedh-pf', 'plamedh-kids-pf'); UPDATE planos SET entidades = 'XYZ – Outra' WHERE id = 'plamedh-kids-pf'; PRAGMA user_version = 91");
+  antigo.db.exec("UPDATE planos SET entidades = '', descricao = 'Minha nota.' WHERE id IN ('aurora-saude-pf', 'plam-saude-pf', 'plamedh-pf', 'plamedh-kids-pf'); UPDATE planos SET entidades = 'XYZ – Outra' WHERE id = 'plamedh-kids-pf'; PRAGMA user_version = 91");
   antigo.fechar();
   const novo = new Banco(caminho, seed);
   try {
