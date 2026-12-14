@@ -3,7 +3,7 @@
 import express from "express";
 import { comprimir } from "./compressao.js";
 import { join } from "node:path";
-import { opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
+import { aceitePedeFone, opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
 import { cacheDoArquivo, cacheDoEnvio } from "./cache.js";
 import { timingSafeEqual } from "node:crypto";
 import { normFone } from "../public/js/calculo.js";
@@ -90,9 +90,31 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const proposta = buscar(req.params.token);
     if (!proposta) return res.status(404).type("html").send(paginaErro);
     const opcao = opcoesDeAceite(proposta.dados).find((o) => o.nome === req.body?.acomodacao);
-    if (opcao && req.body?.confirmo === "1") banco.aceitarProposta(proposta.token, opcao.nome, opcao.valor);
+    if (opcao && req.body?.confirmo === "1" && !proposta.aceitoEm) {
+      // O telefone tem de ser o da proposta, com o mesmo limite de erros da entrada dos documentos.
+      if (aceitePedeFone(proposta)) {
+        const digitado = String(req.body?.fone ?? "").slice(0, 30), fone = normFone(digitado);
+        const recusar = (status, erro) => {
+          res.setHeader("Cache-Control", "no-store");
+          res.status(status).type("html").send(renderizarProposta(proposta.dados, {
+            token: proposta.token, aceite: proposta, foneCorretor: foneDoCorretor(proposta), agente: req.get("user-agent"),
+            tentativa: { erro, fone: digitado, acomodacao: opcao.nome },
+          }, { endereco: endereco() }));
+        };
+        if (bloqueado(proposta.token)) return recusar(429, AVISO_TENTATIVAS);
+        if (fone.length < 10 || fone.length > 11) return recusar(400, "Informe o telefone com DDD, como (34) 99999-0000.");
+        if (!mesmoFone(fone, normFone(proposta.fone))) {
+          registrarFalha(proposta.token);
+          return recusar(401, "Este número não confere com o da proposta. Use o WhatsApp em que você recebeu a proposta ou fale com o seu corretor.");
+        }
+        tentativas.delete(proposta.token);
+      }
+      banco.aceitarProposta(proposta.token, opcao.nome, opcao.valor);
+    }
     res.redirect(303, `/p/${proposta.token}`);
   });
+  // Recarregar a página do aviso de telefone volta para a proposta.
+  app.get("/p/:token/aceite", (req, res) => res.redirect(303, `/p/${encodeURIComponent(req.params.token)}`));
 
   /* ---------- envio de documentos pelo cliente ---------- */
   const tentativas = new Map();

@@ -40,7 +40,7 @@ async function proposta({ admin, publico }, { fone = "(34) 99999-0000", aceitar 
   const r = await fetch(admin + "/api/propostas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Maria Silva", fone, opts }) });
   const caminho = new URL((await r.json()).links[0].url).pathname;
   const url = publico + caminho;
-  if (aceitar) await fetch(url + "/aceite", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ acomodacao: "Enfermaria", confirmo: "1" }) });
+  if (aceitar) await fetch(url + "/aceite", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ acomodacao: "Enfermaria", confirmo: "1", fone }) });
   return { url, token: caminho.split("/").pop() };
 }
 

@@ -481,7 +481,7 @@ async function criarLink(admin, publico, extra = {}) {
   return publico + new URL(links[0].url).pathname;
 }
 const aceitar = (url, campos) => fetch(url + "/aceite", {
-  method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(campos),
+  method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ fone: "(34) 99999-0000", ...campos }),
 });
 const listar = async (admin) => (await fetch(admin + "/api/aceites")).json();
 
@@ -773,7 +773,7 @@ test("clientes diferentes com os mesmos dados têm links e aceites separados", a
   const a = await criarLink(admin, publico, { fone: "34999990000" });
   const b = await criarLink(admin, publico, { fone: "34988887777" });
   assert.notEqual(a, b);
-  await aceitar(b, { acomodacao: "Enfermaria", confirmo: "1" });
+  await aceitar(b, { acomodacao: "Enfermaria", confirmo: "1", fone: "34988887777" });
   assert.deepEqual((await listar(admin)).map((x) => x.fone), ["34988887777"]);
   assert.ok((await (await fetch(a)).text()).includes("Aceitar proposta"));
 });
@@ -973,4 +973,37 @@ test("o WhatsApp recebe só o cartão do link; o cliente recebe a página inteir
   assert.ok(cartao.length < 2000 && !cartao.includes("Sigilosa"));
   // O navegador do celular, mesmo aberto de dentro do WhatsApp, vê a proposta.
   assert.match(await abrir("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36 WhatsApp/2.23"), /Sigilosa/);
+});
+
+test("aceite pede o telefone da proposta: outro número não aceita, e muitos erros bloqueiam", async (t) => {
+  const { admin, publico, banco } = await subir(t, ativo);
+  const url = await criarLink(admin, publico), aceito = () => banco.obterProposta(new URL(url).pathname.slice(3)).aceitoEm;
+  const campos = { acomodacao: "Apartamento", confirmo: "1" };
+  assert.match(await (await fetch(url)).text(), /name="fone"/);
+  assert.equal((await aceitar(url, { ...campos, fone: "" })).status, 400);
+  const errado = await aceitar(url, { ...campos, fone: '(34) 98888-1111"><b>' });
+  assert.equal(errado.status, 401);
+  const html = await errado.text();
+  // O formulário volta aberto, com o que foi preenchido, e sem revelar o número certo.
+  assert.match(html, /<details class="aceitar" open>/);
+  assert.match(html, /não confere com o da proposta/);
+  assert.match(html, /value="Apartamento" required checked/);
+  assert.ok(!html.includes('1111"><b>') && !html.includes("34999990000"));
+  assert.ok(!aceito());
+  for (let i = 0; i < 4; i++) await aceitar(url, { ...campos, fone: "34988881111" });
+  assert.equal((await aceitar(url, campos)).status, 429);
+  assert.ok(!aceito());
+  assert.equal((await fetch(url + "/aceite", { redirect: "manual" })).status, 303);
+});
+
+test("aceite vale com ou sem o nono dígito, e proposta antiga sem telefone não pede", async (t) => {
+  const { admin, publico, banco } = await subir(t, ativo);
+  const a = await criarLink(admin, publico), b = await criarLink(admin, publico, { cliente: "Antiga" });
+  const token = (u) => new URL(u).pathname.slice(3);
+  assert.equal((await aceitar(a, { acomodacao: "Enfermaria", confirmo: "1", fone: "34 9999-0000" })).status, 303);
+  assert.ok(banco.obterProposta(token(a)).aceitoEm);
+  banco.db.prepare("UPDATE propostas SET fone = '' WHERE token = ?").run(token(b));
+  assert.ok(!(await (await fetch(b)).text()).includes('name="fone"'));
+  await aceitar(b, { acomodacao: "Enfermaria", confirmo: "1", fone: "" });
+  assert.ok(banco.obterProposta(token(b)).aceitoEm);
 });

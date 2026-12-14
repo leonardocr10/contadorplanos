@@ -388,16 +388,23 @@ function secaoCarencias(P) {
   </section>`;
 }
 
-function botaoAceite(s, { token, aceite }, paraImagem) {
+// Só aceita quem informa o telefone para o qual a proposta foi feita: o link encaminhado serve para ver, não para aceitar.
+export const aceitePedeFone = (proposta) => normFone(proposta?.fone ?? "").length >= 10;
+
+// tentativa: o que o cliente preencheu e o motivo, quando o telefone não conferiu; o formulário volta aberto.
+function botaoAceite(s, { token, aceite, tentativa }, paraImagem) {
   const opcoes = opcoesDeAceite(s);
   if (paraImagem) return opcoes.length ? `<details class="aceitar"><summary>Aceitar proposta</summary></details>` : "";
   if (aceite?.aceitoEm || !token || !opcoes.length) return "";
   const unica = opcoes.length === 1;
-  return `<details class="aceitar">
+  const fone = !aceitePedeFone(aceite) ? "" : `
+      <label class="fone-aceite"><span>Seu WhatsApp com DDD</span><input type="tel" name="fone" inputmode="tel" autocomplete="tel-national" placeholder="(34) 99999-0000" maxlength="20" required value="${esc(tentativa?.fone ?? "")}"><small>O mesmo número em que você recebeu esta proposta.</small></label>`;
+  return `<details class="aceitar"${tentativa ? " open" : ""}>
     <summary>Aceitar proposta</summary>
-    <form class="painel" method="post" action="/p/${esc(token)}/aceite">
+    <form class="painel" method="post" action="/p/${esc(token)}/aceite">${tentativa ? `
+      <p class="erro-aceite" role="alert">${esc(tentativa.erro)}</p>` : ""}
       <fieldset><legend>Escolha a acomodação</legend>${opcoes.map((o) =>
-    `<label class="opcao"><input type="radio" name="acomodacao" value="${o.nome}" required${unica ? " checked" : ""}> <span>${o.nome}</span> <b>${moeda(o.valor)}</b></label>`).join("")}</fieldset>
+    `<label class="opcao"><input type="radio" name="acomodacao" value="${o.nome}" required${unica || tentativa?.acomodacao === o.nome ? " checked" : ""}> <span>${o.nome}</span> <b>${moeda(o.valor)}</b></label>`).join("")}</fieldset>${fone}
       <label class="confirma"><input type="checkbox" name="confirmo" value="1" required> <span>Li as condições desta proposta e quero seguir com a contratação.</span></label>
       <button class="botao" type="submit">Confirmar aceite</button>
     </form>
@@ -481,6 +488,11 @@ legend{font-weight:800;font-size:14px;padding:0;margin-bottom:8px}
 .opcao{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:14px;cursor:pointer}
 .opcao span{flex:1;font-weight:600}
 .opcao b{white-space:nowrap;color:var(--navy)}
+.fone-aceite{display:block;margin-bottom:12px;font-size:13px;font-weight:700}
+.fone-aceite input{display:block;width:100%;margin:6px 0 4px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:16px;font-weight:500;color:inherit;background:#fff}
+.fone-aceite input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.fone-aceite small{font-size:12px;font-weight:400}
+.erro-aceite{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fdecea;color:#8c1d18;font-size:13px;line-height:1.4}
 .confirma{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.4;cursor:pointer}
 input[type=radio],input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--accent)}
 .botao{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;margin-top:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:800 15px Manrope,system-ui,sans-serif;text-decoration:none;cursor:pointer}

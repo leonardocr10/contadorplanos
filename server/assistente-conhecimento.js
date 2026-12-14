@@ -45,7 +45,9 @@ Preencha os dois em Nova Cotação e as faixas destravam na hora.`,
     fracos: [/cliente|link/],
     resposta: `O aceite só aparece depois que o cliente **abre o link da proposta e clica em Confirmar aceite**.
 
-Abrir o link sem confirmar, ou só ver a prévia no WhatsApp, não conta. Peça ao cliente para abrir o link de novo e confirmar.`,
+Abrir o link sem confirmar, ou só ver a prévia no WhatsApp, não conta. Para confirmar, o cliente informa **o mesmo WhatsApp que está na cotação**.
+
+Se o número foi digitado errado na cotação, corrija e envie um link novo.`,
   },
   {
     id: "proposta-enviada-apagado",
