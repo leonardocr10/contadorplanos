@@ -710,7 +710,17 @@ const MIGRACOES = [
   },
   // Sem mudança na estrutura: marca a chegada do Nosso Plano de Uberlândia pela Affix (ver PLANOS_NOVOS).
   () => {},
+  // Unimed por adesão da Allcare (tabela de 10/11/2025): as entidades, que faltavam no cadastro. As regras delas vão para
+  // a observação só onde ela não aparece para o cliente. Entidades já informadas ficam como estão.
+  (db) => {
+    const entidades = db.prepare("UPDATE planos SET entidades = ?, descricao = CASE WHEN mostrar_observacao = 0 THEN TRIM(descricao || ' ' || ?) ELSE descricao END WHERE id = ? AND administradora = 'Allcare' AND entidades = ''");
+    for (const id of ["unimed-pleno-on-pf", "unimed-udiplan-on-pf"]) entidades.run(ENTIDADES_ALLCARE, REGRAS_ALLCARE, id);
+  },
 ];
+
+// Unimed pessoa física por adesão (Allcare): entidades do titular e as regras de cada uma.
+const ENTIDADES_ALLCARE = "ANCEPLA – Profissionais liberais com registro ativo\nUNASFEM – Servidores públicos ativos (municipais, estaduais e federais)\nSAEMG – Administradores com CRA ativo";
+const REGRAS_ALLCARE = "O titular precisa ter vínculo com uma entidade. ANCEPLA: administrador, advogado, agrônomo, arquiteto, assistente social, bibliotecário, biólogo, biomédico, contador, corretor de seguros e de imóveis, economista, educador físico, enfermeiro e técnico de enfermagem, engenheiro, estatístico, físico, farmacêutico, fisioterapeuta, terapeuta ocupacional, fonoaudiólogo, geógrafo, geólogo, médico, médico veterinário, nutricionista, odontólogo, psicólogo, químico, representante comercial, técnico em radiologia e técnico contabilista; comprova com a declaração atual de filiação, o diploma e o número do registro ativo no conselho, ou com a identidade profissional. UNASFEM: servidor público ativo; comprova com a filiação e o holerite de menos de 60 dias, a carteira funcional ativa ou a nomeação no Diário Oficial (recém-empossado: termo de posse de até 30 dias). SAEMG: administrador associado; comprova com a filiação, o diploma e o CRA ativo. Taxa associativa de R$ 4,00 na ANCEPLA e na UNASFEM; a tabela não informa a da SAEMG. Adesão de 01 a 15: vigência e vencimento no dia 01 do mês seguinte; de 16 a 31: no dia 15 do mês seguinte. Reajuste anual em setembro.";
 
 // Troca os documentos dos planos CNPJ pela lista empresarial; com unimed, a Unimed PME recebe a lista dela.
 function trocarDocumentosCnpj(db, { unimed }) {

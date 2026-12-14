@@ -602,7 +602,7 @@
     "copartTexto": "Você paga a mensalidade normalmente e, quando usar, paga uma parte por item: consulta com o médico da família isenta, consultas eletivas R$ 40,00, pronto-socorro R$ 55,00, exames 40% (até R$ 100,00), terapias 40% (até R$ 100,00) e internação R$ 100,00 (enfermaria) ou R$ 150,00 (apartamento) por evento. Os valores vêm no boleto do mês seguinte.",
     "corEscura": "#00643a",
     "corPrimaria": "#009155",
-    "descricao": "Atendimento referenciado nos hospitais Santa Clara, Santa Marta, UMC e Orthomed. As consultas são feitas com o médico da família (sem coparticipação) nas unidades próprias da Unimed, que encaminha para as especialidades quando necessário. Ambulatorial + Hospitalar com Obstetrícia. Benefícios Allcare: telemedicina e descontos em farmácias, exames e vacinas.",
+    "descricao": "Atendimento referenciado nos hospitais Santa Clara, Santa Marta, UMC e Orthomed. As consultas são feitas com o médico da família (sem coparticipação) nas unidades próprias da Unimed, que encaminha para as especialidades quando necessário. Ambulatorial + Hospitalar com Obstetrícia. Benefícios Allcare: telemedicina e descontos em farmácias, exames e vacinas. O titular precisa ter vínculo com uma entidade. ANCEPLA: administrador, advogado, agrônomo, arquiteto, assistente social, bibliotecário, biólogo, biomédico, contador, corretor de seguros e de imóveis, economista, educador físico, enfermeiro e técnico de enfermagem, engenheiro, estatístico, físico, farmacêutico, fisioterapeuta, terapeuta ocupacional, fonoaudiólogo, geógrafo, geólogo, médico, médico veterinário, nutricionista, odontólogo, psicólogo, químico, representante comercial, técnico em radiologia e técnico contabilista; comprova com a declaração atual de filiação, o diploma e o número do registro ativo no conselho, ou com a identidade profissional. UNASFEM: servidor público ativo; comprova com a filiação e o holerite de menos de 60 dias, a carteira funcional ativa ou a nomeação no Diário Oficial (recém-empossado: termo de posse de até 30 dias). SAEMG: administrador associado; comprova com a filiação, o diploma e o CRA ativo. Taxa associativa de R$ 4,00 na ANCEPLA e na UNASFEM; a tabela não informa a da SAEMG. Adesão de 01 a 15: vigência e vencimento no dia 01 do mês seguinte; de 16 a 31: no dia 15 do mês seguinte. Reajuste anual em setembro.",
     "enfermaria": 912.85,
     "extras": "🚑 SOS Unimed + transporte aeromédico inclusos\n👥 Para profissionais liberais, servidores públicos e administradores (via entidade de classe)",
     "faixasApto": [
@@ -641,7 +641,7 @@
     "id": "unimed-pleno-on-pf",
     "areaComercializacao": "MG: Uberlândia, Prata, Monte Alegre de Minas, Centralina, Indianópolis, Tupaciguara",
     "administradora": "Allcare",
-    "entidades": ""
+    "entidades": "ANCEPLA – Profissionais liberais com registro ativo\nUNASFEM – Servidores públicos ativos (municipais, estaduais e federais)\nSAEMG – Administradores com CRA ativo"
   },
   {
     "apartamento": 1475.53,
@@ -655,7 +655,7 @@
     "copartTexto": "Você paga a mensalidade normalmente e, quando usar, paga uma parte por item: consulta com o médico da família isenta, consultas eletivas R$ 40,00, pronto-socorro R$ 55,00, exames 40% (até R$ 100,00), terapias 40% (até R$ 100,00) e internação R$ 100,00 (enfermaria) ou R$ 150,00 (apartamento) por evento. Os valores vêm no boleto do mês seguinte.",
     "corEscura": "#00643a",
     "corPrimaria": "#009155",
-    "descricao": "Rede ampla: todos os credenciados Unimed Uberlândia (clínicas, médicos etc.). Ambulatorial + Hospitalar com Obstetrícia. Benefícios Allcare: telemedicina e descontos em farmácias, exames e vacinas.",
+    "descricao": "Rede ampla: todos os credenciados Unimed Uberlândia (clínicas, médicos etc.). Ambulatorial + Hospitalar com Obstetrícia. Benefícios Allcare: telemedicina e descontos em farmácias, exames e vacinas. O titular precisa ter vínculo com uma entidade. ANCEPLA: administrador, advogado, agrônomo, arquiteto, assistente social, bibliotecário, biólogo, biomédico, contador, corretor de seguros e de imóveis, economista, educador físico, enfermeiro e técnico de enfermagem, engenheiro, estatístico, físico, farmacêutico, fisioterapeuta, terapeuta ocupacional, fonoaudiólogo, geógrafo, geólogo, médico, médico veterinário, nutricionista, odontólogo, psicólogo, químico, representante comercial, técnico em radiologia e técnico contabilista; comprova com a declaração atual de filiação, o diploma e o número do registro ativo no conselho, ou com a identidade profissional. UNASFEM: servidor público ativo; comprova com a filiação e o holerite de menos de 60 dias, a carteira funcional ativa ou a nomeação no Diário Oficial (recém-empossado: termo de posse de até 30 dias). SAEMG: administrador associado; comprova com a filiação, o diploma e o CRA ativo. Taxa associativa de R$ 4,00 na ANCEPLA e na UNASFEM; a tabela não informa a da SAEMG. Adesão de 01 a 15: vigência e vencimento no dia 01 do mês seguinte; de 16 a 31: no dia 15 do mês seguinte. Reajuste anual em setembro.",
     "enfermaria": 1135.17,
     "extras": "🚑 SOS Unimed + transporte aeromédico inclusos\n👥 Para profissionais liberais, servidores públicos e administradores (via entidade de classe)",
     "faixasApto": [
@@ -694,7 +694,7 @@
     "id": "unimed-udiplan-on-pf",
     "areaComercializacao": "MG: Uberlândia, Prata, Monte Alegre de Minas, Centralina, Indianópolis, Tupaciguara",
     "administradora": "Allcare",
-    "entidades": ""
+    "entidades": "ANCEPLA – Profissionais liberais com registro ativo\nUNASFEM – Servidores públicos ativos (municipais, estaduais e federais)\nSAEMG – Administradores com CRA ativo"
   },
   {
     "id": "plamedh-basic-pme",

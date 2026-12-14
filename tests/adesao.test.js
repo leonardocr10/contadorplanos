@@ -297,3 +297,34 @@ test("cadastros do mesmo plano por adesão se juntam num grupo só; CNPJ e outra
   const p = { categoria: "PF", nome: "X" };
   assert.equal(gruposDeAdesao([{ ...p, cidade: "Uberaba" }, { ...p, cidade: "Uberlândia" }]).length, 2);
 });
+
+test("Unimed por adesão da Allcare: as entidades da tabela, sem mudar o preço nem a observação que o cliente vê", (t) => {
+  const ids = ["unimed-pleno-on-pf", "unimed-udiplan-on-pf"];
+  for (const id of ids) {
+    assert.deepEqual(entidadesDoPlano(plano(id)).map((e) => e.sigla), ["ANCEPLA", "UNASFEM", "SAEMG"]);
+    assert.equal(plano(id).taxa, 4);
+  }
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-allcare-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  // Antes: sem entidades. O Pleno mostra a observação para o cliente; o Udiplan não.
+  const preparar = (entidades) => {
+    const b = new Banco(caminho, seed);
+    b.db.prepare("UPDATE planos SET entidades = ?, descricao = 'Minha nota.', mostrar_observacao = (id = 'unimed-pleno-on-pf') WHERE id IN ('unimed-pleno-on-pf', 'unimed-udiplan-on-pf')").run(entidades);
+    b.db.exec("PRAGMA user_version = 90");
+    b.fechar();
+    const novo = new Banco(caminho, seed);
+    const r = ids.map((id) => novo.obterPlano(id));
+    novo.fechar();
+    return r;
+  };
+  const [pleno, udiplan] = preparar("");
+  for (const p of [pleno, udiplan]) {
+    assert.equal(p.entidades, plano(p.id).entidades);
+    assert.deepEqual([p.faixasEnf, p.faixasApto, p.taxa], [plano(p.id).faixasEnf, plano(p.id).faixasApto, 4]);
+  }
+  assert.equal(pleno.descricao, "Minha nota.");
+  assert.ok(udiplan.descricao.startsWith("Minha nota. O titular precisa") && plano(udiplan.id).descricao.endsWith(udiplan.descricao.slice("Minha nota. ".length)));
+  // Entidades informadas à mão ficam.
+  for (const p of preparar("XYZ – Outra")) assert.deepEqual([p.entidades, p.descricao], ["XYZ – Outra", "Minha nota."]);
+});
