@@ -194,8 +194,6 @@ function openEditor(p) {
   openModal();
   ed.classList.add("editor-plano");
   ed.innerHTML = `<div class="modal-head"><h2 id="ed-title">${isNew ? "Novo plano" : "Editar " + esc(grupoDoPlano(p).length > 1 ? `${p.nome} · ${nomeDoCadastro(p)}` : p.nome)}</h2><button class="iconbtn" id="e-x" aria-label="Fechar">×</button></div>
-  ${isNew || grupoDoPlano(p).length < 2 ? "" : `<section class="ed-secao" id="ed-cadastro"><h3 class="ed-titulo">Tabela que você está editando<span class="ed-titulo-extra">cada uma tem os seus valores e regras</span></h3>${escolhaDoCadastro(p, "ed")}
-    <div id="ed-trocar" class="status" hidden>Há alterações não salvas nesta tabela. <div class="actions" style="margin-top:8px"><button type="button" class="btn danger" id="ed-trocar-sim">Trocar sem salvar</button><button type="button" class="btn" id="ed-trocar-nao">Continuar editando</button></div></div></section>`}
   <details class="upd"${isNew ? " open" : ""}>
     <summary class="label">Atualizar com nova tabela</summary>
     <div class="upd-corpo">
@@ -206,6 +204,8 @@ function openEditor(p) {
     <div id="u-msg" class="note" role="status"></div>
     </div>
   </details>
+  ${isNew || grupoDoPlano(p).length < 2 ? "" : `<section class="ed-secao" id="ed-cadastro"><h3 class="ed-titulo">Tabela que você está editando<span class="ed-titulo-extra">cada uma tem os seus valores e regras</span></h3>${escolhaDoCadastro(p, "ed")}
+    <div id="ed-trocar" class="status" hidden>Há alterações não salvas nesta tabela. <div class="actions" style="margin-top:8px"><button type="button" class="btn danger" id="ed-trocar-sim">Trocar sem salvar</button><button type="button" class="btn" id="ed-trocar-nao">Continuar editando</button></div></div></section>`}
   <div class="ed-colunas"><div class="ed-coluna">
   <section class="ed-secao">
     <h3 class="ed-titulo">Identificação</h3>

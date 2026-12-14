@@ -678,6 +678,14 @@ a.grade-ico{text-decoration:none}
 /* Cada assunto do plano fica num cartão com título, como na Régua de cobrança. */
 .ed-secao{display:flex;flex-direction:column;gap:12px;margin:0;padding:16px 18px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);min-width:0}
 .ed-secao[hidden]{display:none}
+/* A tabela aberta no editor (administradora e entidades) fica em evidência: caixa cheia na cor do sistema. */
+#ed-cadastro{padding:18px 20px 20px;border-color:var(--pine);background:var(--pine);color:var(--pine-ink);box-shadow:0 6px 18px color-mix(in srgb,var(--pine) 28%,transparent)}
+#ed-cadastro .ed-titulo{font-size:15px;letter-spacing:.04em;color:inherit}
+#ed-cadastro .ed-titulo::before{height:18px;background:currentColor}
+#ed-cadastro .ed-titulo-extra{font-size:13px}
+#ed-cadastro .field label{color:inherit;font-weight:700;opacity:1}
+#ed-cadastro select{padding:12px 14px;font-size:16px;font-weight:700;border-color:transparent}
+#ed-cadastro .status{background:var(--surface);color:var(--ink)}
 .ed-titulo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .ed-titulo::before{content:"";width:4px;height:14px;border-radius:2px;background:var(--accent)}
 .ed-titulo-extra{text-transform:none;letter-spacing:0;font-weight:500}
