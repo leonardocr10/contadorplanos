@@ -110,6 +110,28 @@ test("falha certa tenta de novo e desiste; envio incerto não se repete", async 
   assert.equal(banco.obterBaseCliente(incerto.id).status, "incerto");
 });
 
+test("importar atualiza quem já está na base, sem duplicar nem mexer no envio", (t) => {
+  const { banco } = montar(t);
+  const ana = banco.criarUsuario({ login: "ana", senhaHash: "x", perfil: "admin" });
+  const criar = (cliente, fone) => banco.criarBaseCliente({ usuarioId: ana.id, cliente, fone });
+  const a = criar("Maria", "34999990001"), b = criar("João da Silva", "34999990002");
+  criar("Ana", "34999990003"); criar("José Lima", "34999990004"); criar("José Lima", "34999990005"); criar("Rui Reis", "34999990006");
+  banco.marcarBaseCliente(a.id, { status: "enviado", enviadoEm: "2026-11-16T17:00:00.000Z", mensagem: "Oi" });
+  const planilha = [
+    { cliente: "Maria Alves", fone: "34999990001" }, // mesmo telefone: muda o nome
+    { cliente: "JOAO DA  SILVA", fone: "34988880002" }, // mesmo nome completo: muda o telefone
+    { cliente: "Ana", fone: "34988880003" }, // só o primeiro nome não identifica
+    { cliente: "José Lima", fone: "34988880004" }, // dois com este nome na base
+    { cliente: "Rui Reis", fone: "34999990006" }, { cliente: "Rui Reis", fone: "34988880006" }, // o antigo continua na planilha
+  ];
+  assert.deepEqual(banco.importarBaseClientes(ana.id, planilha), { novos: 3, atualizados: 2 });
+  assert.deepEqual([banco.obterBaseCliente(a.id).cliente, banco.obterBaseCliente(a.id).status, banco.obterBaseCliente(a.id).enviadoEm], ["Maria Alves", "enviado", "2026-11-16T17:00:00.000Z"]);
+  assert.equal(banco.obterBaseCliente(b.id).fone, "34988880002");
+  assert.equal(banco.listarBaseClientes(ana.id).length, 9);
+  // A mesma planilha outra vez não muda nada.
+  assert.deepEqual(banco.importarBaseClientes(ana.id, planilha), { novos: 0, atualizados: 0 });
+});
+
 test("as rotas são só do administrador, e cada um vê só a própria base", async (t) => {
   const { pasta, banco, resgate, evolution } = montar(t);
   const SENHA = "senha-bem-comprida";
@@ -146,12 +168,12 @@ test("as rotas são só do administrador, e cada um vê só a própria base", as
   assert.equal((await pedir(gerente, "POST", "/api/clientes", { cliente: "Z", fone: "34999990001" })).status, 201);
   assert.equal((await pedir(chefe, "PUT", rotaDoCliente, { cliente: "Maria Alves", fone: "34999990001" })).dados.cliente, "Maria Alves");
 
-  // Planilha: quem já está na base fica como está, e uma linha inválida não deixa nada pela metade.
+  // Planilha: quem já está na base é atualizado, e uma linha inválida não deixa nada pela metade.
   const importar = (clientes) => pedir(gerente, "POST", "/api/clientes/importar", { clientes });
-  assert.deepEqual((await importar([{ cliente: "Outro nome", fone: "34999990001" }, { cliente: "Novo", fone: "(34) 99999-0007" }])).dados, { novos: 1, jaNaBase: 1 });
+  assert.deepEqual((await importar([{ cliente: "Outro nome", fone: "34999990001" }, { cliente: "Novo", fone: "(34) 99999-0007" }])).dados, { novos: 1, atualizados: 1 });
   assert.equal((await importar([{ cliente: "Certo", fone: "34999990008" }, { cliente: "Errado", fone: "123" }])).status, 400);
   assert.equal((await importar([])).status, 400);
-  assert.deepEqual((await pedir(gerente, "GET", "/api/clientes")).dados.itens.map((c) => c.cliente).sort(), ["Novo", "Z"]);
+  assert.deepEqual((await pedir(gerente, "GET", "/api/clientes")).dados.itens.map((c) => c.cliente).sort(), ["Novo", "Outro nome"]);
 
   // O envio só liga com mensagem, e ela não pode ser apagada com o envio ligado.
   const config = (json) => pedir(chefe, "PUT", "/api/clientes/config", json);

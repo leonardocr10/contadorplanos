@@ -5,7 +5,7 @@ import { $, api, avisoCentral, eAdmin, esc, toast } from "./estado.js";
 import { linkConversaDireta, waHtml } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
 import { travarFone } from "./fone.js";
-import { lerClientesDaPlanilha } from "./ler-planilha.js";
+import { lerClientesDaPlanilha, planejarImportacao } from "./ler-planilha.js";
 import { criarConexaoWhatsApp } from "./conexao-whatsapp.js";
 import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
@@ -86,23 +86,28 @@ async function importarPlanilha() {
   botao.disabled = true;
   try {
     const { clientes, invalidas, repetidas } = await lerClientesDaPlanilha(await arquivo.arrayBuffer(), arquivo.name);
-    const naBase = new Set(dados.itens.map((c) => c.fone)), novos = clientes.filter((c) => !naBase.has(c.fone));
-    const jaNaBase = clientes.length - novos.length;
+    const { novos, nomes, fones, iguais } = planejarImportacao(dados.itens, clientes);
+    const atualizar = nomes.length + fones.length;
+    const exemplos = (lista, mostrar) => lista.slice(0, 3).map(mostrar).join("<br>") + (lista.length > 3 ? "<br>…" : "");
     const avisos = [
-      jaNaBase ? `${plural(jaNaBase, "telefone já está", "telefones já estão")} na base e ${jaNaBase === 1 ? "fica como está" : "ficam como estão"}.` : "",
+      iguais ? `${plural(iguais, "cliente já está", "clientes já estão")} na base sem nenhuma mudança.` : "",
       repetidas ? `${plural(repetidas, "linha repete", "linhas repetem")} um telefone da própria planilha; vale o nome da última.` : "",
       invalidas.length ? `${plural(invalidas.length, "linha ficou", "linhas ficaram")} de fora, sem nome ou sem telefone com DDD: ${invalidas.slice(0, 10).join(", ")}${invalidas.length > 10 ? "…" : ""}.` : "",
     ].filter(Boolean);
-    if (!novos.length) { toast(["Nenhum cliente novo nesta planilha.", ...avisos].join(" "), "erro"); return; }
-    const exemplos = novos.slice(0, 3).map((c) => `${esc(c.cliente)} · ${esc(fmtFone(c.fone))}`).join("<br>");
+    if (!novos.length && !atualizar) { toast(["Nada para importar ou atualizar nesta planilha.", ...avisos].join(" ")); return; }
     const texto = [
-      `<b>${plural(novos.length, "cliente novo", "clientes novos")}</b> de <b>${esc(arquivo.name)}</b>, por exemplo:`, exemplos, ...avisos,
-      dados.ativo ? `<b>O envio automático está ligado:</b> ${novos.length === 1 ? "ele vai" : "eles vão"} receber a mensagem salva.` : "",
+      `Planilha <b>${esc(arquivo.name)}</b>`,
+      novos.length ? `<b>${plural(novos.length, "cliente novo", "clientes novos")}:</b><br>${exemplos(novos, (c) => `${esc(c.cliente)} · ${esc(fmtFone(c.fone))}`)}` : "",
+      nomes.length ? `<b>${plural(nomes.length, "cliente já cadastrado muda", "clientes já cadastrados mudam")} de nome</b> (mesmo telefone):<br>${exemplos(nomes, (c) => `${esc(c.antes)} → ${esc(c.cliente)}`)}` : "",
+      fones.length ? `<b>${plural(fones.length, "cliente já cadastrado muda", "clientes já cadastrados mudam")} de telefone</b> (mesmo nome):<br>${exemplos(fones, (c) => `${esc(c.cliente)}: ${esc(fmtFone(c.antes))} → ${esc(fmtFone(c.fone))}`)}` : "",
+      ...avisos,
+      dados.ativo && novos.length ? `<b>O envio automático está ligado:</b> ${novos.length === 1 ? "o cliente novo vai" : "os clientes novos vão"} receber a mensagem salva.` : "",
     ].filter(Boolean).join("<br><br>");
-    if (!(await confirmar({ titulo: "Importar planilha?", texto, botao: `Importar ${quantosClientes(novos.length)}` }))) return;
-    const r = await api("/api/clientes/importar", { metodo: "POST", json: { clientes: novos } });
+    if (!(await confirmar({ titulo: "Importar planilha?", texto, botao: novos.length ? "Importar" : "Atualizar" }))) return;
+    const r = await api("/api/clientes/importar", { metodo: "POST", json: { clientes } });
+    editar(null);
     await carregarBaseClientes();
-    avisoCentral(`${plural(r.novos, "cliente importado", "clientes importados")} com sucesso`);
+    avisoCentral([r.novos ? plural(r.novos, "cliente importado", "clientes importados") : "", r.atualizados ? plural(r.atualizados, "cliente atualizado", "clientes atualizados") : ""].filter(Boolean).join(" e "));
   } catch (e) {
     toast(e.message, "erro");
   } finally {
@@ -255,6 +260,7 @@ function render() {
   $("#cli-reenviar-todos").disabled = !quantos("enviado");
   $("#cli-count").textContent = quantosClientes(itens.length);
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
+  $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra`;
   $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
   desenharCards($("#cli-cards"), SITUACOES.map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) })), filtro, (chave) => { filtro = chave; pagina = 1; render(); });
   const sel = $("#cli-filtro");

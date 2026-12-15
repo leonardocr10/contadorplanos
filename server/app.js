@@ -644,8 +644,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const dono = precisaDeLogin(req), lista = req.body?.clientes;
     if (!Array.isArray(lista) || !lista.length) throw new ErroEntrada("A planilha não tem clientes para importar.");
     if (lista.length > MAX_IMPORTACAO) throw new ErroEntrada(`Importe no máximo ${MAX_IMPORTACAO} clientes por vez.`);
-    const novos = banco.importarBaseClientes(dono, lista.map(nomeEFone));
-    res.status(201).json({ novos, jaNaBase: lista.length - novos });
+    res.json(banco.importarBaseClientes(dono, lista.map(nomeEFone)));
   });
 
   app.put("/api/clientes/config", (req, res) => {

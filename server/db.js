@@ -9,6 +9,7 @@ import { TABELAS_DE_DOCUMENTOS, apagarDoDisco, documentosNoDisco, gravarNoDisco,
 import { permissoesDoUsuario } from "./permissoes.js";
 import { comRecibos, soOsPagos } from "../public/js/comissao.js";
 import { competenciasDevidas, somarDias, vencimentoDe } from "../public/js/mensalidade.js";
+import { planejarImportacao } from "../public/js/ler-planilha.js";
 import { grupoDaMensagem, operadoraDoPlano } from "../public/js/mensagem.js";
 
 export const STATUS = ["Enviada", "Em Negociação", "Vendida", "Negativa"];
@@ -1760,20 +1761,22 @@ export class Banco {
     return this.obterBaseCliente(id);
   }
 
-  // Todos ou nenhum. Telefone que já está na base fica como está. Devolve quantos entraram.
+  // Todos ou nenhum: inclui os novos e atualiza nome e telefone de quem já está (ver planejarImportacao). A situação e o
+  // último envio de quem já estava não mudam: atualizar não faz a mensagem sair de novo.
   importarBaseClientes(usuarioId, clientes) {
+    const { novos, nomes, fones } = planejarImportacao(this.listarBaseClientes(usuarioId), clientes);
     const agora = new Date().toISOString();
-    const incluir = this.db.prepare("INSERT OR IGNORE INTO base_clientes (id, usuario_id, fone, nome, criado_em) VALUES (?,?,?,?,?)");
-    let novos = 0;
+    const incluir = this.db.prepare("INSERT INTO base_clientes (id, usuario_id, fone, nome, criado_em) VALUES (?,?,?,?,?)");
     this.db.exec("BEGIN");
     try {
-      for (const c of clientes) novos += Number(incluir.run("b" + randomUUID(), usuarioId, c.fone, c.cliente, agora).changes);
+      for (const c of novos) incluir.run("b" + randomUUID(), usuarioId, c.fone, c.cliente, agora);
+      for (const c of [...nomes, ...fones]) this.editarBaseCliente(c.id, c);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
     }
-    return novos;
+    return { novos: novos.length, atualizados: nomes.length + fones.length };
   }
 
   editarBaseCliente(id, { cliente, fone }) {

@@ -118,6 +118,31 @@ function acharColunas(linhas) {
   return { nome, fone, primeira: 0 };
 }
 
+// O que a planilha muda na base, sem repetir ninguém. A tela mostra este plano antes, e o servidor aplica o mesmo.
+// O cliente é reconhecido pelo telefone (o nome é atualizado) ou, com telefone novo, pelo nome completo igual (o telefone é
+// atualizado). Pelo nome, só quando não há dúvida: nome e sobrenome, um único cliente com ele na base e na planilha, e o
+// telefone antigo fora da planilha.
+export function planejarImportacao(itens, clientes) {
+  const daPlanilha = new Map(clientes.map((c) => [c.fone, c]));
+  const chave = (nome) => simples(nome).replace(/\s+/g, " ");
+  const porNome = (lista) => { const m = new Map(); for (const c of lista) { const k = chave(c.cliente); m.set(k, [...(m.get(k) ?? []), c]); } return m; };
+  const porFone = new Map(itens.map((c) => [c.fone, c])), nomesDaBase = porNome(itens), nomesDaPlanilha = porNome(daPlanilha.values());
+  const plano = { novos: [], nomes: [], fones: [], iguais: 0 };
+  for (const c of daPlanilha.values()) {
+    const atual = porFone.get(c.fone);
+    if (atual) {
+      if (atual.cliente === c.cliente) plano.iguais++;
+      else plano.nomes.push({ id: atual.id, ...c, antes: atual.cliente });
+      continue;
+    }
+    const k = chave(c.cliente), mesmoNome = nomesDaBase.get(k) ?? [];
+    if (k.includes(" ") && mesmoNome.length === 1 && nomesDaPlanilha.get(k).length === 1 && !daPlanilha.has(mesmoNome[0].fone)) {
+      plano.fones.push({ id: mesmoNome[0].id, ...c, antes: mesmoNome[0].fone });
+    } else plano.novos.push(c);
+  }
+  return plano;
+}
+
 // Devolve os clientes (um por telefone), as linhas sem nome ou telefone válido e quantas repetiam um telefone.
 // No telefone repetido vale o nome da última linha.
 export async function lerClientesDaPlanilha(arquivo, nomeDoArquivo = "") {

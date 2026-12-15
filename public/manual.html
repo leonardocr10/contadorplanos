@@ -235,13 +235,13 @@
   <h3 id="m-base-clientes" data-tela="admin">Base de Clientes</h3>
   <p>Só o <b>administrador</b> vê esta tela, logo abaixo do Resgate no menu. Nela você cadastra clientes pelo <b>nome</b> e <b>telefone</b>, e eles recebem uma mensagem automática pelo seu WhatsApp. Cada administrador tem a própria base.</p>
   <ol class="passos">
-    <li>Preencha nome e WhatsApp e clique em <b>Cadastrar cliente</b>. O mesmo telefone não entra duas vezes. Para cadastrar vários de uma vez, clique em <b>Importar planilha</b> e escolha um arquivo <b>.xlsx</b> ou <b>.csv</b> com as colunas <b>Nome</b> e <b>Telefone</b>: antes de gravar, a tela mostra quantos clientes são novos e quais linhas ficaram de fora.</li>
+    <li>Preencha nome e WhatsApp e clique em <b>Cadastrar cliente</b>. O mesmo telefone não entra duas vezes. Para cadastrar vários de uma vez, clique em <b>Importar planilha</b> e escolha um arquivo <b>.xlsx</b> ou <b>.csv</b> com as colunas <b>Nome</b> e <b>Telefone</b>: antes de gravar, a tela mostra quem é novo, quem será atualizado e quais linhas ficaram de fora. Quem já está na base não é cadastrado de novo: com o mesmo telefone, muda o nome; com o mesmo nome completo e telefone novo, muda o telefone. A situação do envio continua como estava.</li>
     <li>Em <b>Meu WhatsApp</b>, conecte o número pelo QR Code. É a mesma conexão do Resgate: se já está conectado lá, não precisa de novo.</li>
     <li>Escreva o texto em <b>Mensagem automática</b> e clique em <b>Salvar mensagem</b>. Dá para usar <b>{nome}</b>, <b>{corretor}</b> e <b>{empresa}</b>.</li>
     <li>Marque <b>Enviar a mensagem automaticamente</b>. O envio começa desligado: nada sai antes disso.</li>
   </ol>
   <ul>
-    <li><b>Regras de envio</b>: mensagens por dia e intervalo entre uma e outra, como no Resgate e nos mesmos dias e horários. O limite por dia é separado do limite do Resgate; com as duas filas cheias, elas se revezam.</li>
+    <li><b>Regras de envio</b>, no topo da tela (clique na barra para abrir): mensagens por dia e intervalo entre uma e outra, como no Resgate e nos mesmos dias e horários. O limite por dia é separado do limite do Resgate; com as duas filas cheias, elas se revezam.</li>
     <li><b>Enviar de novo para todos</b>: cada cliente recebe a mensagem uma vez. Para mandar uma nova, salve o texto e use este botão: quem já recebeu volta para a fila. Cancelados, com erro e a conferir ficam como estão.</li>
     <li><b>Ícones da linha</b>: ver a última mensagem, abrir a conversa, não enviar (ou colocar na fila de novo), editar e excluir.</li>
   </ul>

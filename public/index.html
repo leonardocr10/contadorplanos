@@ -233,16 +233,18 @@
 
   <!-- BASE DE CLIENTES (só administradores) -->
   <section id="v-clientes" class="ctr-blocos" hidden>
-    <div class="panel">
-      <h3 class="ctr-bloco-titulo">Regras de envio</h3>
-      <div class="res-dias">
-        <div class="field res-num"><label for="cli-limite" title="No máximo quantas mensagens desta tela saem do seu WhatsApp em 24 horas">Mensagens por dia</label><input id="cli-limite" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
-        <div class="field res-num"><label for="cli-int-min" title="Espera mínima, em minutos, entre uma mensagem e a próxima">Intervalo mínimo (min)</label><input id="cli-int-min" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
-        <div class="field res-num"><label for="cli-int-max" title="Espera máxima, em minutos; cada espera é sorteada entre o mínimo e o máximo">Intervalo máximo (min)</label><input id="cli-int-max" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
-        <button type="button" class="btn primary" id="cli-regras-salvar">Aplicar</button>
+    <details class="panel cli-regras">
+      <summary><h3 class="ctr-bloco-titulo">Regras de envio</h3><span class="note" id="cli-regras-resumo"></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="cli-regras-corpo">
+        <div class="res-dias">
+          <div class="field res-num"><label for="cli-limite" title="No máximo quantas mensagens desta tela saem do seu WhatsApp em 24 horas">Mensagens por dia</label><input id="cli-limite" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+          <div class="field res-num"><label for="cli-int-min" title="Espera mínima, em minutos, entre uma mensagem e a próxima">Intervalo mínimo (min)</label><input id="cli-int-min" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+          <div class="field res-num"><label for="cli-int-max" title="Espera máxima, em minutos; cada espera é sorteada entre o mínimo e o máximo">Intervalo máximo (min)</label><input id="cli-int-max" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+          <button type="button" class="btn primary" id="cli-regras-salvar">Aplicar</button>
+        </div>
+        <p class="note" id="cli-regras" style="margin:0"></p>
       </div>
-      <p class="note" id="cli-regras" style="margin:0"></p>
-    </div>
+    </details>
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
         <div class="tela-titulo" data-tela="clientes"><h2>Base de clientes</h2><p>Cadastre seus clientes e envie mensagens automáticas pelo WhatsApp</p></div>

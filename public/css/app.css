@@ -1009,6 +1009,16 @@ a.ctr-doc-mini:hover{border-color:var(--accent)}
 .cli-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .cli-form .field{flex:1 1 260px;max-width:420px}
 .cli-form .cli-campo-fone{flex:0 1 200px}
+/* Regras de envio: recolhidas; a barra inteira abre e fecha. */
+details.cli-regras{display:block}
+.cli-regras summary{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;list-style:none;cursor:pointer;border-radius:8px}
+.cli-regras summary::-webkit-details-marker{display:none}
+.cli-regras summary:focus-visible{outline:none;box-shadow:var(--ring)}
+.cli-regras summary h3,.cli-regras summary .note{margin:0}
+.cli-regras summary h3{color:var(--ink)}
+.cli-regras summary svg{margin-left:auto;color:var(--muted);transition:transform .15s}
+.cli-regras[open] summary svg{transform:rotate(180deg)}
+.cli-regras-corpo{display:flex;flex-direction:column;gap:14px;padding-top:14px}
 .cli-importar{display:inline-flex;align-items:center;gap:8px}
 @media (max-width:560px){.cli-form .field,.cli-form .cli-campo-fone{flex:1 1 100%;max-width:none}}
 /* Configurações > Mensalidades: cobrança mensal de cada corretor */
