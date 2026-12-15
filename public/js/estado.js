@@ -85,6 +85,8 @@ export function show(telaPedida) {
   for (const b of document.querySelectorAll(".tabs button[data-view]")) b.setAttribute("aria-selected", b.dataset.view === v);
   // Abrir uma tela do Financeiro abre o grupo no menu, para o item escolhido aparecer.
   if (telaDaView(v) === "financeiro") abrirGrupoDoMenu(true);
+  // No celular o grupo aberto esconde o resto do menu: ao ir para outra tela (por um link, por exemplo), ele fecha.
+  else if (matchMedia("(max-width:900px)").matches) abrirGrupoDoMenu(false);
   for (const id of VIEWS) $("#v-" + id).hidden = id !== v;
   if (location.hash.slice(1) !== v) history.replaceState(null, "", "#" + v);
 }

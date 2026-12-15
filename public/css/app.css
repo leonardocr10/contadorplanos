@@ -1439,6 +1439,13 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
   .tabs::-webkit-scrollbar{display:none}
   .tabs button{flex:none;white-space:nowrap;padding:8px 14px;border-radius:var(--r)}
   .tabs .tabs-grupo{gap:4px}
+  /* Financeiro aberto: só os submenus, com a seta para voltar ao menu inteiro. */
+  .tabs.grupo-aberto>:not(.tabs-grupo,.tab-sub){display:none!important}
+  .tabs.grupo-aberto .tabs-grupo{justify-content:center;min-width:40px;padding-inline:8px}
+  .tabs.grupo-aberto .tabs-grupo .tab-rotulo{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tabs.grupo-aberto .tabs-grupo .tab-seta{width:20px;height:20px;margin:-2px 0;transform:rotate(90deg)}
+  /* De volta ao menu inteiro com uma tela do Financeiro aberta: o grupo fica marcado. */
+  .tabs:not(.grupo-aberto):has(.tab-sub[aria-selected="true"]) .tabs-grupo{background:var(--accent-soft);color:var(--pine);font-weight:700}
 }
 @media (max-width:640px){
   header.top h1 small{display:none}
