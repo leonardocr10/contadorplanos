@@ -9,7 +9,7 @@ import { TABELAS_DE_DOCUMENTOS, apagarDoDisco, documentosNoDisco, gravarNoDisco,
 import { permissoesDoUsuario } from "./permissoes.js";
 import { comRecibos, soOsPagos } from "../public/js/comissao.js";
 import { competenciasDevidas, somarDias, vencimentoDe } from "../public/js/mensalidade.js";
-import { naoRecebe, resultadoDoCliente } from "./resultado-clientes.js";
+import { REPETIR_MESES_PADRAO, naoRecebe, proximaMensagem, resultadoDoCliente } from "./resultado-clientes.js";
 import { planejarImportacao } from "../public/js/ler-planilha.js";
 import { grupoDaMensagem, operadoraDoPlano } from "../public/js/mensagem.js";
 
@@ -764,6 +764,10 @@ const MIGRACOES = [
   // Base de Clientes: cotação marcada à mão (feita com outro telefone).
   (db) => {
     if (!db.prepare("PRAGMA table_info(base_clientes)").all().some((c) => c.name === "cotou_em")) db.exec("ALTER TABLE base_clientes ADD COLUMN cotou_em TEXT");
+  },
+  // Base de Clientes: de quantos em quantos meses a mensagem se repete para quem está sem retorno (0 = não repete).
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(base_clientes_config)").all().some((c) => c.name === "repetir_meses")) db.exec("ALTER TABLE base_clientes_config ADD COLUMN repetir_meses INTEGER NOT NULL DEFAULT 6");
   },
 ];
 
@@ -1800,16 +1804,23 @@ export class Banco {
     const cotacoes = porFone(this.db.prepare(`SELECT id, fone, criado_em AS criadoEm, status, planos FROM cotacoes WHERE ${daBase} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId)
       .map((c) => ({ ...c, plano: JSON.parse(c.planos)[0]?.nome ?? "" })));
     const contratos = porFone(this.db.prepare(`SELECT fone, criado_em AS criadoEm, plano FROM contratos WHERE ${daBase} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId));
+    const { repetirMeses } = this.lerConfigBaseClientes(usuarioId);
     return clientes.map((c) => {
       const resultado = resultadoDoCliente(c, cotacoes.get(c.fone) ?? [], contratos.get(c.fone) ?? [], agora);
-      return { ...c, resultado, naoRecebe: naoRecebe(resultado) };
+      const repete = c.status === "enviado" && resultado.tipo === "sem_retorno";
+      return { ...c, resultado, naoRecebe: naoRecebe(resultado), proximaEm: repete ? proximaMensagem(c.enviadoEm, repetirMeses) : null };
     });
   }
 
-  // O próximo a enviar: quem foi cadastrado primeiro, sem quem já está em negociação ou comprou.
+  // O próximo a enviar: na fila, quem foi cadastrado primeiro, sem quem já está em negociação ou comprou. Com a fila vazia,
+  // quem está sem retorno há mais tempo e já passou do prazo de repetir.
   proximoBaseCliente(usuarioId, agora = new Date()) {
-    const fila = this.db.prepare("SELECT * FROM base_clientes WHERE usuario_id = ? AND status = 'pendente' ORDER BY criado_em, rowid").all(usuarioId).map(linhaParaBaseCliente);
-    return fila.length ? this.comResultado(usuarioId, fila, agora).find((c) => !c.naoRecebe) ?? null : null;
+    const buscar = (status, ordem) => this.comResultado(usuarioId,
+      this.db.prepare(`SELECT * FROM base_clientes WHERE usuario_id = ? AND status = ? ORDER BY ${ordem}, rowid`).all(usuarioId, status).map(linhaParaBaseCliente), agora);
+    const naFila = buscar("pendente", "criado_em").find((c) => !c.naoRecebe);
+    if (naFila) return naFila;
+    const repetir = buscar("enviado", "enviado_em").find((c) => c.proximaEm && c.proximaEm <= agora.toISOString());
+    return repetir ? { ...repetir, tentativas: 0 } : null;
   }
 
   // Cotação feita com outro telefone, marcada à mão; null desmarca.
@@ -1852,15 +1863,16 @@ export class Banco {
     return {
       ativo: !!l?.ativo, mensagem: l?.mensagem ?? "", limite: l?.limite_dia ?? LIMITE_RESGATE_PADRAO,
       intervaloMin: l?.intervalo_min ?? INTERVALO_RESGATE_PADRAO.min, intervaloMax: l?.intervalo_max ?? INTERVALO_RESGATE_PADRAO.max,
+      repetirMeses: l?.repetir_meses ?? REPETIR_MESES_PADRAO,
     };
   }
 
-  gravarConfigBaseClientes(usuarioId, { ativo, mensagem, limite, intervaloMin, intervaloMax }) {
+  gravarConfigBaseClientes(usuarioId, { ativo, mensagem, limite, intervaloMin, intervaloMax, repetirMeses }) {
     const atual = this.lerConfigBaseClientes(usuarioId);
-    this.db.prepare(`INSERT INTO base_clientes_config (usuario_id, ativo, mensagem, limite_dia, intervalo_min, intervalo_max) VALUES (?, ?, ?, ?, ?, ?)
+    this.db.prepare(`INSERT INTO base_clientes_config (usuario_id, ativo, mensagem, limite_dia, intervalo_min, intervalo_max, repetir_meses) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (usuario_id) DO UPDATE SET ativo = excluded.ativo, mensagem = excluded.mensagem, limite_dia = excluded.limite_dia,
-        intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max`)
-      .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax);
+        intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max, repetir_meses = excluded.repetir_meses`)
+      .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax, repetirMeses ?? atual.repetirMeses);
     return this.lerConfigBaseClientes(usuarioId);
   }
 

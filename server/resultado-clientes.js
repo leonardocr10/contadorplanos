@@ -31,5 +31,15 @@ export function resultadoDoCliente({ enviadoEm, cotouEm }, cotacoes, contratos, 
   return detalhe(enviadoEm ? "sem_retorno" : "", null);
 }
 
+// Sem retorno, a mensagem se repete depois de tantos meses (0 = não repete). Devolve a data a partir da qual ela sai.
+export const REPETIR_MESES_PADRAO = 6, REPETIR_MESES_MAX = 24;
+export function proximaMensagem(enviadoEm, meses) {
+  if (!enviadoEm || !meses) return null;
+  const d = new Date(enviadoEm), dia = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() + meses);
+  if (d.getUTCDate() !== dia) d.setUTCDate(0); // 31 de agosto + 6 meses = último dia de fevereiro
+  return d.toISOString();
+}
+
 // Quem está em negociação ou já comprou não recebe mensagem, mesmo que esteja na fila.
 export const naoRecebe = (resultado) => ["cotou", "vendido", "atendimento"].includes(resultado.tipo);

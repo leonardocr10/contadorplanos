@@ -240,6 +240,7 @@
           <div class="field res-num"><label for="cli-limite" title="No máximo quantas mensagens desta tela saem do seu WhatsApp em 24 horas">Mensagens por dia</label><input id="cli-limite" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
           <div class="field res-num"><label for="cli-int-min" title="Espera mínima, em minutos, entre uma mensagem e a próxima">Intervalo mínimo (min)</label><input id="cli-int-min" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
           <div class="field res-num"><label for="cli-int-max" title="Espera máxima, em minutos; cada espera é sorteada entre o mínimo e o máximo">Intervalo máximo (min)</label><input id="cli-int-max" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+          <div class="field res-num"><label for="cli-repetir" title="Quem recebeu e não cotou recebe a mensagem de novo depois deste prazo; 0 não repete">Repetir após (meses)</label><input id="cli-repetir" type="text" inputmode="numeric" maxlength="2" autocomplete="off"></div>
           <button type="button" class="btn primary" id="cli-regras-salvar">Aplicar</button>
         </div>
         <p class="note" id="cli-regras" style="margin:0"></p>
@@ -287,7 +288,7 @@
         <h3 class="ctr-bloco-titulo">Mensagem automática</h3>
         <label class="uchk res-ativo"><input type="checkbox" id="cli-ativo"> Enviar a mensagem automaticamente</label>
         <div class="field"><label for="cli-mensagem">Texto da mensagem</label><textarea id="cli-mensagem" maxlength="1000" rows="5" placeholder="Olá, {nome}! Tudo bem? Aqui é {corretor}…"></textarea></div>
-        <p class="note" style="margin:0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{corretor}</b> (o seu nome) e <b>{empresa}</b>. Cada cliente recebe a mensagem uma vez. Para mandar uma nova, salve o texto e clique em <b>Enviar de novo para todos</b>: só volta para a fila quem está sem retorno.</p>
+        <p class="note" style="margin:0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{corretor}</b> (o seu nome) e <b>{empresa}</b>. Quem fica sem retorno recebe de novo, sozinho, depois do prazo das <b>Regras de envio</b>, com o texto salvo na época. Para não esperar, clique em <b>Enviar de novo para todos</b>.</p>
         <div class="actions"><button type="button" class="btn primary" id="cli-salvar">Salvar mensagem</button><button type="button" class="btn" id="cli-reenviar-todos" disabled>Enviar de novo para todos</button></div>
       </div>
     </div>

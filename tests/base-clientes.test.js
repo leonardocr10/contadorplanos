@@ -179,6 +179,30 @@ test("quem está em negociação ou comprou há pouco não recebe; com a cotaç�
   assert.deepEqual(enviadas.map((e) => e.numero), ["5534999990002", "5534999990003"]);
 });
 
+test("sem retorno, a mensagem se repete depois de 6 meses; quem cotou ou foi cancelado não recebe", async (t) => {
+  const { banco, enviadas, rodadas, passar } = montar(t);
+  const ana = banco.criarUsuario({ login: "ana", senhaHash: "x", perfil: "admin" });
+  banco.gravarConfigResgate(ana.id, { ativo: false }); // a cotação aberta entraria no Resgate
+  const [quieto, cotou, cancelado] = ["Quieto", "Cotou", "Cancelado"].map((cliente, i) => banco.criarBaseCliente({ usuarioId: ana.id, cliente, fone: `3499999000${i}` }));
+  banco.gravarConfigBaseClientes(ana.id, { ativo: true, mensagem: "Oi" });
+  await rodadas(4);
+  assert.equal(enviadas.length, 3);
+  cotar(banco, ana.id, cotou.fone, "2026-11-20T12:00:00.000Z", "Em Negociação");
+  banco.marcarBaseCliente(cancelado.id, { status: "cancelado" });
+  // 14/05/2027 (sexta): ainda não fez 6 meses. 17/05/2027 (segunda): fez.
+  passar(179 * 24 * 60);
+  await rodadas(3);
+  assert.equal(enviadas.length, 3);
+  passar(3 * 24 * 60);
+  banco.gravarConfigBaseClientes(ana.id, { repetirMeses: 0 });
+  await rodadas(2);
+  assert.equal(enviadas.length, 3);
+  banco.gravarConfigBaseClientes(ana.id, { repetirMeses: 6, mensagem: "Oi de novo" });
+  await rodadas(4);
+  assert.deepEqual(enviadas.slice(3).map((e) => [e.numero, e.texto]), [["5534999990000", "Oi de novo"]]);
+  assert.ok(banco.obterBaseCliente(quieto.id).enviadoEm.startsWith("2027-05-17"));
+});
+
 test("as rotas são só do administrador, e cada um vê só a própria base", async (t) => {
   const { pasta, banco, resgate, evolution } = montar(t);
   const SENHA = "senha-bem-comprida";
@@ -227,6 +251,8 @@ test("as rotas são só do administrador, e cada um vê só a própria base", as
   assert.equal((await config({ ativo: true })).status, 400);
   assert.equal((await config({ limite: 0 })).status, 400);
   assert.equal((await config({ intervaloMin: 9, intervaloMax: 3 })).status, 400);
+  assert.equal((await config({ repetirMeses: 25 })).status, 400);
+  assert.equal((await config({ repetirMeses: 3 })).dados.repetirMeses, 3);
   assert.equal((await config({ mensagem: "Oi", ativo: true })).dados.ativo, true);
   assert.equal((await config({ mensagem: " " })).status, 400);
 

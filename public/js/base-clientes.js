@@ -157,8 +157,9 @@ async function ligarOuDesligar() {
     const recusar = (texto) => { chave.checked = false; toast(texto, "erro"); $("#cli-mensagem").focus(); };
     if ($("#cli-mensagem").dataset.alterado) return recusar("Salve a mensagem antes de ligar o envio automático.");
     if (!dados.mensagem) return recusar("Escreva e salve a mensagem antes de ligar o envio automático.");
-    const n = dados.itens.filter((c) => situacaoDe(c) === "pendente").length;
-    if (n && !(await confirmar({ titulo: "Ligar o envio automático?", texto: `${quantosClientes(n)} na fila ${n === 1 ? "vai" : "vão"} receber a mensagem salva, pelo seu WhatsApp, no ritmo das regras de envio.`, botao: "Ligar o envio" }))) {
+    const agora = new Date().toISOString();
+    const n = dados.itens.filter((c) => situacaoDe(c) === "pendente" || (c.proximaEm && c.proximaEm <= agora)).length;
+    if (n && !(await confirmar({ titulo: "Ligar o envio automático?", texto: `${quantosClientes(n)} ${n === 1 ? "vai" : "vão"} receber a mensagem salva, pelo seu WhatsApp, no ritmo das regras de envio.`, botao: "Ligar o envio" }))) {
       chave.checked = false;
       return;
     }
@@ -170,6 +171,7 @@ const PARAMETROS = [
   { chave: "limite", campo: "#cli-limite", faixa: (r) => [r.limiteMin, r.limiteMax], nome: "as mensagens por dia" },
   { chave: "intervaloMin", campo: "#cli-int-min", faixa: (r) => [r.intervaloMin, r.intervaloMax], nome: "o intervalo mínimo" },
   { chave: "intervaloMax", campo: "#cli-int-max", faixa: (r) => [r.intervaloMin, r.intervaloMax], nome: "o intervalo máximo" },
+  { chave: "repetirMeses", campo: "#cli-repetir", faixa: (r) => [0, r.repetirMax], nome: "o prazo para repetir, em meses," },
 ];
 
 async function salvarRegras() {
@@ -185,7 +187,8 @@ async function salvarRegras() {
   }
   if (json.intervaloMin > json.intervaloMax) { toast("O intervalo mínimo não pode ser maior que o máximo.", "erro"); return; }
   document.activeElement?.blur();
-  await salvarConfig(json, "Regras de envio salvas");
+  // Com o prazo novo, muda a data da próxima mensagem de cada cliente.
+  if (await salvarConfig(json, "Regras de envio salvas")) await carregarBaseClientes();
 }
 
 const podeRepetir = (c) => c.status === "enviado" && c.resultado.tipo === "sem_retorno";
@@ -214,11 +217,13 @@ const COLUNAS = [
   { campo: "resultado", rotulo: "Resultado", valor: (c) => RESULTADOS.findIndex((r) => r.chave === c.resultado.tipo) },
 ];
 
-function celulaDoResultado({ resultado: r }) {
+function celulaDoResultado(c) {
+  const r = c.resultado;
   const tipo = RESULTADOS.find((x) => x.chave === r.tipo);
   if (!tipo) return "—";
   const detalhe = [r.em ? new Date(r.em).toLocaleDateString("pt-BR") : "", r.marcado && !r.plano ? "marcado à mão" : r.plano].filter(Boolean).join(" · ");
-  return `<span class="pill ${tipo.classe}" title="${esc([tipo.dica, detalhe].filter(Boolean).join(" · "))}">${tipo.rotulo}</span>`;
+  const proxima = c.proximaEm ? `Nova mensagem a partir de ${new Date(c.proximaEm).toLocaleDateString("pt-BR")}` : "";
+  return `<span class="pill ${tipo.classe}" title="${esc([tipo.dica, detalhe, proxima].filter(Boolean).join(" · "))}">${tipo.rotulo}</span>`;
 }
 
 function linha(c) {
@@ -232,6 +237,7 @@ function linha(c) {
     r.temCotacao && r.em ? botaoIcone("documentos", "Ver a cotação no Histórico", { atributos: "data-historico" }) : "",
     r.tipo === "sem_retorno" ? botaoIcone("calculadora", "Cotou com outro telefone: marcar como Cotou", { atributos: 'data-acao="cotou"' }) : "",
     r.marcado ? botaoIcone("ocultar", "Desmarcar o Cotou marcado à mão", { atributos: 'data-acao="desmarcar"' }) : "",
+    c.status === "enviado" && !c.naoRecebe ? botaoIcone("bloquear", "Não enviar mais para este cliente", { atributos: 'data-acao="cancelar"' }) : "",
     s.chave !== "pendente" && c.naoRecebe ? "" : c.status === "pendente"
       ? botaoIcone("bloquear", "Não enviar para este cliente", { atributos: 'data-acao="cancelar"' })
       : botaoIcone("desfazer", "Colocar na fila de novo", { atributos: 'data-acao="reenviar"' }),
@@ -253,7 +259,7 @@ const PERGUNTAS = {
   enviado: { titulo: "Enviar de novo?", texto: "Este cliente já recebeu uma mensagem. Ele volta para a fila e recebe o texto salvo agora.", botao: "Colocar na fila" },
   incerto: { titulo: "Enviar de novo?", texto: "Confira antes na conversa do WhatsApp: se a primeira mensagem chegou, o cliente vai receber outra.", botao: "Colocar na fila" },
 };
-const AVISOS = { cotou: "Cliente marcado como Cotou", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai receber a mensagem", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
+const AVISOS = { cotou: "Cliente marcado como Cotou", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai mais receber mensagens", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
 
 async function mudar(c, acao) {
   if (acao === "reenviar" && PERGUNTAS[c.status] && !(await confirmar(PERGUNTAS[c.status]))) return;
@@ -294,8 +300,8 @@ function render() {
   $("#cli-reenviar-todos").disabled = !itens.some(podeRepetir);
   $("#cli-count").textContent = quantosClientes(itens.length);
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
-  $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra`;
-  $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
+  $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra${dados.repetirMeses ? `; sem retorno, repete em ${plural(dados.repetirMeses, "mês", "meses")}` : ""}`;
+  $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. ${dados.repetirMeses ? `Quem fica sem retorno recebe a mensagem salva de novo depois de ${plural(dados.repetirMeses, "mês", "meses")}, com o envio ligado.` : "A mensagem não se repete para quem fica sem retorno."} O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
   // Cards: as situações da mensagem e, no fim, o resultado dela. Um card por vez; os dois seletores podem ser combinados.
   const cards = SITUACOES.filter((s) => s.chave !== "fora").map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }));
   for (const [chave, rotulo] of [["cotaram", "Cotaram"], ["vendido", "Venderam"]]) { const qtd = comResultado(chave); cards.push({ chave, rotulo: rotulo + parte(qtd), qtd }); }
