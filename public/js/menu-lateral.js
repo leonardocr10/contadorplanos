@@ -42,6 +42,14 @@
       new MutationObserver(mostrarAtiva).observe(faixa, { subtree: true, attributes: true, attributeFilter: ["aria-selected"] });
       celular.addEventListener("change", mostrarAtiva);
       requestAnimationFrame(mostrarAtiva);
+      // Os submenus do Financeiro abrem à direita dele, fora da tela: a faixa rola para o grupo ficar no começo
+      // e eles aparecerem. Sem isso o toque parecia não fazer nada.
+      const grupo = faixa.querySelector(".tabs-grupo");
+      grupo?.addEventListener("click", () => requestAnimationFrame(() => {
+        if (!celular.matches || grupo.getAttribute("aria-expanded") !== "true") return;
+        const suave = !matchMedia("(prefers-reduced-motion:reduce)").matches;
+        faixa.scrollBy({ left: grupo.getBoundingClientRect().left - faixa.getBoundingClientRect().left - 8, behavior: suave ? "smooth" : "auto" });
+      }));
     }
   });
 })();
