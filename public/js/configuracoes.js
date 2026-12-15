@@ -1,5 +1,6 @@
 // Aba "Configurações": senha de cada login e, para o administrador, usuários, mensalidades e atualização do sistema.
 import { $, api, avisoCentral, esc, pode, telaDaView, toast } from "./estado.js";
+import { cotadorVoltou } from "./reinicio.js";
 import { carregarMensalidades, iniciarMensalidades } from "./mensalidades.js";
 import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-painel.js";
 import { desenharCards, desenharPaginacao, esconderSenha, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
@@ -56,19 +57,11 @@ async function mostrarVersao() {
   }
 }
 
-// Durante o reinício a conexão falha. Qualquer resposta indica que o cotador voltou.
+// Só recarrega quando o próprio cotador responde: antes disso apareceria a página de erro do servidor.
 async function esperarVoltar() {
-  await espera(3000);
-  for (let i = 0; i < 100; i++) {
-    try {
-      await fetch("/api/status", { cache: "no-store" });
-      location.reload();
-      return true;
-    } catch {
-      await espera(3000);
-    }
-  }
-  return false;
+  if (!(await cotadorVoltou({ esperar: espera }))) return false;
+  location.reload();
+  return true;
 }
 
 /* ---------- usuários ---------- */
