@@ -149,7 +149,7 @@ O envio usa a [Evolution API](https://github.com/evolution-foundation/evolution-
 
 ## Base de Clientes
 
-A tela **Base de Clientes**, só para administradores, guarda clientes cadastrados à mão (nome e telefone) e manda para eles uma mensagem automática. Cada administrador tem a própria base e envia pelo próprio WhatsApp, na mesma conexão do Resgate. O envio começa desligado e só liga com uma mensagem salva. Cada cliente recebe uma vez; **Enviar de novo para todos** devolve à fila quem já recebeu. Os dias, os horários e as tentativas são os do Resgate, com limite por dia e intervalo próprios; com as duas filas cheias, elas se revezam.
+A tela **Base de Clientes**, só para administradores, guarda clientes cadastrados à mão (nome e telefone) e manda para eles uma mensagem automática. Cada administrador tem a própria base e envia pelo próprio WhatsApp, na mesma conexão do Resgate. **Importar planilha** cadastra vários de uma vez, de um .xlsx ou .csv com as colunas Nome e Telefone (um cliente por telefone; quem já está na base fica como está). O envio começa desligado e só liga com uma mensagem salva. Cada cliente recebe uma vez; **Enviar de novo para todos** devolve à fila quem já recebeu. Os dias, os horários e as tentativas são os do Resgate, com limite por dia e intervalo próprios; com as duas filas cheias, elas se revezam.
 
 ### Evolution API sem Docker (Windows)
 

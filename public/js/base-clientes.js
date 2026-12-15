@@ -5,6 +5,7 @@ import { $, api, avisoCentral, eAdmin, esc, toast } from "./estado.js";
 import { linkConversaDireta, waHtml } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
 import { travarFone } from "./fone.js";
+import { lerClientesDaPlanilha } from "./ler-planilha.js";
 import { criarConexaoWhatsApp } from "./conexao-whatsapp.js";
 import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
@@ -67,6 +68,43 @@ async function salvarCliente(e) {
     $("#cli-nome").focus();
   } catch (falha) {
     toast(falha.message, "erro");
+  } finally {
+    botao.disabled = false;
+  }
+}
+
+/* ---------- importar planilha ---------- */
+const MAX_PLANILHA = 10 * 1024 * 1024;
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+// Lê a planilha, mostra o que vai entrar e só grava depois da confirmação.
+async function importarPlanilha() {
+  const campo = $("#cli-arquivo"), arquivo = campo.files[0], botao = $("#cli-importar");
+  campo.value = "";
+  if (!arquivo || !dados) return;
+  if (arquivo.size > MAX_PLANILHA) { toast("A planilha é grande demais. O limite é 10 MB.", "erro"); return; }
+  botao.disabled = true;
+  try {
+    const { clientes, invalidas, repetidas } = await lerClientesDaPlanilha(await arquivo.arrayBuffer(), arquivo.name);
+    const naBase = new Set(dados.itens.map((c) => c.fone)), novos = clientes.filter((c) => !naBase.has(c.fone));
+    const jaNaBase = clientes.length - novos.length;
+    const avisos = [
+      jaNaBase ? `${plural(jaNaBase, "telefone já está", "telefones já estão")} na base e ${jaNaBase === 1 ? "fica como está" : "ficam como estão"}.` : "",
+      repetidas ? `${plural(repetidas, "linha repete", "linhas repetem")} um telefone da própria planilha; vale o nome da última.` : "",
+      invalidas.length ? `${plural(invalidas.length, "linha ficou", "linhas ficaram")} de fora, sem nome ou sem telefone com DDD: ${invalidas.slice(0, 10).join(", ")}${invalidas.length > 10 ? "…" : ""}.` : "",
+    ].filter(Boolean);
+    if (!novos.length) { toast(["Nenhum cliente novo nesta planilha.", ...avisos].join(" "), "erro"); return; }
+    const exemplos = novos.slice(0, 3).map((c) => `${esc(c.cliente)} · ${esc(fmtFone(c.fone))}`).join("<br>");
+    const texto = [
+      `<b>${plural(novos.length, "cliente novo", "clientes novos")}</b> de <b>${esc(arquivo.name)}</b>, por exemplo:`, exemplos, ...avisos,
+      dados.ativo ? `<b>O envio automático está ligado:</b> ${novos.length === 1 ? "ele vai" : "eles vão"} receber a mensagem salva.` : "",
+    ].filter(Boolean).join("<br><br>");
+    if (!(await confirmar({ titulo: "Importar planilha?", texto, botao: `Importar ${quantosClientes(novos.length)}` }))) return;
+    const r = await api("/api/clientes/importar", { metodo: "POST", json: { clientes: novos } });
+    await carregarBaseClientes();
+    avisoCentral(`${plural(r.novos, "cliente importado", "clientes importados")} com sucesso`);
+  } catch (e) {
+    toast(e.message, "erro");
   } finally {
     botao.disabled = false;
   }
@@ -227,7 +265,7 @@ function render() {
   const q = $("#cli-busca").value.trim(), qn = normalizar(q), qd = q.replace(/\D/g, "");
   $("#cli-limpar").disabled = filtro === "todos" && !q;
   if (!itens.length) {
-    box.innerHTML = `<div class="status">Nenhum cliente na base ainda. Cadastre o primeiro acima.</div>`;
+    box.innerHTML = `<div class="status">Nenhum cliente na base ainda. Cadastre o primeiro acima ou importe uma planilha.</div>`;
     nav.innerHTML = "";
     return;
   }
@@ -252,6 +290,8 @@ export function iniciarBaseClientes() {
   travarFone($("#cli-fone"));
   $("#cli-form").onsubmit = salvarCliente;
   $("#cli-cancelar-edicao").onclick = () => editar(null);
+  $("#cli-importar").onclick = () => $("#cli-arquivo").click();
+  $("#cli-arquivo").onchange = importarPlanilha;
   $("#cli-mensagem").addEventListener("input", () => { $("#cli-mensagem").dataset.alterado = "1"; });
   $("#cli-salvar").onclick = salvarMensagem;
   $("#cli-reenviar-todos").onclick = reenviarTodos;

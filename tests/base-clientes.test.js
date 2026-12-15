@@ -132,7 +132,7 @@ test("as rotas são só do administrador, e cada um vê só a própria base", as
   assert.deepEqual([c.status, c.dados.fone, c.dados.status, c.dados.usuarioId], [201, "34999990001", "pendente", undefined]);
   const rotaDoCliente = `/api/clientes/${c.dados.id}`;
 
-  for (const [metodo, rota] of [["GET", "/api/clientes"], ["POST", "/api/clientes"], ["PUT", "/api/clientes/config"], ["POST", "/api/clientes/reenviar"], ["GET", "/api/clientes/whatsapp"],
+  for (const [metodo, rota] of [["GET", "/api/clientes"], ["POST", "/api/clientes"], ["PUT", "/api/clientes/config"], ["POST", "/api/clientes/reenviar"], ["POST", "/api/clientes/importar"], ["GET", "/api/clientes/whatsapp"],
     ["POST", "/api/clientes/whatsapp/conectar"], ["POST", "/api/clientes/whatsapp/desconectar"], ["PUT", rotaDoCliente], ["PATCH", rotaDoCliente], ["DELETE", rotaDoCliente]]) {
     assert.equal((await pedir(comum, metodo, rota, metodo === "GET" ? undefined : {})).status, 403, `${metodo} ${rota}`);
   }
@@ -145,6 +145,13 @@ test("as rotas são só do administrador, e cada um vê só a própria base", as
   assert.match((await pedir(chefe, "POST", "/api/clientes", { cliente: "Z", fone: "34999990001" })).dados.erro, /já está na base, no nome de Maria/);
   assert.equal((await pedir(gerente, "POST", "/api/clientes", { cliente: "Z", fone: "34999990001" })).status, 201);
   assert.equal((await pedir(chefe, "PUT", rotaDoCliente, { cliente: "Maria Alves", fone: "34999990001" })).dados.cliente, "Maria Alves");
+
+  // Planilha: quem já está na base fica como está, e uma linha inválida não deixa nada pela metade.
+  const importar = (clientes) => pedir(gerente, "POST", "/api/clientes/importar", { clientes });
+  assert.deepEqual((await importar([{ cliente: "Outro nome", fone: "34999990001" }, { cliente: "Novo", fone: "(34) 99999-0007" }])).dados, { novos: 1, jaNaBase: 1 });
+  assert.equal((await importar([{ cliente: "Certo", fone: "34999990008" }, { cliente: "Errado", fone: "123" }])).status, 400);
+  assert.equal((await importar([])).status, 400);
+  assert.deepEqual((await pedir(gerente, "GET", "/api/clientes")).dados.itens.map((c) => c.cliente).sort(), ["Novo", "Z"]);
 
   // O envio só liga com mensagem, e ela não pode ser apagada com o envio ligado.
   const config = (json) => pedir(chefe, "PUT", "/api/clientes/config", json);

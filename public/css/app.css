@@ -1009,6 +1009,7 @@ a.ctr-doc-mini:hover{border-color:var(--accent)}
 .cli-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 .cli-form .field{flex:1 1 260px;max-width:420px}
 .cli-form .cli-campo-fone{flex:0 1 200px}
+.cli-importar{display:inline-flex;align-items:center;gap:8px}
 @media (max-width:560px){.cli-form .field,.cli-form .cli-campo-fone{flex:1 1 100%;max-width:none}}
 /* Configurações > Mensalidades: cobrança mensal de cada corretor */
 .men-painel{max-width:none;gap:16px}

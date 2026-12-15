@@ -598,6 +598,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   /* ---------- base de clientes ---------- */
   // Só administradores. Cada um tem a própria lista, que recebe a mensagem pelo WhatsApp dele.
+  const MAX_IMPORTACAO = 10_000;
   app.use("/api/clientes", soAdmin);
   app.get("/api/clientes/whatsapp", estadoDoWhatsApp);
   app.post("/api/clientes/whatsapp/conectar", conectarWhatsApp);
@@ -609,10 +610,14 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (!c || c.usuarioId !== precisaDeLogin(req)) throw new ErroNaoEncontrado("Cliente não encontrado na base.");
     return c;
   };
-  const validarBaseCliente = (req, id = null) => {
-    const b = req.body ?? {}, cliente = textoOpc(b.cliente, "nome", 200), fone = normFone(b.fone);
+  const nomeEFone = (b) => {
+    const cliente = textoOpc(b?.cliente, "nome", 200), fone = normFone(b?.fone);
     if (!cliente) throw new ErroEntrada("Informe o nome do cliente.");
     if (fone.length < 10 || fone.length > 11) throw new ErroEntrada("Informe o telefone do cliente com DDD.");
+    return { cliente, fone };
+  };
+  const validarBaseCliente = (req, id = null) => {
+    const { cliente, fone } = nomeEFone(req.body);
     const igual = banco.baseClientePorFone(precisaDeLogin(req), fone);
     if (igual && igual.id !== id) throw new ErroEntrada(`Este telefone já está na base, no nome de ${igual.cliente}.`);
     return { cliente, fone };
@@ -632,6 +637,15 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.post("/api/clientes", (req, res) => {
     const dados = validarBaseCliente(req);
     res.status(201).json(resgateParaTela(banco.criarBaseCliente({ ...dados, usuarioId: precisaDeLogin(req) })));
+  });
+
+  // Planilha: a tela lê o arquivo e manda só os nomes e telefones.
+  app.post("/api/clientes/importar", (req, res) => {
+    const dono = precisaDeLogin(req), lista = req.body?.clientes;
+    if (!Array.isArray(lista) || !lista.length) throw new ErroEntrada("A planilha não tem clientes para importar.");
+    if (lista.length > MAX_IMPORTACAO) throw new ErroEntrada(`Importe no máximo ${MAX_IMPORTACAO} clientes por vez.`);
+    const novos = banco.importarBaseClientes(dono, lista.map(nomeEFone));
+    res.status(201).json({ novos, jaNaBase: lista.length - novos });
   });
 
   app.put("/api/clientes/config", (req, res) => {

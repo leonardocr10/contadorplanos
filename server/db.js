@@ -1760,6 +1760,22 @@ export class Banco {
     return this.obterBaseCliente(id);
   }
 
+  // Todos ou nenhum. Telefone que já está na base fica como está. Devolve quantos entraram.
+  importarBaseClientes(usuarioId, clientes) {
+    const agora = new Date().toISOString();
+    const incluir = this.db.prepare("INSERT OR IGNORE INTO base_clientes (id, usuario_id, fone, nome, criado_em) VALUES (?,?,?,?,?)");
+    let novos = 0;
+    this.db.exec("BEGIN");
+    try {
+      for (const c of clientes) novos += Number(incluir.run("b" + randomUUID(), usuarioId, c.fone, c.cliente, agora).changes);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    return novos;
+  }
+
   editarBaseCliente(id, { cliente, fone }) {
     this.db.prepare("UPDATE base_clientes SET nome = ?, fone = ? WHERE id = ?").run(cliente, fone, id);
     return this.obterBaseCliente(id);
