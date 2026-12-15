@@ -452,6 +452,14 @@ async function excluirSelecionadas() {
   else avisoCentral(n === 1 ? "Cotação excluída com sucesso" : `${n} cotações excluídas com sucesso`);
 }
 
+// Outra tela abre o Histórico já no cliente: todos os meses, sem filtro de situação, buscando pelo telefone.
+export function abrirNoHistorico(fone) {
+  $("#hist-busca").value = fmtFone(fone);
+  filtroSt = "Todas"; mesHist = "todos"; diaHist = "todos"; pagina = 1;
+  location.hash = "#historico";
+  renderHist();
+}
+
 export function iniciarHistorico() {
   travarFone($("#hv-fone"));
   iniciarVenda();

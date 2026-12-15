@@ -262,6 +262,7 @@
       <div class="hist-filtros grade-filtros">
         <div class="field"><label for="cli-busca">Buscar</label><input id="cli-busca" type="search" placeholder="Nome ou telefone" autocomplete="off"></div>
         <div class="field"><label for="cli-filtro">Situação</label><select id="cli-filtro" data-icone="filtro" data-contagem="situação|situações"></select></div>
+        <div class="field"><label for="cli-resultado">Resultado</label><select id="cli-resultado" data-icone="filtro" data-contagem="resultado|resultados"></select></div>
         <div class="field"><label for="cli-por-pagina">Por página</label><select id="cli-por-pagina"><option value="10">10 por página</option><option value="25">25 por página</option><option value="50">50 por página</option><option value="100">100 por página</option></select></div>
         <button type="button" class="btn btn-limpar" id="cli-limpar" title="Limpar filtros" aria-label="Limpar filtros" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button>
       </div>
@@ -286,7 +287,7 @@
         <h3 class="ctr-bloco-titulo">Mensagem automática</h3>
         <label class="uchk res-ativo"><input type="checkbox" id="cli-ativo"> Enviar a mensagem automaticamente</label>
         <div class="field"><label for="cli-mensagem">Texto da mensagem</label><textarea id="cli-mensagem" maxlength="1000" rows="5" placeholder="Olá, {nome}! Tudo bem? Aqui é {corretor}…"></textarea></div>
-        <p class="note" style="margin:0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{corretor}</b> (o seu nome) e <b>{empresa}</b>. Cada cliente recebe a mensagem uma vez. Para mandar uma nova, salve o texto e clique em <b>Enviar de novo para todos</b>.</p>
+        <p class="note" style="margin:0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{corretor}</b> (o seu nome) e <b>{empresa}</b>. Cada cliente recebe a mensagem uma vez. Para mandar uma nova, salve o texto e clique em <b>Enviar de novo para todos</b>: só volta para a fila quem está sem retorno.</p>
         <div class="actions"><button type="button" class="btn primary" id="cli-salvar">Salvar mensagem</button><button type="button" class="btn" id="cli-reenviar-todos" disabled>Enviar de novo para todos</button></div>
       </div>
     </div>

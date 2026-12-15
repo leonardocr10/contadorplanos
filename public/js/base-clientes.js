@@ -2,6 +2,7 @@
 // WhatsApp do administrador. O envio é o mesmo do Resgate (Evolution API, no servidor), com mensagem e ritmo próprios.
 import { fmtFone, normFone } from "./calculo.js";
 import { $, api, avisoCentral, eAdmin, esc, toast } from "./estado.js";
+import { abrirNoHistorico } from "./historico.js";
 import { linkConversaDireta, waHtml } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
 import { travarFone } from "./fone.js";
@@ -15,14 +16,29 @@ const SITUACOES = [
   { chave: "incerto", rotulo: "Conferir envio", classe: "st-neg" },
   { chave: "erro", rotulo: "Não enviada", classe: "st-off" },
   { chave: "cancelado", rotulo: "Cancelada", classe: "st-env" },
+  { chave: "fora", rotulo: "Fora da fila", classe: "st-env" },
 ];
-const situacao = (s) => SITUACOES.find((x) => x.chave === s) ?? SITUACOES[0];
+// Na fila, mas já em negociação ou comprou: a mensagem não sai (o servidor pula).
+const situacaoDe = (c) => (c.status === "pendente" && c.naoRecebe ? "fora" : c.status);
+const situacao = (c) => SITUACOES.find((x) => x.chave === situacaoDe(c)) ?? SITUACOES[0];
+
+// O que aconteceu depois da mensagem, só com as cotações e os contratos deste login.
+const RESULTADOS = [
+  { chave: "sem_retorno", rotulo: "Sem retorno", classe: "st-env", dica: "Recebeu a mensagem e não cotou" },
+  { chave: "cotou", rotulo: "Cotou", classe: "st-neg", dica: "Cotou em até 30 dias depois da mensagem" },
+  { chave: "vendido", rotulo: "Vendido", classe: "st-ok", dica: "Cotou depois da mensagem e fechou" },
+  { chave: "negativa", rotulo: "Negativa", classe: "st-off", dica: "Cotou depois da mensagem, e a cotação virou Negativa" },
+  { chave: "atendimento", rotulo: "Em atendimento", classe: "st-env", dica: "Está em negociação ou comprou há pouco, sem ter sido pela mensagem" },
+];
+const COTARAM = ["cotou", "vendido", "negativa"];
+// "cotaram" (card) junta os três resultados de quem cotou depois da mensagem.
+const noResultado = (c, chave) => (chave === "cotaram" ? COTARAM.includes(c.resultado.tipo) : c.resultado.tipo === chave);
 const diaHora = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
 const quantosClientes = (n) => `${n} ${n === 1 ? "cliente" : "clientes"}`;
 
 let dados = null, erro = null, aberto = "", editando = "";
 const CHAVE_POR_PAGINA = "cotador.clientes.porPagina";
-let filtro = "todos", pagina = 1, ordem = { campo: "cliente", dir: "asc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
+let filtro = "todos", filtroRes = "todos", pagina = 1, ordem = { campo: "cliente", dir: "asc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
 const whatsapp = criarConexaoWhatsApp({
   prefixo: "cli", rota: "/api/clientes",
@@ -141,7 +157,7 @@ async function ligarOuDesligar() {
     const recusar = (texto) => { chave.checked = false; toast(texto, "erro"); $("#cli-mensagem").focus(); };
     if ($("#cli-mensagem").dataset.alterado) return recusar("Salve a mensagem antes de ligar o envio automático.");
     if (!dados.mensagem) return recusar("Escreva e salve a mensagem antes de ligar o envio automático.");
-    const n = dados.itens.filter((c) => c.status === "pendente").length;
+    const n = dados.itens.filter((c) => situacaoDe(c) === "pendente").length;
     if (n && !(await confirmar({ titulo: "Ligar o envio automático?", texto: `${quantosClientes(n)} na fila ${n === 1 ? "vai" : "vão"} receber a mensagem salva, pelo seu WhatsApp, no ritmo das regras de envio.`, botao: "Ligar o envio" }))) {
       chave.checked = false;
       return;
@@ -172,11 +188,13 @@ async function salvarRegras() {
   await salvarConfig(json, "Regras de envio salvas");
 }
 
+const podeRepetir = (c) => c.status === "enviado" && c.resultado.tipo === "sem_retorno";
+
 async function reenviarTodos() {
-  const n = dados.itens.filter((c) => c.status === "enviado").length;
+  const n = dados.itens.filter(podeRepetir).length;
   if (!n) return;
   if ($("#cli-mensagem").dataset.alterado) { toast("Salve a mensagem nova antes de enviar de novo.", "erro"); return; }
-  if (!(await confirmar({ titulo: "Enviar de novo para todos?", texto: `${quantosClientes(n)} que já ${n === 1 ? "recebeu" : "receberam"} uma mensagem ${n === 1 ? "volta" : "voltam"} para a fila e ${n === 1 ? "recebe" : "recebem"} o texto salvo agora.`, botao: "Colocar na fila" }))) return;
+  if (!(await confirmar({ titulo: "Enviar de novo para todos?", texto: `${quantosClientes(n)} sem retorno ${n === 1 ? "volta" : "voltam"} para a fila e ${n === 1 ? "recebe" : "recebem"} o texto salvo agora. Quem já cotou, comprou ou está em atendimento não recebe.`, botao: "Colocar na fila" }))) return;
   try {
     const { quantos } = await api("/api/clientes/reenviar", { metodo: "POST" });
     await carregarBaseClientes();
@@ -191,19 +209,30 @@ const COLUNAS = [
   { campo: "cliente", rotulo: "Cliente", valor: (c) => normalizar(c.cliente) },
   { campo: "fone", rotulo: "Telefone", valor: (c) => c.fone },
   { campo: "cadastro", rotulo: "Cadastro", valor: (c) => c.criadoEm },
-  { campo: "situacao", rotulo: "Situação", valor: (c) => SITUACOES.findIndex((s) => s.chave === c.status) },
+  { campo: "situacao", rotulo: "Situação", valor: (c) => SITUACOES.findIndex((s) => s.chave === situacaoDe(c)) },
   { campo: "envio", rotulo: "Último envio", valor: (c) => c.enviadoEm || "" },
+  { campo: "resultado", rotulo: "Resultado", valor: (c) => RESULTADOS.findIndex((r) => r.chave === c.resultado.tipo) },
 ];
 
+function celulaDoResultado({ resultado: r }) {
+  const tipo = RESULTADOS.find((x) => x.chave === r.tipo);
+  if (!tipo) return "—";
+  const detalhe = [r.em ? new Date(r.em).toLocaleDateString("pt-BR") : "", r.marcado && !r.plano ? "marcado à mão" : r.plano].filter(Boolean).join(" · ");
+  return `<span class="pill ${tipo.classe}" title="${esc([tipo.dica, detalhe].filter(Boolean).join(" · "))}">${tipo.rotulo}</span>`;
+}
+
 function linha(c) {
-  const s = situacao(c.status);
-  const dica = c.status === "enviado" ? `Enviada em ${diaHora(c.enviadoEm)}` : ["erro", "incerto"].includes(c.status) ? c.erro
+  const s = situacao(c), r = c.resultado;
+  const dica = s.chave === "fora" ? "Está em negociação ou já comprou: a mensagem não sai" : c.status === "enviado" ? `Enviada em ${diaHora(c.enviadoEm)}` : ["erro", "incerto"].includes(c.status) ? c.erro
     : c.status === "pendente" ? (c.erro ? `Vai tentar de novo. Última falha: ${c.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
   const acoes = [
     c.mensagem ? botaoIcone("ver", "Ver a última mensagem", { atributos: "data-ver" }) : "",
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(c.fone, "", navigator.userAgent) }),
     c.status === "incerto" ? botaoIcone("contato", "Chegou: marcar como enviada", { atributos: 'data-acao="confirmar"' }) : "",
-    c.status === "pendente"
+    r.temCotacao && r.em ? botaoIcone("documentos", "Ver a cotação no Histórico", { atributos: "data-historico" }) : "",
+    r.tipo === "sem_retorno" ? botaoIcone("calculadora", "Cotou com outro telefone: marcar como Cotou", { atributos: 'data-acao="cotou"' }) : "",
+    r.marcado ? botaoIcone("ocultar", "Desmarcar o Cotou marcado à mão", { atributos: 'data-acao="desmarcar"' }) : "",
+    s.chave !== "pendente" && c.naoRecebe ? "" : c.status === "pendente"
       ? botaoIcone("bloquear", "Não enviar para este cliente", { atributos: 'data-acao="cancelar"' })
       : botaoIcone("desfazer", "Colocar na fila de novo", { atributos: 'data-acao="reenviar"' }),
     botaoIcone("editar", "Editar cliente", { atributos: "data-editar" }),
@@ -215,6 +244,7 @@ function linha(c) {
       <td class="grade-data">${esc(new Date(c.criadoEm).toLocaleDateString("pt-BR"))}</td>
       <td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
       <td class="grade-data">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
+      <td>${celulaDoResultado(c)}</td>
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`cli-${c.id}`, `Mensagem para ${c.cliente}`, aberto === c.id ? `<div class="bubble res-previa">${waHtml(c.mensagem)}</div>` : "")}</td>
     </tr>`;
 }
@@ -223,7 +253,7 @@ const PERGUNTAS = {
   enviado: { titulo: "Enviar de novo?", texto: "Este cliente já recebeu uma mensagem. Ele volta para a fila e recebe o texto salvo agora.", botao: "Colocar na fila" },
   incerto: { titulo: "Enviar de novo?", texto: "Confira antes na conversa do WhatsApp: se a primeira mensagem chegou, o cliente vai receber outra.", botao: "Colocar na fila" },
 };
-const AVISOS = { cancelar: "Este cliente não vai receber a mensagem", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
+const AVISOS = { cotou: "Cliente marcado como Cotou", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai receber a mensagem", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
 
 async function mudar(c, acao) {
   if (acao === "reenviar" && PERGUNTAS[c.status] && !(await confirmar(PERGUNTAS[c.status]))) return;
@@ -252,30 +282,47 @@ function render() {
   const box = $("#cli-list"), nav = $("#cli-paginacao");
   if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando a base de clientes…"}</div>`; nav.innerHTML = ""; return; }
   const { itens, limite, intervaloMin, intervaloMax, regras: { horario } } = dados;
-  const quantos = (chave) => itens.filter((c) => c.status === chave).length;
+  const quantos = (chave) => itens.filter((c) => situacaoDe(c) === chave).length;
+  const comResultado = (chave) => itens.filter((c) => noResultado(c, chave)).length;
+  // A porcentagem é sobre quem já recebeu a mensagem.
+  const receberam = itens.filter((c) => c.enviadoEm).length;
+  const parte = (n) => (receberam ? ` (${Math.round((n / receberam) * 100)}%)` : "");
   // O que a pessoa está digitando não é trocado.
   if (!PARAMETROS.some((p) => document.activeElement === $(p.campo))) for (const p of PARAMETROS) $(p.campo).value = String(dados[p.chave]);
   if (document.activeElement !== $("#cli-mensagem") && !$("#cli-mensagem").dataset.alterado) $("#cli-mensagem").value = dados.mensagem;
   $("#cli-ativo").checked = dados.ativo;
-  $("#cli-reenviar-todos").disabled = !quantos("enviado");
+  $("#cli-reenviar-todos").disabled = !itens.some(podeRepetir);
   $("#cli-count").textContent = quantosClientes(itens.length);
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
   $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra`;
   $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
-  desenharCards($("#cli-cards"), SITUACOES.map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) })), filtro, (chave) => { filtro = chave; pagina = 1; render(); });
+  // Cards: as situações da mensagem e, no fim, o resultado dela. Um card por vez; os dois seletores podem ser combinados.
+  const cards = SITUACOES.filter((s) => s.chave !== "fora").map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }));
+  for (const [chave, rotulo] of [["cotaram", "Cotaram"], ["vendido", "Venderam"]]) { const qtd = comResultado(chave); cards.push({ chave, rotulo: rotulo + parte(qtd), qtd }); }
+  desenharCards($("#cli-cards"), cards, filtroRes !== "todos" ? (filtro === "todos" ? filtroRes : "") : filtro, (chave) => {
+    const doResultado = ["cotaram", "vendido"].includes(chave);
+    filtro = doResultado ? "todos" : chave;
+    filtroRes = doResultado ? chave : "todos";
+    pagina = 1;
+    render();
+  });
+  const selRes = $("#cli-resultado");
+  const opcoesRes = `<option value="todos" data-icone="todos">Todos os resultados</option><optgroup label="Resultados">${[{ chave: "cotaram", rotulo: "Todos que cotaram" }, ...RESULTADOS].map((r) => `<option value="${r.chave}" data-selo="${comResultado(r.chave)}">${r.rotulo}</option>`).join("")}</optgroup>`;
+  if (selRes.dataset.opcoes !== opcoesRes) { selRes.innerHTML = opcoesRes; selRes.dataset.opcoes = opcoesRes; }
+  selRes.value = filtroRes;
   const sel = $("#cli-filtro");
   const opcoes = `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${SITUACOES.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`;
   if (sel.dataset.opcoes !== opcoes) { sel.innerHTML = opcoes; sel.dataset.opcoes = opcoes; }
   sel.value = filtro;
   $("#cli-por-pagina").value = String(porPagina);
   const q = $("#cli-busca").value.trim(), qn = normalizar(q), qd = q.replace(/\D/g, "");
-  $("#cli-limpar").disabled = filtro === "todos" && !q;
+  $("#cli-limpar").disabled = filtro === "todos" && filtroRes === "todos" && !q;
   if (!itens.length) {
     box.innerHTML = `<div class="status">Nenhum cliente na base ainda. Cadastre o primeiro acima ou importe uma planilha.</div>`;
     nav.innerHTML = "";
     return;
   }
-  const filtrados = itens.filter((c) => (filtro === "todos" || c.status === filtro) && (!q || (qd.length >= 3 && c.fone.includes(qd)) || normalizar(c.cliente).includes(qn)));
+  const filtrados = itens.filter((c) => (filtro === "todos" || situacaoDe(c) === filtro) && (filtroRes === "todos" || noResultado(c, filtroRes)) && (!q || (qd.length >= 3 && c.fone.includes(qd)) || normalizar(c.cliente).includes(qn)));
   const pag = paginar(ordenarPor(filtrados, COLUNAS, ordem, (a, b) => a.id.localeCompare(b.id)), pagina, porPagina);
   pagina = pag.pagina;
   box.innerHTML = pag.quantos
@@ -286,6 +333,7 @@ function render() {
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((c) => c.id === b.closest("[data-id]").dataset.id), b)));
   box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordem = proximaOrdem(ordem, b.dataset.ordem, COLUNAS); pagina = 1; render(); }));
   cada("[data-ver]", (c) => { aberto = c.id; render(); });
+  cada("[data-historico]", (c) => abrirNoHistorico(c.fone));
   cada("[data-editar]", editar);
   cada("[data-excluir]", excluir);
   cada("[data-acao]", (c, b) => mudar(c, b.dataset.acao));
@@ -306,12 +354,13 @@ export function iniciarBaseClientes() {
   for (const p of PARAMETROS) $(p.campo).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); salvarRegras(); } });
   $("#cli-busca").addEventListener("input", () => { pagina = 1; render(); });
   $("#cli-filtro").onchange = () => { filtro = $("#cli-filtro").value; pagina = 1; render(); };
+  $("#cli-resultado").onchange = () => { filtroRes = $("#cli-resultado").value; pagina = 1; render(); };
   $("#cli-por-pagina").onchange = () => {
     porPagina = Number($("#cli-por-pagina").value) || 10;
     guardarPorPagina(CHAVE_POR_PAGINA, porPagina);
     pagina = 1;
     render();
   };
-  $("#cli-limpar").onclick = () => { $("#cli-busca").value = ""; filtro = "todos"; pagina = 1; render(); };
+  $("#cli-limpar").onclick = () => { $("#cli-busca").value = ""; filtro = "todos"; filtroRes = "todos"; pagina = 1; render(); };
   addEventListener("hashchange", () => { if (location.hash === "#clientes") carregarBaseClientes({ comWhatsApp: true }); });
 }

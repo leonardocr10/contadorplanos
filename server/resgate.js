@@ -222,7 +222,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
   const BASE = {
     liberada: (u) => u.perfil === "admin",
     config: (u) => { const c = banco.lerConfigBaseClientes(u.id); return { ...c, ativo: c.ativo && !!c.mensagem.trim() }; },
-    proximo: (u) => banco.proximoBaseCliente(u.id),
+    proximo: (u) => banco.proximoBaseCliente(u.id, relogio()),
     enviados: (u, desde) => banco.contarBaseClientesEnviados(u.id, desde),
     obter: (id) => banco.obterBaseCliente(id),
     marcar: (id, dados) => banco.marcarBaseCliente(id, dados),

@@ -610,6 +610,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (!c || c.usuarioId !== precisaDeLogin(req)) throw new ErroNaoEncontrado("Cliente não encontrado na base.");
     return c;
   };
+  const clienteParaTela = (c) => resgateParaTela(banco.comResultado(c.usuarioId, [c])[0]);
   const nomeEFone = (b) => {
     const cliente = textoOpc(b?.cliente, "nome", 200), fone = normFone(b?.fone);
     if (!cliente) throw new ErroEntrada("Informe o nome do cliente.");
@@ -630,13 +631,13 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
       regras: {
         limiteMin: LIMITE_RESGATE_MIN, limiteMax: LIMITE_RESGATE_MAX, intervaloMin: INTERVALO_RESGATE_MIN, intervaloMax: INTERVALO_RESGATE_MAX, horario: HORARIO,
       },
-      itens: banco.listarBaseClientes(dono).map(resgateParaTela),
+      itens: banco.comResultado(dono, banco.listarBaseClientes(dono)).map(resgateParaTela),
     });
   });
 
   app.post("/api/clientes", (req, res) => {
     const dados = validarBaseCliente(req);
-    res.status(201).json(resgateParaTela(banco.criarBaseCliente({ ...dados, usuarioId: precisaDeLogin(req) })));
+    res.status(201).json(clienteParaTela(banco.criarBaseCliente({ ...dados, usuarioId: precisaDeLogin(req) })));
   });
 
   // Planilha: a tela lê o arquivo e manda só os nomes e telefones.
@@ -660,15 +661,26 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.put("/api/clientes/:id", (req, res) => {
     const c = meuCliente(req);
-    res.json(resgateParaTela(banco.editarBaseCliente(c.id, validarBaseCliente(req, c.id))));
+    res.json(clienteParaTela(banco.editarBaseCliente(c.id, validarBaseCliente(req, c.id))));
   });
 
   app.patch("/api/clientes/:id", (req, res) => {
     const c = meuCliente(req), acao = String(req.body?.acao ?? "");
+    const { resultado, naoRecebe } = banco.comResultado(c.usuarioId, [c])[0];
+    // Cotação feita com outro telefone: o administrador marca (e desmarca) à mão.
+    if (acao === "cotou") {
+      if (resultado.tipo !== "sem_retorno") throw new ErroEntrada("Só dá para marcar como Cotou quem recebeu a mensagem e está sem retorno.");
+      return res.json(clienteParaTela(banco.marcarCotou(c.id, new Date().toISOString())));
+    }
+    if (acao === "desmarcar") {
+      if (!resultado.marcado) throw new ErroEntrada("Este resultado não foi marcado à mão.");
+      return res.json(clienteParaTela(banco.marcarCotou(c.id, null)));
+    }
+    if (acao === "reenviar" && naoRecebe) throw new ErroEntrada("Este cliente já está em negociação ou comprou, então não recebe mensagens desta tela.");
     if (!Object.hasOwn(ACOES_DA_BASE, acao)) throw new ErroEntrada("Ação inválida.");
     if (!ACOES_DA_BASE[acao].includes(c.status)) throw new ErroEntrada(acao === "reenviar" ? "Este cliente já está na fila." : RECUSA_DO_RESGATE[acao]);
     const novo = { cancelar: { status: "cancelado" }, reenviar: { status: "pendente", tentativas: 0 }, confirmar: { status: "enviado" } }[acao];
-    res.json(resgateParaTela(banco.marcarBaseCliente(c.id, novo)));
+    res.json(clienteParaTela(banco.marcarBaseCliente(c.id, novo)));
   });
 
   app.delete("/api/clientes/:id", (req, res) => {

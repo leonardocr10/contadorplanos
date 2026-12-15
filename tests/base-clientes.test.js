@@ -132,6 +132,53 @@ test("importar atualiza quem já está na base, sem duplicar nem mexer no envio"
   assert.deepEqual(banco.importarBaseClientes(ana.id, planilha), { novos: 0, atualizados: 0 });
 });
 
+// Cotação e contrato com data escolhida, direto no banco.
+const cotar = (banco, dono, fone, em, status = "Enviada") => banco.db.prepare("INSERT INTO cotacoes (id, usuario_id, fone, cliente, criado_em, tipo, uf, municipio, idades, vidas, overrides, planos, mensagem, status) VALUES (?,?,?,'X',?,'pf','','','','[]','{}','[{\"nome\":\"Plano A\"}]','',?)")
+  .run(`c${Math.random()}`, dono, fone, em, status);
+const contratar = (banco, dono, fone, em) => banco.db.prepare("INSERT INTO contratos (id, usuario_id, nome, fone, email, plano, valor, ativacao, criado_em) VALUES (?,?,'X',?,'','Plano B',1,'2026-11-20',?)").run(`k${Math.random()}`, dono, fone, em);
+
+test("resultado: só as cotações e os contratos do próprio login, em até 30 dias depois da mensagem", (t) => {
+  const { banco } = montar(t);
+  const ana = banco.criarUsuario({ login: "ana", senhaHash: "x", perfil: "admin" }), bia = banco.criarUsuario({ login: "bia", senhaHash: "x", perfil: "usuario" });
+  const AGORA = new Date("2026-12-28T12:00:00Z"), ENVIO = "2026-11-16T17:00:00.000Z";
+  const casos = {
+    sem_retorno: () => {}, cotou: (f) => cotar(banco, ana.id, f, "2026-11-20T12:00:00.000Z"),
+    vendido: (f) => { cotar(banco, ana.id, f, "2026-11-20T12:00:00.000Z"); contratar(banco, ana.id, f, "2026-12-27T12:00:00.000Z"); },
+    negativa: (f) => cotar(banco, ana.id, f, "2026-11-20T12:00:00.000Z", "Negativa"),
+    atendimento: (f) => cotar(banco, ana.id, f, "2026-12-20T12:00:00.000Z"), // depois dos 30 dias
+    deOutroLogin: (f) => { cotar(banco, bia.id, f, "2026-11-20T12:00:00.000Z"); contratar(banco, bia.id, f, "2026-11-21T12:00:00.000Z"); },
+    negativaAntiga: (f) => cotar(banco, ana.id, f, "2026-11-01T12:00:00.000Z", "Negativa"),
+  };
+  const ids = {};
+  Object.entries(casos).forEach(([nome, preparar], i) => {
+    const c = banco.criarBaseCliente({ usuarioId: ana.id, cliente: nome, fone: `3499999000${i}` });
+    ids[nome] = c.id;
+    banco.marcarBaseCliente(c.id, { status: "enviado", enviadoEm: ENVIO });
+    preparar(c.fone);
+  });
+  const tipos = () => Object.fromEntries(banco.comResultado(ana.id, banco.listarBaseClientes(ana.id), AGORA).map((c) => [c.cliente, c.resultado.tipo]));
+  assert.deepEqual(tipos(), { sem_retorno: "sem_retorno", cotou: "cotou", vendido: "vendido", negativa: "negativa", atendimento: "atendimento", deOutroLogin: "sem_retorno", negativaAntiga: "sem_retorno" });
+
+  // Enviar de novo: só quem está sem retorno. Marcado à mão também fica de fora.
+  banco.marcarCotou(ids.negativaAntiga, "2026-12-01T12:00:00.000Z");
+  assert.equal(tipos().negativaAntiga, "cotou");
+  assert.equal(banco.reenviarBaseClientes(ana.id, AGORA), 2);
+  assert.deepEqual(banco.listarBaseClientes(ana.id).filter((c) => c.status === "pendente").map((c) => c.cliente).sort(), ["deOutroLogin", "sem_retorno"]);
+});
+
+test("quem está em negociação ou comprou há pouco não recebe; com a cotação Negativa, recebe", async (t) => {
+  const { banco, enviadas, rodadas } = montar(t);
+  const ana = banco.criarUsuario({ login: "ana", senhaHash: "x", perfil: "admin" });
+  for (const [i, nome] of ["Aberta", "Comprou", "Negativa", "Comprou faz tempo"].entries()) banco.criarBaseCliente({ usuarioId: ana.id, cliente: nome, fone: `3499999000${i}` });
+  cotar(banco, ana.id, "34999990000", "2026-11-10T12:00:00.000Z", "Em Negociação");
+  contratar(banco, ana.id, "34999990001", "2026-11-10T12:00:00.000Z");
+  cotar(banco, ana.id, "34999990002", "2026-11-10T12:00:00.000Z", "Negativa");
+  contratar(banco, ana.id, "34999990003", "2026-01-10T12:00:00.000Z");
+  banco.gravarConfigBaseClientes(ana.id, { ativo: true, mensagem: "Oi" });
+  await rodadas(6);
+  assert.deepEqual(enviadas.map((e) => e.numero), ["5534999990002", "5534999990003"]);
+});
+
 test("as rotas são só do administrador, e cada um vê só a própria base", async (t) => {
   const { pasta, banco, resgate, evolution } = montar(t);
   const SENHA = "senha-bem-comprida";
@@ -188,6 +235,13 @@ test("as rotas são só do administrador, e cada um vê só a própria base", as
   assert.equal((await acao("reenviar")).status, 400);
   assert.equal((await acao("cancelar")).dados.status, "cancelado");
   assert.equal((await acao("reenviar")).dados.status, "pendente");
+  // Marcar Cotou à mão: só depois da mensagem, e quem cotou não volta para a fila.
+  assert.equal((await acao("cotou")).status, 400);
+  banco.marcarBaseCliente(c.dados.id, { status: "enviado", enviadoEm: new Date(Date.now() - 1000).toISOString() });
+  assert.deepEqual((({ tipo, marcado }) => [tipo, marcado])((await acao("cotou")).dados.resultado), ["cotou", true]);
+  assert.match((await acao("reenviar")).dados.erro, /em negociação ou comprou/);
+  assert.equal((await acao("desmarcar")).dados.resultado.tipo, "sem_retorno");
+  assert.equal((await acao("desmarcar")).status, 400);
   assert.equal((await pedir(chefe, "GET", "/api/clientes/whatsapp")).dados.estado, "open");
   assert.equal((await pedir(chefe, "DELETE", rotaDoCliente)).status, 204);
   assert.equal(evolution.enviadas.length, 0);

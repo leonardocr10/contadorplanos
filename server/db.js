@@ -9,6 +9,7 @@ import { TABELAS_DE_DOCUMENTOS, apagarDoDisco, documentosNoDisco, gravarNoDisco,
 import { permissoesDoUsuario } from "./permissoes.js";
 import { comRecibos, soOsPagos } from "../public/js/comissao.js";
 import { competenciasDevidas, somarDias, vencimentoDe } from "../public/js/mensalidade.js";
+import { naoRecebe, resultadoDoCliente } from "./resultado-clientes.js";
 import { planejarImportacao } from "../public/js/ler-planilha.js";
 import { grupoDaMensagem, operadoraDoPlano } from "../public/js/mensagem.js";
 
@@ -760,6 +761,10 @@ const MIGRACOES = [
      intervalo_min INTEGER NOT NULL,
      intervalo_max INTEGER NOT NULL
    );`,
+  // Base de Clientes: cotação marcada à mão (feita com outro telefone).
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(base_clientes)").all().some((c) => c.name === "cotou_em")) db.exec("ALTER TABLE base_clientes ADD COLUMN cotou_em TEXT");
+  },
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
@@ -1012,7 +1017,7 @@ function linhaParaResgate(l) {
 function linhaParaBaseCliente(l) {
   return {
     id: l.id, usuarioId: l.usuario_id, fone: l.fone, cliente: l.nome, status: l.status, criadoEm: l.criado_em,
-    enviadoEm: l.enviado_em, tentativas: l.tentativas, erro: l.erro, mensagem: l.mensagem,
+    enviadoEm: l.enviado_em, tentativas: l.tentativas, erro: l.erro, mensagem: l.mensagem, cotouEm: l.cotou_em,
   };
 }
 
@@ -1788,10 +1793,29 @@ export class Banco {
     return this.db.prepare("DELETE FROM base_clientes WHERE id = ?").run(id).changes > 0;
   }
 
-  // O próximo a enviar: quem foi cadastrado primeiro.
-  proximoBaseCliente(usuarioId) {
-    const l = this.db.prepare("SELECT * FROM base_clientes WHERE usuario_id = ? AND status = 'pendente' ORDER BY criado_em, rowid LIMIT 1").get(usuarioId);
-    return l ? linhaParaBaseCliente(l) : null;
+  // Cada cliente com o resultado da mensagem (ver resultado-clientes.js), só com as cotações e os contratos deste login.
+  comResultado(usuarioId, clientes, agora = new Date()) {
+    const porFone = (linhas) => { const m = new Map(); for (const l of linhas) { if (!m.has(l.fone)) m.set(l.fone, []); m.get(l.fone).push(l); } return m; };
+    const daBase = "usuario_id = ? AND fone IN (SELECT fone FROM base_clientes WHERE usuario_id = ?)";
+    const cotacoes = porFone(this.db.prepare(`SELECT id, fone, criado_em AS criadoEm, status, planos FROM cotacoes WHERE ${daBase} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId)
+      .map((c) => ({ ...c, plano: JSON.parse(c.planos)[0]?.nome ?? "" })));
+    const contratos = porFone(this.db.prepare(`SELECT fone, criado_em AS criadoEm, plano FROM contratos WHERE ${daBase} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId));
+    return clientes.map((c) => {
+      const resultado = resultadoDoCliente(c, cotacoes.get(c.fone) ?? [], contratos.get(c.fone) ?? [], agora);
+      return { ...c, resultado, naoRecebe: naoRecebe(resultado) };
+    });
+  }
+
+  // O próximo a enviar: quem foi cadastrado primeiro, sem quem já está em negociação ou comprou.
+  proximoBaseCliente(usuarioId, agora = new Date()) {
+    const fila = this.db.prepare("SELECT * FROM base_clientes WHERE usuario_id = ? AND status = 'pendente' ORDER BY criado_em, rowid").all(usuarioId).map(linhaParaBaseCliente);
+    return fila.length ? this.comResultado(usuarioId, fila, agora).find((c) => !c.naoRecebe) ?? null : null;
+  }
+
+  // Cotação feita com outro telefone, marcada à mão; null desmarca.
+  marcarCotou(id, em) {
+    this.db.prepare("UPDATE base_clientes SET cotou_em = ? WHERE id = ?").run(em, id);
+    return this.obterBaseCliente(id);
   }
 
   // Conta pela data do último envio, e não pela situação: quem volta para a fila continua no limite do dia.
@@ -1808,9 +1832,19 @@ export class Banco {
     return this.obterBaseCliente(id);
   }
 
-  // Mensagem nova para quem já recebeu a anterior. Cancelados, com erro e a conferir ficam como estão.
-  reenviarBaseClientes(usuarioId) {
-    return Number(this.db.prepare("UPDATE base_clientes SET status = 'pendente', tentativas = 0, erro = '' WHERE usuario_id = ? AND status = 'enviado'").run(usuarioId).changes);
+  // Mensagem nova para quem recebeu a anterior e não cotou. Cancelados, com erro e a conferir ficam como estão.
+  reenviarBaseClientes(usuarioId, agora = new Date()) {
+    const semRetorno = this.comResultado(usuarioId, this.listarBaseClientes(usuarioId).filter((c) => c.status === "enviado"), agora).filter((c) => c.resultado.tipo === "sem_retorno");
+    const voltar = this.db.prepare("UPDATE base_clientes SET status = 'pendente', tentativas = 0, erro = '' WHERE id = ?");
+    this.db.exec("BEGIN");
+    try {
+      for (const c of semRetorno) voltar.run(c.id);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    return semRetorno.length;
   }
 
   lerConfigBaseClientes(usuarioId) {
