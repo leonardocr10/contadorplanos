@@ -668,11 +668,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     // A cotação do histórico de onde os links saem: ao excluí-la, os links saem juntos.
     const cotacao = typeof req.body?.cotacaoId === "string" ? banco.obterCotacao(req.body.cotacaoId) : null;
     const daCotacao = cotacao && minhaCotacao(req, cotacao.usuarioId) ? cotacao.id : null;
-    const links = planosDoPedido(pedido).map((plano) => {
-      const token = banco.salvarProposta(montarSnapshot(plano, pedido, corretor), pedido.fone);
-      if (daCotacao) banco.ligarPropostaACotacao(token, daCotacao);
-      return { id: plano.id, nome: plano.nome, url: `${url}/p/${token}` };
-    });
+    const planos = planosDoPedido(pedido);
+    const tokens = banco.salvarPropostas(planos.map((plano) => montarSnapshot(plano, pedido, corretor)), pedido.fone, daCotacao);
+    const links = planos.map((plano, i) => ({ id: plano.id, nome: plano.nome, url: `${url}/p/${tokens[i]}` }));
     res.status(201).json({ links });
   });
 

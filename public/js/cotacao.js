@@ -1,6 +1,6 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
 import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
-import { $, S, api, esc, pode, render, toast } from "./estado.js";
+import { $, S, api, comNovaTentativa, esc, pode, render, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
 import { paginaParaPng } from "./imagem-proposta.js";
 import { imagemParaPdf } from "./pdf-imagem.js";
@@ -811,10 +811,11 @@ async function copiarLink() {
   try {
     // Salva a cotação antes, para o link ficar ligado a ela: ao excluí-la do histórico, o link sai junto.
     await salvar();
-    ({ links } = await api("/api/propostas", {
+    // Pedir de novo é seguro: a mesma proposta devolve o mesmo link. Uma falha passageira não chega à pessoa.
+    ({ links } = await comNovaTentativa(() => api("/api/propostas", {
       metodo: "POST",
       json: { planos: planosEscolhidos().map((p) => p.id), vidas: S.vidas, over: S.over, cliente: nomeCliente(), fone: normFone($("#fone").value), opts: opcoes(), municipio: S.municipio, cotacaoId: auto.id },
-    }));
+    })));
     texto = textoDosLinks(links);
   } catch (e) {
     toast(e.message, "erro");

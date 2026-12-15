@@ -1021,7 +1021,8 @@ export class Banco {
   // correções de dados das versões seguintes ainda precisam entrar.
   abrir(versaoDoBackup) {
     this.listaDePlanos = null;
-    this.db = new DatabaseSync(this.caminho);
+    // Com o arquivo ocupado por outro programa (antivírus, cópia de segurança), espera até 5 segundos em vez de dar erro.
+    this.db = new DatabaseSync(this.caminho, { timeout: 5000 });
     // O que é apagado (como os documentos dos clientes) é sobrescrito com zeros, e o espaço volta para o disco:
     // com o auto_vacuum incremental, o arquivo do banco encolhe depois de cada exclusão.
     this.db.exec("PRAGMA secure_delete = ON");
@@ -1924,6 +1925,25 @@ export class Banco {
     const n = this.db.prepare("DELETE FROM propostas WHERE aceito_em IS NULL AND contrato_id IS NULL AND criado_em < ?").run(limiteDaValidade(agora)).changes;
     if (n) this.db.exec("DELETE FROM propostas_cotacoes WHERE token NOT IN (SELECT token FROM propostas)");
     return n;
+  }
+
+  // Os links de vários planos numa gravação só: ou saem todos, ou nenhum, e o disco é usado uma vez em vez de
+  // várias por plano. Devolve os tokens na ordem das propostas.
+  salvarPropostas(lista, fone = "", cotacaoId = null) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const tokens = lista.map((dados) => {
+        const token = this.salvarProposta(dados, fone);
+        if (cotacaoId) this.ligarPropostaACotacao(token, cotacaoId);
+        return token;
+      });
+      this.db.exec("COMMIT");
+      return tokens;
+    } catch (e) {
+      // Num erro de disco o próprio SQLite já desfaz: outro ROLLBACK esconderia o motivo verdadeiro.
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      throw e;
+    }
   }
 
   salvarProposta(dados, fone = "") {

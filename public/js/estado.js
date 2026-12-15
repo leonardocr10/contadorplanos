@@ -127,6 +127,18 @@ export async function api(url, { metodo = "GET", json, corpo, tipo, cabecalhos, 
   return dados;
 }
 
+// Repete uma vez o pedido que falhou por um problema passageiro do servidor (500, 502...). Só para pedidos que
+// podem ser repetidos sem duplicar nada. Erro com código próprio (como "sem_link") já traz a explicação e não repete.
+export async function comNovaTentativa(pedir, espera = 800) {
+  try {
+    return await pedir();
+  } catch (e) {
+    if (!(e.status >= 500) || e.codigo) throw e;
+    await new Promise((ok) => setTimeout(ok, espera));
+    return pedir();
+  }
+}
+
 export async function carregarPlanos() {
   S.plans = await api("/api/planos");
   S.loaded = true;
