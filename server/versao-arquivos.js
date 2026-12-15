@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { minificar } from "./minificar.js";
+import { minificar, semAnotacoes } from "./minificar.js";
 
 const ANO = 365 * 24 * 60 * 60;
 const PASTAS = ["js", "css"];
@@ -56,7 +56,7 @@ export function criarVersaoDosArquivos(pastaPublica, { agora = () => Date.now() 
     }
     if (req.path === "/" || req.path === "/index.html") {
       res.setHeader("Cache-Control", "private, no-cache");
-      return res.type("html").send(pronto("index.html", () => versionarTela(readFileSync(join(pastaPublica, "index.html"), "utf8"), v)));
+      return res.type("html").send(pronto("index.html", () => versionarTela(semAnotacoes(readFileSync(join(pastaPublica, "index.html"), "utf8")), v)));
     }
     const m = /^\/(js|css)\/([\w-]+\.(js|css))$/.exec(req.path);
     if (!m) return next();

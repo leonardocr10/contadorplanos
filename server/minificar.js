@@ -32,6 +32,11 @@ export function minificar(codigo, tipo) {
   }
 }
 
+// As anotações do HTML são para quem mantém o projeto: não vão para o navegador.
+export const semAnotacoes = (html) => (minificacaoLigada()
+  ? html.replace(/^[ \t]*<!--[\s\S]*?-->[ \t]*\r?\n/gm, "").replace(/<!--[\s\S]*?-->/g, "")
+  : html);
+
 // Para os arquivos entregues direto do disco: minifica uma vez e refaz só quando o arquivo muda.
 export function criarCacheMinificado({ lerArquivo, dataDoArquivo }) {
   const prontos = new Map();

@@ -66,6 +66,21 @@ test("os scripts e o estilo saem minificados, sem comentários e sem source map,
   }
 });
 
+test("a tela vai sem as anotações internas do HTML, e com todos os elementos", async (t) => {
+  const p = await subir(t);
+  const cookie = await entrar(p);
+  const original = readFileSync(join(pastaPublica, "index.html"), "utf8");
+  assert.match(original, /<!--/);
+  const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  for (const caminho of ["/", "/index.html"]) {
+    const { texto } = await pedir(p, caminho, { headers: { Cookie: cookie } });
+    assert.ok(!texto.includes("<!--") && !texto.includes("-->"), caminho);
+    assert.deepEqual(ids(texto), ids(original), caminho);
+  }
+  // O manual é entregue direto do disco: não pode ter anotações.
+  assert.ok(!readFileSync(join(pastaPublica, "manual.html"), "utf8").includes("<!--"));
+});
+
 test("nenhum arquivo do projeto, do .env ou do banco é entregue pela porta da internet", async (t) => {
   const p = await subir(t);
   const cookie = await entrar(p);
