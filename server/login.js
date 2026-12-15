@@ -134,6 +134,8 @@ function paginaRedefinir(token, aviso = "") {
   <a class="link" href="/login">Voltar para o login</a>`);
 }
 
+const LIVRES_SEM_LOGIN = new Set(["/manifest.webmanifest", "/img/apple-touch-icon.png", "/img/icone-app-192.png", "/img/icone-app-512.png", "/img/icone-app-maskable-512.png"]);
+
 function casca(titulo, corpo) {
   return `<!doctype html>
 <html lang="pt-BR">
@@ -143,6 +145,10 @@ function casca(titulo, corpo) {
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(titulo)}</title>
 <link rel="icon" type="image/png" href="${ICONE}">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="HubSaúde">
+<meta name="theme-color" content="#0b5a45">
 <style>
 @font-face{font-family:Figtree;font-weight:300 900;font-display:swap;src:url(/fonts/figtree-latin-wght-normal.woff2) format("woff2")}
 *{box-sizing:border-box}
@@ -445,7 +451,8 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
       }
       return next();
     }
-    if (req.path.startsWith("/fonts/")) return next();
+    // O ícone e o manifesto da tela de início: o celular os busca sem o cookie do login.
+    if (req.path.startsWith("/fonts/") || LIVRES_SEM_LOGIN.has(req.path)) return next();
     const motivo = req.fimDaSessao;
     if (req.path.startsWith("/api/")) return res.status(401).json({ erro: motivo ? AVISOS_DO_FIM[motivo] : "Entre com o seu login para continuar.", codigo: "sem_login", ...(motivo ? { motivo } : {}) });
     if (req.method === "GET" && (req.path === "/" || req.path.endsWith(".html"))) return res.redirect(303, motivo ? `/login?motivo=${motivo}` : "/login");

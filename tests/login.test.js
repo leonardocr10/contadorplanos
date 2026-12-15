@@ -8,7 +8,7 @@ import { Banco } from "../server/db.js";
 import { contadorDeFalhas, criarLogin, enderecoDoPedido } from "../server/login.js";
 import { gerarHash } from "../server/senhas.js";
 
-function subir(t, env, preparar) {
+function subir(t, env, preparar, comArquivos = false) {
   const pasta = mkdtempSync(join(tmpdir(), "cotador-login-"));
   const banco = new Banco(join(pasta, "c.db"));
   preparar?.(banco);
@@ -17,6 +17,7 @@ function subir(t, env, preparar) {
   app.use(criarLogin(env, banco));
   app.get("/api/segredo", (_req, res) => res.json({ ok: true }));
   app.get("/", (_req, res) => res.send("cotador"));
+  if (comArquivos) app.use(express.static(new URL("../public", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")));
   return new Promise((ok) => {
     const s = app.listen(0, "127.0.0.1", () => {
       t.after(() => new Promise((fim) => { s.closeAllConnections(); s.close(fim); }));
@@ -33,6 +34,18 @@ test("sem login a API e a tela ficam bloqueadas", async (t) => {
   const r = await fetch(base + "/", { redirect: "manual" });
   assert.equal(r.status, 303);
   assert.equal(r.headers.get("location"), "/login");
+});
+
+test("o ícone e o manifesto da tela de início abrem sem login; o resto das imagens, não", async (t) => {
+  const base = await subir(t, ENV, undefined, true);
+  for (const rota of ["/manifest.webmanifest", "/img/apple-touch-icon.png", "/img/icone-app-192.png", "/img/icone-app-512.png", "/img/icone-app-maskable-512.png"]) {
+    assert.equal((await fetch(base + rota)).status, 200, rota);
+  }
+  assert.equal((await fetch(base + "/img/logo-plam.png")).status, 401);
+  // A tela de login também aponta o ícone, porque é nela que muita gente adiciona à tela de início.
+  const tela = await (await fetch(base + "/login")).text();
+  assert.match(tela, /rel="apple-touch-icon" href="\/img\/apple-touch-icon.png"/);
+  assert.match(tela, /rel="manifest" href="\/manifest.webmanifest"/);
 });
 
 test("senha certa abre e sair encerra a sessão", async (t) => {
