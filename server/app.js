@@ -517,6 +517,22 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   const RECUSA_DO_RESGATE = { cancelar: "Esta mensagem já não está na fila.", reenviar: "Só dá para tentar de novo uma mensagem cancelada, com erro ou a conferir.", confirmar: "Só dá para confirmar uma mensagem a conferir." };
   const resgateParaTela = ({ usuarioId, ...r }) => r;
 
+  // Mensagem, liga/desliga e ritmo do envio: as mesmas regras no Resgate e na Base de Clientes.
+  const validarRitmo = (b) => {
+    const mensagem = b.mensagem === undefined ? undefined : textoOpc(b.mensagem, "mensagem", 1000);
+    if (b.ativo !== undefined && typeof b.ativo !== "boolean") throw new ErroEntrada("Escolha se o envio automático fica ligado.");
+    const inteiro = (valor, min, max, texto) => {
+      if (valor !== undefined && (!Number.isInteger(valor) || valor < min || valor > max)) throw new ErroEntrada(`${texto} precisa ser um número inteiro de ${min} a ${max}.`);
+    };
+    inteiro(b.limite, LIMITE_RESGATE_MIN, LIMITE_RESGATE_MAX, "O limite de mensagens por dia");
+    inteiro(b.intervaloMin, INTERVALO_RESGATE_MIN, INTERVALO_RESGATE_MAX, "O intervalo mínimo, em minutos,");
+    inteiro(b.intervaloMax, INTERVALO_RESGATE_MIN, INTERVALO_RESGATE_MAX, "O intervalo máximo, em minutos,");
+    return { ativo: b.ativo, mensagem, limite: b.limite, intervaloMin: b.intervaloMin, intervaloMax: b.intervaloMax };
+  };
+  const conferirIntervalo = (novo, atual) => {
+    if ((novo.intervaloMin ?? atual.intervaloMin) > (novo.intervaloMax ?? atual.intervaloMax)) throw new ErroEntrada("O intervalo mínimo não pode ser maior que o máximo.");
+  };
+
   app.get("/api/resgate", exige("resgate", "ver"), (req, res) => {
     resgate.coletar();
     const dono = req.usuario?.id ?? "";
@@ -532,20 +548,13 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.put("/api/resgate/config", exige("resgate", "editar"), (req, res) => {
     const b = req.body ?? {};
-    const mensagem = b.mensagem === undefined ? undefined : textoOpc(b.mensagem, "mensagem", 1000);
-    if (b.ativo !== undefined && typeof b.ativo !== "boolean") throw new ErroEntrada("Escolha se o envio automático fica ligado.");
+    const ritmo = validarRitmo(b);
     if (b.dias !== undefined && (!Number.isInteger(b.dias) || b.dias < DIAS_RESGATE_MIN || b.dias > DIAS_RESGATE_MAX)) {
       throw new ErroEntrada(`Os dias sem cotar precisam ser um número inteiro de ${DIAS_RESGATE_MIN} a ${DIAS_RESGATE_MAX}.`);
     }
-    const inteiro = (valor, min, max, texto) => {
-      if (valor !== undefined && (!Number.isInteger(valor) || valor < min || valor > max)) throw new ErroEntrada(`${texto} precisa ser um número inteiro de ${min} a ${max}.`);
-    };
-    inteiro(b.limite, LIMITE_RESGATE_MIN, LIMITE_RESGATE_MAX, "O limite de mensagens por dia");
-    inteiro(b.intervaloMin, INTERVALO_RESGATE_MIN, INTERVALO_RESGATE_MAX, "O intervalo mínimo, em minutos,");
-    inteiro(b.intervaloMax, INTERVALO_RESGATE_MIN, INTERVALO_RESGATE_MAX, "O intervalo máximo, em minutos,");
-    const dono = precisaDeLogin(req), atual = banco.lerConfigResgate(dono);
-    if ((b.intervaloMin ?? atual.intervaloMin) > (b.intervaloMax ?? atual.intervaloMax)) throw new ErroEntrada("O intervalo mínimo não pode ser maior que o máximo.");
-    const cfg = banco.gravarConfigResgate(dono, { ativo: b.ativo, mensagem, dias: b.dias, limite: b.limite, intervaloMin: b.intervaloMin, intervaloMax: b.intervaloMax });
+    const dono = precisaDeLogin(req);
+    conferirIntervalo(ritmo, banco.lerConfigResgate(dono));
+    const cfg = banco.gravarConfigResgate(dono, { ...ritmo, dias: b.dias });
     // Com outros dias, a fila muda na hora: entra quem passou do novo limite e sai quem ainda não chegou nele.
     if (b.dias !== undefined) resgate.coletar();
     res.json(cfg);
@@ -561,7 +570,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(resgateParaTela(banco.marcarResgate(r.id, novo)));
   });
 
-  app.get("/api/resgate/whatsapp", exige("resgate", "ver"), async (req, res) => {
+  // A conexão do WhatsApp é uma só por login; o Resgate e a Base de Clientes (só administradores) mostram e mudam a mesma.
+  const estadoDoWhatsApp = async (req, res) => {
     if (!resgate.evolution) return res.json({ configurado: false, estado: "inexistente", numero: "" });
     // Na tela, confere a ligação de verdade: o número desligado pelo celular aparece como desconectado. Se a Evolution
     // travou nesta conexão, o login passa para uma nova, e o vendedor conecta de novo pelo QR Code.
@@ -572,17 +582,85 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
       return res.json({ configurado: true, estado: "inexistente", numero: "" });
     }
     res.json({ configurado: true, estado: atual.estado, numero: atual.numero });
-  });
-
-  app.post("/api/resgate/whatsapp/conectar", exige("resgate", "editar"), async (req, res) => {
+  };
+  const conectarWhatsApp = async (req, res) => {
     res.json(await whatsappDoServidor().conectar(instanciaDoLogin(banco, precisaDeLogin(req))));
-  });
-
-  app.post("/api/resgate/whatsapp/desconectar", exige("resgate", "editar"), async (req, res) => {
+  };
+  const desconectarWhatsApp = async (req, res) => {
     const id = precisaDeLogin(req);
     const { travada } = (await whatsappDoServidor().desconectar(instanciaDoLogin(banco, id))) ?? {};
     if (travada) banco.novaVersaoWhatsApp(id);
     res.json({ ok: true });
+  };
+  app.get("/api/resgate/whatsapp", exige("resgate", "ver"), estadoDoWhatsApp);
+  app.post("/api/resgate/whatsapp/conectar", exige("resgate", "editar"), conectarWhatsApp);
+  app.post("/api/resgate/whatsapp/desconectar", exige("resgate", "editar"), desconectarWhatsApp);
+
+  /* ---------- base de clientes ---------- */
+  // Só administradores. Cada um tem a própria lista, que recebe a mensagem pelo WhatsApp dele.
+  app.use("/api/clientes", soAdmin);
+  app.get("/api/clientes/whatsapp", estadoDoWhatsApp);
+  app.post("/api/clientes/whatsapp/conectar", conectarWhatsApp);
+  app.post("/api/clientes/whatsapp/desconectar", desconectarWhatsApp);
+
+  const ACOES_DA_BASE = { ...ACOES_DO_RESGATE, reenviar: ["enviado", ...ACOES_DO_RESGATE.reenviar] };
+  const meuCliente = (req) => {
+    const c = banco.obterBaseCliente(req.params.id);
+    if (!c || c.usuarioId !== precisaDeLogin(req)) throw new ErroNaoEncontrado("Cliente não encontrado na base.");
+    return c;
+  };
+  const validarBaseCliente = (req, id = null) => {
+    const b = req.body ?? {}, cliente = textoOpc(b.cliente, "nome", 200), fone = normFone(b.fone);
+    if (!cliente) throw new ErroEntrada("Informe o nome do cliente.");
+    if (fone.length < 10 || fone.length > 11) throw new ErroEntrada("Informe o telefone do cliente com DDD.");
+    const igual = banco.baseClientePorFone(precisaDeLogin(req), fone);
+    if (igual && igual.id !== id) throw new ErroEntrada(`Este telefone já está na base, no nome de ${igual.cliente}.`);
+    return { cliente, fone };
+  };
+
+  app.get("/api/clientes", (req, res) => {
+    const dono = req.usuario?.id ?? "";
+    res.json({
+      ...banco.lerConfigBaseClientes(dono), configurado: resgate.configurado,
+      regras: {
+        limiteMin: LIMITE_RESGATE_MIN, limiteMax: LIMITE_RESGATE_MAX, intervaloMin: INTERVALO_RESGATE_MIN, intervaloMax: INTERVALO_RESGATE_MAX, horario: HORARIO,
+      },
+      itens: banco.listarBaseClientes(dono).map(resgateParaTela),
+    });
+  });
+
+  app.post("/api/clientes", (req, res) => {
+    const dados = validarBaseCliente(req);
+    res.status(201).json(resgateParaTela(banco.criarBaseCliente({ ...dados, usuarioId: precisaDeLogin(req) })));
+  });
+
+  app.put("/api/clientes/config", (req, res) => {
+    const dono = precisaDeLogin(req), atual = banco.lerConfigBaseClientes(dono), novo = validarRitmo(req.body ?? {});
+    conferirIntervalo(novo, atual);
+    if ((novo.ativo ?? atual.ativo) && !(novo.mensagem ?? atual.mensagem).trim()) throw new ErroEntrada("Escreva e salve a mensagem para usar o envio automático.");
+    res.json(banco.gravarConfigBaseClientes(dono, novo));
+  });
+
+  app.post("/api/clientes/reenviar", (req, res) => {
+    res.json({ quantos: banco.reenviarBaseClientes(precisaDeLogin(req)) });
+  });
+
+  app.put("/api/clientes/:id", (req, res) => {
+    const c = meuCliente(req);
+    res.json(resgateParaTela(banco.editarBaseCliente(c.id, validarBaseCliente(req, c.id))));
+  });
+
+  app.patch("/api/clientes/:id", (req, res) => {
+    const c = meuCliente(req), acao = String(req.body?.acao ?? "");
+    if (!Object.hasOwn(ACOES_DA_BASE, acao)) throw new ErroEntrada("Ação inválida.");
+    if (!ACOES_DA_BASE[acao].includes(c.status)) throw new ErroEntrada(acao === "reenviar" ? "Este cliente já está na fila." : RECUSA_DO_RESGATE[acao]);
+    const novo = { cancelar: { status: "cancelado" }, reenviar: { status: "pendente", tentativas: 0 }, confirmar: { status: "enviado" } }[acao];
+    res.json(resgateParaTela(banco.marcarBaseCliente(c.id, novo)));
+  });
+
+  app.delete("/api/clientes/:id", (req, res) => {
+    banco.excluirBaseCliente(meuCliente(req).id);
+    res.status(204).end();
   });
 
   /* ---------- contratos vendidos ---------- */
@@ -1087,7 +1165,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   const motivoParaNaoExcluir = (id) => {
     const d = banco.dadosDoUsuario(id);
     const partes = [[d.cotacoes, "cotação", "cotações"], [d.contratos, "contrato", "contratos"], [d.comissoes, "corretora de comissão", "corretoras de comissão"],
-      [d.resgates, "resgate", "resgates"], [d.mensalidades, "mensalidade", "mensalidades"]].filter(([n]) => n > 0).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`);
+      [d.resgates, "resgate", "resgates"], [d.baseClientes, "cliente na base", "clientes na base"], [d.mensalidades, "mensalidade", "mensalidades"]].filter(([n]) => n > 0).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`);
     return partes.length ? `tem ${partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}` : partes[0]}` : "";
   };
   const fichaDoCorretor = (u, dia) => {

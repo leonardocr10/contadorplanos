@@ -147,6 +147,10 @@ Para o número não ser bloqueado pelo WhatsApp, as mensagens saem de segunda a 
 
 O envio usa a [Evolution API](https://github.com/evolution-foundation/evolution-api), que roda na própria VPS. Ela não é oficial do WhatsApp: use com moderação. Sem a Evolution, a lista continua sendo montada, mas nada é enviado. A régua de cobrança das mensalidades usa a mesma conexão.
 
+## Base de Clientes
+
+A tela **Base de Clientes**, só para administradores, guarda clientes cadastrados à mão (nome e telefone) e manda para eles uma mensagem automática. Cada administrador tem a própria base e envia pelo próprio WhatsApp, na mesma conexão do Resgate. O envio começa desligado e só liga com uma mensagem salva. Cada cliente recebe uma vez; **Enviar de novo para todos** devolve à fila quem já recebeu. Os dias, os horários e as tentativas são os do Resgate, com limite por dia e intervalo próprios; com as duas filas cheias, elas se revezam.
+
 ### Evolution API sem Docker (Windows)
 
 Use a versão **2.3.7**, a estável mais recente no [repositório oficial](https://github.com/evolution-foundation/evolution-api/releases) quando este passo a passo foi escrito. Não use as versões 2.4.0-rc: são de teste e pedem ativação de licença.

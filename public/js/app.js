@@ -4,6 +4,7 @@ import { iniciarCotacao, novaCotacao, renderCotacao } from "./cotacao.js";
 import { iniciarPlanos, renderCat } from "./planos.js";
 import { carregarHistorico, iniciarHistorico, renderHist } from "./historico.js";
 import { carregarResgate, iniciarResgate } from "./resgate.js";
+import { carregarBaseClientes, iniciarBaseClientes } from "./base-clientes.js";
 import { carregarMensagensProntas, iniciarMensagensProntas, renderMensagensProntas } from "./mensagens-prontas.js";
 import { carregarAceites, iniciarAceites, renderAceites } from "./aceites.js";
 import { carregarDocumentos, iniciarDocumentos, renderDocumentos } from "./documentos.js";
@@ -45,6 +46,7 @@ const RECARREGAR = {
   regras: () => carregarFinanceiro(),
   comissoes: () => carregarFinanceiro(),
   resgate: () => carregarResgate({ comWhatsApp: true }),
+  clientes: () => carregarBaseClientes({ comWhatsApp: true }),
   mensagens: () => { renderMensagensProntas(); return carregarMensagensProntas(); },
   configuracoes: () => (S.eu?.perfil === "admin" ? Promise.all([carregarUsuarios(), carregarMensalidades()]) : null),
 };
@@ -328,6 +330,7 @@ async function carregar() {
     extras = Promise.all([
       carregarHistorico(),
       carregarResgate({ comWhatsApp: viewDoHash() === "resgate" }),
+      viewDoHash() === "clientes" ? carregarBaseClientes({ comWhatsApp: true }) : null,
       pode("documentos") ? carregarDocumentos().catch((e) => toast(e.message, "erro")) : null,
       verificarAceites(),
       carregarContratos(),
@@ -367,6 +370,7 @@ iniciarCotacao();
 iniciarPlanos();
 iniciarHistorico();
 iniciarResgate();
+iniciarBaseClientes();
 iniciarMensagensProntas();
 iniciarDocumentos();
 iniciarConfiguracoes();

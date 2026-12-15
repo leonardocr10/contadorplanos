@@ -1,5 +1,5 @@
 // Aba "Configurações": senha de cada login e, para o administrador, usuários, mensalidades e atualização do sistema.
-import { $, api, avisoCentral, esc, pode, telaDaView, toast } from "./estado.js";
+import { $, api, avisoCentral, esc, pode, abreView, toast } from "./estado.js";
 import { cotadorVoltou } from "./reinicio.js";
 import { carregarMensalidades, iniciarMensalidades } from "./mensalidades.js";
 import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-painel.js";
@@ -257,7 +257,7 @@ export function aplicarPerfil(usuario) {
   document.querySelectorAll("[data-admin]").forEach((p) => (p.hidden = !admin));
   document.querySelectorAll("[data-edita]").forEach((p) => (p.hidden = !pode(p.dataset.edita, "editar")));
   document.querySelectorAll("[data-so-ve]").forEach((p) => (p.hidden = pode(p.dataset.soVe, "editar")));
-  document.querySelectorAll(".tabs button[data-view]").forEach((b) => (b.hidden = b.dataset.view !== "configuracoes" && !pode(telaDaView(b.dataset.view))));
+  document.querySelectorAll(".tabs button[data-view]").forEach((b) => (b.hidden = !abreView(b.dataset.view)));
   document.querySelectorAll(".tabs-grupo[data-tela]").forEach((g) => (g.hidden = !pode(g.dataset.tela)));
   $("#cfg-entrou").innerHTML = usuario.login ? `Você entrou como <b>${esc(usuario.login)}</b> (${PERFIS[usuario.perfil]})` : "";
   $("#cfg-item-senha").hidden = !usuario.id;

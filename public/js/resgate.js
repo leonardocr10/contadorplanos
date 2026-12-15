@@ -4,6 +4,7 @@ import { fmtFone } from "./calculo.js";
 import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { MENSAGEM_RESGATE_PADRAO, linkConversaDireta, waHtml } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
+import { criarConexaoWhatsApp } from "./conexao-whatsapp.js";
 import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, guardarPorPagina, mesDeHoje, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
@@ -17,7 +18,7 @@ const situacao = (s) => SITUACOES.find((x) => x.chave === s) ?? SITUACOES[0];
 const dia = (iso) => { try { return new Date(iso).toLocaleDateString("pt-BR"); } catch { return ""; } };
 const diaHora = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
 
-let dados = null, erro = null, wa = null;
+let dados = null, erro = null;
 const CHAVE_POR_PAGINA = "cotador.resgate.porPagina";
 let filtro = "todos", mes = mesDeHoje(), pagina = 1, ordem = { campo: "cotacao", dir: "asc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 const abertos = new Set();
@@ -31,93 +32,23 @@ export async function carregarResgate({ comWhatsApp = false } = {}) {
     erro = e.message;
   }
   renderResgate();
-  if (comWhatsApp) await verificarWhatsApp();
+  if (comWhatsApp) await whatsapp.verificar();
 }
 
 /* ---------- WhatsApp do vendedor ---------- */
-let esperaQr = null;
-async function verificarWhatsApp(automatico = false) {
-  try {
-    wa = await api("/api/resgate/whatsapp", { automatico });
-  } catch (e) {
-    wa = { configurado: true, estado: "falha", numero: "", erro: e.message };
-  }
-  desenharWhatsApp();
-  return wa;
-}
-
-function desenharWhatsApp() {
-  const caixa = $("#res-wa-estado"), conectar = $("#res-conectar"), desconectar = $("#res-desconectar");
-  const conectado = wa?.estado === "open";
-  if (!wa) { caixa.textContent = "Verificando a conexão…"; return; }
-  if (!wa.configurado) {
-    caixa.innerHTML = "O envio automático ainda não foi ligado no servidor. A lista acima continua sendo montada; as mensagens começam a sair quando o administrador configurar a Evolution API.";
-  } else if (wa.estado === "falha") {
-    caixa.innerHTML = `Não deu para ver a conexão agora: ${esc(wa.erro)}`;
-  } else if (conectado) {
-    caixa.innerHTML = `<b>Conectado${wa.numero ? `: ${esc(fmtFone(wa.numero.replace(/^55(?=\d{10,11}$)/, "")))}` : ""}.</b> ${dados?.ativo === false ? "O envio automático está desligado." : "As mensagens da fila saem sozinhas."}`;
-  } else {
-    caixa.innerHTML = "<b>WhatsApp desconectado.</b> Conecte o seu número para as mensagens da fila saírem sozinhas.";
-  }
-  caixa.classList.toggle("res-ok", conectado);
-  conectar.hidden = !wa.configurado || conectado;
-  desconectar.hidden = !wa.configurado || !conectado;
-  if (conectado) pararQr();
-}
-
-function pararQr() {
-  clearTimeout(esperaQr);
-  esperaQr = null;
-  $("#res-qr").hidden = true;
-}
-
-// Mostra o QR Code e confere a cada 3 s se o vendedor já leu; o código é renovado a cada 30 s, por até 3 minutos.
-async function conectarWhatsApp() {
-  const botao = $("#res-conectar");
-  botao.disabled = true;
-  pararQr();
-  const inicio = Date.now();
-  let ultimoQr = 0;
-  const passo = async () => {
-    try {
-      if (Date.now() - ultimoQr > 30_000) {
-        const { qr } = await api("/api/resgate/whatsapp/conectar", { metodo: "POST", automatico: ultimoQr > 0 });
-        ultimoQr = Date.now();
-        if (qr) {
-          $("#res-qr img").src = qr.startsWith("data:") ? qr : `data:image/png;base64,${qr}`;
-          $("#res-qr").hidden = false;
-        }
-      }
-      const atual = await verificarWhatsApp(true);
-      if (atual.estado === "open") { avisoCentral("WhatsApp conectado com sucesso"); return; }
-      if (Date.now() - inicio > 180_000) { pararQr(); toast("O código expirou. Clique em Conectar meu WhatsApp para tentar de novo."); return; }
-      esperaQr = setTimeout(passo, 3000);
-    } catch (e) {
-      pararQr();
-      toast(`Não deu para conectar: ${e.message}`, "erro");
-    }
-  };
-  await passo();
-  botao.disabled = false;
-}
-
-async function desconectarWhatsApp() {
-  if (!(await confirmar({ titulo: "Desconectar o WhatsApp?", texto: "As mensagens de resgate param de sair até você conectar de novo.", botao: "Desconectar", perigo: true }))) return;
-  try {
-    await api("/api/resgate/whatsapp/desconectar", { metodo: "POST" });
-    await verificarWhatsApp();
-    avisoCentral("WhatsApp desconectado");
-  } catch (e) {
-    toast(`Não deu para desconectar: ${e.message}`, "erro");
-  }
-}
+const whatsapp = criarConexaoWhatsApp({
+  prefixo: "res", rota: "/api/resgate",
+  semServidor: "O envio automático ainda não foi ligado no servidor. A lista acima continua sendo montada; as mensagens começam a sair quando o administrador configurar a Evolution API.",
+  conectado: () => (dados?.ativo === false ? "O envio automático está desligado." : "As mensagens da fila saem sozinhas."),
+  desconectado: "Conecte o seu número para as mensagens da fila saírem sozinhas.",
+});
 
 /* ---------- mensagem ---------- */
 async function salvarConfig(json, aviso) {
   try {
     const cfg = await api("/api/resgate/config", { metodo: "PUT", json });
     Object.assign(dados, cfg);
-    desenharWhatsApp();
+    whatsapp.desenhar();
     avisoCentral(aviso);
   } catch (e) {
     toast(`Não deu para salvar: ${e.message}`, "erro");
@@ -271,8 +202,7 @@ export function renderResgate() {
 }
 
 export function iniciarResgate() {
-  $("#res-conectar").onclick = conectarWhatsApp;
-  $("#res-desconectar").onclick = desconectarWhatsApp;
+  whatsapp.iniciar();
   $("#res-mensagem").addEventListener("input", () => { $("#res-mensagem").dataset.alterado = "1"; });
   $("#res-salvar").onclick = async () => {
     const texto = $("#res-mensagem").value.trim();

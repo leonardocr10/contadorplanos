@@ -193,7 +193,7 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
   };
 }
 
-// Junta a lista do resgate e envia as mensagens. iniciar() liga a rodada de cada minuto (só no cotador.js).
+// Junta a lista do resgate e envia as mensagens, as do resgate e as da Base de Clientes (mesmo WhatsApp, cada fila com a sua configuração). iniciar() liga a rodada de cada minuto (só no cotador.js).
 export function criarResgate({ banco, env = process.env, evolution = criarEvolution(env), relogio = () => new Date(), sorteio = Math.random }) {
   // Último envio de cada vendedor e o sorteio da espera seguinte (0 = intervalo mínimo, 1 = máximo).
   // A espera é calculada com a configuração de agora: mudar o intervalo vale já para a próxima mensagem.
@@ -208,20 +208,43 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
 
   const coletar = () => banco.coletarResgates(relogio().toISOString());
 
-  async function enviar(r, usuario, cfg) {
+  // As duas filas que saem pelo WhatsApp de cada login.
+  const RESGATE = {
+    // Quem não tem acesso ao Resgate não vê a fila, então nada sai pelo WhatsApp dele.
+    liberada: (u) => u.permissoes?.resgate !== "nenhum",
+    config: (u) => banco.lerConfigResgate(u.id),
+    proximo: (u) => banco.proximoResgate(u.id),
+    enviados: (u, desde) => banco.contarResgatesEnviados(u.id, desde),
+    obter: (id) => banco.obterResgate(id),
+    marcar: (id, dados) => banco.marcarResgate(id, dados),
+  };
+  // A Base de Clientes é só do administrador, e não tem texto padrão: sem mensagem escrita, nada sai.
+  const BASE = {
+    liberada: (u) => u.perfil === "admin",
+    config: (u) => { const c = banco.lerConfigBaseClientes(u.id); return { ...c, ativo: c.ativo && !!c.mensagem.trim() }; },
+    proximo: (u) => banco.proximoBaseCliente(u.id),
+    enviados: (u, desde) => banco.contarBaseClientesEnviados(u.id, desde),
+    obter: (id) => banco.obterBaseCliente(id),
+    marcar: (id, dados) => banco.marcarBaseCliente(id, dados),
+  };
+  // Com as duas filas cheias, elas se revezam: começa pela que não enviou por último.
+  const filasDe = (u) => (ultimo.get(u.id)?.fila === RESGATE ? [BASE, RESGATE] : [RESGATE, BASE]);
+
+  async function enviar(fila, r, usuario, cfg) {
     const texto = montarMensagem(cfg.mensagem, { cliente: r.cliente, plano: r.plano, corretor: usuario.nome || usuario.login, empresa: usuario.empresa });
     // Sai da fila antes de enviar: se o sistema parar no meio do envio, a mensagem fica para conferir e não sai outra vez.
-    banco.marcarResgate(r.id, { status: "incerto", enviadoEm: relogio().toISOString(), erro: ENVIO_INCERTO, mensagem: texto });
+    fila.marcar(r.id, { status: "incerto", enviadoEm: relogio().toISOString(), erro: ENVIO_INCERTO, mensagem: texto });
     let res;
     try {
       res = await evolution.enviarTexto(instanciaDoLogin(banco, usuario.id), numeroComPais(r.fone), texto);
     } catch {
       res = { ok: false, incerto: true };
     }
-    if (res.incerto) return banco.obterResgate(r.id);
-    if (res.ok) return banco.marcarResgate(r.id, { status: "enviado", enviadoEm: relogio().toISOString(), erro: "", mensagem: texto });
+    if (res.incerto) return fila.obter(r.id);
+    if (res.ok) return fila.marcar(r.id, { status: "enviado", enviadoEm: relogio().toISOString(), erro: "", mensagem: texto });
     const tentativas = r.tentativas + 1;
-    return banco.marcarResgate(r.id, { status: res.semWhatsApp || tentativas >= MAX_TENTATIVAS ? "erro" : "pendente", tentativas, erro: res.erro || "Falha no envio.", mensagem: r.mensagem ?? "" });
+    // Não saiu: volta a data do envio anterior (na Base de Clientes, o mesmo cliente pode receber mais de uma mensagem).
+    return fila.marcar(r.id, { status: res.semWhatsApp || tentativas >= MAX_TENTATIVAS ? "erro" : "pendente", enviadoEm: r.enviadoEm ?? null, tentativas, erro: res.erro || "Falha no envio.", mensagem: r.mensagem ?? "" });
   }
 
   // Uma volta: atualiza a lista e, no horário, envia no máximo uma mensagem por vendedor.
@@ -233,12 +256,18 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
       const agora = relogio();
       if (!evolution || !horaDeEnviar(agora)) return;
       for (const u of banco.listarUsuarios()) {
-        // Quem não tem acesso ao Resgate não vê a fila, então nada sai pelo WhatsApp dele.
-        if (!u.ativo || u.permissoes?.resgate === "nenhum") continue;
-        const cfg = banco.lerConfigResgate(u.id);
-        if (!cfg.ativo || !podeEnviar(u, cfg, agora)) continue;
-        const r = banco.proximoResgate(u.id);
-        if (!r || banco.contarResgatesEnviados(u.id, new Date(agora.getTime() - DIA).toISOString()) >= cfg.limite) continue;
+        if (!u.ativo) continue;
+        let escolhida = null;
+        for (const fila of filasDe(u)) {
+          if (!fila.liberada(u)) continue;
+          const cfg = fila.config(u);
+          if (!cfg.ativo || !podeEnviar(u, cfg, agora)) continue;
+          const r = fila.proximo(u);
+          if (!r || fila.enviados(u, new Date(agora.getTime() - DIA).toISOString()) >= cfg.limite) continue;
+          escolhida = { fila, r, cfg };
+          break;
+        }
+        if (!escolhida) continue;
         let estado;
         try {
           ({ estado } = await evolution.estado(instanciaDoLogin(banco, u.id)));
@@ -246,8 +275,8 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
           continue;
         }
         if (estado !== "open") continue;
-        await enviar(r, u, cfg);
-        ultimo.set(u.id, { em: agora.getTime(), sorteio: sorteio() });
+        await enviar(escolhida.fila, escolhida.r, u, escolhida.cfg);
+        ultimo.set(u.id, { fila: escolhida.fila, em: agora.getTime(), sorteio: sorteio() });
       }
     } catch (e) {
       console.error("Resgate:", e.message);

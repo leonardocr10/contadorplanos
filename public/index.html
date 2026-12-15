@@ -26,6 +26,8 @@
 <link rel="modulepreload" href="js/atualizar.js">
 <link rel="modulepreload" href="js/historico.js">
 <link rel="modulepreload" href="js/resgate.js">
+<link rel="modulepreload" href="js/conexao-whatsapp.js">
+<link rel="modulepreload" href="js/base-clientes.js">
 <link rel="modulepreload" href="js/mensagens-prontas.js">
 <link rel="modulepreload" href="js/telas.js">
 <link rel="modulepreload" href="js/aceites.js">
@@ -74,6 +76,7 @@
       <button role="tab" aria-selected="false" data-view="regras" class="tab-sub" title="Regras de pagamento"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg><span class="tab-rotulo">Regras de pagamento</span></button>
       <button role="tab" aria-selected="false" data-view="comissoes" class="tab-sub" title="Comissões"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h4"/></svg><span class="tab-rotulo">Comissões</span></button>
       <button role="tab" aria-selected="false" data-view="resgate" title="Resgate"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5.6 5.6 3.6 3.6M14.8 14.8l3.6 3.6M14.8 9.2l3.6-3.6M5.6 18.4l3.6-3.6"/></svg><span class="tab-rotulo">Resgate</span> <span class="pill" id="res-selo" hidden style="margin:0 0 0 4px"></span></button>
+      <button role="tab" aria-selected="false" data-view="clientes" title="Base de Clientes" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span class="tab-rotulo">Base de Clientes</span></button>
       <button role="tab" aria-selected="false" data-view="planos" title="Tabelas de Valores"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span class="tab-rotulo">Tabelas de Valores</span></button>
       <button role="tab" aria-selected="false" data-view="documentos" title="Documentos"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="tab-rotulo">Documentos</span></button>
       <button role="tab" aria-selected="false" data-view="mensagens" title="Mensagens Prontas"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10h7M8.5 13.5h4.5"/></svg><span class="tab-rotulo">Mensagens Prontas</span></button>
@@ -223,6 +226,65 @@
         <div class="field"><label for="res-mensagem">Texto da mensagem</label><textarea id="res-mensagem" maxlength="1000" rows="5"></textarea></div>
         <p class="note" style="margin:0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{plano}</b>, <b>{corretor}</b> (o seu nome) e <b>{empresa}</b>.</p>
         <div class="actions"><button type="button" class="btn primary" id="res-salvar">Salvar</button><button type="button" class="btn" id="res-padrao">Voltar ao texto padrão</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BASE DE CLIENTES (só administradores) -->
+  <section id="v-clientes" class="ctr-blocos" hidden>
+    <div class="panel">
+      <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
+        <div class="tela-titulo" data-tela="clientes"><h2>Base de clientes</h2><p>Cadastre seus clientes e envie mensagens automáticas pelo WhatsApp</p></div>
+        <span class="note" id="cli-count"></span>
+      </div>
+      <form class="cli-form" id="cli-form" autocomplete="off">
+        <div class="field"><label for="cli-nome">Nome do cliente <span class="obrigatorio" title="Obrigatório">*</span></label><input id="cli-nome" type="text" maxlength="200" placeholder="Ex.: Maria da Silva" autocomplete="off"></div>
+        <div class="field cli-campo-fone"><label for="cli-fone">WhatsApp do cliente <span class="obrigatorio" title="Obrigatório">*</span></label><input id="cli-fone" type="tel" placeholder="(34) 99999-0000" autocomplete="off"></div>
+        <button type="submit" class="btn primary" id="cli-cadastrar">Cadastrar cliente</button>
+        <button type="button" class="btn" id="cli-cancelar-edicao" hidden>Cancelar</button>
+      </form>
+      <div class="grade-cards" id="cli-cards" role="group" aria-label="Clientes da base por situação"></div>
+      <div class="hist-filtros grade-filtros">
+        <div class="field"><label for="cli-busca">Buscar</label><input id="cli-busca" type="search" placeholder="Nome ou telefone" autocomplete="off"></div>
+        <div class="field"><label for="cli-filtro">Situação</label><select id="cli-filtro" data-icone="filtro" data-contagem="situação|situações"></select></div>
+        <div class="field"><label for="cli-por-pagina">Por página</label><select id="cli-por-pagina"><option value="10">10 por página</option><option value="25">25 por página</option><option value="50">50 por página</option><option value="100">100 por página</option></select></div>
+        <button type="button" class="btn btn-limpar" id="cli-limpar" title="Limpar filtros" aria-label="Limpar filtros" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button>
+      </div>
+      <div id="cli-list"></div>
+      <nav class="grade-paginacao" id="cli-paginacao" aria-label="Páginas da base de clientes"></nav>
+    </div>
+    <div class="res-blocos">
+      <div class="stack">
+        <div class="panel">
+          <h3 class="ctr-bloco-titulo">Meu WhatsApp</h3>
+          <div id="cli-wa-estado" class="status">Verificando a conexão…</div>
+          <div id="cli-qr" class="res-qr" hidden>
+            <img alt="QR Code para conectar o WhatsApp" width="240" height="240">
+            <p class="note">No celular, abra o WhatsApp, toque em <b>Aparelhos conectados</b> › <b>Conectar um aparelho</b> e aponte a câmera para este código. Ele muda a cada poucos segundos.</p>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn primary" id="cli-conectar">Conectar meu WhatsApp</button>
+            <button type="button" class="btn" id="cli-desconectar" hidden>Desconectar</button>
+          </div>
+          <p class="note" style="margin:0">É a mesma conexão da tela Resgate.</p>
+        </div>
+        <div class="panel">
+          <h3 class="ctr-bloco-titulo">Regras de envio</h3>
+          <div class="res-dias">
+            <div class="field res-num"><label for="cli-limite" title="No máximo quantas mensagens desta tela saem do seu WhatsApp em 24 horas">Mensagens por dia</label><input id="cli-limite" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+            <div class="field res-num"><label for="cli-int-min" title="Espera mínima, em minutos, entre uma mensagem e a próxima">Intervalo mínimo (min)</label><input id="cli-int-min" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+            <div class="field res-num"><label for="cli-int-max" title="Espera máxima, em minutos; cada espera é sorteada entre o mínimo e o máximo">Intervalo máximo (min)</label><input id="cli-int-max" type="text" inputmode="numeric" maxlength="3" autocomplete="off"></div>
+            <button type="button" class="btn primary" id="cli-regras-salvar">Aplicar</button>
+          </div>
+          <p class="note" id="cli-regras" style="margin:0"></p>
+        </div>
+      </div>
+      <div class="panel">
+        <h3 class="ctr-bloco-titulo">Mensagem automática</h3>
+        <label class="uchk res-ativo"><input type="checkbox" id="cli-ativo"> Enviar a mensagem automaticamente</label>
+        <div class="field"><label for="cli-mensagem">Texto da mensagem</label><textarea id="cli-mensagem" maxlength="1000" rows="5" placeholder="Olá, {nome}! Tudo bem? Aqui é {corretor}…"></textarea></div>
+        <p class="note" style="margin:0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{corretor}</b> (o seu nome) e <b>{empresa}</b>. Cada cliente recebe a mensagem uma vez. Para mandar uma nova, salve o texto e clique em <b>Enviar de novo para todos</b>.</p>
+        <div class="actions"><button type="button" class="btn primary" id="cli-salvar">Salvar mensagem</button><button type="button" class="btn" id="cli-reenviar-todos" disabled>Enviar de novo para todos</button></div>
       </div>
     </div>
   </section>

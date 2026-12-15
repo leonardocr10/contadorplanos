@@ -736,6 +736,29 @@ const MIGRACOES = [
     const trocar = db.prepare(`UPDATE planos SET copart_texto = REPLACE(copart_texto, ?1, ?2), copart_tabela = REPLACE(copart_tabela, ?1, ?2) WHERE ${ids}`);
     for (const [affix, unicor] of [["43,63", "27,83"], ["61,82", "47,77"], ["51,52", "50,14"], ["125,93", "125,36"], ["78,87", "86,36"], ["42,47", "26,58"]]) trocar.run(`R$ ${affix}`, `R$ ${unicor}`);
   },
+  // Base de Clientes (só administradores): nome e telefone cadastrados à mão, que recebem a mensagem automática pelo
+  // WhatsApp. Começa com o envio desligado: nada sai até o administrador escrever a mensagem e ligar.
+  `CREATE TABLE IF NOT EXISTS base_clientes (
+     id TEXT PRIMARY KEY,
+     usuario_id TEXT NOT NULL,
+     fone TEXT NOT NULL,
+     nome TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'pendente',
+     criado_em TEXT NOT NULL,
+     enviado_em TEXT,
+     tentativas INTEGER NOT NULL DEFAULT 0,
+     erro TEXT NOT NULL DEFAULT '',
+     mensagem TEXT NOT NULL DEFAULT '',
+     UNIQUE (usuario_id, fone)
+   );
+   CREATE TABLE IF NOT EXISTS base_clientes_config (
+     usuario_id TEXT PRIMARY KEY,
+     ativo INTEGER NOT NULL DEFAULT 0,
+     mensagem TEXT NOT NULL DEFAULT '',
+     limite_dia INTEGER NOT NULL,
+     intervalo_min INTEGER NOT NULL,
+     intervalo_max INTEGER NOT NULL
+   );`,
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
@@ -982,6 +1005,13 @@ function linhaParaResgate(l) {
   return {
     id: l.id, usuarioId: l.usuario_id, fone: l.fone, cliente: l.cliente, plano: l.plano, cotacaoEm: l.cotacao_em, status: l.status,
     criadoEm: l.criado_em, enviadoEm: l.enviado_em, tentativas: l.tentativas, erro: l.erro, mensagem: l.mensagem,
+  };
+}
+
+function linhaParaBaseCliente(l) {
+  return {
+    id: l.id, usuarioId: l.usuario_id, fone: l.fone, cliente: l.nome, status: l.status, criadoEm: l.criado_em,
+    enviadoEm: l.enviado_em, tentativas: l.tentativas, erro: l.erro, mensagem: l.mensagem,
   };
 }
 
@@ -1709,6 +1739,78 @@ export class Banco {
     return this.lerConfigResgate(usuarioId);
   }
 
+  /* ---------- base de clientes ---------- */
+  listarBaseClientes(usuarioId) {
+    return this.db.prepare("SELECT * FROM base_clientes WHERE usuario_id = ? ORDER BY criado_em DESC, rowid DESC").all(usuarioId).map(linhaParaBaseCliente);
+  }
+
+  obterBaseCliente(id) {
+    const l = this.db.prepare("SELECT * FROM base_clientes WHERE id = ?").get(id);
+    return l ? linhaParaBaseCliente(l) : null;
+  }
+
+  baseClientePorFone(usuarioId, fone) {
+    const l = this.db.prepare("SELECT * FROM base_clientes WHERE usuario_id = ? AND fone = ?").get(usuarioId, fone);
+    return l ? linhaParaBaseCliente(l) : null;
+  }
+
+  criarBaseCliente({ usuarioId, cliente, fone }) {
+    const id = "b" + randomUUID();
+    this.db.prepare("INSERT INTO base_clientes (id, usuario_id, fone, nome, criado_em) VALUES (?,?,?,?,?)").run(id, usuarioId, fone, cliente, new Date().toISOString());
+    return this.obterBaseCliente(id);
+  }
+
+  editarBaseCliente(id, { cliente, fone }) {
+    this.db.prepare("UPDATE base_clientes SET nome = ?, fone = ? WHERE id = ?").run(cliente, fone, id);
+    return this.obterBaseCliente(id);
+  }
+
+  excluirBaseCliente(id) {
+    return this.db.prepare("DELETE FROM base_clientes WHERE id = ?").run(id).changes > 0;
+  }
+
+  // O próximo a enviar: quem foi cadastrado primeiro.
+  proximoBaseCliente(usuarioId) {
+    const l = this.db.prepare("SELECT * FROM base_clientes WHERE usuario_id = ? AND status = 'pendente' ORDER BY criado_em, rowid LIMIT 1").get(usuarioId);
+    return l ? linhaParaBaseCliente(l) : null;
+  }
+
+  // Conta pela data do último envio, e não pela situação: quem volta para a fila continua no limite do dia.
+  contarBaseClientesEnviados(usuarioId, desdeIso) {
+    return this.db.prepare("SELECT COUNT(*) AS n FROM base_clientes WHERE usuario_id = ? AND enviado_em >= ?").get(usuarioId, desdeIso).n;
+  }
+
+  // Sem enviadoEm, a data do último envio fica como está.
+  marcarBaseCliente(id, { status, enviadoEm, tentativas, erro = "", mensagem }) {
+    const atual = this.obterBaseCliente(id);
+    if (!atual) return null;
+    this.db.prepare("UPDATE base_clientes SET status = ?, enviado_em = ?, tentativas = ?, erro = ?, mensagem = ? WHERE id = ?")
+      .run(status, enviadoEm === undefined ? atual.enviadoEm : enviadoEm, tentativas ?? atual.tentativas, erro, mensagem ?? atual.mensagem, id);
+    return this.obterBaseCliente(id);
+  }
+
+  // Mensagem nova para quem já recebeu a anterior. Cancelados, com erro e a conferir ficam como estão.
+  reenviarBaseClientes(usuarioId) {
+    return Number(this.db.prepare("UPDATE base_clientes SET status = 'pendente', tentativas = 0, erro = '' WHERE usuario_id = ? AND status = 'enviado'").run(usuarioId).changes);
+  }
+
+  lerConfigBaseClientes(usuarioId) {
+    const l = this.db.prepare("SELECT * FROM base_clientes_config WHERE usuario_id = ?").get(usuarioId);
+    return {
+      ativo: !!l?.ativo, mensagem: l?.mensagem ?? "", limite: l?.limite_dia ?? LIMITE_RESGATE_PADRAO,
+      intervaloMin: l?.intervalo_min ?? INTERVALO_RESGATE_PADRAO.min, intervaloMax: l?.intervalo_max ?? INTERVALO_RESGATE_PADRAO.max,
+    };
+  }
+
+  gravarConfigBaseClientes(usuarioId, { ativo, mensagem, limite, intervaloMin, intervaloMax }) {
+    const atual = this.lerConfigBaseClientes(usuarioId);
+    this.db.prepare(`INSERT INTO base_clientes_config (usuario_id, ativo, mensagem, limite_dia, intervalo_min, intervalo_max) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (usuario_id) DO UPDATE SET ativo = excluded.ativo, mensagem = excluded.mensagem, limite_dia = excluded.limite_dia,
+        intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max`)
+      .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax);
+    return this.lerConfigBaseClientes(usuarioId);
+  }
+
   /* ---------- contratos vendidos ---------- */
   listarContratos({ usuarioId } = {}) {
     const sql = `SELECT * FROM contratos ${usuarioId !== undefined ? "WHERE usuario_id = ?" : ""} ORDER BY ativacao DESC, criado_em DESC`;
@@ -2196,7 +2298,7 @@ export class Banco {
   // O que o usuário tem guardado no sistema. Com qualquer um destes, ele não pode ser excluído, só desativado.
   dadosDoUsuario(id) {
     const contar = (tabela) => this.db.prepare(`SELECT COUNT(*) AS n FROM ${tabela} WHERE usuario_id = ?`).get(id).n;
-    return { cotacoes: contar("cotacoes"), contratos: contar("contratos"), comissoes: contar("comissao_corretoras"), resgates: contar("resgates"), mensalidades: contar("mensalidades") };
+    return { cotacoes: contar("cotacoes"), contratos: contar("contratos"), comissoes: contar("comissao_corretoras"), resgates: contar("resgates"), baseClientes: contar("base_clientes"), mensalidades: contar("mensalidades") };
   }
 
   // Exclui o login e o que é só dele (configurações, registros do assistente, histórico de alterações).
@@ -2206,7 +2308,7 @@ export class Banco {
     if (!u) return null;
     this.db.exec("BEGIN");
     try {
-      for (const tabela of ["recuperacoes_senha", "resgate_config", "assinaturas", "mensalidade_log", "mensagens_prontas",
+      for (const tabela of ["recuperacoes_senha", "resgate_config", "base_clientes_config", "assinaturas", "mensalidade_log", "mensagens_prontas",
         "assistente_conversas", "assistente_acoes", "assistente_registro", "assistente_lacunas", "assistente_avaliacoes"]) {
         this.db.prepare(`DELETE FROM ${tabela} WHERE usuario_id = ?`).run(id);
       }
