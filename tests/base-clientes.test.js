@@ -113,6 +113,44 @@ test("falha certa tenta de novo e desiste; envio incerto não se repete", async 
   assert.equal(banco.obterBaseCliente(incerto.id).status, "incerto");
 });
 
+test("envio sem confirmação: o sistema confere sozinho e só repete quando a mensagem não saiu", async (t) => {
+  let vezes = 0, saiu = true;
+  const perguntas = [];
+  const { banco, evolution, resgate, passar } = montar(t, () => { vezes++; return { ok: false, incerto: true }; });
+  evolution.mensagemSaiu = async (...dados) => { perguntas.push(dados); if (saiu instanceof Error) throw saiu; return saiu; };
+  const ana = banco.criarUsuario({ login: "ana", senhaHash: "x", perfil: "admin" });
+  const c = banco.criarBaseCliente({ usuarioId: ana.id, cliente: "Maria", fone: "34999990001" });
+  banco.gravarConfigBaseClientes(ana.id, { ativo: true, mensagem: "Oi, {nome}!" });
+  const ver = () => { const x = banco.obterBaseCliente(c.id); return [x.status, x.tentativas, vezes]; };
+  const depois = async (minutos) => { passar(minutos); await resgate.rodada(); return ver(); };
+  const deNovo = () => banco.marcarBaseCliente(c.id, { status: "pendente", enviadoEm: null, tentativas: 0 });
+
+  // Saiu: vira enviada, com a data do envio.
+  assert.deepEqual(await depois(0), ["incerto", 0, 1]);
+  assert.match(banco.obterBaseCliente(c.id).erro, /confere sozinho/);
+  assert.deepEqual(await depois(2), ["incerto", 0, 1]);
+  assert.equal(perguntas.length, 0);
+  assert.deepEqual(await depois(1), ["enviado", 0, 1]);
+  assert.deepEqual(perguntas, [["cotador-" + ana.id, "5534999990001", "Oi, Maria!", SEGUNDA_14H.toISOString()]]);
+  assert.deepEqual([banco.obterBaseCliente(c.id).enviadoEm, banco.obterBaseCliente(c.id).erro], [SEGUNDA_14H.toISOString(), ""]);
+
+  // Não saiu: depois de 10 minutos volta para a fila e é enviada de novo, uma vez só.
+  deNovo(); saiu = false;
+  assert.deepEqual(await depois(1), ["incerto", 0, 2]);
+  assert.deepEqual(await depois(9), ["incerto", 0, 2]);
+  assert.deepEqual(await depois(1), ["incerto", 1, 3]);
+  assert.deepEqual(await depois(30), ["incerto", 1, 3]);
+  assert.match(banco.obterBaseCliente(c.id).erro, /Confira na conversa/);
+
+  // Não dá para saber, ou a Evolution fora do ar: fica para conferir, sem repetir.
+  for (saiu of [null, new Error("fora do ar")]) {
+    deNovo();
+    const antes = vezes;
+    await depois(1);
+    assert.deepEqual(await depois(30), ["incerto", 0, antes + 1]);
+  }
+});
+
 test("importar atualiza quem já está na base, sem duplicar nem mexer no envio", (t) => {
   const { banco } = montar(t);
   const ana = banco.criarUsuario({ login: "ana", senhaHash: "x", perfil: "admin" });

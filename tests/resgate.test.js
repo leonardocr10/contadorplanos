@@ -506,6 +506,11 @@ test("envio sem confirmação não é repetido; falha certa volta para a fila", 
     const r = await enviar(buscar);
     assert.deepEqual([r.ok, r.incerto], [false, true]);
   }
+  // O WhatsApp não respondeu às consultas que a Evolution faz antes de mandar (os dois formatos dela): não saiu.
+  for (const [status, message] of [[400, ["Error: Timed Out"]], [500, "Timed Out"]]) {
+    const r = await enviar(responde(status, { status, response: { message } }));
+    assert.deepEqual([r.ok, r.incerto, r.semWhatsApp], [false, undefined, false]);
+  }
   // Com certeza não saiu.
   for (const buscar of [quebra(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } })), responde(401, {}), responde(503, {}), responde(400, { message: [{ exists: false }] })]) {
     assert.ok(!(await enviar(buscar)).incerto);
@@ -526,4 +531,24 @@ test("envio sem confirmação não é repetido; falha certa volta para a fila", 
   banco.db.exec("DELETE FROM cotacoes");
   resgate.coletar();
   assert.equal(banco.listarResgates(ana.id).length, 1);
+});
+
+test("a Evolution diz se a mensagem sem confirmação saiu", async () => {
+  const enviadoEm = SEGUNDA_14H.toISOString(), pedidos = [];
+  const perguntar = (naHora, antes = [{}]) => criarEvolution({ EVOLUTION_URL: "http://evo", EVOLUTION_API_KEY: "k" }, async (url, o) => {
+    const corpo = JSON.parse(o.body);
+    pedidos.push([url, corpo]);
+    return new Response(JSON.stringify({ messages: { records: corpo.offset === 1 ? antes : naHora } }), { status: 200 });
+  }).mensagemSaiu("cotador-u1", "5534999990001", "Oi, Maria!", enviadoEm);
+  const msg = (remoteJid, conversation = "Oi, Maria!", extra = {}) => ({ key: { fromMe: true, remoteJid, ...extra }, message: { conversation } });
+  assert.equal(await perguntar([msg("5534999990001@s.whatsapp.net")]), true);
+  assert.deepEqual(pedidos[0], ["http://evo/chat/findMessages/cotador-u1", { where: { key: { fromMe: true }, messageTimestamp: { gte: "2026-11-16T16:59:00.000Z", lte: "2026-11-16T17:10:00.000Z" } }, offset: 200, page: 1 }]);
+  // Sem o nono dígito, e com o número no campo alternativo.
+  assert.equal(await perguntar([msg("553499990001@s.whatsapp.net")]), true);
+  assert.equal(await perguntar([msg("123@lid", "Oi, Maria!", { remoteJidAlt: "5534999990001@s.whatsapp.net" })]), true);
+  // Outro cliente, outro texto ou nada: não saiu.
+  for (const naHora of [[msg("5534999990002@s.whatsapp.net")], [msg("5534999990001@s.whatsapp.net", "Outra conversa")], []]) assert.equal(await perguntar(naHora), false);
+  // Não dá para saber: conversa sem o número, ou a Evolution não vinha guardando as mensagens.
+  assert.equal(await perguntar([msg("123@lid")]), null);
+  assert.equal(await perguntar([], []), null);
 });

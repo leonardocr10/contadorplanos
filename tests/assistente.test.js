@@ -549,6 +549,7 @@ test("o assistente explica a Base de Clientes, sem tomar as dúvidas do Resgate"
     ["o cliente não quer mais receber mensagem", /\*\*Não enviar mais\*\*/],
     ["como envio de novo para todos?", /\*\*Enviar de novo para todos\*\*/],
     ["importo a minha carteira de clientes como?", /^Para importar uma planilha/],
+    ["o que é conferir envio?", /O sistema confere sozinho/],
     // As dúvidas das outras telas continuam com as respostas delas.
     ["como funciona o resgate?", /chama de volta/],
     ["quantas mensagens o resgate manda por dia?", /Dias sem nova cotação/],

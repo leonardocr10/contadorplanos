@@ -61,6 +61,15 @@ export class ErroWhatsApp extends Error {}
 // Envio incerto: o pedido saiu, mas a resposta não chegou (ou veio de erro interno do serviço). O cliente pode já ter
 // recebido, então o sistema não manda de novo sozinho.
 export const ENVIO_INCERTO = "Não deu para confirmar se a mensagem chegou. Confira na conversa do WhatsApp.";
+// Texto do envio incerto enquanto o sistema ainda confere sozinho (ver conferirIncertos).
+export const CONFERINDO_ENVIO = "O WhatsApp ainda não confirmou. O sistema confere sozinho em alguns minutos.";
+// A Evolution consulta o WhatsApp (até 60 s por consulta) antes de mandar a mensagem: desistir cedo demais deixa em
+// dúvida um envio que ainda vai sair.
+const ESPERA_DO_ENVIO = 120_000;
+// Confere o envio incerto a partir de 3 minutos; depois de 10 sem registro da mensagem, ela não saiu. Só os dos últimos 3 dias.
+const CONFERIR_APOS = 3 * MINUTO;
+const DESISTIR_APOS = 10 * MINUTO;
+const CONFERIR_ATE = 3 * DIA;
 // Nestes erros a ligação com o serviço nem abriu: com certeza nada foi enviado.
 const NAO_CONECTOU = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
 
@@ -69,14 +78,14 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
   const url = (env.EVOLUTION_URL || "").trim().replace(/\/+$/, "");
   const chave = (env.EVOLUTION_API_KEY || "").trim();
   if (!url || !chave) return null;
-  const pedir = async (metodo, rota, corpo) => {
+  const pedir = async (metodo, rota, corpo, espera = 20_000) => {
     let r;
     try {
       r = await buscar(url + rota, {
         method: metodo,
         headers: { apikey: chave, ...(corpo ? { "Content-Type": "application/json" } : {}) },
         body: corpo ? JSON.stringify(corpo) : undefined,
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(espera),
       });
     } catch (e) {
       const erro = new ErroWhatsApp("Não consegui falar com o serviço de WhatsApp (Evolution API). Confira se ele está ligado.");
@@ -174,7 +183,7 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
     async enviarTexto(instancia, numero, texto) {
       let r;
       try {
-        r = await pedir("POST", `/message/sendText/${instancia}`, { number: numero, text: texto });
+        r = await pedir("POST", `/message/sendText/${instancia}`, { number: numero, text: texto }, ESPERA_DO_ENVIO);
       } catch (e) {
         return e.naoConectou ? { ok: false, semWhatsApp: false, erro: e.message } : { ok: false, semWhatsApp: false, incerto: true, erro: ENVIO_INCERTO };
       }
@@ -184,11 +193,34 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
         await reiniciar(instancia).catch(() => {});
         return { ok: false, semWhatsApp: false, erro: "A ligação com o WhatsApp caiu. Confira a conexão na tela Resgate." };
       }
+      // "Timed Out" é o WhatsApp sem responder às consultas que a Evolution faz antes de mandar: a mensagem não saiu.
+      if ([r.dados?.response?.message].flat().some((m) => /^(Error: )?Timed Out$/.test(m))) return { ok: false, semWhatsApp: false, erro: "O WhatsApp demorou para responder, e a mensagem não saiu." };
       // Número sem WhatsApp: a Evolution responde 400 com "exists": false.
       const resposta = JSON.stringify(r.dados ?? "");
       if ((r.status >= 500 && r.status !== 503) || r.status === 408 || /time[d\s_-]*out/i.test(resposta)) return { ok: false, semWhatsApp: false, incerto: true, erro: ENVIO_INCERTO };
       const semWhatsApp = /"exists"\s*:\s*false/.test(resposta);
       return { ok: false, semWhatsApp, erro: semWhatsApp ? "Este número não tem WhatsApp." : `O serviço de WhatsApp não enviou (erro ${r.status}).` };
+    },
+    // Um envio sem confirmação saiu? Procura a mensagem entre as que a Evolution registrou na hora do envio.
+    // true = saiu; false = não há registro; null = não dá para saber (a Evolution não guarda as mensagens).
+    async mensagemSaiu(instancia, numero, texto, enviadoEm) {
+      const hora = new Date(enviadoEm).getTime();
+      const registradas = async (de, ate, offset) => {
+        const r = await pedir("POST", `/chat/findMessages/${instancia}`, {
+          where: { key: { fromMe: true }, messageTimestamp: { gte: new Date(de).toISOString(), lte: new Date(ate).toISOString() } }, offset, page: 1,
+        });
+        if (!r.ok || !Array.isArray(r.dados?.messages?.records)) throw falha(r);
+        return r.dados.messages.records;
+      };
+      const iguais = (await registradas(hora - MINUTO, hora + DESISTIR_APOS, 200))
+        .filter((m) => String(m.message?.conversation ?? m.message?.extendedTextMessage?.text ?? "").trim() === texto.trim());
+      // O WhatsApp pode tirar o nono dígito do número: compara os 8 últimos e o DDD.
+      const mesmo = (jid) => { const n = String(jid ?? "").split("@")[0].split(":")[0]; return n.slice(-8) === numero.slice(-8) && n.slice(0, 4) === numero.slice(0, 4); };
+      if (iguais.some((m) => mesmo(m.key?.remoteJid) || mesmo(m.key?.remoteJidAlt))) return true;
+      // Conversa identificada por um código do WhatsApp (@lid), sem o número: pode ser deste cliente.
+      if (iguais.some((m) => /@lid$/.test(m.key?.remoteJid ?? "") && !m.key?.remoteJidAlt)) return null;
+      // "Não há registro" só vale se a Evolution vinha guardando as mensagens deste número.
+      return (await registradas(hora - 7 * DIA, hora - MINUTO, 1)).length ? false : null;
     },
   };
 }
@@ -217,6 +249,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     enviados: (u, desde) => banco.contarResgatesEnviados(u.id, desde),
     obter: (id) => banco.obterResgate(id),
     marcar: (id, dados) => banco.marcarResgate(id, dados),
+    incertos: (u, de, ate) => banco.enviosIncertos("resgates", u.id, de, ate),
   };
   // A Base de Clientes não tem texto padrão: sem mensagem escrita, nada sai. Quem perde o acesso à tela para de enviar.
   const BASE = {
@@ -226,6 +259,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     enviados: (u, desde) => banco.contarBaseClientesEnviados(u.id, desde),
     obter: (id) => banco.obterBaseCliente(id),
     marcar: (id, dados) => banco.marcarBaseCliente(id, dados),
+    incertos: (u, de, ate) => banco.enviosIncertos("base_clientes", u.id, de, ate),
   };
   // Com as duas filas cheias, elas se revezam: começa pela que não enviou por último.
   const filasDe = (u) => (ultimo.get(u.id)?.fila === RESGATE ? [BASE, RESGATE] : [RESGATE, BASE]);
@@ -233,7 +267,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
   async function enviar(fila, r, usuario, cfg) {
     const texto = montarMensagem(cfg.mensagem, { cliente: r.cliente, plano: r.plano, corretor: usuario.nome || usuario.login, empresa: usuario.empresa });
     // Sai da fila antes de enviar: se o sistema parar no meio do envio, a mensagem fica para conferir e não sai outra vez.
-    fila.marcar(r.id, { status: "incerto", enviadoEm: relogio().toISOString(), erro: ENVIO_INCERTO, mensagem: texto });
+    fila.marcar(r.id, { status: "incerto", enviadoEm: relogio().toISOString(), erro: CONFERINDO_ENVIO, mensagem: texto });
     let res;
     try {
       res = await evolution.enviarTexto(instanciaDoLogin(banco, usuario.id), numeroComPais(r.fone), texto);
@@ -247,13 +281,49 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     return fila.marcar(r.id, { status: res.semWhatsApp || tentativas >= MAX_TENTATIVAS ? "erro" : "pendente", enviadoEm: r.enviadoEm ?? null, tentativas, erro: res.erro || "Falha no envio.", mensagem: r.mensagem ?? "" });
   }
 
-  // Uma volta: atualiza a lista e, no horário, envia no máximo uma mensagem por vendedor.
+  // Envios sem confirmação: se a Evolution registrou a mensagem, fica como enviada; se não registrou, volta para a fila
+  // uma vez. Na segunda, ou quando não dá para saber, fica para o vendedor conferir na conversa.
+  const conferidos = new Map();
+  async function conferirIncertos(agora) {
+    if (!evolution?.mensagemSaiu) return;
+    const antes = (ms) => new Date(agora.getTime() - ms).toISOString();
+    for (const u of banco.listarUsuarios()) {
+      if (!u.ativo) continue;
+      for (const fila of [RESGATE, BASE]) {
+        if (!fila.liberada(u)) continue;
+        for (const r of fila.incertos(u, antes(CONFERIR_ATE), antes(CONFERIR_APOS))) {
+          const passou = agora.getTime() - new Date(r.enviadoEm).getTime() >= DESISTIR_APOS;
+          const chave = `${r.id} ${r.enviadoEm}`;
+          // Sem resposta clara, pergunta de novo de hora em hora.
+          if (agora.getTime() < (conferidos.get(chave) ?? 0)) continue;
+          let saiu;
+          try {
+            saiu = await evolution.mensagemSaiu(instanciaDoLogin(banco, u.id), numeroComPais(r.fone), r.mensagem, r.enviadoEm);
+          } catch {
+            break; // Evolution fora do ar: tenta na próxima volta.
+          }
+          // O vendedor pode ter resolvido na tela enquanto a consulta era feita.
+          const atual = fila.obter(r.id);
+          if (atual?.status !== "incerto" || atual.enviadoEm !== r.enviadoEm) continue;
+          if (saiu) fila.marcar(r.id, { status: "enviado", enviadoEm: r.enviadoEm, erro: "" });
+          else if (passou && saiu === false && r.tentativas < 1) fila.marcar(r.id, { status: "pendente", enviadoEm: null, tentativas: r.tentativas + 1, erro: "A mensagem não saiu." });
+          else if (passou) {
+            conferidos.set(chave, agora.getTime() + 60 * MINUTO);
+            fila.marcar(r.id, { status: "incerto", enviadoEm: r.enviadoEm, erro: ENVIO_INCERTO });
+          }
+        }
+      }
+    }
+  }
+
+  // Uma volta: confere os envios sem confirmação, atualiza a lista e, no horário, envia no máximo uma mensagem por vendedor.
   async function rodada() {
     if (rodando) return;
     rodando = true;
     try {
       coletar();
       const agora = relogio();
+      await conferirIncertos(agora);
       if (!evolution || !horaDeEnviar(agora)) return;
       for (const u of banco.listarUsuarios()) {
         if (!u.ativo) continue;

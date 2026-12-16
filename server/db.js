@@ -1718,6 +1718,12 @@ export class Banco {
     return this.db.prepare("SELECT COUNT(*) AS n FROM resgates WHERE usuario_id = ? AND status IN ('enviado', 'incerto') AND enviado_em >= ?").get(usuarioId, desdeIso).n;
   }
 
+  // Envios sem confirmação de um login, do mais antigo ao mais novo, feitos entre as duas datas. Vale para as duas filas.
+  enviosIncertos(tabela, usuarioId, de, ate) {
+    const ler = { resgates: linhaParaResgate, base_clientes: linhaParaBaseCliente }[tabela];
+    return this.db.prepare(`SELECT * FROM ${tabela} WHERE usuario_id = ? AND status = 'incerto' AND enviado_em BETWEEN ? AND ? ORDER BY enviado_em`).all(usuarioId, de, ate).map(ler);
+  }
+
   marcarResgate(id, { status, enviadoEm = null, tentativas, erro = "", mensagem }) {
     const atual = this.obterResgate(id);
     if (!atual) return null;

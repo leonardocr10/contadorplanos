@@ -395,6 +395,19 @@ Você pode usar estas variáveis:
 Para começar, abra **Resgate** e clique em **Conectar meu WhatsApp**. Quem faz nova cotação, fecha a venda ou fica como Negativa sai da fila sozinho. Na linha, a lixeira tira o cliente da fila e a seta põe de volta.`,
   },
 
+  {
+    id: "conferir-envio",
+    fortes: [/conferir (o )?envio|(mensagem|envio) (sem confirmacao|nao confirmad)|nao confirmou/],
+    fracos: [/resgate|base|mensagem|whats/],
+    resposta: `**Conferir envio** quer dizer que o WhatsApp não confirmou na hora se a mensagem saiu.
+
+O sistema confere sozinho em alguns minutos:
+- Se a mensagem saiu, o cliente vira **Enviada**.
+- Se não saiu, ele volta para a fila, uma vez só.
+
+Se depois de 10 minutos continuar em **Conferir envio**, abra a conversa pelo ícone do WhatsApp na linha: se chegou, clique no **✓**; se não chegou, clique na **seta** para voltar à fila.`,
+  },
+
   /* ----- base de clientes (depois do resgate: sem citar a base, a dúvida comum às duas telas é do resgate) ----- */
   {
     id: "base-clientes-importar",
