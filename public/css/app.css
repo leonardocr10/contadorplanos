@@ -1046,7 +1046,7 @@ details.cli-regras{display:block}
   .cli-lados:has(>.cli-lado+.cli-lado) .grade-clientes .grade-acoes{flex-wrap:wrap;width:134px;margin-left:auto}
   .cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fila] .grade-acoes{width:66px}
 }
-/* Com menos largura ainda, a data do cadastro sai (fica na dica do nome) e a do envio usa duas linhas. */
+/* Com menos largura ainda, a data do cadastro sai e a do envio usa duas linhas. */
 @container (min-width:1030px) and (max-width:1200px){
   .cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:324px minmax(0,1fr)}
   .cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fila] :is(th,td):nth-child(3){display:none}

@@ -292,14 +292,13 @@ function linha(c, lado) {
     botaoIcone("excluir", "Excluir da base", { atributos: "data-excluir" }),
     ]),
   ].join("");
-  const cadastro = new Date(c.criadoEm).toLocaleDateString("pt-BR");
   const doLado = lado.chave === "fila"
-    ? `<td class="grade-data" title="${esc(dica)}">${esc(cadastro)}</td>`
+    ? `<td class="grade-data" title="${esc(dica)}">${esc(new Date(c.criadoEm).toLocaleDateString("pt-BR"))}</td>`
     : `<td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
       <td class="grade-data">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
       <td>${celulaDoResultado(c)}</td>`;
   return `<tr class="grade-linha" data-id="${esc(c.id)}">
-      <td><div class="grade-nome" title="${esc(`${c.cliente} · cadastrado em ${cadastro}`)}">${esc(primeiroNome(c.cliente))}</div></td>
+      <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(primeiroNome(c.cliente))}</div></td>
       <td class="grade-fone">${esc(fmtFone(c.fone))}${lado.chave === "fila" && c.erro ? `<br><span class="pill st-off" title="${esc(dica)}">Vai tentar de novo</span>` : ""}</td>
       ${doLado}
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`cli-${c.id}`, `Mensagem para ${c.cliente}`, aberto === c.id ? `<div class="bubble res-previa">${waHtml(c.mensagem)}</div>` : "")}</td>
