@@ -30,19 +30,36 @@ const camposDePermissao = (atuais) => Object.entries(TELAS).map(([tela, nome]) =
 const lerPermissoes = () => Object.fromEntries([...$("#usr-permissoes").querySelectorAll("input:checked")].map((r) => [r.name.slice(5), r.value]));
 const perfilEscolhido = () => document.querySelector('[name="usr-perfil"]:checked').value;
 const nivelNaTela = (u, tela) => (u.perfil === "admin" ? "editar" : u.permissoes?.[tela] ?? "nenhum");
-// Na linha aparecem as primeiras telas; "+6" mostra as outras, e a linha continua aberta até a pessoa recolher.
-const TELAS_NA_LINHA = 6;
+// Na linha aparecem as primeiras telas, até 6, quantas couberem na largura; "+5" mostra as outras, e a linha
+// continua aberta até a pessoa recolher.
+const MAX_TELAS_NA_LINHA = 6;
 const abertos = new Set();
 const umChip = (u, [tela, nome]) => {
   const nivel = nivelNaTela(u, tela);
   if (u.perfil === "admin") return `<span class="chip-tela ${nivel}" title="Administrador tem acesso a todas as telas">${nome}<span class="so-leitor">: ${NOMES_NIVEIS[nivel]}</span></span>`;
   return `<button type="button" class="chip-tela ${nivel}" data-tela="${tela}" title="${nome}: ${NOMES_NIVEIS[nivel]}. Clique para mudar para ${NOMES_NIVEIS[PROXIMO_NIVEL[nivel]]}">${nome}<span class="so-leitor">: ${NOMES_NIVEIS[nivel]}</span></button>`;
 };
-function chipsDeAcesso(u) {
-  const telas = Object.entries(TELAS), aberto = abertos.has(u.id), resto = telas.slice(TELAS_NA_LINHA);
+const chipsDeAcesso = (u) => Object.entries(TELAS).map((t) => umChip(u, t)).join("") +
+  `<button type="button" class="chip-tela chip-mais" data-mais-telas aria-expanded="${abertos.has(u.id)}"></button>`;
+// Deixa à mostra as primeiras telas da linha e conta as outras no botão.
+function limitarTelas(linha, quantas) {
+  const u = usuarios.find((x) => x.id === linha.dataset.id), aberto = abertos.has(u.id);
+  linha.querySelectorAll(".usr-chips > :not(.chip-mais)").forEach((chip, n) => (chip.hidden = !aberto && n >= quantas));
+  const resto = Object.entries(TELAS).slice(quantas), botao = linha.querySelector(".chip-mais");
   const dica = aberto ? "Mostrar menos telas" : `Mostrar também: ${resto.map(([tela, nome]) => `${nome} (${NOMES_NIVEIS[nivelNaTela(u, tela)]})`).join(", ")}`;
-  return (aberto ? telas : telas.slice(0, TELAS_NA_LINHA)).map((t) => umChip(u, t)).join("") +
-    (resto.length ? `<button type="button" class="chip-tela chip-mais" data-mais-telas aria-expanded="${aberto}" title="${esc(dica)}" aria-label="${esc(dica)}">${aberto ? "Menos" : `+${resto.length}`}</button>` : "");
+  botao.textContent = aberto ? "Menos" : `+${resto.length}`;
+  botao.title = dica;
+  botao.setAttribute("aria-label", dica);
+}
+// A mesma quantidade em todas as linhas: diminui até nada passar da largura do quadro.
+function ajustarTelas() {
+  const quadro = $("#usr-lista").closest(".usr-quadro"), linhas = [...quadro.querySelectorAll("tr[data-id]")];
+  const passa = (el) => el.scrollWidth > el.clientWidth;
+  for (let n = MAX_TELAS_NA_LINHA; n >= 1; n--) {
+    linhas.forEach((linha) => limitarTelas(linha, n));
+    // Com a tela escondida não há o que medir.
+    if (!quadro.clientWidth || !(passa(quadro) || linhas.some((l) => passa(l.querySelector(".usr-chips"))))) break;
+  }
 }
 const ESCUDO = { admin: '<path d="M12 2 4 5v6c0 5.2 3.4 9.3 8 11 4.6-1.7 8-5.8 8-11V5Z" fill="currentColor"/><path d="m12 7.8 1.2 2.6 2.8.4-2 2 .5 2.8-2.5-1.4-2.5 1.4.5-2.8-2-2 2.8-.4Z" fill="var(--usr-selo-fundo)"/>',
   usuario: '<path d="M12 2 4 5v6c0 5.2 3.4 9.3 8 11 4.6-1.7 8-5.8 8-11V5Z" fill="currentColor"/><rect x="8.5" y="10.5" width="7" height="5.5" rx="1.2" fill="var(--usr-selo-fundo)"/><path d="M10 10.5V9a2 2 0 0 1 4 0v1.5" fill="none" stroke="var(--usr-selo-fundo)" stroke-width="1.5"/>' };
@@ -186,6 +203,7 @@ function renderUsuarios() {
       }
     }));
   });
+  ajustarTelas();
 }
 
 // Mostra ou recolhe as telas que não cabem na linha; pelo teclado, o foco fica no mesmo botão.
@@ -340,6 +358,13 @@ export function iniciarConfiguracoes() {
   };
   $("#usr-limpar").onclick = () => { $("#usr-busca").value = ""; filtroUsr = "todos"; paginaUsr = 1; renderUsuarios(); };
   document.querySelectorAll('[name="usr-perfil"]').forEach((r) => (r.onchange = mostrarAcesso));
+  // Ao abrir a tela ou mudar a largura (a altura muda sozinha e não interessa), mostra só as telas que cabem.
+  let larguraUsr = 0;
+  new ResizeObserver(([{ contentRect }]) => {
+    if (Math.round(contentRect.width) === larguraUsr) return;
+    larguraUsr = Math.round(contentRect.width);
+    requestAnimationFrame(ajustarTelas);
+  }).observe($("#usr-lista").closest(".usr-quadro"));
   document.querySelectorAll("#usr-gaveta [data-fechar]").forEach((b) => (b.onclick = () => $("#usr-gaveta").close()));
   $("#usr-form").onsubmit = salvarGaveta;
   $("#senha-form").onsubmit = async (e) => {

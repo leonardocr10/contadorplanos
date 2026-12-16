@@ -1775,10 +1775,11 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 @media (min-width:1400px){
   .usr-topo{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
   .usr-quadro .usr-tabela :is(th,td){padding-left:10px;padding-right:10px}
-  .usr-quadro .usr-quem{min-width:185px}
 }
-/* Telas numa linha só, quando cabem. */
-@media (min-width:1500px){.usr-quadro .usr-chips:not(:has([aria-expanded="true"])){flex-wrap:nowrap}}
+/* Telas numa linha só: a quantidade à mostra é ajustada à largura (ajustarTelas). Aberta no "+5", quebra a linha. */
+.usr-quadro .usr-chips:not(:has([aria-expanded="true"])){flex-wrap:nowrap}
+.usr-quadro .chip-tela{flex:none}
+@media (min-width:1251px){.usr-quadro .usr-quem{min-width:185px}}
 @media (min-width:1251px) and (max-width:1640px){.usr-quadro .usr-chips{gap:4px}.usr-quadro .chip-tela{padding-inline:7px;font-size:11.5px}}
 .usr-menu{position:fixed;inset:auto;min-width:230px;max-width:290px;margin:0;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:var(--sh-lg)}
 .usr-menu button{display:block;width:100%;padding:10px 12px;border:0;border-radius:9px;background:none;color:inherit;font:600 14px var(--body);text-align:left;cursor:pointer}
