@@ -1343,6 +1343,11 @@ input[type=color]{border-color:var(--line-strong);background:var(--surface)}
 .assist-form textarea{background:var(--surface);border-color:var(--line-strong)}
 /* Seletor com busca (js/filtro-select.js): o "html" na frente vence o estilo que o script injeta. */
 html .fs-botao{background:var(--surface);border-color:var(--line-strong);border-radius:var(--r);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
+/* O fundo padrão acima vence as cores da situação: sem estas regras, "Vendida" fica com letra branca no branco. */
+html .fs-botao.st-env{background:var(--bg)}
+html .fs-botao.st-neg{background:var(--accent-soft)}
+html .fs-botao.st-ok{background:var(--accent);border-color:var(--accent)}
+html .fs-botao.st-off{background:var(--danger-soft)}
 html .fs-botao:where(:hover){border-color:color-mix(in srgb,var(--ink) 30%,var(--line-strong))}
 html .fs-botao[aria-expanded="true"],html .fs-botao:focus-visible{outline:none;border-color:var(--accent);box-shadow:var(--ring)}
 html .fs-painel{border-color:var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg)}
