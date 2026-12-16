@@ -38,7 +38,7 @@ const quantosClientes = (n) => `${n} ${n === 1 ? "cliente" : "clientes"}`;
 
 let dados = null, erro = null, aberto = "";
 const CHAVE_POR_PAGINA = "cotador.clientes.porPagina";
-let filtro = "todos", filtroRes = "todos", pagina = 1, ordem = { campo: "cliente", dir: "asc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
+let filtro = "todos", filtroRes = "todos", porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
 const whatsapp = criarConexaoWhatsApp({
   prefixo: "cli", rota: "/api/clientes",
@@ -237,14 +237,26 @@ async function reenviarTodos() {
 }
 
 /* ---------- grade ---------- */
-const COLUNAS = [
-  { campo: "cliente", rotulo: "Cliente", valor: (c) => normalizar(c.cliente) },
-  { campo: "fone", rotulo: "Telefone", valor: (c) => c.fone },
-  { campo: "cadastro", rotulo: "Cadastro", valor: (c) => c.criadoEm },
-  { campo: "situacao", rotulo: "Situação", valor: (c) => SITUACOES.findIndex((s) => s.chave === situacaoDe(c)) },
-  { campo: "envio", rotulo: "Último envio", valor: (c) => c.enviadoEm || "" },
-  { campo: "resultado", rotulo: "Resultado", valor: (c) => RESULTADOS.findIndex((r) => r.chave === c.resultado.tipo) },
+const COL_CLIENTE = { campo: "cliente", rotulo: "Cliente", valor: (c) => normalizar(c.cliente) };
+// A lista tem dois lados: quem espera a mensagem e quem já mudou de situação. Cada lado tem a sua ordem e a sua página.
+const LADOS = [
+  {
+    chave: "fila", titulo: "Na fila", vazio: "Ninguém na fila.", tem: (c) => situacaoDe(c) === "pendente",
+    colunas: [COL_CLIENTE, { campo: "cadastro", rotulo: "Cadastro", valor: (c) => c.criadoEm }],
+    ordem: { campo: "cliente", dir: "asc" }, pagina: 1,
+  },
+  {
+    chave: "fora", titulo: "Já saíram da fila", vazio: "Nenhum cliente saiu da fila ainda.", tem: (c) => situacaoDe(c) !== "pendente",
+    colunas: [
+      COL_CLIENTE,
+      { campo: "situacao", rotulo: "Situação", valor: (c) => SITUACOES.findIndex((s) => s.chave === situacaoDe(c)) },
+      { campo: "envio", rotulo: "Último envio", valor: (c) => c.enviadoEm || "" },
+      { campo: "resultado", rotulo: "Resultado", valor: (c) => RESULTADOS.findIndex((r) => r.chave === c.resultado.tipo) },
+    ],
+    ordem: { campo: "envio", dir: "desc" }, pagina: 1, // quem recebeu por último aparece primeiro
+  },
 ];
+const primeiraPagina = () => { for (const l of LADOS) l.pagina = 1; };
 
 function celulaDoResultado(c) {
   const r = c.resultado;
@@ -255,7 +267,7 @@ function celulaDoResultado(c) {
   return `<span class="pill ${tipo.classe}" title="${esc([tipo.dica, detalhe, proxima].filter(Boolean).join(" · "))}">${tipo.rotulo}</span>`;
 }
 
-function linha(c) {
+function linha(c, lado) {
   const altera = pode("clientes", "editar");
   const s = situacao(c), r = c.resultado;
   const dica = s.chave === "fora" ? "Está em negociação ou já comprou: a mensagem não sai" : c.status === "enviado" ? `Enviada em ${diaHora(c.enviadoEm)}` : ["erro", "incerto"].includes(c.status) ? c.erro
@@ -276,13 +288,15 @@ function linha(c) {
     botaoIcone("excluir", "Excluir da base", { atributos: "data-excluir" }),
     ]),
   ].join("");
-  return `<tr class="grade-linha" data-id="${esc(c.id)}">
-      <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(c.cliente)}</div></td>
-      <td class="grade-fone">${esc(fmtFone(c.fone))}</td>
-      <td class="grade-data">${esc(new Date(c.criadoEm).toLocaleDateString("pt-BR"))}</td>
-      <td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
+  const cadastro = new Date(c.criadoEm).toLocaleDateString("pt-BR");
+  const doLado = lado.chave === "fila"
+    ? `<td class="grade-data" title="${esc(dica)}">${esc(cadastro)}${c.erro ? `<br><span class="pill st-off">Vai tentar de novo</span>` : ""}</td>`
+    : `<td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
       <td class="grade-data">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
-      <td>${celulaDoResultado(c)}</td>
+      <td>${celulaDoResultado(c)}</td>`;
+  return `<tr class="grade-linha" data-id="${esc(c.id)}">
+      <td><div class="grade-nome" title="${esc(`${c.cliente} · cadastrado em ${cadastro}`)}">${esc(c.cliente)}</div><div class="grade-fone">${esc(fmtFone(c.fone))}</div></td>
+      ${doLado}
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`cli-${c.id}`, `Mensagem para ${c.cliente}`, aberto === c.id ? `<div class="bubble res-previa">${waHtml(c.mensagem)}</div>` : "")}</td>
     </tr>`;
 }
@@ -316,8 +330,8 @@ async function excluir(c) {
 }
 
 function render() {
-  const box = $("#cli-list"), nav = $("#cli-paginacao");
-  if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando a base de clientes…"}</div>`; nav.innerHTML = ""; return; }
+  const box = $("#cli-list");
+  if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando a base de clientes…"}</div>`; return; }
   const { itens, limite, intervaloMin, intervaloMax, regras: { horario } } = dados;
   const quantos = (chave) => itens.filter((c) => situacaoDe(c) === chave).length;
   const comResultado = (chave) => itens.filter((c) => noResultado(c, chave)).length;
@@ -340,7 +354,7 @@ function render() {
     const doResultado = ["cotaram", "vendido"].includes(chave);
     filtro = doResultado ? "todos" : chave;
     filtroRes = doResultado ? chave : "todos";
-    pagina = 1;
+    primeiraPagina();
     render();
   });
   const selRes = $("#cli-resultado");
@@ -356,19 +370,30 @@ function render() {
   $("#cli-limpar").disabled = filtro === "todos" && filtroRes === "todos" && !q;
   if (!itens.length) {
     box.innerHTML = `<div class="status">${pode("clientes", "editar") ? "Nenhum cliente na base ainda. Cadastre o primeiro acima ou importe uma planilha." : "Nenhum cliente na base."}</div>`;
-    nav.innerHTML = "";
     return;
   }
   const filtrados = itens.filter((c) => (filtro === "todos" || situacaoDe(c) === filtro) && (filtroRes === "todos" || noResultado(c, filtroRes)) && (!q || (qd.length >= 3 && c.fone.includes(qd)) || normalizar(c.cliente).includes(qn)));
-  const pag = paginar(ordenarPor(filtrados, COLUNAS, ordem, (a, b) => a.id.localeCompare(b.id)), pagina, porPagina);
-  pagina = pag.pagina;
-  box.innerHTML = pag.quantos
-    ? `<div class="grade-rolagem"><table class="grade-tabela grade-clientes">${cabecalho(COLUNAS, ordem)}<tbody>${pag.itens.map(linha).join("")}</tbody></table></div>`
+  // Com filtro ou busca, o lado sem ninguém some e o outro usa a largura toda.
+  const filtrando = filtro !== "todos" || filtroRes !== "todos" || !!q;
+  const lados = LADOS.map((lado) => {
+    const pag = paginar(ordenarPor(filtrados.filter(lado.tem), lado.colunas, lado.ordem, (a, b) => a.id.localeCompare(b.id)), lado.pagina, porPagina);
+    lado.pagina = pag.pagina;
+    return { lado, pag };
+  }).filter(({ pag }) => pag.quantos || !filtrando);
+  box.innerHTML = lados.length
+    ? `<div class="cli-lados">${lados.map(({ lado, pag }) => `<section class="cli-lado" data-lado="${lado.chave}" aria-labelledby="cli-lado-${lado.chave}">
+        <h3 class="cli-lado-titulo" id="cli-lado-${lado.chave}">${lado.titulo} <span class="note">${quantosClientes(pag.quantos)}</span></h3>
+        ${pag.quantos ? `<div class="grade-rolagem"><table class="grade-tabela grade-clientes">${cabecalho(lado.colunas, lado.ordem)}<tbody>${pag.itens.map((c) => linha(c, lado)).join("")}</tbody></table></div>` : `<div class="status">${lado.vazio}</div>`}
+        <nav class="grade-paginacao" aria-label="Páginas: ${lado.titulo}"></nav>
+      </section>`).join("")}</div>`
     : `<div class="status">Nenhum cliente encontrado com esses filtros.</div>`;
   abrirJanelaDaGrade(box, () => { aberto = ""; render(); });
-  desenharPaginacao(nav, pag, ["cliente", "clientes"], (p) => { pagina = p; render(); box.scrollIntoView({ block: "nearest" }); });
+  for (const { lado, pag } of lados) {
+    const secao = box.querySelector(`[data-lado="${lado.chave}"]`);
+    desenharPaginacao(secao.querySelector("nav"), pag, ["cliente", "clientes"], (p) => { lado.pagina = p; render(); box.querySelector(`[data-lado="${lado.chave}"]`)?.scrollIntoView({ block: "nearest" }); });
+    secao.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { lado.ordem = proximaOrdem(lado.ordem, b.dataset.ordem, lado.colunas); lado.pagina = 1; render(); }));
+  }
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((c) => c.id === b.closest("[data-id]").dataset.id), b)));
-  box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordem = proximaOrdem(ordem, b.dataset.ordem, COLUNAS); pagina = 1; render(); }));
   cada("[data-ver]", (c) => { aberto = c.id; render(); });
   cada("[data-historico]", (c) => abrirNoHistorico(c.fone));
   cada("[data-editar]", editar);
@@ -388,15 +413,15 @@ export function iniciarBaseClientes() {
   $("#cli-ativo").onchange = ligarOuDesligar;
   $("#cli-regras-salvar").onclick = salvarRegras;
   for (const p of PARAMETROS) $(p.campo).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); salvarRegras(); } });
-  $("#cli-busca").addEventListener("input", () => { pagina = 1; render(); });
-  $("#cli-filtro").onchange = () => { filtro = $("#cli-filtro").value; pagina = 1; render(); };
-  $("#cli-resultado").onchange = () => { filtroRes = $("#cli-resultado").value; pagina = 1; render(); };
+  $("#cli-busca").addEventListener("input", () => { primeiraPagina(); render(); });
+  $("#cli-filtro").onchange = () => { filtro = $("#cli-filtro").value; primeiraPagina(); render(); };
+  $("#cli-resultado").onchange = () => { filtroRes = $("#cli-resultado").value; primeiraPagina(); render(); };
   $("#cli-por-pagina").onchange = () => {
     porPagina = Number($("#cli-por-pagina").value) || 10;
     guardarPorPagina(CHAVE_POR_PAGINA, porPagina);
-    pagina = 1;
+    primeiraPagina();
     render();
   };
-  $("#cli-limpar").onclick = () => { $("#cli-busca").value = ""; filtro = "todos"; filtroRes = "todos"; pagina = 1; render(); };
+  $("#cli-limpar").onclick = () => { $("#cli-busca").value = ""; filtro = "todos"; filtroRes = "todos"; primeiraPagina(); render(); };
   addEventListener("hashchange", () => { if (location.hash === "#clientes") carregarBaseClientes({ comWhatsApp: true }); });
 }

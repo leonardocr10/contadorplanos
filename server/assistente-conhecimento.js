@@ -460,6 +460,8 @@ Para repetir antes do prazo, use **Enviar de novo para todos**: volta para a fil
 3. Escreva a **Mensagem automática** e clique em **Salvar mensagem**. Pode usar **{nome}**, **{corretor}** e **{empresa}**.
 4. Marque **Enviar a mensagem automaticamente**. Antes disso, nada sai.
 
+Na lista, quem está **Na fila** fica à esquerda, e quem **já saiu da fila** (enviada, cancelada e outras situações), à direita.
+
 Cada login vê só a própria base. Se o menu não aparece, peça ao administrador para liberar em **Configurações > Usuários**.`,
   },
 
