@@ -297,14 +297,18 @@ function linha(c, lado) {
     botaoIcone("excluir", "Excluir da base", { atributos: "data-excluir" }),
     ]),
   ].join("");
+  const cadastro = new Date(c.criadoEm).toLocaleDateString("pt-BR");
+  // Quem voltou para a fila já recebeu antes: o último envio e o resultado, sem coluna deste lado, ficam na dica do telefone e da data.
+  const antes = c.enviadoEm ? [`Último envio: ${diaHora(c.enviadoEm)}`, `Resultado: ${RESULTADOS.find((x) => x.chave === r.tipo)?.rotulo ?? "—"}`] : [];
+  const dicaFila = esc([...antes, dica].join("\n"));
   const doLado = lado.chave === "fila"
-    ? `<td class="grade-data" title="${esc(dica)}">${esc(new Date(c.criadoEm).toLocaleDateString("pt-BR"))}</td>`
+    ? `<td class="grade-data" title="${dicaFila}">${esc(cadastro)}</td>`
     : `<td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
-      <td class="grade-data">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
+      <td class="grade-data" title="Cadastrado em ${esc(cadastro)}">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
       <td>${celulaDoResultado(c)}</td>`;
   return `<tr class="grade-linha" data-id="${esc(c.id)}">
       <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(doisNomes(c.cliente))}</div></td>
-      <td class="grade-fone">${esc(fmtFone(c.fone))}${lado.chave === "fila" && c.erro ? `<br><span class="pill st-off" style="white-space:nowrap" title="${esc(dica)}">Nova tentativa</span>` : ""}</td>
+      <td class="grade-fone"${lado.chave === "fila" ? ` title="${dicaFila}"` : ""}>${esc(fmtFone(c.fone))}${lado.chave === "fila" && c.erro ? `<br><span class="pill st-off" style="white-space:nowrap" title="${esc(dica)}">Nova tentativa</span>` : ""}</td>
       ${doLado}
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`cli-${c.id}`, `Mensagem para ${c.cliente}`, aberto === c.id ? `<div class="bubble res-previa">${waHtml(c.mensagem)}</div>` : "")}</td>
     </tr>`;
