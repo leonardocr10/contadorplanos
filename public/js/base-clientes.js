@@ -239,8 +239,13 @@ async function reenviarTodos() {
 /* ---------- grade ---------- */
 const COL_CLIENTE = { campo: "cliente", rotulo: "Cliente", valor: (c) => normalizar(c.cliente) };
 const COL_FONE = { campo: "fone", rotulo: "Telefone", valor: (c) => c.fone };
-// A lista mostra só o primeiro nome; o completo fica na dica, na busca e na janela de editar.
-const primeiroNome = (nome) => nome.trim().split(/\s+/)[0];
+// A lista mostra o primeiro e o segundo nome ("Maria da Silva" conta o "da"); o completo fica na dica, na busca e na janela de editar.
+const doisNomes = (nome) => {
+  const partes = nome.trim().split(/\s+/);
+  let fim = 1;
+  while (fim < partes.length - 1 && /^(d[aeo]s?|e)$/i.test(partes[fim])) fim++;
+  return partes.slice(0, fim + 1).join(" ");
+};
 // A lista tem dois lados: quem espera a mensagem e quem já mudou de situação. Cada lado tem a sua ordem e a sua página.
 const LADOS = [
   {
@@ -298,8 +303,8 @@ function linha(c, lado) {
       <td class="grade-data">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
       <td>${celulaDoResultado(c)}</td>`;
   return `<tr class="grade-linha" data-id="${esc(c.id)}">
-      <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(primeiroNome(c.cliente))}</div></td>
-      <td class="grade-fone">${esc(fmtFone(c.fone))}${lado.chave === "fila" && c.erro ? `<br><span class="pill st-off" title="${esc(dica)}">Vai tentar de novo</span>` : ""}</td>
+      <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(doisNomes(c.cliente))}</div></td>
+      <td class="grade-fone">${esc(fmtFone(c.fone))}${lado.chave === "fila" && c.erro ? `<br><span class="pill st-off" style="white-space:nowrap" title="${esc(dica)}">Nova tentativa</span>` : ""}</td>
       ${doLado}
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`cli-${c.id}`, `Mensagem para ${c.cliente}`, aberto === c.id ? `<div class="bubble res-previa">${waHtml(c.mensagem)}</div>` : "")}</td>
     </tr>`;

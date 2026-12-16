@@ -1033,25 +1033,28 @@ details.cli-regras{display:block}
 .cli-lado-titulo .note{margin:0;font-weight:500}
 .grade-tabela.grade-clientes{min-width:0}
 .grade-tabela.grade-clientes .grade-nome{display:block;max-width:none;overflow-wrap:anywhere}
-/* Primeiro nome numa linha só, com a sobra da largura; o que não couber termina em "…" (nome completo na dica). */
+/* Primeiro e segundo nome numa linha só, com a sobra da largura; o que não couber termina em "…" (nome completo na dica). */
 @media (min-width:901px){
   .grade-clientes tr>:first-child{width:100%;max-width:0}
-  .grade-tabela.grade-clientes .grade-nome{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .grade-tabela.grade-clientes .grade-nome{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .grade-clientes .grade-fone{font-size:12.5px}
-  @container (max-width:760px){[data-lado=fora] .grade-clientes .grade-acoes{flex-wrap:wrap;width:134px;margin-left:auto}}
+  @container (max-width:760px){[data-lado=fora] .grade-clientes .grade-acoes{flex-wrap:wrap;width:134px;margin-left:auto}[data-lado=fora] .grade-clientes .grade-data{white-space:normal}}
 }
-@container (min-width:1030px){.cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:minmax(0,4fr) minmax(0,7fr)}}
+@container (min-width:1030px){.cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:minmax(0,44fr) minmax(0,70fr)}}
+/* Com largura de sobra, a coluna do nome de quem já saiu da fila para de crescer e as outras respiram. */
+@container (min-width:1481px){.cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fora] .grade-clientes tr>:first-child{width:23%}}
 /* Dois lados em tela média: os ícones ficam em duas fileiras, e a sobra vai para o nome. */
-@container (min-width:1030px) and (max-width:1300px){
+@container (min-width:1030px) and (max-width:1480px){
   .cli-lados:has(>.cli-lado+.cli-lado) .grade-clientes .grade-acoes{flex-wrap:wrap;width:134px;margin-left:auto}
   .cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fila] .grade-acoes{width:66px}
 }
 /* Com menos largura ainda, a data do cadastro sai e a do envio usa duas linhas. */
-@container (min-width:1030px) and (max-width:1200px){
-  .cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:324px minmax(0,1fr)}
+@container (min-width:1030px) and (max-width:1319px){
+  .cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:392px minmax(0,1fr)}
   .cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fila] :is(th,td):nth-child(3){display:none}
-  .cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fora] .grade-data{white-space:normal}
 }
+@container (min-width:1030px) and (max-width:1220px){.cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fora] .grade-data{white-space:normal}}
+@container (min-width:1030px) and (max-width:1169px){.cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:332px minmax(0,1fr)}}
 @media (max-width:560px){.cli-form .field,.cli-form .cli-campo-fone{flex:1 1 100%;max-width:none}}
 /* Configurações > Mensalidades: cobrança mensal de cada corretor */
 .men-painel{max-width:none;gap:16px}
