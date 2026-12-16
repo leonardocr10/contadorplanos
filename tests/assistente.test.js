@@ -527,3 +527,43 @@ test("conversa guiada: menu, cotação passo a passo com botões e não entendi 
   assert.ok(botoes(nada).some((o) => o.rotulo === "Fazer uma cotação"), "não entendeu: mostra o menu");
   assert.ok(!/manual/i.test(nada.resposta));
 });
+
+test("o assistente explica a Base de Clientes, sem tomar as dúvidas do Resgate", async (t) => {
+  const { admin, perguntar } = await subir(t);
+  const casos = [
+    ["o que é a base de clientes?", /você cadastra seus clientes e o sistema manda/],
+    ["como funciona a base de clientes?", /você cadastra seus clientes e o sistema manda/],
+    ["como uso a base de clientes", /você cadastra seus clientes e o sistema manda/],
+    ["como cadastro um cliente na base?", /você cadastra seus clientes e o sistema manda/],
+    ["como mando mensagem automática para meus clientes?", /você cadastra seus clientes e o sistema manda/],
+    ["não aparece a base de clientes", /liberar em \*\*Configurações > Usuários/],
+    ["como importo uma planilha de clientes?", /^Para importar uma planilha/],
+    ["importar planilha", /^Para importar uma planilha/],
+    ["posso subir um excel com meus clientes?", /^Para importar uma planilha/],
+    ["o que significa sem retorno?", /\*\*Sem retorno\*\*: recebeu e não cotou/],
+    ["qual a condição do resultado na base de clientes?", /\*\*Sem retorno\*\*: recebeu e não cotou/],
+    ["o que é em atendimento na base de clientes?", /\*\*Em atendimento\*\*: já tinha/],
+    ["quantos clientes da base de clientes cotaram?", /\*\*Cotou\*\*/],
+    ["quantas mensagens por dia na base de clientes?", /\*\*Repetir após \(meses\)\*\*/],
+    ["onde ficam as regras de envio?", /\*\*Repetir após \(meses\)\*\*/],
+    ["o cliente não quer mais receber mensagem", /\*\*Não enviar mais\*\*/],
+    ["como envio de novo para todos?", /\*\*Enviar de novo para todos\*\*/],
+    ["importo a minha carteira de clientes como?", /^Para importar uma planilha/],
+    // As dúvidas das outras telas continuam com as respostas delas.
+    ["como funciona o resgate?", /chama de volta/],
+    ["quantas mensagens o resgate manda por dia?", /Dias sem nova cotação/],
+    ["quantas mensagens por dia?", /Dias sem nova cotação/],
+    ["como importo os preços da planilha para o plano?", /Colar da planilha/],
+    ["como colo a planilha de preços?", /Colar da planilha/],
+    ["qual o texto do resgate?", /O texto do resgate fica/],
+    ["como conecto meu whatsapp?", /Conectar meu WhatsApp/],
+    ["como faço uma mensagem pronta do plano?", /Mensagens Prontas/],
+    ["como cadastro um contrato?", /^Para cadastrar um contrato:/],
+  ];
+  const errados = [];
+  for (const [pergunta, espera] of casos) {
+    const { resposta } = await perguntar(admin, pergunta);
+    if (!espera.test(resposta)) errados.push(`${pergunta} → ${resposta.slice(0, 110)}`);
+  }
+  assert.deepEqual(errados, []);
+});

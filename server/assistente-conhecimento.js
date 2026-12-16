@@ -356,7 +356,7 @@ Se preferir, peça aqui mesmo: "coloca a cotação da Maria em negociação".`,
 2. No celular, abra o WhatsApp e toque em **Aparelhos conectados › Conectar um aparelho**.
 3. Leia o **QR Code** que aparece na tela.
 
-Pronto: as mensagens da fila do resgate começam a sair pelo seu número.`,
+Pronto: as mensagens da fila do resgate começam a sair pelo seu número. A **Base de Clientes** usa a mesma conexão.`,
   },
   {
     id: "resgate-limites",
@@ -393,6 +393,61 @@ Você pode usar estas variáveis:
 - Se ele responder, a conversa segue no seu WhatsApp, como sempre.
 
 Para começar, abra **Resgate** e clique em **Conectar meu WhatsApp**. Quem faz nova cotação, fecha a venda ou fica como Negativa sai da fila sozinho. Na linha, a lixeira tira o cliente da fila e a seta põe de volta.`,
+  },
+
+  /* ----- base de clientes (depois do resgate: sem citar a base, a dúvida comum às duas telas é do resgate) ----- */
+  {
+    id: "base-clientes-importar",
+    fortes: [/(import|sub(o|ir)\b|carreg|jog|coloc|traz)\w*.*(planilha|excel|xlsx|csv|lista de clientes|carteira)|(planilha|excel|xlsx|csv) (de|dos|com|com os|com meus) (meus )?clientes/],
+    fracos: [/base (de|dos) clientes|base\b/, /cliente|telefone/, /import/],
+    resposta: `Para importar uma planilha de clientes:
+
+1. Abra **Base de Clientes** e clique em **Importar planilha**.
+2. Escolha um arquivo **.xlsx** ou **.csv** com as colunas **Nome** e **Telefone**.
+3. Confira quem é novo, quem será atualizado e o que ficou de fora, e clique em **Importar**.
+
+Quem já está na base **não é cadastrado de novo**: só o nome ou o telefone é atualizado, e a situação do envio continua como estava.`,
+  },
+  {
+    id: "base-clientes-resultado",
+    fortes: [/sem retorno|em atendimento|prazo do resultado|\bcotaram\b|\bvenderam\b|(coluna|condicao|filtro|card) (d[oe] )?resultado|resultado da (mensagem|base)/],
+    fracos: [/base (de|dos) clientes|base\b/, /resultado|mensagem|significa/],
+    resposta: `Na **Base de Clientes**, o **Resultado** compara a mensagem com as **suas** cotações e contratos do mesmo telefone:
+
+- **Cotou**: você fez uma cotação em até **30 dias** depois da mensagem.
+- **Vendido**: cotou e fechou.
+- **Negativa**: a cotação virou Negativa.
+- **Em atendimento**: já tinha cotação aberta ou comprou há pouco, sem ser pela mensagem.
+- **Sem retorno**: recebeu e não cotou. Pode receber de novo depois de alguns meses.
+
+O prazo muda em **Regras de envio > Prazo do resultado**. Se a cotação saiu com outro telefone, clique no ícone **Marcar como Cotou** na linha. Por causa da LGPD, o que outros vendedores cotaram não entra.`,
+  },
+  {
+    id: "base-clientes-regras",
+    fortes: [/regras? de envio|repet\w* (a mensagem|apos|depois)|\b(envi|mand)\w* (a mensagem )?de novo|nao enviar( mais)?|parar de (enviar|mandar|receber)|nao quer (mais )?receber|mensagens por dia|quantas mensagens|intervalo/],
+    fracos: [/base (de|dos) clientes|base\b/, /mensagem|cliente/],
+    resposta: `Na **Base de Clientes**, clique na barra **Regras de envio**, no topo, para abrir:
+
+- **Mensagens por dia** e **intervalo**: o ritmo do envio. O limite é separado do limite do Resgate.
+- **Repetir após (meses)**: quem ficou **Sem retorno** recebe de novo depois desse prazo (padrão 6; 0 não repete).
+- **Prazo do resultado**: dias para a cotação contar como resposta à mensagem (padrão 30).
+
+As mensagens saem só de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h. Muitas por dia **aumentam o risco de o WhatsApp bloquear o número**.
+
+Para repetir antes do prazo, use **Enviar de novo para todos**: volta para a fila só quem está Sem retorno. Se um cliente pedir para não receber, clique em **Não enviar mais** na linha dele.`,
+  },
+  {
+    id: "base-clientes",
+    fortes: [/base (de|dos) (meus )?clientes|(mensage\w*|whats\w*) (automatic\w* )?(para|pros|pra) (todos )?(os |a |minha |meus )*(clientes|carteira)|cadastr\w* (um |o |os |novos? |meus )*clientes? (na|para a|pra) (base|fila)/],
+    fracos: [/mensagem|whats|fila|envi|cadastr/, /\bclientes\b|carteira/],
+    resposta: `Na **Base de Clientes**, abaixo do Resgate no menu, você cadastra seus clientes e o sistema manda uma mensagem para eles pelo seu WhatsApp:
+
+1. Cadastre **nome** e **WhatsApp**, ou clique em **Importar planilha**.
+2. Em **Meu WhatsApp**, conecte o número. É a mesma conexão do Resgate.
+3. Escreva a **Mensagem automática** e clique em **Salvar mensagem**. Pode usar **{nome}**, **{corretor}** e **{empresa}**.
+4. Marque **Enviar a mensagem automaticamente**. Antes disso, nada sai.
+
+Cada login vê só a própria base. Se o menu não aparece, peça ao administrador para liberar em **Configurações > Usuários**.`,
   },
 
   {

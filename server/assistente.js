@@ -208,7 +208,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   const usoRecente = new Map(); // login -> horários das últimas perguntas
   // Palavras que existem de verdade no sistema não são "corrigidas": as do manual, das respostas prontas e
   // as comuns do dia a dia. Os nomes dos clientes e dos planos entram a cada pergunta.
-  const COMUNS = "vejo veja quero queria preciso tenho tinha fiz fez faz falta faltam ligar liguei falei falar junto todos todas nome dele dela deles delas ainda agora antes depois sempre nunca outro outra outros outras mesmo mesma cada qual quais onde quando porque pois entao tambem somente apenas primeiro primeira segundo segunda terceiro ultimo ultima foram estao estava sera seria aquele aquela algum alguma nenhum nenhuma tudo nada isso isto aqui saber sabe sobre entre ate desde durante pelos pelas meus minhas seus suas nosso nossa fazer feita feitas feitos novo nova novos novas cadastrado cadastrada quero mostrar".split(" ");
+  const COMUNS = "conecto conectei conectado importo importei importada envio envios enviei mando mandei mandar subo subir repito repete carteira vejo veja quero queria preciso tenho tinha fiz fez faz falta faltam ligar liguei falei falar junto todos todas nome dele dela deles delas ainda agora antes depois sempre nunca outro outra outros outras mesmo mesma cada qual quais onde quando porque pois entao tambem somente apenas primeiro primeira segundo segunda terceiro ultimo ultima foram estao estava sera seria aquele aquela algum alguma nenhum nenhuma tudo nada isso isto aqui saber sabe sobre entre ate desde durante pelos pelas meus minhas seus suas nosso nossa fazer feita feitas feitos novo nova novos novas cadastrado cadastrada quero mostrar".split(" ");
   // Os planos lidos uma vez por pergunta: o mesmo pedido consulta a lista várias vezes. A resposta é
   // montada sem esperas (síncrona), então a cópia vale só até o fim dela e some logo depois.
   let planosDaPergunta = null;
@@ -1077,7 +1077,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     if (tem(t, /audit|inconsist|duplicad|incomplet|problema|\berros?\b|irregular|conferir os|verifica(r)? (os|as|meus|minhas)|precisa\w* de atencao|\batencao\b/) && !/^como\b/.test(t)) return auditoria(req, t);
     if (tem(t, /relatorio|resumo|indicador|estatistic|quantos|quantas|conversao|total de|desempenho|balanco|quanto (eu |nos |a gente )?(vendi|vendeu|vendemos|faturei|faturou|faturamos)|valor total|total vendido/)) {
       // "quantas mensagens o resgate manda por dia" é dúvida de uso, não relatório.
-      const tema = /resgate|whats|mensage|vidas|faixas?\b/.test(t) && !periodo ? temaDoPedido(t) : null;
+      const tema = /resgate|whats|mensage|vidas|faixas?\b|base (de|dos) (meus )?clientes/.test(t) && !periodo ? temaDoPedido(t) : null;
       if (tema) return resposta(tema.resposta, { consultas: ["Conhecimento do sistema"] });
       const tipo = entidadeDoRelatorio(t);
       return { ...relatorio(req, t, periodo), contexto: { tipo, periodo, relatorio: true } };
