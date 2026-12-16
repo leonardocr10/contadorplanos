@@ -187,16 +187,18 @@ function renderUsuarios() {
     linha.querySelector("[data-editar]").onclick = () => abrirGaveta(u);
     linha.querySelector("[data-menu]").onclick = (e) => abrirMenuDoUsuario(u, e.currentTarget);
     linha.querySelector("[data-mais-telas]")?.addEventListener("click", () => mostrarTelas(u, true));
-    // Acesso às telas direto na linha: cada clique passa para o próximo nível e salva.
+    // Acesso às telas direto na linha: cada clique passa para o próximo nível e salva, sem abrir nada.
     linha.querySelectorAll("[data-tela]").forEach((chip) => (chip.onclick = async () => {
       const tela = chip.dataset.tela, nivel = PROXIMO_NIVEL[nivelNaTela(u, tela)];
       const permissoes = { ...Object.fromEntries(Object.keys(TELAS).map((t) => [t, nivelNaTela(u, t)])), [tela]: nivel };
+      const peloTeclado = chip.matches(":focus-visible");
       linha.querySelectorAll("[data-tela]").forEach((b) => (b.disabled = true));
       try {
         const salvo = await api(`/api/usuarios/${encodeURIComponent(u.id)}`, { metodo: "PUT", json: { permissoes } });
         usuarios = usuarios.map((x) => (x.id === salvo.id ? salvo : x));
         renderUsuarios();
-        avisoCentral(`${u.nome || u.login}: ${TELAS[tela]} com ${NOMES_NIVEIS[nivel]}`);
+        // Sem aviso: ele cobria as etiquetas e segurava o clique seguinte. Pelo teclado, o foco fica na mesma etiqueta.
+        if (peloTeclado) document.querySelector(`#usr-lista tr[data-id="${CSS.escape(u.id)}"] [data-tela="${tela}"]`)?.focus();
       } catch (e) {
         msgUsuarios(e.message);
         renderUsuarios();
