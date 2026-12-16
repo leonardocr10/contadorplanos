@@ -3,7 +3,7 @@ import { $, api, avisoCentral, esc, pode, abreView, toast } from "./estado.js";
 import { cotadorVoltou } from "./reinicio.js";
 import { carregarMensalidades, iniciarMensalidades } from "./mensalidades.js";
 import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-painel.js";
-import { desenharCards, desenharPaginacao, esconderSenha, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
+import { botaoIcone, desenharCards, desenharPaginacao, esconderSenha, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
 import { normalizar } from "./filtro-select.js";
 import { TELAS_DO_SISTEMA } from "./telas.js";
 
@@ -30,11 +30,23 @@ const camposDePermissao = (atuais) => Object.entries(TELAS).map(([tela, nome]) =
 const lerPermissoes = () => Object.fromEntries([...$("#usr-permissoes").querySelectorAll("input:checked")].map((r) => [r.name.slice(5), r.value]));
 const perfilEscolhido = () => document.querySelector('[name="usr-perfil"]:checked').value;
 const nivelNaTela = (u, tela) => (u.perfil === "admin" ? "editar" : u.permissoes?.[tela] ?? "nenhum");
-const chipsDeAcesso = (u) => Object.entries(TELAS).map(([tela, nome]) => {
+// Na linha aparecem as primeiras telas; "+6" mostra as outras, e a linha continua aberta até a pessoa recolher.
+const TELAS_NA_LINHA = 6;
+const abertos = new Set();
+const umChip = (u, [tela, nome]) => {
   const nivel = nivelNaTela(u, tela);
   if (u.perfil === "admin") return `<span class="chip-tela ${nivel}" title="Administrador tem acesso a todas as telas">${nome}<span class="so-leitor">: ${NOMES_NIVEIS[nivel]}</span></span>`;
   return `<button type="button" class="chip-tela ${nivel}" data-tela="${tela}" title="${nome}: ${NOMES_NIVEIS[nivel]}. Clique para mudar para ${NOMES_NIVEIS[PROXIMO_NIVEL[nivel]]}">${nome}<span class="so-leitor">: ${NOMES_NIVEIS[nivel]}</span></button>`;
-}).join("");
+};
+function chipsDeAcesso(u) {
+  const telas = Object.entries(TELAS), aberto = abertos.has(u.id), resto = telas.slice(TELAS_NA_LINHA);
+  const dica = aberto ? "Mostrar menos telas" : `Mostrar também: ${resto.map(([tela, nome]) => `${nome} (${NOMES_NIVEIS[nivelNaTela(u, tela)]})`).join(", ")}`;
+  return (aberto ? telas : telas.slice(0, TELAS_NA_LINHA)).map((t) => umChip(u, t)).join("") +
+    (resto.length ? `<button type="button" class="chip-tela chip-mais" data-mais-telas aria-expanded="${aberto}" title="${esc(dica)}" aria-label="${esc(dica)}">${aberto ? "Menos" : `+${resto.length}`}</button>` : "");
+}
+const ESCUDO = { admin: '<path d="M12 2 4 5v6c0 5.2 3.4 9.3 8 11 4.6-1.7 8-5.8 8-11V5Z" fill="currentColor"/><path d="m12 7.8 1.2 2.6 2.8.4-2 2 .5 2.8-2.5-1.4-2.5 1.4.5-2.8-2-2 2.8-.4Z" fill="var(--usr-selo-fundo)"/>',
+  usuario: '<path d="M12 2 4 5v6c0 5.2 3.4 9.3 8 11 4.6-1.7 8-5.8 8-11V5Z" fill="currentColor"/><rect x="8.5" y="10.5" width="7" height="5.5" rx="1.2" fill="var(--usr-selo-fundo)"/><path d="M10 10.5V9a2 2 0 0 1 4 0v1.5" fill="none" stroke="var(--usr-selo-fundo)" stroke-width="1.5"/>' };
+const seloDoPerfil = (u) => `<span class="usr-selo ${u.perfil}"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">${ESCUDO[u.perfil]}</svg>${PERFIS[u.perfil]}</span>`;
 
 // Foto do usuário ou, sem foto, a inicial do nome.
 export const avatarDoUsuario = (u) => (u.foto
@@ -74,7 +86,7 @@ export async function carregarUsuarios() {
   }
 }
 
-// "Online" para quem usou o sistema há pouco (a conta é do servidor); para os outros, quando foi a última vez.
+// A coluna Situação diz quem está online (a conta é do servidor); embaixo do nome dos outros, quando foi o último acesso.
 const doisDigitos = (n) => String(n).padStart(2, "0");
 function quandoFoi(iso) {
   const d = new Date(iso), hoje = new Date();
@@ -85,10 +97,16 @@ function quandoFoi(iso) {
   const data = `${doisDigitos(d.getDate())}/${doisDigitos(d.getMonth() + 1)}${d.getFullYear() === hoje.getFullYear() ? "" : `/${d.getFullYear()}`}`;
   return `em ${data} às ${hora}`;
 }
+function ultimoAcesso(u) {
+  if (u.online) return "";
+  if (!u.vistoEm) return "<small>Ainda não entrou</small>";
+  const dias = Math.floor((Date.now() - new Date(u.vistoEm)) / 86_400_000);
+  return `<small title="Visto por último ${quandoFoi(u.vistoEm)}">Acesso ${dias < 2 ? quandoFoi(u.vistoEm) : `há ${dias} dias`}</small>`;
+}
 function presenca(u) {
-  if (u.online) return '<small class="usr-presenca online"><span class="usr-ponto" aria-hidden="true"></span>Online</small>';
-  if (!u.vistoEm) return '<small class="usr-presenca">Ainda não entrou no sistema</small>';
-  return `<small class="usr-presenca">Visto por último ${quandoFoi(u.vistoEm)}</small>`;
+  const ponto = '<span class="usr-ponto" aria-hidden="true"></span>';
+  if (u.online) return `<div class="usr-presenca online">${ponto}<span>Online</span></div>`;
+  return `<div class="usr-presenca ${u.ativo ? "" : "desativado"}">${ponto}<span>${u.ativo ? "Fora do sistema" : "Desativado"}</span></div>`;
 }
 
 // Com a lista de usuários aberta, a situação de cada um é atualizada sem redesenhar a tabela.
@@ -104,8 +122,8 @@ export async function atualizarPresenca() {
   } catch {
     return;
   }
-  // Com alguém mexendo na lista (um clique salvando, por exemplo), espera a próxima volta.
-  if (box.contains(document.activeElement) || box.querySelector("button:disabled")) return;
+  // Com alguém mexendo na lista (um clique salvando ou o menu aberto, por exemplo), espera a próxima volta.
+  if ($("#usr-menu").matches(":popover-open") || box.contains(document.activeElement) || box.querySelector("button:disabled")) return;
   renderUsuarios();
 }
 
@@ -127,7 +145,7 @@ function renderUsuarios() {
   const pag = paginar(filtrados, paginaUsr, porPaginaUsr);
   paginaUsr = pag.pagina;
   if (!filtrados.length) {
-    box.innerHTML = `<tr><td colspan="4"><div class="status">${usuarios.length ? "Nenhum usuário com esses filtros." : "Nenhum usuário cadastrado."}</div></td></tr>`;
+    box.innerHTML = `<tr><td colspan="5"><div class="status">${usuarios.length ? "Nenhum usuário com esses filtros." : "Nenhum usuário cadastrado."}</div></td></tr>`;
     desenharPaginacao($("#usr-paginacao"), pag, ["usuário", "usuários"], () => {});
     return;
   }
@@ -136,19 +154,22 @@ function renderUsuarios() {
     // Na lista, só o nome; o login e o e-mail aparecem ao passar o mouse.
     const dica = [`Login: ${u.login}`, u.email || "Sem e-mail"].join(" · ");
     return `<tr data-id="${esc(u.id)}" class="${u.ativo ? "" : "usr-inativo"}">
-      <td><div class="usr-quem" title="${esc(dica)}"><span class="usr-avatar" aria-hidden="true">${avatarDoUsuario(u)}</span><div><b>${esc(u.nome || u.login)}</b>${proprio ? " <span class=\"usr-voce\">(você)</span>" : ""}${u.nome ? "" : '<small class="usr-sem-nome">Sem nome completo: clique em Editar</small>'}${presenca(u)}</div></div></td>
-      <td><span class="usr-selo ${u.perfil}">${PERFIS[u.perfil]}</span>${u.ativo ? "" : '<span class="usr-selo desativado">Desativado</span>'}</td>
+      <td><div class="usr-quem" title="${esc(dica)}"><span class="usr-avatar" aria-hidden="true">${avatarDoUsuario(u)}</span><div><b>${esc(u.nome || u.login)}</b>${proprio ? " <span class=\"usr-voce\">(você)</span>" : ""}${u.nome ? "" : '<small class="usr-sem-nome">Sem nome completo: clique no lápis</small>'}${ultimoAcesso(u)}</div></div></td>
+      <td>${seloDoPerfil(u)}</td>
       <td><div class="usr-chips">${chipsDeAcesso(u)}</div></td>
+      <td>${presenca(u)}</td>
       <td><div class="usr-acoes">
-        <button class="btn" type="button" data-editar>Editar</button>
-        ${proprio ? "" : `<button class="btn" type="button" data-ativo title="${u.ativo ? "Bloqueia o login; cotações, contratos e documentos do usuário ficam guardados" : "Libera o login de novo"}">${u.ativo ? "Desativar" : "Ativar"}</button>`}
+        ${botaoIcone("editar", "Editar usuário", { atributos: "data-editar" })}
+        ${botaoIcone("mais", "Mais ações", { atributos: 'data-menu aria-haspopup="true"' })}
       </div></td>
     </tr>`;
   }).join("");
-  desenharPaginacao($("#usr-paginacao"), pag, ["usuário", "usuários"], (p) => { paginaUsr = p; renderUsuarios(); });
+  desenharPaginacao($("#usr-paginacao"), pag, ["usuário", "usuários"], (p) => { paginaUsr = p; renderUsuarios(); }, { compacta: true });
   box.querySelectorAll("tr[data-id]").forEach((linha) => {
     const u = usuarios.find((x) => x.id === linha.dataset.id);
     linha.querySelector("[data-editar]").onclick = () => abrirGaveta(u);
+    linha.querySelector("[data-menu]").onclick = (e) => abrirMenuDoUsuario(u, e.currentTarget);
+    linha.querySelector("[data-mais-telas]")?.addEventListener("click", () => mostrarTelas(u, true));
     // Acesso às telas direto na linha: cada clique passa para o próximo nível e salva.
     linha.querySelectorAll("[data-tela]").forEach((chip) => (chip.onclick = async () => {
       const tela = chip.dataset.tela, nivel = PROXIMO_NIVEL[nivelNaTela(u, tela)];
@@ -164,17 +185,42 @@ function renderUsuarios() {
         renderUsuarios();
       }
     }));
-    if (!linha.querySelector("[data-ativo]")) return;
-    linha.querySelector("[data-ativo]").onclick = async () => {
-      try {
-        await api(`/api/usuarios/${encodeURIComponent(u.id)}`, { metodo: "PUT", json: { ativo: !u.ativo } });
-        avisoCentral(u.ativo ? "Usuário desativado com sucesso" : "Usuário ativado com sucesso");
-        await carregarUsuarios();
-      } catch (e) {
-        msgUsuarios(e.message);
-      }
-    };
   });
+}
+
+// Mostra ou recolhe as telas que não cabem na linha; pelo teclado, o foco fica no mesmo botão.
+function mostrarTelas(u, focar) {
+  if (!abertos.delete(u.id)) abertos.add(u.id);
+  renderUsuarios();
+  if (focar) document.querySelector(`#usr-lista tr[data-id="${CSS.escape(u.id)}"] [data-mais-telas]`)?.focus();
+}
+
+async function trocarAtivo(u) {
+  try {
+    await api(`/api/usuarios/${encodeURIComponent(u.id)}`, { metodo: "PUT", json: { ativo: !u.ativo } });
+    avisoCentral(u.ativo ? "Usuário desativado com sucesso" : "Usuário ativado com sucesso");
+    await carregarUsuarios();
+  } catch (e) {
+    msgUsuarios(e.message);
+  }
+}
+
+// Menu "…" da linha. Ninguém desativa o próprio login. Fecha ao clicar fora, com Esc ou ao rolar a página.
+function abrirMenuDoUsuario(u, botao) {
+  const menu = $("#usr-menu");
+  const itens = [
+    ["Editar usuário", "", () => abrirGaveta(u)],
+    [abertos.has(u.id) ? "Mostrar menos telas" : "Mostrar todas as telas", "", () => mostrarTelas(u, false)],
+    ...(u.id === eu?.id ? [] : [[u.ativo ? "Desativar usuário" : "Ativar usuário", u.ativo ? "Bloqueia o login; cotações, contratos e documentos ficam guardados" : "Libera o login de novo", () => trocarAtivo(u), u.ativo]]),
+  ];
+  menu.innerHTML = itens.map(([nome, dica, , perigo]) => `<button type="button"${perigo ? ' class="perigo"' : ""}>${nome}${dica ? `<small>${dica}</small>` : ""}</button>`).join("");
+  menu.querySelectorAll("button").forEach((b, n) => (b.onclick = () => { menu.hidePopover(); itens[n][2](); }));
+  menu.showPopover();
+  const r = botao.getBoundingClientRect(), m = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(r.right - m.width, innerWidth - m.width - 8))}px`;
+  menu.style.top = `${r.bottom + 6 + m.height > innerHeight ? Math.max(8, r.top - m.height - 6) : r.bottom + 6}px`;
+  menu.querySelector("button").focus({ preventScroll: true });
+  addEventListener("scroll", () => menu.matches(":popover-open") && menu.hidePopover(), { once: true, capture: true });
 }
 
 /* ---------- janela lateral de novo usuário e de edição ---------- */

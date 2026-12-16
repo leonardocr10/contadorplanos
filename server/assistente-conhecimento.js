@@ -589,8 +589,8 @@ A **calculadora** da linha mostra cada pagamento e deixa mudar o percentual só 
     resposta: `Usuários ficam em **Configurações > Usuários** (só o administrador):
 
 1. **Novo usuário** cria o login com nome completo (nome e sobrenome, obrigatório), e-mail, senha inicial e perfil.
-2. Clique em cada tela, na linha dele, para dar **edição**, **só visualização** ou **sem acesso**.
-3. **Desativar** bloqueia o login, mas guarda as cotações, os contratos e os documentos. **Ativar** libera de novo.`,
+2. Clique em cada tela, na linha dele, para dar **edição**, **só visualização** ou **sem acesso**. O botão **+5** mostra as telas que não cabem na linha.
+3. No botão **…** da linha, **Desativar usuário** bloqueia o login, mas guarda as cotações, os contratos e os documentos. **Ativar usuário** libera de novo.`,
   },
   {
     id: "mensalidades",

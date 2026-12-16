@@ -75,6 +75,7 @@ export function abrirJanelaDaGrade(caixa, aoFechar) {
 
 const ICONES = {
   whatsapp: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/>',
+  mais: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
   documentos: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
   enviada: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
@@ -263,13 +264,14 @@ function numeros(pagina, total) {
   return saida;
 }
 
-export function desenharPaginacao(nav, pag, [um, varios], aoMudar) {
+// compacta: só as setas e os números, sempre à mostra (tela Usuários).
+export function desenharPaginacao(nav, pag, [um, varios], aoMudar, { compacta = false } = {}) {
   if (!pag.quantos) { nav.innerHTML = ""; return; }
   nav.innerHTML = `<span class="note">${pag.inicio + 1}–${pag.inicio + pag.itens.length} de ${pag.quantos} ${pag.quantos === 1 ? um : varios}</span>
-    ${pag.total > 1 ? `<div class="grade-paginas">
-      <button type="button" class="btn" data-pagina="${pag.pagina - 1}" ${pag.pagina === 1 ? "disabled" : ""} aria-label="Página anterior">‹ Anterior</button>
+    ${pag.total > 1 || compacta ? `<div class="grade-paginas">
+      <button type="button" class="btn" data-pagina="${pag.pagina - 1}" ${pag.pagina === 1 ? "disabled" : ""} aria-label="Página anterior">‹${compacta ? "" : " Anterior"}</button>
       ${numeros(pag.pagina, pag.total).map((p) => p === null ? `<span class="reticencias">…</span>` : `<button type="button" class="btn" data-pagina="${p}"${p === pag.pagina ? ` aria-current="page"` : ""} aria-label="Página ${p}">${p}</button>`).join("")}
-      <button type="button" class="btn" data-pagina="${pag.pagina + 1}" ${pag.pagina === pag.total ? "disabled" : ""} aria-label="Próxima página">Próxima ›</button>
+      <button type="button" class="btn" data-pagina="${pag.pagina + 1}" ${pag.pagina === pag.total ? "disabled" : ""} aria-label="Próxima página">${compacta ? "" : "Próxima "}›</button>
     </div>` : ""}`;
   nav.querySelectorAll("[data-pagina]").forEach((b) => (b.onclick = () => aoMudar(Number(b.dataset.pagina))));
 }
