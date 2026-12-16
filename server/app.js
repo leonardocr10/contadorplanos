@@ -25,7 +25,7 @@ import {
   DIAS_RESGATE_MAX, DIAS_RESGATE_MIN, ErroWhatsApp, HORARIO, INTERVALO_RESGATE_MAX, INTERVALO_RESGATE_MIN, LIMITE_RESGATE_MAX, LIMITE_RESGATE_MIN,
   MENSAGEM_PADRAO, criarResgate, instanciaDoLogin,
 } from "./resgate.js";
-import { REPETIR_MESES_MAX } from "./resultado-clientes.js";
+import { PRAZO_RESULTADO_MAX, REPETIR_MESES_MAX } from "./resultado-clientes.js";
 import { NIVEIS, TELAS, TELAS_COM_PLANOS, atende, nivelPadrao } from "./permissoes.js";
 import { CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, SEGMENTOS } from "../public/js/comissao.js";
 import { DIA_MAX, DIA_MIN, DIAS_BLOQUEIO_MAX, FORMAS, REGUA_ANTES_MAX, REGUA_DEPOIS_MAX, descreverAlteracaoDaCobranca, descreverAlteracaoDoMes, hojeLocal, resumoDoCorretor, validarCompetencia, validarDia } from "../public/js/mensalidade.js";
@@ -632,7 +632,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
       ...banco.lerConfigBaseClientes(dono), configurado: resgate.configurado,
       regras: {
         limiteMin: LIMITE_RESGATE_MIN, limiteMax: LIMITE_RESGATE_MAX, intervaloMin: INTERVALO_RESGATE_MIN, intervaloMax: INTERVALO_RESGATE_MAX, horario: HORARIO,
-        repetirMax: REPETIR_MESES_MAX,
+        repetirMax: REPETIR_MESES_MAX, prazoMax: PRAZO_RESULTADO_MAX,
       },
       itens: banco.comResultado(dono, banco.listarBaseClientes(dono)).map(resgateParaTela),
     });
@@ -657,6 +657,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (meses !== undefined) {
       if (!Number.isInteger(meses) || meses < 0 || meses > REPETIR_MESES_MAX) throw new ErroEntrada(`O prazo para repetir a mensagem precisa ser de 0 a ${REPETIR_MESES_MAX} meses.`);
       novo.repetirMeses = meses;
+    }
+    const prazo = req.body?.prazoDias;
+    if (prazo !== undefined) {
+      if (!Number.isInteger(prazo) || prazo < 1 || prazo > PRAZO_RESULTADO_MAX) throw new ErroEntrada(`O prazo do resultado precisa ser de 1 a ${PRAZO_RESULTADO_MAX} dias.`);
+      novo.prazoDias = prazo;
     }
     conferirIntervalo(novo, atual);
     if ((novo.ativo ?? atual.ativo) && !(novo.mensagem ?? atual.mensagem).trim()) throw new ErroEntrada("Escreva e salve a mensagem para usar o envio automático.");

@@ -159,6 +159,13 @@ test("resultado: só as cotações e os contratos do próprio login, em até 30 
   const tipos = () => Object.fromEntries(banco.comResultado(ana.id, banco.listarBaseClientes(ana.id), AGORA).map((c) => [c.cliente, c.resultado.tipo]));
   assert.deepEqual(tipos(), { sem_retorno: "sem_retorno", cotou: "cotou", vendido: "vendido", negativa: "negativa", atendimento: "atendimento", deOutroLogin: "sem_retorno", negativaAntiga: "sem_retorno" });
 
+  // Prazo menor: a cotação de 4 dias depois deixa de ser resultado da mensagem. Maior: a de 34 dias depois passa a ser.
+  banco.gravarConfigBaseClientes(ana.id, { prazoDias: 2 });
+  assert.deepEqual([tipos().cotou, tipos().vendido, tipos().negativa], ["atendimento", "atendimento", "sem_retorno"]);
+  banco.gravarConfigBaseClientes(ana.id, { prazoDias: 60 });
+  assert.equal(tipos().atendimento, "cotou");
+  banco.gravarConfigBaseClientes(ana.id, { prazoDias: 30 });
+
   // Enviar de novo: só quem está sem retorno. Marcado à mão também fica de fora.
   banco.marcarCotou(ids.negativaAntiga, "2026-12-01T12:00:00.000Z");
   assert.equal(tipos().negativaAntiga, "cotou");
@@ -253,6 +260,8 @@ test("as rotas são só do administrador, e cada um vê só a própria base", as
   assert.equal((await config({ intervaloMin: 9, intervaloMax: 3 })).status, 400);
   assert.equal((await config({ repetirMeses: 25 })).status, 400);
   assert.equal((await config({ repetirMeses: 3 })).dados.repetirMeses, 3);
+  assert.equal((await config({ prazoDias: 0 })).status, 400);
+  assert.deepEqual((({ prazoDias, repetirMeses }) => [prazoDias, repetirMeses])((await config({ prazoDias: 45 })).dados), [45, 3]);
   assert.equal((await config({ mensagem: "Oi", ativo: true })).dados.ativo, true);
   assert.equal((await config({ mensagem: " " })).status, 400);
 

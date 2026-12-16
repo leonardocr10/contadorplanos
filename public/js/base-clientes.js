@@ -25,7 +25,7 @@ const situacao = (c) => SITUACOES.find((x) => x.chave === situacaoDe(c)) ?? SITU
 // O que aconteceu depois da mensagem, só com as cotações e os contratos deste login.
 const RESULTADOS = [
   { chave: "sem_retorno", rotulo: "Sem retorno", classe: "st-env", dica: "Recebeu a mensagem e não cotou" },
-  { chave: "cotou", rotulo: "Cotou", classe: "st-neg", dica: "Cotou em até 30 dias depois da mensagem" },
+  { chave: "cotou", rotulo: "Cotou", classe: "st-neg", dica: "Cotou dentro do prazo depois da mensagem" },
   { chave: "vendido", rotulo: "Vendido", classe: "st-ok", dica: "Cotou depois da mensagem e fechou" },
   { chave: "negativa", rotulo: "Negativa", classe: "st-off", dica: "Cotou depois da mensagem, e a cotação virou Negativa" },
   { chave: "atendimento", rotulo: "Em atendimento", classe: "st-env", dica: "Está em negociação ou comprou há pouco, sem ter sido pela mensagem" },
@@ -200,6 +200,7 @@ const PARAMETROS = [
   { chave: "intervaloMin", campo: "#cli-int-min", faixa: (r) => [r.intervaloMin, r.intervaloMax], nome: "o intervalo mínimo" },
   { chave: "intervaloMax", campo: "#cli-int-max", faixa: (r) => [r.intervaloMin, r.intervaloMax], nome: "o intervalo máximo" },
   { chave: "repetirMeses", campo: "#cli-repetir", faixa: (r) => [0, r.repetirMax], nome: "o prazo para repetir, em meses," },
+  { chave: "prazoDias", campo: "#cli-prazo", faixa: (r) => [1, r.prazoMax], nome: "o prazo do resultado, em dias," },
 ];
 
 async function salvarRegras() {
@@ -215,7 +216,7 @@ async function salvarRegras() {
   }
   if (json.intervaloMin > json.intervaloMax) { toast("O intervalo mínimo não pode ser maior que o máximo.", "erro"); return; }
   document.activeElement?.blur();
-  // Com o prazo novo, muda a data da próxima mensagem de cada cliente.
+  // Com os prazos novos, mudam o resultado e a data da próxima mensagem de cada cliente.
   if (await salvarConfig(json, "Regras de envio salvas")) await carregarBaseClientes();
 }
 
@@ -328,7 +329,7 @@ function render() {
   $("#cli-count").textContent = quantosClientes(itens.length);
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
   $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra${dados.repetirMeses ? `; sem retorno, repete em ${plural(dados.repetirMeses, "mês", "meses")}` : ""}`;
-  $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. ${dados.repetirMeses ? `Quem fica sem retorno recebe a mensagem salva de novo depois de ${plural(dados.repetirMeses, "mês", "meses")}, com o envio ligado.` : "A mensagem não se repete para quem fica sem retorno."} O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
+  $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. ${dados.repetirMeses ? `Quem fica sem retorno recebe a mensagem salva de novo depois de ${plural(dados.repetirMeses, "mês", "meses")}, com o envio ligado.` : "A mensagem não se repete para quem fica sem retorno."} A cotação conta como resultado da mensagem quando sai em até ${plural(dados.prazoDias, "dia", "dias")} depois dela. O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
   // Cards: na fila, enviadas e o resultado da mensagem. As outras situações ficam só no filtro. Um card por vez; os dois seletores podem ser combinados.
   const cards = SITUACOES.filter((s) => ["pendente", "enviado"].includes(s.chave)).map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }));
   for (const [chave, rotulo] of [["cotaram", "Cotaram"], ["vendido", "Venderam"]]) { const qtd = comResultado(chave); cards.push({ chave, rotulo: rotulo + parte(qtd), qtd }); }
