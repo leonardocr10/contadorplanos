@@ -1,5 +1,5 @@
 // Estado compartilhado entre as telas, chamadas à API e pequenos utilitários de interface.
-import { VIEW_PARA_TELA, VIEWS_DE_ADMIN, VIEWS_LIVRES } from "./telas.js";
+import { VIEW_PARA_TELA, VIEWS_LIVRES } from "./telas.js";
 export const $ = (s) => document.querySelector(s);
 import { esc } from "./html.js";
 export { esc };
@@ -71,8 +71,8 @@ export const pode = (tela, minimo = "ver") => ORDEM_NIVEIS.indexOf(S.eu?.permiss
 export const VIEWS = ["cotacao", "historico", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "clientes", "mensagens", "configuracoes", "manual"];
 // Telas que são parte de outra na permissão (os submenus do Financeiro).
 export const telaDaView = (v) => VIEW_PARA_TELA[v] ?? v;
-// O login abre esta tela? Configurações e o manual são de todos; as do administrador, só dele.
-export const abreView = (v) => VIEWS_LIVRES.includes(v) || (VIEWS_DE_ADMIN.includes(v) ? eAdmin() : pode(telaDaView(v)));
+// O login abre esta tela? Configurações e o manual são de todos.
+export const abreView = (v) => VIEWS_LIVRES.includes(v) || pode(telaDaView(v));
 // Grupo do menu (Financeiro): os submenus só aparecem com o grupo aberto.
 export function abrirGrupoDoMenu(aberto) {
   const grupo = document.querySelector(".tabs-grupo");

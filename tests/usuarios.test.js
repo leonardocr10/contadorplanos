@@ -511,9 +511,9 @@ async function comPermissoes(t, permissoes) {
 
 test("sem escolher, o usuário fica com o acesso padrão, e o administrador com tudo", async (t) => {
   const { pedir, admin, entrar } = await comPermissoes(t);
-  assert.deepEqual((await (await pedir(admin, "/api/eu")).json()).permissoes, { cotacao: "editar", planos: "editar", documentos: "editar", historico: "editar", aceites: "editar", contratos: "editar", financeiro: "editar", resgate: "editar", mensagens: "editar", assistente: "editar" });
+  assert.deepEqual((await (await pedir(admin, "/api/eu")).json()).permissoes, { cotacao: "editar", planos: "editar", documentos: "editar", historico: "editar", aceites: "editar", contratos: "editar", financeiro: "editar", resgate: "editar", clientes: "editar", mensagens: "editar", assistente: "editar" });
   const comum = (await entrar("corretor1", "senha-do-corretor")).cookie;
-  assert.deepEqual((await (await pedir(comum, "/api/eu")).json()).permissoes, { cotacao: "editar", planos: "ver", documentos: "ver", historico: "editar", aceites: "editar", contratos: "editar", financeiro: "nenhum", resgate: "editar", mensagens: "editar", assistente: "editar" });
+  assert.deepEqual((await (await pedir(comum, "/api/eu")).json()).permissoes, { cotacao: "editar", planos: "ver", documentos: "ver", historico: "editar", aceites: "editar", contratos: "editar", financeiro: "nenhum", resgate: "editar", clientes: "nenhum", mensagens: "editar", assistente: "editar" });
 });
 
 test("sem acesso a uma tela, as rotas dela ficam fechadas", async (t) => {
@@ -717,15 +717,14 @@ test("encher a lista de tentativas com logins falsos não zera o bloqueio de que
 });
 
 test("todo item do menu aparece na tela de usuários para ser liberado", async () => {
-  const { TELAS_DO_SISTEMA, VIEW_PARA_TELA, VIEWS_DE_ADMIN, VIEWS_LIVRES } = await import("../public/js/telas.js");
+  const { TELAS_DO_SISTEMA, VIEW_PARA_TELA, VIEWS_LIVRES } = await import("../public/js/telas.js");
   const { TELAS } = await import("../server/permissoes.js");
   const telas = TELAS_DO_SISTEMA.map((t) => t.tela);
   const html = readFileSync(join(raiz, "public", "index.html"), "utf8");
   const menu = [...html.matchAll(/<button[^>]*data-view="([\w-]+)"/g)].map((m) => m[1]);
   assert.ok(menu.length >= 10);
   for (const view of menu) {
-    // Só do administrador (Base de Clientes): não há o que liberar para os outros.
-    if (VIEWS_LIVRES.includes(view) || VIEWS_DE_ADMIN.includes(view)) continue;
+    if (VIEWS_LIVRES.includes(view)) continue;
     const tela = VIEW_PARA_TELA[view] ?? view;
     assert.ok(telas.includes(tela), `O menu "${view}" não está na lista de telas da tela de usuários (public/js/telas.js).`);
   }

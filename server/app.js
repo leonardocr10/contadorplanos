@@ -598,12 +598,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.post("/api/resgate/whatsapp/desconectar", exige("resgate", "editar"), desconectarWhatsApp);
 
   /* ---------- base de clientes ---------- */
-  // Só administradores. Cada um tem a própria lista, que recebe a mensagem pelo WhatsApp dele.
+  // Cada login tem a própria lista, que recebe a mensagem pelo WhatsApp dele; nem o administrador vê a de outro (LGPD).
   const MAX_IMPORTACAO = 10_000;
-  app.use("/api/clientes", soAdmin);
-  app.get("/api/clientes/whatsapp", estadoDoWhatsApp);
-  app.post("/api/clientes/whatsapp/conectar", conectarWhatsApp);
-  app.post("/api/clientes/whatsapp/desconectar", desconectarWhatsApp);
+  app.get("/api/clientes/whatsapp", exige("clientes", "ver"), estadoDoWhatsApp);
+  app.post("/api/clientes/whatsapp/conectar", exige("clientes", "editar"), conectarWhatsApp);
+  app.post("/api/clientes/whatsapp/desconectar", exige("clientes", "editar"), desconectarWhatsApp);
 
   // Quem já recebeu também pode ser cancelado (pediu para não receber mais): a mensagem não se repete para ele.
   const ACOES_DA_BASE = { ...ACOES_DO_RESGATE, cancelar: ["pendente", "enviado"], reenviar: ["enviado", ...ACOES_DO_RESGATE.reenviar] };
@@ -626,7 +625,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return { cliente, fone };
   };
 
-  app.get("/api/clientes", (req, res) => {
+  app.get("/api/clientes", exige("clientes", "ver"), (req, res) => {
     const dono = req.usuario?.id ?? "";
     res.json({
       ...banco.lerConfigBaseClientes(dono), configurado: resgate.configurado,
@@ -638,20 +637,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     });
   });
 
-  app.post("/api/clientes", (req, res) => {
+  app.post("/api/clientes", exige("clientes", "editar"), (req, res) => {
     const dados = validarBaseCliente(req);
     res.status(201).json(clienteParaTela(banco.criarBaseCliente({ ...dados, usuarioId: precisaDeLogin(req) })));
   });
 
   // Planilha: a tela lê o arquivo e manda só os nomes e telefones.
-  app.post("/api/clientes/importar", (req, res) => {
+  app.post("/api/clientes/importar", exige("clientes", "editar"), (req, res) => {
     const dono = precisaDeLogin(req), lista = req.body?.clientes;
     if (!Array.isArray(lista) || !lista.length) throw new ErroEntrada("A planilha não tem clientes para importar.");
     if (lista.length > MAX_IMPORTACAO) throw new ErroEntrada(`Importe no máximo ${MAX_IMPORTACAO} clientes por vez.`);
     res.json(banco.importarBaseClientes(dono, lista.map(nomeEFone)));
   });
 
-  app.put("/api/clientes/config", (req, res) => {
+  app.put("/api/clientes/config", exige("clientes", "editar"), (req, res) => {
     const dono = precisaDeLogin(req), atual = banco.lerConfigBaseClientes(dono), novo = validarRitmo(req.body ?? {});
     const meses = req.body?.repetirMeses;
     if (meses !== undefined) {
@@ -668,16 +667,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(banco.gravarConfigBaseClientes(dono, novo));
   });
 
-  app.post("/api/clientes/reenviar", (req, res) => {
+  app.post("/api/clientes/reenviar", exige("clientes", "editar"), (req, res) => {
     res.json({ quantos: banco.reenviarBaseClientes(precisaDeLogin(req)) });
   });
 
-  app.put("/api/clientes/:id", (req, res) => {
+  app.put("/api/clientes/:id", exige("clientes", "editar"), (req, res) => {
     const c = meuCliente(req);
     res.json(clienteParaTela(banco.editarBaseCliente(c.id, validarBaseCliente(req, c.id))));
   });
 
-  app.patch("/api/clientes/:id", (req, res) => {
+  app.patch("/api/clientes/:id", exige("clientes", "editar"), (req, res) => {
     const c = meuCliente(req), acao = String(req.body?.acao ?? "");
     const { resultado, naoRecebe } = banco.comResultado(c.usuarioId, [c])[0];
     // Cotação feita com outro telefone: o administrador marca (e desmarca) à mão.
@@ -696,7 +695,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(clienteParaTela(banco.marcarBaseCliente(c.id, novo)));
   });
 
-  app.delete("/api/clientes/:id", (req, res) => {
+  app.delete("/api/clientes/:id", exige("clientes", "editar"), (req, res) => {
     banco.excluirBaseCliente(meuCliente(req).id);
     res.status(204).end();
   });

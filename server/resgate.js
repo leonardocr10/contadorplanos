@@ -218,9 +218,9 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     obter: (id) => banco.obterResgate(id),
     marcar: (id, dados) => banco.marcarResgate(id, dados),
   };
-  // A Base de Clientes é só do administrador, e não tem texto padrão: sem mensagem escrita, nada sai.
+  // A Base de Clientes não tem texto padrão: sem mensagem escrita, nada sai. Quem perde o acesso à tela para de enviar.
   const BASE = {
-    liberada: (u) => u.perfil === "admin",
+    liberada: (u) => u.permissoes?.clientes !== "nenhum",
     config: (u) => { const c = banco.lerConfigBaseClientes(u.id); return { ...c, ativo: c.ativo && !!c.mensagem.trim() }; },
     proximo: (u) => banco.proximoBaseCliente(u.id, relogio()),
     enviados: (u, desde) => banco.contarBaseClientesEnviados(u.id, desde),

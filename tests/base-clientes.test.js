@@ -1,4 +1,4 @@
-// Base de Clientes: só administradores, com mensagem e ritmo próprios, pelo mesmo WhatsApp do Resgate.
+// Base de Clientes: começa liberada só para administradores, com mensagem e ritmo próprios, pelo mesmo WhatsApp do Resgate.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -55,13 +55,16 @@ test("nada sai com o envio desligado ou sem mensagem; ligado, cada cliente receb
   assert.ok(banco.listarBaseClientes(ana.id).every((c) => c.status === "enviado" && c.enviadoEm && c.mensagem));
 });
 
-test("quem não é administrador não envia pela Base de Clientes", async (t) => {
+test("sem acesso à tela, nada sai pela Base de Clientes; liberada, sai", async (t) => {
   const { banco, enviadas, rodadas } = montar(t);
   const bia = banco.criarUsuario({ login: "bia", senhaHash: "x", perfil: "usuario" });
   banco.criarBaseCliente({ usuarioId: bia.id, cliente: "Maria", fone: "34999990001" });
   banco.gravarConfigBaseClientes(bia.id, { ativo: true, mensagem: "Oi" });
   await rodadas(3);
   assert.equal(enviadas.length, 0);
+  banco.alterarAcessoDoUsuario(bia.id, { permissoes: { clientes: "editar" } });
+  await rodadas(3);
+  assert.equal(enviadas.length, 1);
 });
 
 test("respeita o limite do dia e o intervalo, mesmo colocando todos na fila de novo", async (t) => {
@@ -210,7 +213,7 @@ test("sem retorno, a mensagem se repete depois de 6 meses; quem cotou ou foi can
   assert.ok(banco.obterBaseCliente(quieto.id).enviadoEm.startsWith("2027-05-17"));
 });
 
-test("as rotas são só do administrador, e cada um vê só a própria base", async (t) => {
+test("as rotas começam só do administrador, seguem a permissão da tela, e cada um vê só a própria base", async (t) => {
   const { pasta, banco, resgate, evolution } = montar(t);
   const SENHA = "senha-bem-comprida";
   const app = criarApp({ banco, pastaPublica: join(raiz, "public"), pastaUploads: join(pasta, "u"), pastaBackups: join(pasta, "b"), env: { LOGIN_USUARIO: "chefe", LOGIN_SENHA: SENHA }, exigirLogin: true, resgate });
@@ -236,6 +239,19 @@ test("as rotas são só do administrador, e cada um vê só a própria base", as
     ["POST", "/api/clientes/whatsapp/conectar"], ["POST", "/api/clientes/whatsapp/desconectar"], ["PUT", rotaDoCliente], ["PATCH", rotaDoCliente], ["DELETE", rotaDoCliente]]) {
     assert.equal((await pedir(comum, metodo, rota, metodo === "GET" ? undefined : {})).status, 403, `${metodo} ${rota}`);
   }
+  // Liberado para ver: consulta, sem alterar. Para editar: usa a própria base, sem alcançar a dos outros.
+  const corretor = (await pedir(chefe, "GET", "/api/usuarios")).dados.find((u) => u.login === "corretor1");
+  const liberar = (nivel) => pedir(chefe, "PUT", `/api/usuarios/${corretor.id}`, { permissoes: { ...corretor.permissoes, clientes: nivel } });
+  assert.equal(corretor.permissoes.clientes, "nenhum");
+  assert.equal((await liberar("ver")).status, 200);
+  assert.deepEqual((await pedir(comum, "GET", "/api/clientes")).dados.itens, []);
+  assert.equal((await pedir(comum, "POST", "/api/clientes", { cliente: "Z", fone: "34999990001" })).status, 403);
+  assert.equal((await liberar("editar")).status, 200);
+  assert.equal((await pedir(comum, "POST", "/api/clientes", { cliente: "Z", fone: "34999990001" })).status, 201);
+  assert.equal((await pedir(comum, "PATCH", rotaDoCliente, { acao: "cancelar" })).status, 404);
+  assert.equal((await liberar("nenhum")).status, 200);
+  assert.equal((await pedir(comum, "GET", "/api/clientes")).status, 403);
+
   assert.equal((await pedir(gerente, "GET", "/api/clientes")).dados.itens.length, 0);
   assert.equal((await pedir(gerente, "DELETE", rotaDoCliente)).status, 404);
 

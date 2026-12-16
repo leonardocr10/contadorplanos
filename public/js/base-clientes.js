@@ -1,7 +1,7 @@
-// Tela "Base de Clientes" (só administradores): nome e telefone cadastrados à mão, que recebem a mensagem automática pelo
-// WhatsApp do administrador. O envio é o mesmo do Resgate (Evolution API, no servidor), com mensagem e ritmo próprios.
+// Tela "Base de Clientes": nome e telefone cadastrados à mão ou por planilha, que recebem a mensagem automática pelo
+// WhatsApp do login. O envio é o mesmo do Resgate (Evolution API, no servidor), com mensagem e ritmo próprios.
 import { fmtFone, normFone } from "./calculo.js";
-import { $, api, avisoCentral, eAdmin, esc, toast } from "./estado.js";
+import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { abrirNoHistorico } from "./historico.js";
 import { linkConversaDireta, waHtml } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
@@ -48,7 +48,7 @@ const whatsapp = criarConexaoWhatsApp({
 });
 
 export async function carregarBaseClientes({ comWhatsApp = false } = {}) {
-  if (!eAdmin()) return;
+  if (!pode("clientes")) return;
   try {
     dados = await api("/api/clientes");
     erro = null;
@@ -256,14 +256,16 @@ function celulaDoResultado(c) {
 }
 
 function linha(c) {
+  const altera = pode("clientes", "editar");
   const s = situacao(c), r = c.resultado;
   const dica = s.chave === "fora" ? "Está em negociação ou já comprou: a mensagem não sai" : c.status === "enviado" ? `Enviada em ${diaHora(c.enviadoEm)}` : ["erro", "incerto"].includes(c.status) ? c.erro
     : c.status === "pendente" ? (c.erro ? `Vai tentar de novo. Última falha: ${c.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
   const acoes = [
     c.mensagem ? botaoIcone("ver", "Ver a última mensagem", { atributos: "data-ver" }) : "",
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(c.fone, "", navigator.userAgent) }),
+    r.temCotacao && r.em && pode("historico") ? botaoIcone("documentos", "Ver a cotação no Histórico", { atributos: "data-historico" }) : "",
+    ...(!altera ? [] : [
     c.status === "incerto" ? botaoIcone("contato", "Chegou: marcar como enviada", { atributos: 'data-acao="confirmar"' }) : "",
-    r.temCotacao && r.em ? botaoIcone("documentos", "Ver a cotação no Histórico", { atributos: "data-historico" }) : "",
     r.tipo === "sem_retorno" ? botaoIcone("calculadora", "Cotou com outro telefone: marcar como Cotou", { atributos: 'data-acao="cotou"' }) : "",
     r.marcado ? botaoIcone("ocultar", "Desmarcar o Cotou marcado à mão", { atributos: 'data-acao="desmarcar"' }) : "",
     c.status === "enviado" && !c.naoRecebe ? botaoIcone("bloquear", "Não enviar mais para este cliente", { atributos: 'data-acao="cancelar"' }) : "",
@@ -272,6 +274,7 @@ function linha(c) {
       : botaoIcone("desfazer", "Colocar na fila de novo", { atributos: 'data-acao="reenviar"' }),
     botaoIcone("editar", "Editar cliente", { atributos: "data-editar" }),
     botaoIcone("excluir", "Excluir da base", { atributos: "data-excluir" }),
+    ]),
   ].join("");
   return `<tr class="grade-linha" data-id="${esc(c.id)}">
       <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(c.cliente)}</div></td>
@@ -352,7 +355,7 @@ function render() {
   const q = $("#cli-busca").value.trim(), qn = normalizar(q), qd = q.replace(/\D/g, "");
   $("#cli-limpar").disabled = filtro === "todos" && filtroRes === "todos" && !q;
   if (!itens.length) {
-    box.innerHTML = `<div class="status">Nenhum cliente na base ainda. Cadastre o primeiro acima ou importe uma planilha.</div>`;
+    box.innerHTML = `<div class="status">${pode("clientes", "editar") ? "Nenhum cliente na base ainda. Cadastre o primeiro acima ou importe uma planilha." : "Nenhum cliente na base."}</div>`;
     nav.innerHTML = "";
     return;
   }
