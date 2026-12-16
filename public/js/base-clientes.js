@@ -36,7 +36,7 @@ const noResultado = (c, chave) => (chave === "cotaram" ? COTARAM.includes(c.resu
 const diaHora = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
 const quantosClientes = (n) => `${n} ${n === 1 ? "cliente" : "clientes"}`;
 
-let dados = null, erro = null, aberto = "", editando = "";
+let dados = null, erro = null, aberto = "";
 const CHAVE_POR_PAGINA = "cotador.clientes.porPagina";
 let filtro = "todos", filtroRes = "todos", pagina = 1, ordem = { campo: "cliente", dir: "asc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
@@ -60,33 +60,62 @@ export async function carregarBaseClientes({ comWhatsApp = false } = {}) {
 }
 
 /* ---------- cadastro ---------- */
-function editar(c) {
-  editando = c?.id ?? "";
-  $("#cli-nome").value = c?.cliente ?? "";
-  $("#cli-fone").value = c ? fmtFone(c.fone) : "";
-  $("#cli-cadastrar").textContent = c ? "Salvar alterações" : "Cadastrar cliente";
-  $("#cli-cancelar-edicao").hidden = !c;
-  if (c) { $("#cli-form").scrollIntoView({ block: "center" }); $("#cli-nome").focus(); }
-}
-
-async function salvarCliente(e) {
-  e.preventDefault();
-  const cliente = $("#cli-nome").value.trim(), fone = normFone($("#cli-fone").value);
-  if (!cliente) { toast("Informe o nome do cliente.", "erro"); $("#cli-nome").focus(); return; }
-  if (fone.length < 10) { toast("Informe o telefone do cliente com DDD.", "erro"); $("#cli-fone").focus(); return; }
-  const botao = $("#cli-cadastrar"), id = editando;
+// Confere e grava o nome e o telefone dos campos; serve para o cadastro e para a janela de editar. Devolve true se gravou.
+async function gravarCliente({ nome, fone, botao, id = "" }) {
+  const cliente = nome.value.trim(), numero = normFone(fone.value);
+  if (!cliente) { toast("Informe o nome do cliente.", "erro"); nome.focus(); return false; }
+  if (numero.length < 10) { toast("Informe o telefone do cliente com DDD.", "erro"); fone.focus(); return false; }
   botao.disabled = true;
   try {
-    await api(id ? `/api/clientes/${encodeURIComponent(id)}` : "/api/clientes", { metodo: id ? "PUT" : "POST", json: { cliente, fone } });
-    editar(null);
-    await carregarBaseClientes();
-    avisoCentral(id ? "Cliente alterado com sucesso" : "Cliente cadastrado com sucesso");
-    $("#cli-nome").focus();
+    await api(id ? `/api/clientes/${encodeURIComponent(id)}` : "/api/clientes", { metodo: id ? "PUT" : "POST", json: { cliente, fone: numero } });
+    return true;
   } catch (falha) {
     toast(falha.message, "erro");
+    return false;
   } finally {
     botao.disabled = false;
   }
+}
+
+async function cadastrar(e) {
+  e.preventDefault();
+  const nome = $("#cli-nome"), fone = $("#cli-fone");
+  if (!(await gravarCliente({ nome, fone, botao: $("#cli-cadastrar") }))) return;
+  nome.value = ""; fone.value = "";
+  await carregarBaseClientes();
+  avisoCentral("Cliente cadastrado com sucesso");
+  nome.focus();
+}
+
+// Fica fora da grade: a grade pode se redesenhar sem apagar o que está sendo digitado.
+function editar(c) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "men-modal cli-editar";
+  dlg.setAttribute("aria-label", "Editar cliente");
+  dlg.innerHTML = `<form autocomplete="off" novalidate>
+      <header class="men-modal-topo"><h2>Editar cliente</h2><button class="gaveta-fechar" type="button" data-nao aria-label="Fechar">×</button></header>
+      <div class="men-modal-corpo">
+        <div class="field"><label for="cli-ed-nome">Nome do cliente <span class="obrigatorio" title="Obrigatório">*</span></label><input id="cli-ed-nome" type="text" maxlength="200" autocomplete="off" value="${esc(c.cliente)}"></div>
+        <div class="field"><label for="cli-ed-fone">WhatsApp do cliente <span class="obrigatorio" title="Obrigatório">*</span></label><input id="cli-ed-fone" type="tel" placeholder="(34) 99999-0000" autocomplete="off" value="${esc(fmtFone(c.fone))}"></div>
+      </div>
+      <footer class="men-modal-rodape"><button class="btn" type="button" data-nao>Cancelar</button><button class="btn primary" type="submit">Salvar alterações</button></footer>
+    </form>`;
+  const nome = dlg.querySelector("#cli-ed-nome"), fone = dlg.querySelector("#cli-ed-fone");
+  travarFone(fone);
+  // Os botões tiram a janela na hora; o evento close (Esc) pode demorar.
+  const fechar = () => { if (dlg.open) dlg.close(); dlg.remove(); };
+  dlg.querySelectorAll("[data-nao]").forEach((b) => (b.onclick = fechar));
+  dlg.addEventListener("close", fechar);
+  dlg.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!(await gravarCliente({ nome, fone, botao: dlg.querySelector("[type=submit]"), id: c.id }))) return;
+    fechar();
+    await carregarBaseClientes();
+    avisoCentral("Cliente alterado com sucesso");
+  };
+  document.body.append(dlg);
+  dlg.showModal();
+  nome.focus();
 }
 
 /* ---------- importar planilha ---------- */
@@ -121,7 +150,6 @@ async function importarPlanilha() {
     ].filter(Boolean).join("<br><br>");
     if (!(await confirmar({ titulo: "Importar planilha?", texto, botao: novos.length ? "Importar" : "Atualizar" }))) return;
     const r = await api("/api/clientes/importar", { metodo: "POST", json: { clientes } });
-    editar(null);
     await carregarBaseClientes();
     avisoCentral([r.novos ? plural(r.novos, "cliente importado", "clientes importados") : "", r.atualizados ? plural(r.atualizados, "cliente atualizado", "clientes atualizados") : ""].filter(Boolean).join(" e "));
   } catch (e) {
@@ -276,7 +304,6 @@ async function excluir(c) {
   if (!(await confirmar({ titulo: "Excluir da base?", texto: `<b>${esc(c.cliente)}</b> sai da base de clientes e não recebe mais mensagens desta tela.`, botao: "Excluir", perigo: true }))) return;
   try {
     await api(`/api/clientes/${encodeURIComponent(c.id)}`, { metodo: "DELETE" });
-    if (editando === c.id) editar(null);
     await carregarBaseClientes();
     avisoCentral("Cliente excluído da base");
   } catch (e) {
@@ -302,8 +329,8 @@ function render() {
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
   $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra${dados.repetirMeses ? `; sem retorno, repete em ${plural(dados.repetirMeses, "mês", "meses")}` : ""}`;
   $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. ${dados.repetirMeses ? `Quem fica sem retorno recebe a mensagem salva de novo depois de ${plural(dados.repetirMeses, "mês", "meses")}, com o envio ligado.` : "A mensagem não se repete para quem fica sem retorno."} O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
-  // Cards: as situações da mensagem e, no fim, o resultado dela. Um card por vez; os dois seletores podem ser combinados.
-  const cards = SITUACOES.filter((s) => s.chave !== "fora").map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }));
+  // Cards: na fila, enviadas e o resultado da mensagem. As outras situações ficam só no filtro. Um card por vez; os dois seletores podem ser combinados.
+  const cards = SITUACOES.filter((s) => ["pendente", "enviado"].includes(s.chave)).map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }));
   for (const [chave, rotulo] of [["cotaram", "Cotaram"], ["vendido", "Venderam"]]) { const qtd = comResultado(chave); cards.push({ chave, rotulo: rotulo + parte(qtd), qtd }); }
   desenharCards($("#cli-cards"), cards, filtroRes !== "todos" ? (filtro === "todos" ? filtroRes : "") : filtro, (chave) => {
     const doResultado = ["cotaram", "vendido"].includes(chave);
@@ -348,8 +375,7 @@ function render() {
 export function iniciarBaseClientes() {
   whatsapp.iniciar();
   travarFone($("#cli-fone"));
-  $("#cli-form").onsubmit = salvarCliente;
-  $("#cli-cancelar-edicao").onclick = () => editar(null);
+  $("#cli-form").onsubmit = cadastrar;
   $("#cli-importar").onclick = () => $("#cli-arquivo").click();
   $("#cli-arquivo").onchange = importarPlanilha;
   $("#cli-mensagem").addEventListener("input", () => { $("#cli-mensagem").dataset.alterado = "1"; });

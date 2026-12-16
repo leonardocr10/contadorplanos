@@ -1021,6 +1021,9 @@ details.cli-regras{display:block}
 .cli-regras-corpo{display:flex;flex-direction:column;gap:14px;padding-top:14px}
 #cli-cards [data-chave="cotaram"]{--cor:var(--st-azul);--icone:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 17l6-6 4 4 8-8M15 7h6v6'/%3E%3C/svg%3E")}
 #cli-cards [data-chave="vendido"]{--cor:var(--st-verde);--icone:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='7' width='20' height='14' rx='2'/%3E%3Cpath d='M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16'/%3E%3C/svg%3E")}
+.men-modal.cli-editar{width:min(460px,94vw)}
+.cli-editar .men-modal-corpo{display:flex;flex-direction:column;gap:14px}
+.cli-editar form{display:flex;flex-direction:column;min-height:0}
 .cli-importar{display:inline-flex;align-items:center;gap:8px}
 @media (max-width:560px){.cli-form .field,.cli-form .cli-campo-fone{flex:1 1 100%;max-width:none}}
 /* Configurações > Mensalidades: cobrança mensal de cada corretor */
@@ -1697,11 +1700,9 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 .sessao-aviso [data-falta]{font-variant-numeric:tabular-nums}
 .sessao-aviso form{margin:0}
 
-/* Base de Clientes: sete cards e quatro filtros numa linha só no computador. */
+/* Base de Clientes: quatro filtros numa linha só no computador. */
 @media (min-width:1181px){
-  #cli-cards{grid-template-columns:repeat(7,minmax(0,1fr))}
   #v-clientes .grade-filtros{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) 150px auto}
 }
-/* Sem largura para o ícone ao lado do nome, o card fica só com o número e o nome; a data do cadastro dá lugar às ações. */
-@media (min-width:1181px) and (max-width:1560px){#cli-cards .grade-card::before,#cli-cards .grade-card span::before{display:none}#cli-cards .grade-card{grid-template-columns:0 minmax(0,1fr);column-gap:0}}
+/* Com pouca largura, a data do cadastro dá lugar às ações. */
 @media (min-width:901px) and (max-width:1340px){.grade-clientes :is(th,td):nth-child(3){display:none}}
