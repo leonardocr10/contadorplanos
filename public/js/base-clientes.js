@@ -238,17 +238,21 @@ async function reenviarTodos() {
 
 /* ---------- grade ---------- */
 const COL_CLIENTE = { campo: "cliente", rotulo: "Cliente", valor: (c) => normalizar(c.cliente) };
+const COL_FONE = { campo: "fone", rotulo: "Telefone", valor: (c) => c.fone };
+// A lista mostra só o primeiro nome; o completo fica na dica, na busca e na janela de editar.
+const primeiroNome = (nome) => nome.trim().split(/\s+/)[0];
 // A lista tem dois lados: quem espera a mensagem e quem já mudou de situação. Cada lado tem a sua ordem e a sua página.
 const LADOS = [
   {
     chave: "fila", titulo: "Na fila", vazio: "Ninguém na fila.", tem: (c) => situacaoDe(c) === "pendente",
-    colunas: [COL_CLIENTE, { campo: "cadastro", rotulo: "Cadastro", valor: (c) => c.criadoEm }],
+    colunas: [COL_CLIENTE, COL_FONE, { campo: "cadastro", rotulo: "Cadastro", valor: (c) => c.criadoEm }],
     ordem: { campo: "cliente", dir: "asc" }, pagina: 1,
   },
   {
     chave: "fora", titulo: "Já saíram da fila", vazio: "Nenhum cliente saiu da fila ainda.", tem: (c) => situacaoDe(c) !== "pendente",
     colunas: [
       COL_CLIENTE,
+      COL_FONE,
       { campo: "situacao", rotulo: "Situação", valor: (c) => SITUACOES.findIndex((s) => s.chave === situacaoDe(c)) },
       { campo: "envio", rotulo: "Último envio", valor: (c) => c.enviadoEm || "" },
       { campo: "resultado", rotulo: "Resultado", valor: (c) => RESULTADOS.findIndex((r) => r.chave === c.resultado.tipo) },
@@ -290,12 +294,13 @@ function linha(c, lado) {
   ].join("");
   const cadastro = new Date(c.criadoEm).toLocaleDateString("pt-BR");
   const doLado = lado.chave === "fila"
-    ? `<td class="grade-data" title="${esc(dica)}">${esc(cadastro)}${c.erro ? `<br><span class="pill st-off">Vai tentar de novo</span>` : ""}</td>`
+    ? `<td class="grade-data" title="${esc(dica)}">${esc(cadastro)}</td>`
     : `<td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
       <td class="grade-data">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
       <td>${celulaDoResultado(c)}</td>`;
   return `<tr class="grade-linha" data-id="${esc(c.id)}">
-      <td><div class="grade-nome" title="${esc(`${c.cliente} · cadastrado em ${cadastro}`)}">${esc(c.cliente)}</div><div class="grade-fone">${esc(fmtFone(c.fone))}</div></td>
+      <td><div class="grade-nome" title="${esc(`${c.cliente} · cadastrado em ${cadastro}`)}">${esc(primeiroNome(c.cliente))}</div></td>
+      <td class="grade-fone">${esc(fmtFone(c.fone))}${lado.chave === "fila" && c.erro ? `<br><span class="pill st-off" title="${esc(dica)}">Vai tentar de novo</span>` : ""}</td>
       ${doLado}
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`cli-${c.id}`, `Mensagem para ${c.cliente}`, aberto === c.id ? `<div class="bubble res-previa">${waHtml(c.mensagem)}</div>` : "")}</td>
     </tr>`;
