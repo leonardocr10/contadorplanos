@@ -19,9 +19,15 @@ const SITUACOES = [
   { chave: "cancelado", rotulo: "Cancelada", classe: "st-env" },
   { chave: "fora", rotulo: "Fora da fila", classe: "st-env" },
 ];
+// O filtro tem também "Enviada hoje", a mesma conta do card.
+const OPCOES_SITUACAO = SITUACOES.flatMap((s) => (s.chave === "enviado" ? [{ chave: "enviado_hoje", rotulo: "Enviada hoje" }, s] : [s]));
 // Na fila (ou esperando para entrar nela), mas já em negociação ou comprou: a mensagem não sai (o servidor pula).
 const situacaoDe = (c) => (["pendente", "aguardando"].includes(c.status) && c.naoRecebe ? "fora" : c.status);
 const situacao = (c) => SITUACOES.find((x) => x.chave === situacaoDe(c)) ?? SITUACOES[0];
+
+// "enviado_hoje" (card) conta só os envios do dia, no horário de Brasília, como o limite por dia.
+const diaEmBrasilia = (data) => new Date(data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+const naSituacao = (c, chave) => (chave === "enviado_hoje" ? c.status === "enviado" && !!c.enviadoEm && diaEmBrasilia(c.enviadoEm) === diaEmBrasilia(Date.now()) : situacaoDe(c) === chave);
 
 // O que aconteceu depois da mensagem, só com as cotações e os contratos deste login.
 const RESULTADOS = [
@@ -350,7 +356,7 @@ function render() {
   const box = $("#cli-list");
   if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando a base de clientes…"}</div>`; return; }
   const { itens, limite, intervaloMin, intervaloMax, regras: { horario } } = dados;
-  const quantos = (chave) => itens.filter((c) => situacaoDe(c) === chave).length;
+  const quantos = (chave) => itens.filter((c) => naSituacao(c, chave)).length;
   const comResultado = (chave) => itens.filter((c) => noResultado(c, chave)).length;
   // A porcentagem é sobre quem já recebeu a mensagem.
   const receberam = itens.filter((c) => c.enviadoEm).length;
@@ -364,17 +370,17 @@ function render() {
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
   $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra${dados.repetirMeses ? `; sem retorno, repete em ${plural(dados.repetirMeses, "mês", "meses")}` : ""}`;
   $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. ${dados.repetirMeses ? `Quem fica sem retorno recebe a mensagem salva de novo depois de ${plural(dados.repetirMeses, "mês", "meses")}, com o envio ligado.` : "A mensagem não se repete para quem fica sem retorno."} A cotação conta como resultado da mensagem quando sai em até ${plural(dados.prazoDias, "dia", "dias")} depois dela. Quem veio do Resgate sem comprar ${dados.resgateMeses ? `espera ${plural(dados.resgateMeses, "mês", "meses")} e entra na fila` : "entra logo na fila"}. O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
-  // Cards: aguardando, na fila, enviadas, canceladas e o resultado da mensagem. As outras situações ficam só no filtro. Um card por vez; os dois seletores podem ser combinados.
+  // Cards: aguardando, na fila, enviadas hoje, canceladas e o resultado da mensagem. As outras situações ficam só no filtro. Um card por vez; os dois seletores podem ser combinados.
   const { resgateMeses, prazoDias } = dados;
   const EXPLICACOES = {
     aguardando: `Vieram do Resgate sem comprar. ${resgateMeses ? `Depois de ${plural(resgateMeses, "mês", "meses")} aqui, entram na fila.` : "Entram na fila em seguida."}`,
     pendente: "Vão receber a próxima mensagem, quando o envio automático estiver ligado.",
-    enviado: "Já receberam a mensagem.",
+    enviado_hoje: "Receberam a mensagem hoje. A contagem zera à meia-noite; para ver todas, escolha Enviada no filtro Situação.",
     cancelado: "Você tirou do envio. Não recebem mensagem, a não ser que volte com eles para a fila.",
     cotaram: `Cotaram com você em até ${plural(prazoDias, "dia", "dias")} depois da mensagem, contando quem comprou ou virou Negativa. A porcentagem é sobre quem já recebeu.`,
     vendido: "Cotaram depois da mensagem e fecharam a venda. A porcentagem é sobre quem já recebeu.",
   };
-  const cards = ["aguardando", "pendente", "enviado", "cancelado"].map((chave) => ({ chave, rotulo: SITUACOES.find((s) => s.chave === chave).rotulo, qtd: quantos(chave) }));
+  const cards = ["aguardando", "pendente", "enviado_hoje", "cancelado"].map((chave) => ({ chave, rotulo: OPCOES_SITUACAO.find((s) => s.chave === chave).rotulo, qtd: quantos(chave) }));
   for (const [chave, rotulo] of [["cotaram", "Cotaram"], ["vendido", "Venderam"]]) { const qtd = comResultado(chave); cards.push({ chave, rotulo: rotulo + parte(qtd), qtd }); }
   desenharCards($("#cli-cards"), cards.map((c) => ({ ...c, explicacao: EXPLICACOES[c.chave] })), filtroRes !== "todos" ? (filtro === "todos" ? filtroRes : "") : filtro, (chave) => {
     const doResultado = ["cotaram", "vendido"].includes(chave);
@@ -388,7 +394,7 @@ function render() {
   if (selRes.dataset.opcoes !== opcoesRes) { selRes.innerHTML = opcoesRes; selRes.dataset.opcoes = opcoesRes; }
   selRes.value = filtroRes;
   const sel = $("#cli-filtro");
-  const opcoes = `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${SITUACOES.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`;
+  const opcoes = `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${OPCOES_SITUACAO.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`;
   if (sel.dataset.opcoes !== opcoes) { sel.innerHTML = opcoes; sel.dataset.opcoes = opcoes; }
   sel.value = filtro;
   $("#cli-por-pagina").value = String(porPagina);
@@ -398,7 +404,7 @@ function render() {
     box.innerHTML = `<div class="status">${pode("clientes", "editar") ? "Nenhum cliente na base ainda. Cadastre o primeiro acima ou importe uma planilha." : "Nenhum cliente na base."}</div>`;
     return;
   }
-  const filtrados = itens.filter((c) => (filtro === "todos" || situacaoDe(c) === filtro) && (filtroRes === "todos" || noResultado(c, filtroRes)) && (!q || (qd.length >= 3 && c.fone.includes(qd)) || normalizar(c.cliente).includes(qn)));
+  const filtrados = itens.filter((c) => (filtro === "todos" || naSituacao(c, filtro)) && (filtroRes === "todos" || noResultado(c, filtroRes)) && (!q || (qd.length >= 3 && c.fone.includes(qd)) || normalizar(c.cliente).includes(qn)));
   // Com filtro ou busca, o lado sem ninguém some e o outro usa a largura toda.
   const filtrando = filtro !== "todos" || filtroRes !== "todos" || !!q;
   const lados = LADOS.map((lado) => {

@@ -461,6 +461,8 @@ O prazo muda em **Regras de envio > Prazo do resultado**. Se a cotação saiu co
 - **Prazo do resultado**: dias para a cotação contar como resposta à mensagem (padrão 30).
 - **Espera do Resgate (meses)**: quem veio do Resgate sem comprar espera esse prazo até entrar na fila (padrão 3; 0 entra logo).
 
+O card **Enviada hoje** conta só as mensagens do dia. Para ver as de outros dias, escolha **Enviada** no filtro **Situação**.
+
 As mensagens saem só de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h. Muitas por dia **aumentam o risco de o WhatsApp bloquear o número**.
 
 Para repetir antes do prazo, use **Enviar de novo para todos**: volta para a fila só quem está Sem retorno. Se um cliente pedir para não receber, clique em **Não enviar mais** na linha dele.`,
