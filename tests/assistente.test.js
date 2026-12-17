@@ -578,3 +578,8 @@ test("o assistente explica a Base de Clientes, sem tomar as dúvidas do Resgate"
   }
   assert.deepEqual(errados, []);
 });
+
+test("o aviso do link com preço antigo é explicado, e mudar a situação ou consultar planos continua igual", () => {
+  for (const q of ["o cliente diz que a proposta nao pode mais ser aceita", "os valores deste plano mudaram", "mudei o preco do plano, o link ainda vale?", "o link esta desatualizado"]) assert.equal(temaDoPedido(q)?.id, "proposta-desatualizada", q);
+  for (const q of ["copiar link da proposta", "quais os valores do plano amil prata", "mudar a cotacao da maria para vendida"]) assert.notEqual(temaDoPedido(q)?.id, "proposta-desatualizada", q);
+});

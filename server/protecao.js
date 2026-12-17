@@ -29,8 +29,8 @@ export function recusarEnviosDeOutrosSites(req, res, next) {
   res.status(403).type("text").send("Pedido recusado: ele veio de outro site.");
 }
 
-// Limite de pedidos por endereço, numa janela de tempo. O próprio computador (e um proxy na mesma máquina) não tem
-// limite, como no login. Os limites são folgados: um escritório inteiro pode chegar pelo mesmo endereço.
+// Limite de pedidos por endereço, numa janela de tempo. O próprio computador não tem limite, como no login; atrás de um
+// proxy na mesma máquina, conta o endereço que ele informa (ver enderecoDoPedido). Os limites são folgados: um escritório inteiro pode chegar pelo mesmo endereço.
 export function limitarPedidos({ max, janela = 60 * 1000, so = () => true, agora = Date.now }) {
   const contagem = new Map();
   return (req, res, next) => {

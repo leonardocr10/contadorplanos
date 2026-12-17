@@ -105,7 +105,7 @@ A mensagem enviada não traz link: vai o texto e a imagem da proposta. O botão 
 
 **Sem `PUBLIC_URL`, o link é local:** ele só abre no próprio computador do cotador, e o cliente não consegue abri-lo. A imagem da proposta mostra a mesma página do link, na tela de computador, com a primeira situação de carência. O botão de aceite e o seletor da imagem são só desenho: para aceitar ou trocar a situação, o cliente precisa do link.
 
-A página guarda os valores do momento em que o link foi criado. Mudar o plano depois não altera o que já foi gerado.
+A página guarda os valores do momento em que o link foi criado. Mudar o plano depois não altera o que já foi gerado, mas, se o preço mudar ou o plano for excluído, a proposta ainda não aceita deixa de ter o botão de aceite e mostra um aviso para o cliente pedir a atualizada. Reenviar a cotação cria outro link, com o preço do dia.
 
 ### Aceite da proposta
 
@@ -270,7 +270,7 @@ PUBLIC_URL=https://propostas.seudominio.com.br
 
 Quem receber o link consegue ver o nome do cliente e os valores da proposta. Exponha na internet só a porta pública (9090): nela, as propostas abrem sem login, e a tela do cotador, o histórico e o backup sempre pedem login. A porta 3210 atende só o próprio computador.
 
-**Proteções já ligadas** (`server/protecao.js` e `server/minificar.js`): os scripts e o estilo vão ao navegador minificados, sem comentários e sem source map (os arquivos do projeto não mudam; para investigar um erro, `COTADOR_SEM_MINIFICAR=1` no `.env`); cabeçalhos de segurança (CSP, X-Frame-Options, Permissions-Policy, nosniff e, pelo HTTPS, HSTS); envios vindos de outros sites são recusados; e a porta da internet aceita até 1.200 pedidos por minuto de cada endereço (240 envios). Essas camadas não substituem o HTTPS: publique sempre por um domínio com certificado.
+**Proteções já ligadas** (`server/protecao.js` e `server/minificar.js`): os scripts e o estilo vão ao navegador minificados, sem comentários e sem source map (os arquivos do projeto não mudam; para investigar um erro, `COTADOR_SEM_MINIFICAR=1` no `.env`); cabeçalhos de segurança (CSP, X-Frame-Options, Permissions-Policy, nosniff e, pelo HTTPS, HSTS); envios vindos de outros sites são recusados; e a porta da internet aceita até 3.000 pedidos por minuto de cada endereço (240 envios). Atrás de um proxy na mesma máquina (Caddy, por exemplo), vale o endereço que ele informa no `X-Forwarded-For`; de qualquer outro lugar, esse cabeçalho é ignorado. No login, 5 senhas erradas fazem quem errou esperar 1 minuto, e o aparelho em que a pessoa já entrou (cookie `cotador_aparelho`) não trava com os erros dos outros. Essas camadas não substituem o HTTPS: publique sempre por um domínio com certificado.
 
 ## Leitura automática de tabelas (opcional)
 

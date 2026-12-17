@@ -263,6 +263,14 @@ Use quando o cliente quer comparar dois ou mais planos: marque os planos e cliqu
 O link é importante: é por ele que o cliente aceita o plano e envia os documentos, e o aceite aparece sozinho em **Aceites**.`,
   },
   {
+    id: "proposta-desatualizada",
+    fortes: [/(proposta|link).*(desatualizad|nao pode (mais )?ser aceit|nao (deixa|consegue) aceitar)|valores deste plano mudaram|plano nao esta mais disponivel|(mud|alter|reajust)\w* (o |a )?(preco|tabela|valor).*link/],
+    fracos: [/link|proposta/],
+    resposta: `Quando o **preço do plano muda** em Tabelas de Valores, ou o plano é excluído, o link enviado antes **deixa de aceitar**. O cliente ainda vê a proposta, com um aviso e o botão para falar com você.
+
+Para resolver, abra a cotação no **Histórico**, confira os valores e envie o link de novo: ele sai com o preço de hoje. Quem já tinha aceitado não é afetado.`,
+  },
+  {
     id: "texto-mensagem",
     fortes: [/(mud|alter|edit|ajust)\w* (o )?texto|ajustar o texto/],
     fracos: [/mensagem|whats/],

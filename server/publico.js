@@ -3,7 +3,7 @@
 import express from "express";
 import { comprimir } from "./compressao.js";
 import { join } from "node:path";
-import { aceitePedeFone, opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
+import { aceitePedeFone, motivoDesatualizada, opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
 import { cacheDoArquivo, cacheDoEnvio } from "./cache.js";
 import { timingSafeEqual } from "node:crypto";
 import { normFone } from "../public/js/calculo.js";
@@ -38,7 +38,8 @@ export function criarAppExterna({ publica, cotador }) {
   const app = express();
   app.disable("x-powered-by");
   // Limite por endereço na porta da internet (ver protecao.js): folgado para o uso normal, curto para robôs.
-  app.use(limitarPedidos({ max: 1200 }));
+  // Abrir a tela faz uns 70 pedidos: cabem 40 pessoas do mesmo escritório recarregando juntas, depois de uma atualização.
+  app.use(limitarPedidos({ max: 3000 }));
   app.use(limitarPedidos({ max: 240, so: (req) => req.method !== "GET" && req.method !== "HEAD" }));
   const daProposta = /^\/(p\/|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
   app.use((req, res, next) => {
@@ -76,19 +77,29 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     return dono?.fone || (c?.usuarioId ? c.fone : banco.lerConfig().fone);
   };
 
+  const desatualizada = (proposta) => (proposta.aceitoEm ? "" : motivoDesatualizada(proposta.dados, banco.planosDaProposta(proposta.dados)));
+
   app.get("/p/:token", (req, res) => {
     const proposta = buscar(req.params.token);
     if (!proposta) return res.status(404).type("html").send(paginaErro);
     res.setHeader("Cache-Control", "no-store");
     if (soMontaCartao(req.get("user-agent"))) return res.type("html").send(renderizarCartao(proposta.dados, endereco()));
     const foneCorretor = foneDoCorretor(proposta);
-    res.type("html").send(renderizarProposta(proposta.dados, { token: proposta.token, aceite: proposta, foneCorretor, agente: req.get("user-agent") }, { endereco: endereco() }));
+    res.type("html").send(renderizarProposta(proposta.dados, { token: proposta.token, aceite: proposta, foneCorretor, agente: req.get("user-agent"), desatualizada: desatualizada(proposta) }, { endereco: endereco() }));
   });
 
   // O aceite só acontece por POST: quem apenas abre o link, como a prévia do WhatsApp, não aceita nada.
   app.post("/p/:token/aceite", express.urlencoded({ extended: false, limit: "4kb" }), (req, res) => {
     const proposta = buscar(req.params.token);
     if (!proposta) return res.status(404).type("html").send(paginaErro);
+    // O preço pode ter mudado com a página já aberta: a conferência vale na hora do aceite.
+    const motivo = desatualizada(proposta);
+    if (motivo) {
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(409).type("html").send(renderizarProposta(proposta.dados, {
+        token: proposta.token, aceite: proposta, foneCorretor: foneDoCorretor(proposta), agente: req.get("user-agent"), desatualizada: motivo,
+      }, { endereco: endereco() }));
+    }
     const opcao = opcoesDeAceite(proposta.dados).find((o) => o.nome === req.body?.acomodacao);
     if (opcao && req.body?.confirmo === "1" && !proposta.aceitoEm) {
       // O telefone tem de ser o da proposta, com o mesmo limite de erros da entrada dos documentos.

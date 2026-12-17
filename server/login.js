@@ -1,7 +1,9 @@
 // Login da tela do cotador. Os usuários ficam no banco. O .env só cria o primeiro administrador
 // e redefine a senha dele quando ela for esquecida.
 import express from "express";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { conferirSenha, gerarHash } from "./senhas.js";
 import { esc } from "../public/js/html.js";
 import { readFileSync } from "node:fs";
@@ -57,33 +59,53 @@ export function podar(mapa, aindaVale, maximo = 1000) {
 //   vários logins);
 // - o login, somando todos os endereços: 30 erros, também sem 10 minutos de pausa, e ele espera 1 minuto (tentativas
 //   espalhadas por vários endereços).
-// O endereço local (o próprio computador, ou um proxy na mesma máquina) não tem limite próprio: atrás de um proxy,
-// todos chegam com o mesmo endereço, e o erro de um bloquearia a entrada de todos.
+// O aparelho em que a pessoa já entrou (ver "aparelho conhecido") tem contagem só dele e ignora as três acima: quem erra
+// a senha dela de propósito, de um ou de vários endereços, não a deixa de fora. Nele valem 5 erros (espera 1 minuto) e
+// 20 erros (espera 10 minutos).
+// O endereço local sem outra indicação (o próprio computador) não tem limite próprio.
 const MAX_FALHAS_DO_ENDERECO = 20, ESPERA_ENDERECO = 10 * 60 * 1000;
 const MAX_FALHAS_DO_LOGIN = 30, JANELA_FALHAS = 10 * 60 * 1000;
+const semPrefixo = (ip) => String(ip ?? "").trim().replace(/^::ffff:(?=\d+\.)/i, "");
+// Os endereços desta máquina: só um programa daqui (o proxy do HTTPS, como o Caddy) chega por eles.
+let daMaquina = { em: -Infinity, ips: new Set() };
+const eDaMaquina = (ip) => {
+  if (/^127\./.test(ip) || ip === "::1") return true;
+  if (Date.now() - daMaquina.em > 60_000) {
+    daMaquina = { em: Date.now(), ips: new Set(Object.values(networkInterfaces()).flat().map((i) => i.address)) };
+  }
+  return daMaquina.ips.has(ip);
+};
+// De onde veio o pedido. Atrás de um proxy nesta máquina, todos chegam com o endereço dela, e o verdadeiro vem no
+// X-Forwarded-For. Vale só o último da lista, que é o que o proxy viu: os anteriores quem manda o pedido pode inventar.
+// De fora da máquina, o cabeçalho é ignorado. "" = o próprio computador.
 export const enderecoDoPedido = (req) => {
-  const ip = String(req.socket?.remoteAddress ?? "");
-  return /^(::ffff:)?127\.|^::1$/.test(ip) ? "" : ip;
+  const ip = semPrefixo(req.socket?.remoteAddress);
+  if (!ip || !eDaMaquina(ip)) return ip;
+  const ultimo = semPrefixo(String(req.headers?.["x-forwarded-for"] ?? "").split(",").pop()).replace(/^(\d+(?:\.\d+){3}):\d+$/, "$1");
+  return isIP(ultimo) && !eDaMaquina(ultimo) ? ultimo : "";
 };
 
 export function contadorDeFalhas(agora = Date.now) {
   const falhas = new Map();
-  const regras = (login, ip) => [
+  const regras = (login, ip, aparelho) => aparelho ? [
+    { chave: `l\n${login}\naparelho ${aparelho}`, max: MAX_FALHAS, espera: ESPERA_FALHAS, janela: Infinity },
+    { chave: `l\n${login}\naparelho ${aparelho} total`, max: MAX_FALHAS_DO_ENDERECO, espera: ESPERA_ENDERECO, janela: JANELA_FALHAS },
+  ] : [
     { chave: `l\n${login}\n${ip}`, max: MAX_FALHAS, espera: ESPERA_FALHAS, janela: Infinity },
     { chave: `t\n${login}`, max: MAX_FALHAS_DO_LOGIN, espera: ESPERA_FALHAS, janela: JANELA_FALHAS },
     ...(ip ? [{ chave: `i\n${ip}`, max: MAX_FALHAS_DO_ENDERECO, espera: ESPERA_ENDERECO, janela: JANELA_FALHAS }] : []),
   ];
   return {
-    // Até quando a entrada fica travada (0 = livre).
-    travadoAte(login, ip) {
+    // Até quando a entrada fica travada (0 = livre). aparelho: o código do aparelho conhecido desse login, se for um.
+    travadoAte(login, ip, aparelho = "") {
       const t = agora();
-      return Math.max(0, ...regras(login, ip).map((r) => falhas.get(r.chave)?.ate ?? 0).filter((ate) => ate > t));
+      return Math.max(0, ...regras(login, ip, aparelho).map((r) => falhas.get(r.chave)?.ate ?? 0).filter((ate) => ate > t));
     },
-    falhou(login, ip) {
+    falhou(login, ip, aparelho = "") {
       const t = agora();
       // Ficam os bloqueados e quem errou nos últimos 10 minutos: encher a lista de logins falsos não zera a contagem de ninguém.
       podar(falhas, (f) => f.ate > t || t - f.em < JANELA_FALHAS, 10_000);
-      for (const r of regras(login, ip)) {
+      for (const r of regras(login, ip, aparelho)) {
         const f = falhas.get(r.chave) ?? { n: 0, ate: 0, em: t };
         if (t - f.em >= r.janela) f.n = 0;
         f.n++;
@@ -92,7 +114,9 @@ export function contadorDeFalhas(agora = Date.now) {
         falhas.set(r.chave, f);
       }
     },
-    acertou(login, ip) {
+    acertou(login, ip, aparelho = "") {
+      // No aparelho conhecido, os erros dos outros endereços continuam contando para eles.
+      if (aparelho) return regras(login, ip, aparelho).forEach((r) => falhas.delete(r.chave));
       falhas.delete(`l\n${login}\n${ip}`);
       falhas.delete(`t\n${login}`);
     },
@@ -283,6 +307,17 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     }
     return { ...alvo, permissoes: { ...alvo.permissoes, assistente: "nenhum" }, verComo: { por: usuario.nome || usuario.login, liberado: sessao.verComo.liberado } };
   };
+  // Aparelho conhecido: quem entra com a senha certa leva um código assinado com o resumo da própria senha. Ele não abre
+  // nada: só diz que este navegador já entrou neste login, para os erros de outras pessoas não o travarem. Trocar a senha
+  // invalida todos. Dura 180 dias e se renova a cada entrada.
+  const COOKIE_APARELHO = "cotador_aparelho", DURACAO_APARELHO = 180 * 24 * 60 * 60;
+  const assinar = (usuarioId, codigo, hash) => createHmac("sha256", hash).update(`aparelho\n${usuarioId}\n${codigo}`).digest("base64url");
+  const aparelhoConhecido = (req, usuarioId, hash) => {
+    const [, codigo, assinatura] = String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${COOKIE_APARELHO}=([\\w-]{16})\\.([\\w-]{43})(?:;|$)`)) ?? [];
+    return codigo && timingSafeEqual(Buffer.from(assinatura), Buffer.from(assinar(usuarioId, codigo, hash))) ? codigo : "";
+  };
+  const cookieDoAparelho = (req, usuarioId, hash, codigo) =>
+    `${COOKIE_APARELHO}=${codigo}.${assinar(usuarioId, codigo, hash)}; Path=/login; HttpOnly; SameSite=Strict; Max-Age=${DURACAO_APARELHO}${seguro(req)}`;
   const apagarCookie = (req, res) => res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${seguro(req)}`);
   // Última atividade de cada login: qualquer pedido com a sessão conta (com a tela aberta e à vista, o navegador
   // conversa com o servidor a cada 5 segundos). Fica na memória e vai para o banco no máximo uma vez por minuto,
@@ -331,16 +366,17 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     if (!garantirAdmin()) return res.status(503).type("html").send(pagina(AVISO_CONFIG, false));
     const login = String(req.body?.usuario ?? "").trim().toLowerCase();
     const ip = enderecoDoPedido(req);
-    const travado = falhas.travadoAte(login, ip);
-    if (travado) return res.status(429).type("html").send(pagina(avisoDeEspera(travado)));
     const usuario = banco.obterUsuarioPorLogin(login);
     const hash = (usuario && banco.lerHashDaSenha(usuario.id)) || HASH_FALSO;
+    const aparelho = usuario ? aparelhoConhecido(req, usuario.id, hash) : "";
+    const travado = falhas.travadoAte(login, ip, aparelho);
+    if (travado) return res.status(429).type("html").send(pagina(avisoDeEspera(travado)));
     const senhaCerta = conferirSenha(req.body?.senha ?? "", hash);
     if (!usuario || !senhaCerta || !usuario.ativo) {
-      falhas.falhou(login, ip);
+      falhas.falhou(login, ip, aparelho);
       return res.status(401).type("html").send(pagina("Login ou senha incorretos."));
     }
-    falhas.acertou(login, ip);
+    falhas.acertou(login, ip, aparelho);
     // Sessões vencidas saem da memória a cada login, para não se acumularem com o servidor ligado por meses.
     const t = agora();
     for (const [tk, s] of sessoes) if (motivoDoFim(s)) sessoes.delete(tk);
@@ -355,7 +391,10 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     sessoes.set(token, { usuarioId: usuario.id, expira: t + DURACAO_SESSAO, marca: hash, ultimaAcao: t, ultimoSinal: t, fechandoEm: 0 });
     // Cookie de sessão (sem Max-Age nem Expires): o navegador o apaga ao ser fechado. Se o navegador o guardar
     // (ao restaurar as abas, por exemplo), o servidor já terá encerrado a sessão por falta de sinal das abas.
-    res.setHeader("Set-Cookie", `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict${seguro(req)}`);
+    res.setHeader("Set-Cookie", [
+      `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict${seguro(req)}`,
+      cookieDoAparelho(req, usuario.id, hash, aparelho || randomBytes(12).toString("base64url")),
+    ]);
     res.redirect(303, "/");
   });
 
@@ -401,7 +440,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     if (!podeEnviar()) return res.status(503).type("html").send(paginaRecuperar(AVISO_SEM_EMAIL, "", false));
     const email = String(req.body?.email ?? "").trim().toLowerCase();
     // A resposta continua a mesma: quem passa do limite só deixa de receber o e-mail.
-    const repetido = origemPassouDoLimite(req.socket.remoteAddress ?? "") || pedidoRepetido(`email:${email}`);
+    const repetido = origemPassouDoLimite(enderecoDoPedido(req)) || pedidoRepetido(`email:${email}`);
     const usuario = !repetido ? banco.obterUsuarioPorEmail(email) : null;
     if (usuario?.ativo) {
       const token = randomBytes(32).toString("base64url");

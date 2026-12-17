@@ -57,7 +57,8 @@ async function subir(t) {
 
 test("o cookie é de sessão: sem Max-Age nem Expires, o navegador o apaga ao fechar", async (t) => {
   const { entrar } = await subir(t);
-  const { set } = await entrar();
+  // O outro cookie da entrada, o do aparelho conhecido, dura meses e não abre a sessão.
+  const set = (await entrar()).set.split(", cotador_aparelho=")[0];
   assert.match(set, /HttpOnly/);
   assert.match(set, /SameSite=Strict/);
   assert.doesNotMatch(set, /Max-Age/i);

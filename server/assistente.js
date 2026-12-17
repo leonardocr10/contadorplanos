@@ -1062,6 +1062,10 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       if (tema) return resposta(tema.resposta, { consultas: ["Conhecimento do sistema"] });
     }
 
+    // O aviso que o cliente vê no link antigo cita plano, preço e proposta, mas não é consulta nem alteração.
+    const avisoDoLink = temaDoPedido(t);
+    if (avisoDoLink?.id === "proposta-desatualizada") return resposta(avisoDoLink.resposta, { consultas: ["Conhecimento do sistema"] });
+
     // Ações.
     const verboDeMudar = /\b(muda|mudar|mude|coloca|colocar|coloque|passa|passar|passe|marca|marcar|marque|deixa|deixar|deixe|altera|alterar|altere|troca|trocar|troque|corrige|corrigir|corrija|atualiza|atualizar|atualize|registra|registrar|registre|desmarca|desmarcar|desmarque)\b/;
     if (verboDeMudar.test(t) && !/^como\b/.test(t)) {

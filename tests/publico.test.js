@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
 import { criarAppPublica, enderecoDosLinks } from "../server/publico.js";
-import { contraste, fmtDias, linhaCoparticipacao, montarSnapshot, nivelPrazo, paletaProposta, paraProposta, prazo, renderizarProposta, renderizarTabelas } from "../server/proposta-html.js";
+import { contraste, fmtDias, linhaCoparticipacao, montarSnapshot, motivoDesatualizada, nivelPrazo, paletaProposta, paraProposta, prazo, renderizarProposta, renderizarTabelas } from "../server/proposta-html.js";
 import { hex2rgb } from "../public/js/cores.js";
 import { planPrices } from "../public/js/calculo.js";
 
@@ -1006,4 +1006,58 @@ test("aceite vale com ou sem o nono dígito, e proposta antiga sem telefone não
   assert.ok(!(await (await fetch(b)).text()).includes('name="fone"'));
   await aceitar(b, { acomodacao: "Enfermaria", confirmo: "1", fone: "" });
   assert.ok(banco.obterProposta(token(b)).aceitoEm);
+});
+
+test("preço que mudou ou plano excluído: o cliente vê a proposta, mas não aceita o valor antigo", async (t) => {
+  const { admin, publico, banco } = await subir(t, ativo);
+  const url = await criarLink(admin, publico), campos = { acomodacao: "Apartamento", confirmo: "1" };
+  const p = banco.obterPlano("plam-saude-pf"), dobro = (l) => l?.map((v) => (v == null ? v : v * 2));
+  // Mudar outra coisa do plano não atrapalha.
+  banco.gravarPlano(p.id, { ...p, descricao: "Outra observação" });
+  assert.match(await (await fetch(url)).text(), /Aceitar proposta/);
+
+  banco.gravarPlano(p.id, { ...p, faixasEnf: dobro(p.faixasEnf), faixasApto: dobro(p.faixasApto) });
+  const pagina = await (await fetch(url)).text();
+  assert.match(pagina, /Os valores deste plano mudaram/);
+  assert.ok(pagina.includes("1.198,87") && !pagina.includes('name="acomodacao"'));
+  // Com a página aberta desde antes, o envio também é recusado.
+  const r = await aceitar(url, campos);
+  assert.equal(r.status, 409);
+  assert.match(await r.text(), /Os valores deste plano mudaram/);
+  assert.equal((await listar(admin)).length, 0);
+  // Enviada de novo, a cotação gera outro link, com o valor de hoje.
+  const novo = await criarLink(admin, publico);
+  assert.notEqual(novo, url);
+  await aceitar(novo, campos);
+  assert.equal((await listar(admin))[0].valor, 2397.74);
+
+  // Voltou o preço, volta a valer; o aceite já feito não muda com a tabela.
+  banco.gravarPlano(p.id, p);
+  assert.match(await (await fetch(url)).text(), /Aceitar proposta/);
+  assert.match(await (await fetch(novo)).text(), /Proposta aceita/);
+  // Excluído, ninguém aceita; cadastrado de novo com o mesmo nome, cidade e preço, vale outra vez.
+  banco.excluirPlano(p.id);
+  assert.match(await (await fetch(url)).text(), /Este plano não está mais disponível/);
+  assert.equal((await aceitar(url, campos)).status, 409);
+  banco.gravarPlano("plam-novo", { ...p, id: "plam-novo" });
+  assert.equal((await aceitar(url, campos)).status, 303);
+  assert.equal((await listar(admin)).length, 2);
+});
+
+test("nenhum plano real é dado como desatualizado sem mudança de preço", () => {
+  const grupos = [[1, 0, 0, 0, 0, 0, 0, 0, 0, 0], vidas, [2, 1, 0, 3, 0, 1, 0, 0, 2, 1], [5, 5, 5, 5, 5, 5, 5, 5, 5, 5], Array(10).fill(0)];
+  for (const p of planos) for (const v of grupos) {
+    const s = JSON.parse(JSON.stringify(montarSnapshot(p, { vidas: v, over: { [p.id]: { enf: 123.45 } }, cliente: "", opts }, corretor)));
+    assert.equal(motivoDesatualizada(s, [p]), "", `${p.nome} ${v}`);
+    if (s.precos.porFaixa && (s.precos.enf ?? s.precos.apto) != null) {
+      const caro = (l) => l?.map((x) => (x == null ? x : x + 0.01));
+      const mudou = { ...p, faixasEnf: caro(p.faixasEnf), faixasApto: caro(p.faixasApto), faixasEnfFamilia: caro(p.faixasEnfFamilia), faixasAptoFamilia: caro(p.faixasAptoFamilia), tabelasPorVidas: p.tabelasPorVidas?.map((x) => ({ ...x, faixasEnf: caro(x.faixasEnf), faixasApto: caro(x.faixasApto) })) };
+      assert.equal(motivoDesatualizada(s, [mudou]), "preco", `${p.nome} ${v}`);
+    }
+  }
+  // Sem tabela por idade: o valor digitado na cotação continua valendo enquanto o do cadastro não mudar.
+  const fixo = { id: "f", nome: "Fixo", enfermaria: 100, apartamento: null };
+  const s = montarSnapshot(fixo, { vidas, over: { f: { enf: 90 } }, cliente: "", opts }, corretor);
+  assert.equal(motivoDesatualizada(s, [fixo]), "");
+  assert.equal(motivoDesatualizada(s, [{ ...fixo, enfermaria: 110 }]), "preco");
 });

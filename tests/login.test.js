@@ -124,3 +124,49 @@ test("o endereço local (o próprio computador ou um proxy na mesma máquina) n�
   for (let i = 0; i < 40; i++) f.falhou(`login${i}`, "");
   assert.equal(f.travadoAte("outro", ""), 0, "um proxy local não trava a entrada de todos");
 });
+
+test("atrás de um proxy nesta máquina vale o endereço que ele viu; de fora, o cabeçalho inventado é ignorado", () => {
+  const de = (remoteAddress, xff) => enderecoDoPedido({ socket: { remoteAddress }, headers: { "x-forwarded-for": xff } });
+  assert.equal(de("127.0.0.1", "203.0.113.9"), "203.0.113.9");
+  assert.equal(de("::ffff:127.0.0.1", "10.0.0.1, 203.0.113.9"), "203.0.113.9", "o começo da lista quem manda o pedido pode inventar");
+  assert.equal(de("::1", "2001:db8::7"), "2001:db8::7");
+  assert.equal(de("127.0.0.1", "203.0.113.9:5123"), "203.0.113.9");
+  for (const ruim of ["", "qualquer coisa", "127.0.0.1", "203.0.113.9, "]) assert.equal(de("127.0.0.1", ruim), "", ruim);
+  assert.equal(de("198.51.100.7", "203.0.113.9"), "198.51.100.7");
+});
+
+const entrarDe = (base, usuario, senha, ip, cookie = "") => fetch(base + "/login", {
+  method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Forwarded-For": ip, cookie }, body: new URLSearchParams({ usuario, senha }),
+});
+
+test("pelo proxy: quem erra trava só a si mesmo, e quem tenta muitos logins espera", async (t) => {
+  const base = await subir(t, ENV);
+  for (let i = 0; i < 5; i++) assert.equal((await entrarDe(base, "fulano", "errada", "203.0.113.9")).status, 401);
+  assert.equal((await entrarDe(base, "fulano", "1234", "203.0.113.9")).status, 429);
+  assert.equal((await entrarDe(base, "fulano", "1234", "198.51.100.7")).status, 303, "o dono entra do endereço dele");
+  for (let i = 0; i < 20; i++) await entrarDe(base, `login${i}`, "errada", "203.0.113.50");
+  assert.equal((await entrarDe(base, "mais-um", "errada", "203.0.113.50")).status, 429, "20 logins diferentes do mesmo endereço");
+});
+
+test("aparelho conhecido entra mesmo com o login sob ataque; código falso, de outro login ou de senha antiga não vale", async (t) => {
+  let banco;
+  const base = await subir(t, ENV, (b) => { banco = b; b.criarUsuario({ login: "fulano", senhaHash: gerarHash("1234"), perfil: "admin" }); b.criarUsuario({ login: "beltrano", senhaHash: gerarHash("abcd") }); });
+  const aparelhoDe = (r) => r.headers.getSetCookie().find((c) => c.startsWith("cotador_aparelho="));
+  const completo = aparelhoDe(await entrarDe(base, "fulano", "1234", "198.51.100.7")), meu = completo.split(";")[0];
+  assert.match(completo, /HttpOnly; SameSite=Strict/);
+  const doOutro = aparelhoDe(await entrarDe(base, "beltrano", "abcd", "198.51.100.8")).split(";")[0];
+  // Ataque espalhado por vários endereços: 30 erros travam o login para quem nunca entrou.
+  for (let i = 0; i < 30; i++) await entrarDe(base, "fulano", "errada", `203.0.113.${i + 1}`);
+  const NOVO = "192.0.2.4";
+  assert.equal((await entrarDe(base, "fulano", "1234", NOVO)).status, 429);
+  assert.equal((await entrarDe(base, "fulano", "1234", NOVO, doOutro)).status, 429);
+  assert.equal((await entrarDe(base, "fulano", "1234", NOVO, meu.slice(0, -4) + "AAAA")).status, 429);
+  assert.equal((await entrarDe(base, "fulano", "1234", NOVO, meu)).status, 303);
+  assert.equal((await entrarDe(base, "fulano", "1234", NOVO)).status, 429, "entrar pelo aparelho conhecido não libera o ataque");
+  // O aparelho conhecido também tem limite.
+  for (let i = 0; i < 5; i++) assert.equal((await entrarDe(base, "fulano", "errada", NOVO, meu)).status, 401);
+  assert.equal((await entrarDe(base, "fulano", "1234", NOVO, meu)).status, 429);
+  // Trocar a senha invalida o código antigo: ele volta a contar como aparelho novo, ainda travado pelo ataque.
+  banco.db.prepare("UPDATE usuarios SET senha_hash = ? WHERE login = 'fulano'").run(gerarHash("nova"));
+  assert.equal((await entrarDe(base, "fulano", "nova", NOVO, meu)).status, 429);
+});

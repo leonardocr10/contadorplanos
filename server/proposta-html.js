@@ -1,5 +1,5 @@
 // Página HTML da proposta, aberta pelo cliente: layout com painel lateral, sem rolagem no computador.
-import { brl, carenciaDaColuna, comIof, lines, normFone, parseBRL, percentual, planPrices, r2, redeDaCidade, totalVidas } from "../public/js/calculo.js";
+import { brl, carenciaDaColuna, FAIXAS, comIof, lines, normFone, parseBRL, percentual, planPrices, r2, redeDaCidade, totalVidas } from "../public/js/calculo.js";
 import { linkConversaDireta } from "../public/js/mensagem.js";
 import { hex2rgb, lumRGB, mixRGB, toHex } from "../public/js/cores.js";
 
@@ -20,6 +20,8 @@ export function montarSnapshot(p, { vidas, over, cliente, opts, municipio = "" }
     vidas: totalVidas(vidas),
     precos: {
       porFaixa: v.porFaixa, enf: v.enf ?? null, apto: v.apto ?? null, tabelaVidas: v.tabelaVidas || "",
+      // Plano sem tabela por idade: o preço do cadastro neste dia, para saber se ele mudou (o da proposta pode ser digitado).
+      ...(v.porFaixa ? {} : { cadastro: { enf: p.enfermaria ?? null, apto: p.apartamento ?? null } }),
       linhas: v.linhas.map((l) => ({
         faixa: l.faixa, n: l.n,
         enf: l.enf != null ? r2(l.enf * l.n) : null,
@@ -49,6 +51,25 @@ export function opcoesDeAceite(s) {
   if (s.precos.enf != null) o.push({ nome: "Enfermaria", valor: s.precos.enf });
   if (s.precos.apto != null) o.push({ nome: "Apartamento", valor: s.precos.apto });
   return o;
+}
+
+// A proposta ainda vale com os planos de hoje? "" = vale; "plano" = o plano foi excluído; "preco" = os valores mudaram.
+// O cliente continua vendo a proposta, mas não aceita um preço que não existe mais. planos: ver planosDaProposta.
+export function motivoDesatualizada(s, planos) {
+  if (!planos.length) return "plano";
+  const igual = (a, b) => (a == null || b == null ? (a ?? null) === (b ?? null) : Math.round(a * 100) === Math.round(b * 100));
+  const mesmoPreco = (p) => {
+    if (!s.precos.porFaixa) {
+      const antes = s.precos.cadastro;
+      return !antes || (igual(antes.enf, p.enfermaria) && igual(antes.apto, p.apartamento));
+    }
+    // As vidas voltam das linhas da proposta. Nos planos de 3 faixas, a linha "19 a 58" vai para a primeira idade dela.
+    const vidas = Array(FAIXAS.length).fill(0);
+    for (const l of s.precos.linhas) vidas[FAIXAS.findIndex((f) => parseInt(f, 10) === parseInt(l.faixa, 10))] += l.n;
+    const hoje = planPrices(p, vidas);
+    return opcoesDeAceite(s).every((o) => igual(o.valor, o.nome === "Enfermaria" ? hoje.enf : hoje.apto));
+  };
+  return planos.some(mesmoPreco) ? "" : "preco";
 }
 
 /* ---------- adaptador: dados da proposta para o formato do layout ---------- */
@@ -392,10 +413,10 @@ function secaoCarencias(P) {
 export const aceitePedeFone = (proposta) => normFone(proposta?.fone ?? "").length >= 10;
 
 // tentativa: o que o cliente preencheu e o motivo, quando o telefone não conferiu; o formulário volta aberto.
-function botaoAceite(s, { token, aceite, tentativa }, paraImagem) {
+function botaoAceite(s, { token, aceite, tentativa, desatualizada }, paraImagem) {
   const opcoes = opcoesDeAceite(s);
   if (paraImagem) return opcoes.length ? `<details class="aceitar"><summary>Aceitar proposta</summary></details>` : "";
-  if (aceite?.aceitoEm || !token || !opcoes.length) return "";
+  if (aceite?.aceitoEm || desatualizada || !token || !opcoes.length) return "";
   const unica = opcoes.length === 1;
   const fone = !aceitePedeFone(aceite) ? "" : `
       <label class="fone-aceite"><span>Seu WhatsApp com DDD</span><input type="tel" name="fone" inputmode="tel" autocomplete="tel-national" placeholder="(34) 99999-0000" maxlength="20" required value="${esc(tentativa?.fone ?? "")}"><small>O mesmo número em que você recebeu esta proposta.</small></label>`;
@@ -409,6 +430,17 @@ function botaoAceite(s, { token, aceite, tentativa }, paraImagem) {
       <button class="botao" type="submit">Confirmar aceite</button>
     </form>
   </details>`;
+}
+
+// No lugar do botão de aceite, quando o preço mudou ou o plano saiu (ver motivoDesatualizada).
+function avisoDesatualizada(s, { aceite, desatualizada, foneCorretor, agente = "" }) {
+  if (!desatualizada || aceite?.aceitoEm) return "";
+  const fone = [foneCorretor, s.corretor.fone].map(normFone).find((f) => f.length >= 10);
+  return `<section class="aceito desatualizada">
+    <h2>${desatualizada === "plano" ? "Este plano não está mais disponível" : "Os valores deste plano mudaram"}</h2>
+    <p>Por isso, esta proposta não pode mais ser aceita. ${desatualizada === "plano" ? "Peça outra opção ao seu corretor." : "Peça a proposta atualizada ao seu corretor."}</p>
+    ${fone ? `<a class="botao" href="${esc(linkConversaDireta(fone, `Olá! A proposta do plano ${s.plano.nome} está desatualizada. Pode me enviar uma nova?`, agente))}">Pedir proposta atualizada</a>` : ""}
+  </section>`;
 }
 
 // Depois do aceite, o cliente envia os documentos pelo próprio link, entrando com o telefone.
@@ -763,7 +795,7 @@ ${cartaoDoLink(P.plano, endereco)}
 <div class="page">
   ${barraLateral(P, aceitacao, paraImagem ? "" : botaoAceite(s, aceitacao, paraImagem))}
   <main class="main">
-    ${avisoAceito(s, aceitacao)}
+    ${avisoAceito(s, aceitacao)}${avisoDesatualizada(s, aceitacao)}
     <div class="hero">
       <div class="marca">${logoDoPlano(P.plano)}<div class="stack" style="gap:6px">
         <span class="meta">Cotação de ${esc(P.cotacao)}</span>

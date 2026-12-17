@@ -1561,6 +1561,15 @@ export class Banco {
   }
 
   // Links criados antes dos documentos por plano guardam só o nome do plano.
+  // Os planos de hoje que correspondem ao da proposta: o mesmo cadastro ou, se ele foi excluído e cadastrado de novo, os
+  // de mesmo nome e cidade. Vazio = o plano não existe mais. As propostas antigas não guardavam o id nem a cidade.
+  planosDaProposta({ plano }) {
+    const atual = plano.id && this.obterPlano(plano.id);
+    if (atual) return [atual];
+    return this.db.prepare("SELECT id FROM planos WHERE nome = ?").all(plano.nome).map((l) => this.obterPlano(l.id))
+      .filter((p) => plano.cidade === undefined || (p.cidade ?? "") === (plano.cidade ?? ""));
+  }
+
   documentosDaProposta(dados) {
     const id = dados.plano.id ?? this.db.prepare("SELECT id FROM planos WHERE nome = ?").get(dados.plano.nome)?.id;
     return id ? this.documentosDoPlano(id) : [];
