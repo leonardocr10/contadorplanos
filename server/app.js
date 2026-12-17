@@ -38,6 +38,8 @@ const MAX_UPLOAD = 15 * 1024 * 1024;
 const MAX_FOTO = 2 * 1024 * 1024;
 // Quem usou o sistema há menos que isto aparece como online na tela de usuários.
 const ONLINE_POR = 90 * 1000;
+// E a lista de usuários online, no alto do menu, vai até quem usou nestes últimos minutos.
+const RECENTE_POR = 30 * 60 * 1000;
 
 class ErroEntrada extends Error {}
 class ErroNaoEncontrado extends Error {}
@@ -1167,6 +1169,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
       const em = login?.ultimaAtividade?.(u.id) ?? null;
       return { ...u, vistoEm: em ? new Date(em).toISOString() : u.vistoEm, online: em != null && agora - em < ONLINE_POR };
     }));
+  });
+
+  // Lista do ícone no alto do menu: quem usou o sistema nos últimos 30 minutos, do mais recente para o mais antigo.
+  // Quem saiu pelo botão Sair não aparece, e só vai o que a lista mostra (nada de e-mail, telefone ou foto).
+  app.get("/api/usuarios-online", soAdmin, (_req, res) => {
+    const agora = Date.now();
+    res.json(banco.listarUsuarios().map((u) => ({ u, em: login?.ultimaAtividade?.(u.id) ?? 0 }))
+      .filter(({ u, em }) => u.ativo && agora - em < RECENTE_POR)
+      .map(({ u, em }) => ({ id: u.id, nome: u.nome, login: u.login, perfil: u.perfil, online: agora - em < ONLINE_POR, minutos: Math.max(1, Math.round((agora - em) / 60_000)) }))
+      .sort((a, b) => b.online - a.online || (a.online ? 0 : a.minutos - b.minutos) || (a.nome || a.login).localeCompare(b.nome || b.login, "pt-BR")));
   });
 
   app.post("/api/usuarios", soAdmin, async (req, res) => {

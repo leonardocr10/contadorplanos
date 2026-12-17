@@ -1987,3 +1987,42 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
   .kb-quadro{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:82%;scroll-snap-type:x proximity}
   .kb-coluna{scroll-snap-align:start}
 }
+
+/* Usuários online (só o administrador): ícone com contador no alto do menu e a janela com a lista. */
+.menu-online{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;margin-left:auto;padding:0;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);color:var(--muted);cursor:pointer;transition:background-color .15s,color .15s}
+.menu-online:hover,.menu-online[aria-expanded="true"]{background:var(--hover);color:var(--ink)}
+.menu-online-n{position:absolute;top:-5px;right:-6px;box-sizing:border-box;min-width:18px;height:18px;padding:0 4px;border:2px solid var(--surface);border-radius:999px;background:#15803d;color:#fff;font:700 10.5px/14px var(--body);text-align:center}
+.menu-online-n:empty{display:none}
+@media (min-width:901px){
+  .menu-online{position:absolute;top:12px;right:160px;width:32px;height:32px;margin:0;border-color:transparent;border-radius:9px;background:transparent}
+  body.menu-recolhido header.top:not(:hover) .menu-online,body.menu-recolhido header.top.saindo-do-mouse .menu-online{display:none}
+}
+/* No celular: marca à esquerda, depois o ícone e o usuário, e o menu embaixo. */
+@media (max-width:900px){.menu-online{order:1;margin-right:-4px}.usuario-logado{order:2}}
+.onl-painel{position:fixed;inset:auto;box-sizing:border-box;width:min(380px,calc(100vw - 16px));margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:var(--sh-lg);overflow:hidden}
+.onl-painel:popover-open{display:flex;flex-direction:column}
+.onl-topo{flex:none;display:grid;gap:12px;padding:16px;border-bottom:1px solid var(--line)}
+.onl-cabeca{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.onl-cabeca b{font-size:16px}
+.onl-cabeca span{font-size:13px;color:var(--muted);white-space:nowrap}
+.onl-perfis{display:flex;flex-wrap:wrap;gap:8px}
+.onl-perfis button{padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--bg) 55%,var(--surface));color:var(--ink);font:600 13px/1.3 var(--body);cursor:pointer}
+.onl-perfis button span{margin-left:3px;color:var(--muted)}
+.onl-perfis button:hover{border-color:var(--line-strong)}
+.onl-perfis button[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--pine)}
+.onl-perfis button[aria-pressed="true"] span{color:inherit}
+.onl-lista{flex:1 1 auto;min-height:0;margin:0;padding:4px 16px;list-style:none;overflow-y:auto;overscroll-behavior:contain}
+.onl-lista li{display:flex;align-items:center;gap:12px;padding:10px 0}
+.onl-lista li+li{border-top:1px solid var(--line)}
+.onl-ico{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--hover);color:var(--muted)}
+.onl-ico.admin{background:var(--accent-soft);color:var(--pine)}
+.onl-quem{flex:1;min-width:0}
+.onl-quem b,.onl-quem small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onl-quem b{font-size:14px;line-height:1.35}
+.onl-quem small{font-size:12.5px;color:var(--muted)}
+.onl-quando{flex:none;display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);white-space:nowrap}
+.onl-quando i{width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--muted) 60%,var(--surface))}
+.onl-quando.agora{color:var(--st-verde);font-weight:600}
+.onl-quando.agora i{background:var(--st-verde);box-shadow:0 0 0 3px color-mix(in srgb,var(--st-verde) 20%,transparent)}
+.onl-lista .onl-vazio{justify-content:center;padding:24px 0;color:var(--muted);font-size:14px}
+.onl-pe{flex:none;padding:10px 16px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 55%,var(--surface));font-size:12px;color:var(--muted)}

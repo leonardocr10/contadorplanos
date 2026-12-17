@@ -64,7 +64,7 @@ test("segurança: usuário sem acesso a nenhuma tela não lê nem altera nada; u
   }
   assert.deepEqual(passaram, []);
   const comum = await criar("comum");
-  for (const rota of ["/api/usuarios", "/api/backup", "/api/mensalidades", "/api/assistente/painel"]) {
+  for (const rota of ["/api/usuarios", "/api/usuarios-online", "/api/backup", "/api/mensalidades", "/api/assistente/painel"]) {
     assert.equal((await pedir(comum, rota)).status, 403, rota);
   }
   assert.equal((await pedir(comum, "/api/usuarios", "POST", { nome: "Invasor Teste", login: "invasor", email: "i@exemplo.com", senha: "senha-invasor-1", perfil: "admin" })).status, 403);

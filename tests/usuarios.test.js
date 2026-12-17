@@ -1,3 +1,4 @@
+import { filtrarOnline } from "../public/js/usuarios-online.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -847,6 +848,27 @@ test("usuário novo exige nome completo; a edição troca o nome e não aceita s
   assert.equal((await pedir(admin, `/api/usuarios/${criado.id}`, "PUT", { nome: "Maria" })).status, 400);
   const editado = await (await pedir(admin, `/api/usuarios/${criado.id}`, "PUT", { nome: "Maria Souza" })).json();
   assert.equal(editado.nome, "Maria Souza");
+});
+
+test("usuários online: só o administrador vê, só quem usou o sistema e sem dados de contato", async (t) => {
+  const { entrar, pedir } = await subir(t);
+  const admin = (await entrar("chefe", SENHA_ADMIN)).cookie;
+  for (const [nome, login] of [["Corretor Online", "online1"], ["Corretor Ausente", "ausente1"]]) await pedir(admin, "/api/usuarios", "POST", { nome, login, email: `${login}@exemplo.com`, senha: "senha-do-corretor" });
+  const comum = (await entrar("online1", "senha-do-corretor")).cookie;
+  await pedir(comum, "/api/status");
+  const lista = async () => (await pedir(admin, "/api/usuarios-online")).json();
+  const antes = await lista();
+  assert.deepEqual(antes.map((u) => [u.login, u.perfil, u.online]).sort(), [["chefe", "admin", true], ["online1", "usuario", true]]);
+  assert.deepEqual(Object.keys(antes[0]).sort(), ["id", "login", "minutos", "nome", "online", "perfil"]);
+  assert.equal((await pedir(comum, "/api/usuarios-online")).status, 403);
+  // Quem sai some da lista na hora.
+  await pedir(comum, "/sair", "POST");
+  assert.deepEqual((await lista()).map((u) => u.login), ["chefe"]);
+  // A busca não liga para acento nem maiúscula, e vale junto com o perfil.
+  const todos = [{ nome: "José Lima", login: "jl", perfil: "usuario" }, { nome: "", login: "chefe", perfil: "admin" }];
+  assert.deepEqual(filtrarOnline(todos, "todos", "JOSE").map((u) => u.login), ["jl"]);
+  assert.deepEqual(filtrarOnline(todos, "admin", "jose"), []);
+  assert.deepEqual(filtrarOnline(todos, "admin", "").map((u) => u.login), ["chefe"]);
 });
 
 test("o administrador vê quem está online e quando cada um foi visto por último", async (t) => {

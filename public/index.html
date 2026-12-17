@@ -51,14 +51,25 @@
 <link rel="modulepreload" href="js/assistente.js">
 <link rel="modulepreload" href="js/assistente-texto.js">
 <link rel="modulepreload" href="js/assistente-painel.js">
+<link rel="modulepreload" href="js/usuarios-online.js">
 </head>
 <body>
 <script src="js/menu-lateral.js"></script>
 <script src="js/grade-celular.js"></script>
 <div class="wrap">
+  <div class="onl-painel" id="painel-online" popover role="dialog" aria-labelledby="onl-titulo">
+    <div class="onl-topo">
+      <div class="onl-cabeca"><b id="onl-titulo">Usuários online</b><span id="onl-resumo"></span></div>
+      <input type="search" id="onl-busca" placeholder="Buscar por nome ou login" aria-label="Buscar por nome ou login" autocomplete="off">
+      <div class="onl-perfis" id="onl-perfis" role="group" aria-label="Perfil"><button type="button" data-perfil="todos"></button><button type="button" data-perfil="admin"></button><button type="button" data-perfil="usuario"></button></div>
+    </div>
+    <ul class="onl-lista" id="onl-lista"></ul>
+    <div class="onl-pe">Atividade nos últimos 30 min · atualiza a cada 60 s</div>
+  </div>
   <header class="top">
     <a class="menu-ajuda" id="menu-ajuda" href="#manual" title="Manual de uso do sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="sr">Manual de uso</span></a>
     <button type="button" class="menu-tema" id="menu-tema" title="Tema escuro" aria-pressed="false"><svg class="ico-lua" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><svg class="ico-sol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span class="sr">Tema escuro</span></button>
+    <button type="button" class="menu-online" id="menu-online" popovertarget="painel-online" aria-haspopup="dialog" aria-expanded="false" title="Usuários online" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.7 3-6 6.5-6s6 2.3 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.6c1.7.9 2.7 2.7 3 5.4"/></svg><span class="menu-online-n" id="menu-online-n" aria-hidden="true"></span><span class="sr">Usuários online</span></button>
     <div class="menu-cor" id="menu-cor">
       <button type="button" class="menu-cor-botao" id="menu-cor-botao" title="Cor do sistema" aria-haspopup="true" aria-expanded="false" aria-controls="cor-sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg><span class="sr">Cor do sistema</span></button>
       <div class="cor-sistema" id="cor-sistema" hidden>

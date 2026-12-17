@@ -164,6 +164,16 @@ A escolha fica guardada no seu navegador.`,
 - O **cadeado**, no topo, fixa o menu aberto ou o recolhe numa faixa de ícones (que abre ao passar o mouse).`,
   },
   {
+    id: "usuarios-online",
+    fortes: [/^(?!.*(whats|zap)).*(quem|quantos|usuarios?|pessoas|corretor(es)?)( \w+){0,3} (online|conectad|logad|usando o sistema)/],
+    fracos: [/online|contador/],
+    resposta: `Só o **administrador** vê quem está online, pelo ícone das **pessoas** no topo do menu.
+
+- O número é de quem está usando o sistema **agora**.
+- Clique no ícone para ver quem usou nos últimos **30 minutos**, com busca e filtro por perfil.
+- Quem clica em **Sair** some na hora; quem só fecha a página aparece com "há X min".`,
+  },
+  {
     id: "permissoes",
     fortes: [/permiss|(restring|bloque|limit|liber)\w* (o )?acesso|acesso (de|do) (um )?usuario|liberar (uma |a )?tela|(dar|tirar) acesso|perfil de acesso|so visualiza/],
     fracos: [/usuario|login|tela/],

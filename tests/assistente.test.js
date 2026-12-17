@@ -204,6 +204,8 @@ test("cada dúvida comum cai no tema certo", () => {
     "como mudo a cor do sistema": "cor-tema",
     "esqueci minha senha": "esqueci-senha",
     "como funciona o kanban": "kanban",
+    "como vejo quem esta online": "usuarios-online",
+    "quantos usuarios estao online": "usuarios-online",
     "como uso o funil": "kanban",
     "o que aparece na tela inicial": "inicio",
     "para que serve a tela relatorios": "relatorios",
@@ -212,6 +214,7 @@ test("cada dúvida comum cai no tema certo", () => {
   };
   for (const [pedido, id] of Object.entries(casos)) assert.equal(temaDoPedido(pedido)?.id, id, pedido);
   assert.equal(temaDoPedido("como faco um bolo de cenoura"), null);
+  assert.notEqual(temaDoPedido("o usuario nao consegue ficar conectado ao whatsapp")?.id, "usuarios-online");
   for (const tema of TEMAS) assert.ok(tema.resposta.length < 1100, `${tema.id}: resposta curta`);
   assert.equal(new Set(TEMAS.map((x) => x.id)).size, TEMAS.length, "ids únicos");
 });

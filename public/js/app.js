@@ -10,6 +10,7 @@ import { carregarAceites, iniciarAceites, renderAceites } from "./aceites.js";
 import { carregarDocumentos, iniciarDocumentos, renderDocumentos } from "./documentos.js";
 import { atualizarPlanosDoContrato, carregarContratos, conferirDiaDosContratos, iniciarContratos } from "./contratos.js";
 import { atualizarPlanosDaRegra, carregarFinanceiro, iniciarFinanceiro } from "./financeiro.js";
+import { atualizarOnline, iniciarOnline } from "./usuarios-online.js";
 import { abrirItem, aplicarPerfil, atualizarPresenca, avatarDoUsuario, carregarUsuarios, iniciarConfiguracoes, mostrarUsuarioLogado } from "./configuracoes.js";
 import { iniciarFiltroSelects } from "./filtro-select.js";
 import { confirmar, iniciarBorrachas, iniciarOlhosDeSenha } from "./grade.js";
@@ -330,6 +331,7 @@ async function carregar() {
     const eu = await api("/api/eu");
     S.eu = eu;
     aplicarPerfil(eu);
+    iniciarOnline(eu);
     prepararAssistente();
     show(viewDoHash());
     extras = Promise.all([
@@ -400,11 +402,13 @@ async function conferir() {
     if (ok && voltas++ % 3 === 2) await verificarAceites();
     // Com a lista de usuários aberta, quem está online é atualizado a cada 30 s.
     if (ok && voltas % 6 === 0 && S.eu?.perfil === "admin") await atualizarPresenca();
+    // O contador de usuários online, no alto do menu, a cada 60 s.
+    if (ok && voltas % 12 === 0) await atualizarOnline();
     falhas = ok ? 0 : falhas + 1;
   }
   setTimeout(conferir, 5000 * 2 ** Math.min(falhas, 3));
 }
 setTimeout(conferir, 5000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { verificarLink(); verificarAceites(); }
+  if (!document.hidden) { verificarLink(); verificarAceites(); atualizarOnline(); }
 });
