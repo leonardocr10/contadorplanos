@@ -49,6 +49,12 @@ export function horaDeEnviar(data) {
     && hora >= HORARIO.inicio && hora < HORARIO.fim;
 }
 
+// Meia-noite de hoje em Brasília (que não tem mais horário de verão): o limite de mensagens por dia zera nessa hora.
+export function inicioDoDia(data) {
+  const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(data);
+  return new Date(`${dia}T00:00:00-03:00`);
+}
+
 // Nome da conexão de cada vendedor na Evolution API.
 export const instanciaDe = (usuarioId, versao = 0) => `cotador-${String(usuarioId || "local").replace(/[^\w-]/g, "")}${versao > 0 ? `-${versao}` : ""}`;
 // O nome da conexão de agora do login (muda quando a Evolution trava na anterior).
@@ -338,7 +344,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
           const cfg = fila.config(u);
           if (!cfg.ativo || !podeEnviar(u, cfg, agora)) continue;
           const r = fila.proximo(u);
-          if (!r || fila.enviados(u, new Date(agora.getTime() - DIA).toISOString()) >= cfg.limite) continue;
+          if (!r || fila.enviados(u, inicioDoDia(agora).toISOString()) >= cfg.limite) continue;
           escolhida = { fila, r, cfg };
           break;
         }

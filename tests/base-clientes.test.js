@@ -37,7 +37,7 @@ function montar(t, responder) {
   const resgate = criarResgate({ banco, evolution, relogio: () => relogio.agora, sorteio: () => 0 });
   const passar = (minutos) => { relogio.agora = new Date(relogio.agora.getTime() + minutos * MINUTO); };
   const rodadas = async (n, minutos = 2) => { for (let i = 0; i < n; i++) { await resgate.rodada(); passar(minutos); } };
-  return { pasta, banco, evolution, enviadas: evolution.enviadas, resgate, passar, rodadas };
+  return { pasta, banco, evolution, enviadas: evolution.enviadas, resgate, relogio, passar, rodadas };
 }
 
 test("nada sai com o envio desligado ou sem mensagem; ligado, cada cliente recebe uma vez", async (t) => {
@@ -68,7 +68,7 @@ test("sem acesso à tela, nada sai pela Base de Clientes; liberada, sai", async 
 });
 
 test("respeita o limite do dia e o intervalo, mesmo colocando todos na fila de novo", async (t) => {
-  const { banco, enviadas, resgate, passar, rodadas } = montar(t);
+  const { banco, enviadas, resgate, relogio, passar, rodadas } = montar(t);
   const ana = banco.criarUsuario({ login: "ana", senhaHash: "x", perfil: "admin" });
   for (let i = 1; i <= 3; i++) banco.criarBaseCliente({ usuarioId: ana.id, cliente: `C${i}`, fone: `3499999000${i}` });
   banco.gravarConfigBaseClientes(ana.id, { ativo: true, mensagem: "Oi", limite: 2, intervaloMin: 10, intervaloMax: 10 });
@@ -82,7 +82,8 @@ test("respeita o limite do dia e o intervalo, mesmo colocando todos na fila de n
   assert.equal(banco.reenviarBaseClientes(ana.id), 2);
   await rodadas(3, 10);
   assert.equal(enviadas.length, 2);
-  passar(24 * 60);
+  // No dia seguinte, às 9h, o limite já zerou: não espera completar 24 horas do último envio.
+  relogio.agora = new Date("2026-11-17T12:00:00Z");
   await rodadas(2, 10);
   assert.equal(enviadas.length, 4);
 });

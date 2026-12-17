@@ -365,7 +365,7 @@ Pronto: as mensagens da fila do resgate começam a sair pelo seu número. A **Ba
     resposta: `No topo da tela **Resgate** você controla o ritmo:
 
 - **Dias sem nova cotação**: depois de quantos dias o cliente entra na fila (padrão 90).
-- **Mensagens por dia**: quantas saem do seu WhatsApp em 24 horas (padrão 30).
+- **Mensagens por dia**: quantas saem do seu WhatsApp por dia (padrão 30). A contagem zera à meia-noite.
 - **Intervalo mínimo e máximo**: minutos entre uma mensagem e outra (padrão de 2 a 5).
 
 Clique em **Aplicar**. As mensagens saem só de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h. Aumentar o ritmo deixa a fila mais rápida, mas **aumenta o risco de o WhatsApp bloquear o número**.`,
@@ -456,7 +456,7 @@ O prazo muda em **Regras de envio > Prazo do resultado**. Se a cotação saiu co
     fracos: [/base (de|dos) clientes|base\b/, /mensagem|cliente/],
     resposta: `Na **Base de Clientes**, clique na barra **Regras de envio**, no topo, para abrir:
 
-- **Mensagens por dia** e **intervalo**: o ritmo do envio. O limite é separado do limite do Resgate.
+- **Mensagens por dia** e **intervalo**: o ritmo do envio. O limite zera à meia-noite e é separado do limite do Resgate.
 - **Repetir após (meses)**: quem ficou **Sem retorno** recebe de novo depois desse prazo (padrão 6; 0 não repete).
 - **Prazo do resultado**: dias para a cotação contar como resposta à mensagem (padrão 30).
 - **Espera do Resgate (meses)**: quem veio do Resgate sem comprar espera esse prazo até entrar na fila (padrão 3; 0 entra logo).

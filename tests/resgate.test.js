@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
-import { LIMITE_POR_DIA, MAX_TENTATIVAS, criarEvolution, criarResgate, ehFeriado, horaDeEnviar, instanciaDe, montarMensagem } from "../server/resgate.js";
+import { LIMITE_POR_DIA, MAX_TENTATIVAS, criarEvolution, criarResgate, ehFeriado, horaDeEnviar, inicioDoDia, instanciaDe, montarMensagem } from "../server/resgate.js";
 import { MENSAGEM_RESGATE_PADRAO } from "../public/js/mensagem.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -202,7 +202,7 @@ test("a rodada envia uma mensagem por vendedor conectado, no horário, com inter
   await resgate.rodada();
   assert.equal(evolution.enviadas.length, 2);
 
-  // O limite do dia vale para os envios das últimas 24 horas.
+  // O limite vale para os envios do mesmo dia.
   agora = new Date(SEGUNDA_14H.getTime() + DIA - 60 * 60_000);
   banco.db.prepare("UPDATE resgates SET enviado_em = ? WHERE status = 'enviado'").run(new Date(agora.getTime() - 60_000).toISOString());
   for (let i = 0; i < LIMITE_POR_DIA - 2; i++) {
@@ -212,6 +212,11 @@ test("a rodada envia uma mensagem por vendedor conectado, no horário, com inter
   await resgate.rodada();
   assert.equal(evolution.enviadas.length, 2);
   assert.equal(banco.listarResgates(carla.id)[0].status, "pendente");
+});
+
+test("o dia do limite começa à meia-noite de Brasília", () => {
+  assert.equal(inicioDoDia(new Date("2026-12-17T02:59:59Z")).toISOString(), "2026-12-16T03:00:00.000Z");
+  assert.equal(inicioDoDia(new Date("2026-12-17T03:00:00Z")).toISOString(), "2026-12-17T03:00:00.000Z");
 });
 
 test("cada vendedor escolhe quantas mensagens por dia e o intervalo entre elas", async (t) => {
@@ -235,6 +240,10 @@ test("cada vendedor escolhe quantas mensagens por dia e o intervalo entre elas",
   assert.equal(await em(41), 3);
   assert.equal(await em(41.5), 3);
   assert.equal(await em(42), 4);
+  // Os envios do fim da tarde não ocupam o limite da manhã seguinte.
+  banco.gravarConfigResgate(ana.id, { limite: 4 });
+  assert.equal(await em(50), 4);
+  assert.equal(await em(19 * 60), 5);
 });
 
 test("número sem WhatsApp para na hora; outras falhas tentam de novo até o limite", async (t) => {
