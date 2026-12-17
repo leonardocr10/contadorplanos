@@ -101,10 +101,10 @@ export function botaoIcone(nome, dica, { atributos = "", classe = "", numero = 0
   return `<button type="button" class="grade-ico ${classe}" title="${esc(dica)}" aria-label="${esc(dica)}" ${atributos}>${icone(nome)}${selo}</button>`;
 }
 
-// Cards com a quantidade de cada situação; o ativo fica marcado. Clicar no ativo volta para "todos".
+// Cards com a quantidade de cada situação; o ativo fica marcado. Com explicacao, ela aparece ao passar o mouse. Clicar no ativo volta para "todos".
 export function desenharCards(caixa, itens, ativo, aoEscolher) {
   caixa.innerHTML = itens.map((s) =>
-    `<button type="button" class="grade-card" data-chave="${esc(s.chave)}" aria-pressed="${ativo === s.chave}"><b>${s.qtd}</b><span>${esc(s.rotulo)}</span></button>`).join("");
+    `<button type="button" class="grade-card" data-chave="${esc(s.chave)}" aria-pressed="${ativo === s.chave}"${s.explicacao ? ` title="${esc(s.explicacao)}"` : ""}><b>${s.qtd}</b><span>${esc(s.rotulo)}</span></button>`).join("");
   caixa.querySelectorAll("[data-chave]").forEach((b) => (b.onclick = () => aoEscolher(ativo === b.dataset.chave && b.dataset.chave !== "todos" ? "todos" : b.dataset.chave)));
 }
 

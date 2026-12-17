@@ -364,10 +364,19 @@ function render() {
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
   $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra${dados.repetirMeses ? `; sem retorno, repete em ${plural(dados.repetirMeses, "mês", "meses")}` : ""}`;
   $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. ${dados.repetirMeses ? `Quem fica sem retorno recebe a mensagem salva de novo depois de ${plural(dados.repetirMeses, "mês", "meses")}, com o envio ligado.` : "A mensagem não se repete para quem fica sem retorno."} A cotação conta como resultado da mensagem quando sai em até ${plural(dados.prazoDias, "dia", "dias")} depois dela. Quem veio do Resgate sem comprar ${dados.resgateMeses ? `espera ${plural(dados.resgateMeses, "mês", "meses")} e entra na fila` : "entra logo na fila"}. O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
-  // Cards: na fila, enviadas e o resultado da mensagem. As outras situações ficam só no filtro. Um card por vez; os dois seletores podem ser combinados.
-  const cards = SITUACOES.filter((s) => ["pendente", "aguardando", "enviado", "cancelado"].includes(s.chave)).map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }));
+  // Cards: aguardando, na fila, enviadas, canceladas e o resultado da mensagem. As outras situações ficam só no filtro. Um card por vez; os dois seletores podem ser combinados.
+  const { resgateMeses, prazoDias } = dados;
+  const EXPLICACOES = {
+    aguardando: `Vieram do Resgate sem comprar. ${resgateMeses ? `Depois de ${plural(resgateMeses, "mês", "meses")} aqui, entram na fila.` : "Entram na fila em seguida."}`,
+    pendente: "Vão receber a próxima mensagem, quando o envio automático estiver ligado.",
+    enviado: "Já receberam a mensagem.",
+    cancelado: "Você tirou do envio. Não recebem mensagem, a não ser que volte com eles para a fila.",
+    cotaram: `Cotaram com você em até ${plural(prazoDias, "dia", "dias")} depois da mensagem, contando quem comprou ou virou Negativa. A porcentagem é sobre quem já recebeu.`,
+    vendido: "Cotaram depois da mensagem e fecharam a venda. A porcentagem é sobre quem já recebeu.",
+  };
+  const cards = ["aguardando", "pendente", "enviado", "cancelado"].map((chave) => ({ chave, rotulo: SITUACOES.find((s) => s.chave === chave).rotulo, qtd: quantos(chave) }));
   for (const [chave, rotulo] of [["cotaram", "Cotaram"], ["vendido", "Venderam"]]) { const qtd = comResultado(chave); cards.push({ chave, rotulo: rotulo + parte(qtd), qtd }); }
-  desenharCards($("#cli-cards"), cards, filtroRes !== "todos" ? (filtro === "todos" ? filtroRes : "") : filtro, (chave) => {
+  desenharCards($("#cli-cards"), cards.map((c) => ({ ...c, explicacao: EXPLICACOES[c.chave] })), filtroRes !== "todos" ? (filtro === "todos" ? filtroRes : "") : filtro, (chave) => {
     const doResultado = ["cotaram", "vendido"].includes(chave);
     filtro = doResultado ? "todos" : chave;
     filtroRes = doResultado ? chave : "todos";
