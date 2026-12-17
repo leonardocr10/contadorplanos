@@ -61,6 +61,7 @@ const PARAMETROS = [
   { chave: "limite", campo: "#res-limite", faixa: (r) => [r.limiteMin, r.limiteMax], nome: "as mensagens por dia" },
   { chave: "intervaloMin", campo: "#res-int-min", faixa: (r) => [r.intervaloMin, r.intervaloMax], nome: "o intervalo mínimo" },
   { chave: "intervaloMax", campo: "#res-int-max", faixa: (r) => [r.intervaloMin, r.intervaloMax], nome: "o intervalo máximo" },
+  { chave: "baseDias", campo: "#res-base", faixa: (r) => [0, r.baseMax], nome: "os dias para ir para a Base de Clientes" },
 ];
 const editandoParametro = () => PARAMETROS.some((p) => document.activeElement === $(p.campo));
 
@@ -110,7 +111,7 @@ const COLUNAS = [
 
 function linha(r) {
   const s = situacao(r.status), aberto = abertos.has(r.id), editar = pode("resgate", "editar");
-  const dica = r.status === "enviado" ? `Enviada em ${diaHora(r.enviadoEm)}` : ["erro", "incerto"].includes(r.status) ? r.erro : r.status === "pendente" ? (r.erro ? `Vai tentar de novo. Última falha: ${r.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
+  const dica = r.status === "enviado" ? `Enviada em ${diaHora(r.enviadoEm)}${r.vaiParaBaseEm ? `\nSem venda, vai para a Base de Clientes em ${dia(r.vaiParaBaseEm)}` : ""}` : ["erro", "incerto"].includes(r.status) ? r.erro : r.status === "pendente" ? (r.erro ? `Vai tentar de novo. Última falha: ${r.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
   const acoes = [
     r.mensagem ? botaoIcone("ver", aberto ? "Fechar a mensagem" : r.status === "incerto" ? "Ver a mensagem" : "Ver a mensagem enviada", { atributos: `data-ver aria-expanded="${aberto}"` }) : "",
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(r.fone, "", navigator.userAgent) }),
@@ -140,8 +141,11 @@ export function renderResgate() {
   const { dias, limite } = dados, { horario } = dados.regras;
   // Com 0 dias entra qualquer cliente que cotou, logo depois da cotação.
   const prazo = dias === 0 ? "qualquer idade" : `mais de ${dias} ${dias === 1 ? "dia" : "dias"}`;
+  // A passagem para a Base de Clientes é só de quem tem essa tela.
+  const temBase = pode("clientes");
+  $("#res-base-campo").hidden = !temBase;
   if (!editandoParametro()) for (const p of PARAMETROS) $(p.campo).value = String(dados[p.chave]);
-  $("#res-regras").textContent = `Clientes cuja última cotação tem ${prazo}, que não fecharam e não estão como Negativa. As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervaloTexto(dados)} entre uma e outra. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
+  $("#res-regras").textContent = `Clientes cuja última cotação tem ${prazo}, que não fecharam e não estão como Negativa. As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervaloTexto(dados)} entre uma e outra.${temBase && dados.baseDias ? ` Quem recebeu a mensagem e não comprou vai para a Base de Clientes ${dados.baseDias} ${dados.baseDias === 1 ? "dia" : "dias"} depois.` : ""} Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
   $("#res-count").textContent = `${todosOsItens.length} ${todosOsItens.length === 1 ? "cliente" : "clientes"}`;
   // O mês do topo é o da última cotação, como no Histórico; vale para os cards e a lista.
   mes = desenharSeletorDeMes($("#res-mes"), todosOsItens.map((r) => mesLocal(r.cotacaoEm)), mes);

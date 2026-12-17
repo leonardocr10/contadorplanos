@@ -147,7 +147,7 @@ test("cada corretor escolhe os dias sem cotar; mudar os dias refaz a fila", (t) 
   assert.equal(banco.lerConfigResgate(ana.id).dias, 90);
   banco.gravarConfigResgate(ana.id, { dias: 30 });
   // Os outros campos ficam como estavam.
-  assert.deepEqual(banco.lerConfigResgate(ana.id), { ativo: true, mensagem: "", dias: 30, limite: 30, intervaloMin: 2, intervaloMax: 5 });
+  assert.deepEqual(banco.lerConfigResgate(ana.id), { ativo: true, mensagem: "", dias: 30, limite: 30, intervaloMin: 2, intervaloMax: 5, baseDias: 30 });
   banco.coletarResgates(AGORA);
   assert.deepEqual(banco.listarResgates(ana.id).map((r) => r.cliente), ["Cliente 40 dias", "Cliente 100 dias"]);
   // O João continua nos 90 dias.
@@ -345,7 +345,7 @@ test("pela API, cada login vê só o próprio resgate, ajusta a mensagem e conec
   assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "reenviar" })).corpo.status, "pendente");
 
   const cfg = await pedir(corretor, "/api/resgate/config", "PUT", { ativo: false, mensagem: "Oi {nome}!" });
-  assert.deepEqual(cfg.corpo, { ativo: false, mensagem: "Oi {nome}!", dias: 90, limite: 30, intervaloMin: 2, intervaloMax: 5 });
+  assert.deepEqual(cfg.corpo, { ativo: false, mensagem: "Oi {nome}!", dias: 90, limite: 30, intervaloMin: 2, intervaloMax: 5, baseDias: 30 });
   for (const dias of [-1, 731, 2.5, "30"]) assert.equal((await pedir(corretor, "/api/resgate/config", "PUT", { dias })).status, 400);
   // Com 200 dias, a Mariana (100 dias sem cotar) sai da fila na hora; voltando a 90, ela volta.
   assert.equal((await pedir(corretor, "/api/resgate/config", "PUT", { dias: 200 })).corpo.dias, 200);
@@ -355,6 +355,7 @@ test("pela API, cada login vê só o próprio resgate, ajusta a mensagem e conec
   assert.equal((await pedir(corretor, "/api/resgate/config", "PUT", { ativo: "sim" })).status, 400);
   assert.equal((await pedir(corretor, "/api/resgate/config", "PUT", { mensagem: "x".repeat(1001) })).status, 400);
   // Mensagens por dia e intervalo, em minutos: inteiros dentro da faixa, com o mínimo até o máximo.
+  for (const baseDias of [-1, 366, 1.5, "30"]) assert.equal((await pedir(corretor, "/api/resgate/config", "PUT", { baseDias })).status, 400);
   for (const limite of [0, 201, 1.5, "30"]) assert.equal((await pedir(corretor, "/api/resgate/config", "PUT", { limite })).status, 400);
   for (const intervaloMin of [0, 121, 2.5]) assert.equal((await pedir(corretor, "/api/resgate/config", "PUT", { intervaloMin })).status, 400);
   assert.equal((await pedir(corretor, "/api/resgate/config", "PUT", { intervaloMin: 6 })).status, 400);

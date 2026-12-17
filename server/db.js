@@ -9,7 +9,7 @@ import { TABELAS_DE_DOCUMENTOS, apagarDoDisco, documentosNoDisco, gravarNoDisco,
 import { permissoesDoUsuario } from "./permissoes.js";
 import { comRecibos, soOsPagos } from "../public/js/comissao.js";
 import { competenciasDevidas, somarDias, vencimentoDe } from "../public/js/mensalidade.js";
-import { PRAZO_RESULTADO_PADRAO, REPETIR_MESES_PADRAO, naoRecebe, proximaMensagem, resultadoDoCliente } from "./resultado-clientes.js";
+import { BASE_DIAS_PADRAO, PRAZO_RESULTADO_PADRAO, REPETIR_MESES_PADRAO, RESGATE_MESES_PADRAO, entraNaFilaEm, naoRecebe, proximaMensagem, resultadoDoCliente } from "./resultado-clientes.js";
 import { planejarImportacao } from "../public/js/ler-planilha.js";
 import { grupoDaMensagem, operadoraDoPlano } from "../public/js/mensagem.js";
 
@@ -773,6 +773,15 @@ const MIGRACOES = [
   (db) => {
     if (!db.prepare("PRAGMA table_info(base_clientes_config)").all().some((c) => c.name === "prazo_dias")) db.exec("ALTER TABLE base_clientes_config ADD COLUMN prazo_dias INTEGER NOT NULL DEFAULT 30");
   },
+  // Do Resgate para a Base de Clientes: quem foi contatado e não comprou sai do Resgate depois de tantos dias (base_dias) e
+  // espera tantos meses na base (resgate_meses) até entrar na fila. base_em = quando saiu; resgate_em = quando chegou.
+  (db) => {
+    const novas = [["resgates", "base_em", "TEXT"], ["resgate_config", "base_dias", "INTEGER NOT NULL DEFAULT 30"],
+      ["base_clientes", "resgate_em", "TEXT"], ["base_clientes_config", "resgate_meses", "INTEGER NOT NULL DEFAULT 3"]];
+    for (const [tabela, coluna, tipo] of novas) {
+      if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
+    }
+  },
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
@@ -1025,7 +1034,7 @@ function linhaParaResgate(l) {
 function linhaParaBaseCliente(l) {
   return {
     id: l.id, usuarioId: l.usuario_id, fone: l.fone, cliente: l.nome, status: l.status, criadoEm: l.criado_em,
-    enviadoEm: l.enviado_em, tentativas: l.tentativas, erro: l.erro, mensagem: l.mensagem, cotouEm: l.cotou_em,
+    enviadoEm: l.enviado_em, tentativas: l.tentativas, erro: l.erro, mensagem: l.mensagem, cotouEm: l.cotou_em, resgateEm: l.resgate_em,
   };
 }
 
@@ -1698,8 +1707,53 @@ export class Banco {
     return novos;
   }
 
+  // Quem recebeu a mensagem do Resgate e não comprou, com a data em que vai para a Base de Clientes: tantos dias depois da
+  // mensagem ou, se for mais nova, da última cotação. Map id -> data.
+  previsaoParaBase(usuarioId) {
+    const { baseDias } = this.lerConfigResgate(usuarioId);
+    if (!baseDias) return new Map();
+    const linhas = this.db.prepare(`SELECT r.id, r.enviado_em,
+        (SELECT MAX(c.criado_em) FROM cotacoes c WHERE c.usuario_id = r.usuario_id AND c.fone = r.fone) AS cotacao
+      FROM resgates r
+      WHERE r.usuario_id = ? AND r.status = 'enviado' AND r.enviado_em IS NOT NULL AND r.base_em IS NULL
+        AND NOT EXISTS (SELECT 1 FROM cotacoes v WHERE v.usuario_id = r.usuario_id AND v.fone = r.fone AND v.status = 'Vendida')
+        AND NOT EXISTS (SELECT 1 FROM contratos k WHERE k.usuario_id = r.usuario_id AND k.fone = r.fone)
+      ORDER BY r.enviado_em, r.id`).all(usuarioId);
+    // Sem nenhuma cotação, ela foi excluída no Histórico: o cliente não vai para a base.
+    return new Map(linhas.filter((l) => l.cotacao)
+      .map((l) => [l.id, new Date(new Date(l.cotacao > l.enviado_em ? l.cotacao : l.enviado_em).getTime() + baseDias * 86_400_000).toISOString()]));
+  }
+
+  // Passa do Resgate para a Base de Clientes quem completou os dias, e põe na fila da base quem já esperou os meses. Quem já
+  // está na base não é cadastrado de novo: espera o mesmo prazo. O cancelado (pediu para não receber), o com erro e o a
+  // conferir ficam como estão. Cada resgate passa uma vez só: quem for excluído da base não volta.
+  levarResgatesParaBase(usuarioId, agoraIso = new Date().toISOString()) {
+    const prontos = [...this.previsaoParaBase(usuarioId)].filter(([, em]) => em <= agoraIso).map(([id]) => id);
+    if (prontos.length) {
+      const levar = this.db.prepare(`INSERT INTO base_clientes (id, usuario_id, fone, nome, status, criado_em, resgate_em)
+        SELECT ?, usuario_id, fone, cliente, 'aguardando', ?, ? FROM resgates WHERE id = ?
+        ON CONFLICT (usuario_id, fone) DO UPDATE SET status = 'aguardando', resgate_em = excluded.resgate_em, tentativas = 0, erro = ''
+        WHERE status IN ('pendente', 'enviado')`);
+      const sair = this.db.prepare("UPDATE resgates SET base_em = ? WHERE id = ?");
+      this.db.exec("BEGIN");
+      try {
+        for (const id of prontos) { levar.run("b" + randomUUID(), agoraIso, agoraIso, id); sair.run(agoraIso, id); }
+        this.db.exec("COMMIT");
+      } catch (e) {
+        this.db.exec("ROLLBACK");
+        throw e;
+      }
+    }
+    const { resgateMeses } = this.lerConfigBaseClientes(usuarioId);
+    for (const c of this.db.prepare("SELECT id, resgate_em FROM base_clientes WHERE usuario_id = ? AND status = 'aguardando'").all(usuarioId)) {
+      if (entraNaFilaEm(c.resgate_em, resgateMeses) <= agoraIso) this.marcarBaseCliente(c.id, { status: "pendente" });
+    }
+    return prontos.length;
+  }
+
+  // Quem já foi para a Base de Clientes sai da tela; a linha fica guardada para ele não entrar no Resgate outra vez.
   listarResgates(usuarioId) {
-    return this.db.prepare("SELECT * FROM resgates WHERE usuario_id = ? ORDER BY cotacao_em DESC").all(usuarioId).map(linhaParaResgate);
+    return this.db.prepare("SELECT * FROM resgates WHERE usuario_id = ? AND base_em IS NULL ORDER BY cotacao_em DESC").all(usuarioId).map(linhaParaResgate);
   }
 
   obterResgate(id) {
@@ -1742,20 +1796,21 @@ export class Banco {
   }
 
   lerConfigResgate(usuarioId) {
-    const l = this.db.prepare("SELECT ativo, mensagem, dias, limite_dia, intervalo_min, intervalo_max FROM resgate_config WHERE usuario_id = ?").get(usuarioId);
+    const l = this.db.prepare("SELECT * FROM resgate_config WHERE usuario_id = ?").get(usuarioId);
     return {
       ativo: l ? !!l.ativo : true, mensagem: l?.mensagem ?? "", dias: l?.dias ?? DIAS_RESGATE_PADRAO,
       limite: l?.limite_dia ?? LIMITE_RESGATE_PADRAO, intervaloMin: l?.intervalo_min ?? INTERVALO_RESGATE_PADRAO.min, intervaloMax: l?.intervalo_max ?? INTERVALO_RESGATE_PADRAO.max,
+      baseDias: l?.base_dias ?? BASE_DIAS_PADRAO,
     };
   }
 
-  gravarConfigResgate(usuarioId, { ativo, mensagem, dias, limite, intervaloMin, intervaloMax }) {
+  gravarConfigResgate(usuarioId, { ativo, mensagem, dias, limite, intervaloMin, intervaloMax, baseDias }) {
     const atual = this.lerConfigResgate(usuarioId);
-    this.db.prepare(`INSERT INTO resgate_config (usuario_id, ativo, mensagem, dias, limite_dia, intervalo_min, intervalo_max) VALUES (?, ?, ?, ?, ?, ?, ?)
+    this.db.prepare(`INSERT INTO resgate_config (usuario_id, ativo, mensagem, dias, limite_dia, intervalo_min, intervalo_max, base_dias) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (usuario_id) DO UPDATE SET ativo = excluded.ativo, mensagem = excluded.mensagem, dias = excluded.dias,
-        limite_dia = excluded.limite_dia, intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max`)
+        limite_dia = excluded.limite_dia, intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max, base_dias = excluded.base_dias`)
       .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, dias ?? atual.dias,
-        limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax);
+        limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax, baseDias ?? atual.baseDias);
     return this.lerConfigResgate(usuarioId);
   }
 
@@ -1814,11 +1869,11 @@ export class Banco {
     const cotacoes = porFone(this.db.prepare(`SELECT id, fone, criado_em AS criadoEm, status, planos FROM cotacoes WHERE ${daBase} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId)
       .map((c) => ({ ...c, plano: JSON.parse(c.planos)[0]?.nome ?? "" })));
     const contratos = porFone(this.db.prepare(`SELECT fone, criado_em AS criadoEm, plano FROM contratos WHERE ${daBase} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId));
-    const { repetirMeses, prazoDias } = this.lerConfigBaseClientes(usuarioId);
+    const { repetirMeses, prazoDias, resgateMeses } = this.lerConfigBaseClientes(usuarioId);
     return clientes.map((c) => {
       const resultado = resultadoDoCliente(c, cotacoes.get(c.fone) ?? [], contratos.get(c.fone) ?? [], agora, prazoDias);
       const repete = c.status === "enviado" && resultado.tipo === "sem_retorno";
-      return { ...c, resultado, naoRecebe: naoRecebe(resultado), proximaEm: repete ? proximaMensagem(c.enviadoEm, repetirMeses) : null };
+      return { ...c, resultado, naoRecebe: naoRecebe(resultado), proximaEm: repete ? proximaMensagem(c.enviadoEm, repetirMeses) : c.status === "aguardando" ? entraNaFilaEm(c.resgateEm, resgateMeses) : null };
     });
   }
 
@@ -1874,15 +1929,17 @@ export class Banco {
       ativo: !!l?.ativo, mensagem: l?.mensagem ?? "", limite: l?.limite_dia ?? LIMITE_RESGATE_PADRAO,
       intervaloMin: l?.intervalo_min ?? INTERVALO_RESGATE_PADRAO.min, intervaloMax: l?.intervalo_max ?? INTERVALO_RESGATE_PADRAO.max,
       repetirMeses: l?.repetir_meses ?? REPETIR_MESES_PADRAO, prazoDias: l?.prazo_dias ?? PRAZO_RESULTADO_PADRAO,
+      resgateMeses: l?.resgate_meses ?? RESGATE_MESES_PADRAO,
     };
   }
 
-  gravarConfigBaseClientes(usuarioId, { ativo, mensagem, limite, intervaloMin, intervaloMax, repetirMeses, prazoDias }) {
+  gravarConfigBaseClientes(usuarioId, { ativo, mensagem, limite, intervaloMin, intervaloMax, repetirMeses, prazoDias, resgateMeses }) {
     const atual = this.lerConfigBaseClientes(usuarioId);
-    this.db.prepare(`INSERT INTO base_clientes_config (usuario_id, ativo, mensagem, limite_dia, intervalo_min, intervalo_max, repetir_meses, prazo_dias) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    this.db.prepare(`INSERT INTO base_clientes_config (usuario_id, ativo, mensagem, limite_dia, intervalo_min, intervalo_max, repetir_meses, prazo_dias, resgate_meses) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (usuario_id) DO UPDATE SET ativo = excluded.ativo, mensagem = excluded.mensagem, limite_dia = excluded.limite_dia,
-        intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max, repetir_meses = excluded.repetir_meses, prazo_dias = excluded.prazo_dias`)
-      .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax, repetirMeses ?? atual.repetirMeses, prazoDias ?? atual.prazoDias);
+        intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max, repetir_meses = excluded.repetir_meses, prazo_dias = excluded.prazo_dias,
+        resgate_meses = excluded.resgate_meses`)
+      .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax, repetirMeses ?? atual.repetirMeses, prazoDias ?? atual.prazoDias, resgateMeses ?? atual.resgateMeses);
     return this.lerConfigBaseClientes(usuarioId);
   }
 

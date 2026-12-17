@@ -251,6 +251,74 @@ test("sem retorno, a mensagem se repete depois de 6 meses; quem cotou ou foi can
   assert.ok(banco.obterBaseCliente(quieto.id).enviadoEm.startsWith("2027-05-17"));
 });
 
+test("do Resgate para a Base: 30 dias depois sai de lá, espera 3 meses e entra na fila, menos quem comprou", async (t) => {
+  const { banco, enviadas, resgate, passar, rodadas } = montar(t);
+  const DIAS = 24 * 60, ana = banco.criarUsuario({ login: "ana", senhaHash: "x", perfil: "admin" }), bia = banco.criarUsuario({ login: "bia", senhaHash: "x", perfil: "usuario" });
+  const nomes = ["Sumiu", "Comprou", "Já na base", "Cancelado", "Cotou de novo", "Comprou depois", "Apagado"];
+  const fone = (nome) => `3499999000${nomes.indexOf(nome)}`;
+  for (const u of [ana, bia]) {
+    banco.gravarConfigResgate(u.id, { limite: 200, intervaloMin: 1, intervaloMax: 1 });
+    for (const n of nomes) cotar(banco, u.id, fone(n), "2026-06-01T12:00:00.000Z"); // cotação aberta, como quase toda do Resgate
+  }
+  banco.criarBaseCliente({ usuarioId: ana.id, cliente: "Nome da base", fone: fone("Já na base") });
+  banco.marcarBaseCliente(banco.criarBaseCliente({ usuarioId: ana.id, cliente: "Cancelado", fone: fone("Cancelado") }).id, { status: "cancelado" });
+  await rodadas(10);
+  assert.equal(enviadas.length, 14);
+  enviadas.length = 0;
+  banco.gravarConfigBaseClientes(ana.id, { ativo: true, mensagem: "Oi da base" });
+  contratar(banco, ana.id, fone("Comprou"), "2026-11-20T12:00:00.000Z");
+  cotar(banco, ana.id, fone("Cotou de novo"), "2026-12-10T12:00:00.000Z");
+  const naBase = () => Object.fromEntries(banco.listarBaseClientes(ana.id).map((c) => [c.fone, c.status]));
+  banco.marcarBaseCliente(banco.baseClientePorFone(ana.id, fone("Já na base")).id, { status: "cancelado" }); // não sai antes da hora neste teste
+  passar(29 * DIAS);
+  resgate.coletar();
+  assert.equal(Object.keys(naBase()).length, 2);
+  banco.marcarBaseCliente(banco.baseClientePorFone(ana.id, fone("Já na base")).id, { status: "enviado", enviadoEm: "2026-10-01T12:00:00.000Z" });
+
+  // 30 dias: sai do Resgate e espera na base. Quem cotou há pouco e quem comprou continuam lá; sem a tela, ninguém sai.
+  passar(1 * DIAS);
+  resgate.coletar();
+  assert.deepEqual(naBase(), { [fone("Sumiu")]: "aguardando", [fone("Já na base")]: "aguardando", [fone("Cancelado")]: "cancelado", [fone("Comprou depois")]: "aguardando", [fone("Apagado")]: "aguardando" });
+  assert.equal(banco.baseClientePorFone(ana.id, fone("Já na base")).cliente, "Nome da base");
+  assert.deepEqual(banco.listarResgates(ana.id).map((r) => r.fone).sort(), [fone("Comprou"), fone("Cotou de novo")]);
+  assert.equal(banco.listarResgates(bia.id).length, 7);
+  assert.equal(banco.listarBaseClientes(bia.id).length, 0);
+  banco.excluirBaseCliente(banco.baseClientePorFone(ana.id, fone("Apagado")).id);
+  contratar(banco, ana.id, fone("Comprou depois"), "2026-12-20T12:00:00.000Z");
+  await rodadas(3);
+  assert.equal(enviadas.length, 0);
+
+  // A cotação nova também completa 30 dias; o excluído não volta.
+  passar(30 * DIAS);
+  resgate.coletar();
+  assert.equal(naBase()[fone("Cotou de novo")], "aguardando");
+  assert.equal(naBase()[fone("Apagado")], undefined);
+
+  // 16/12 + 3 meses = 16/03/2027. Quem comprou na espera não recebe, e a cotação antiga não segura a mensagem.
+  passar(59 * DIAS); // 15/03/2027
+  await rodadas(3);
+  assert.equal(enviadas.length, 0);
+  passar(1 * DIAS);
+  await rodadas(8);
+  assert.deepEqual(enviadas.map((e) => [e.numero, e.texto]).sort(), [["55" + fone("Sumiu"), "Oi da base"], ["55" + fone("Já na base"), "Oi da base"]]);
+  assert.equal(banco.comResultado(ana.id, [banco.baseClientePorFone(ana.id, fone("Sumiu"))], new Date("2027-03-20T12:00:00Z"))[0].resultado.tipo, "sem_retorno");
+  // Ninguém volta para o Resgate.
+  assert.ok(!banco.listarResgates(ana.id).some((r) => r.fone === fone("Sumiu")));
+
+  // Parâmetros: sem espera, entra logo na fila; com 0 dias, ninguém sai do Resgate.
+  assert.equal(naBase()[fone("Cotou de novo")], "aguardando");
+  banco.gravarConfigBaseClientes(ana.id, { resgateMeses: 0 });
+  resgate.coletar();
+  assert.equal(naBase()[fone("Cotou de novo")], "pendente");
+  banco.alterarAcessoDoUsuario(bia.id, { permissoes: { clientes: "editar" } });
+  banco.gravarConfigResgate(bia.id, { baseDias: 0 });
+  resgate.coletar();
+  assert.equal(banco.listarBaseClientes(bia.id).length, 0);
+  banco.gravarConfigResgate(bia.id, { baseDias: 10 });
+  resgate.coletar();
+  assert.equal(banco.listarBaseClientes(bia.id).length, 7);
+});
+
 test("as rotas começam só do administrador, seguem a permissão da tela, e cada um vê só a própria base", async (t) => {
   const { pasta, banco, resgate, evolution } = montar(t);
   const SENHA = "senha-bem-comprida";

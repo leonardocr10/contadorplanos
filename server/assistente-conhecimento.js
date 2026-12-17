@@ -391,6 +391,7 @@ Você pode usar estas variáveis:
 - O cliente que está **sem cotar há mais de 90 dias** (você escolhe os dias), não fechou e não está como Negativa entra na fila.
 - Ele recebe **uma única mensagem** no seu WhatsApp perguntando se ainda tem interesse. Você não precisa clicar em nada.
 - Se ele responder, a conversa segue no seu WhatsApp, como sempre.
+- Quem recebeu e não comprou sai do Resgate depois de **30 dias** e vai para a **Base de Clientes**, onde entra numa nova fila depois de 3 meses (para quem tem essa tela).
 
 Para começar, abra **Resgate** e clique em **Conectar meu WhatsApp**. Quem faz nova cotação, fecha a venda ou fica como Negativa sai da fila sozinho. Na linha, a lixeira tira o cliente da fila e a seta põe de volta.`,
   },
@@ -409,6 +410,20 @@ Se depois de 10 minutos continuar em **Conferir envio**, abra a conversa pelo í
   },
 
   /* ----- base de clientes (depois do resgate: sem citar a base, a dúvida comum às duas telas é do resgate) ----- */
+  {
+    id: "base-clientes-resgate",
+    fortes: [/resgate.*\bbase\b|\bbase\b.*resgate|espera do resgate|resgate.*nao (virou|vira|virar|deu|comprou|compra|comprar|fechou|fechar)|(depois|apos|sa[ií]\w*) d[oe] resgate|\baguardando\b.*(base|fila|cliente)/],
+    fracos: [/meses|prazo|venda|vai|passa|entra|dias/],
+    resposta: `Quem recebeu a mensagem do **Resgate** e não comprou segue sozinho para a **Base de Clientes**:
+
+- **30 dias** depois da mensagem (ou da última cotação, se for mais nova), ele sai do Resgate e aparece na base como **Aguardando**.
+- Depois de **3 meses** na base, entra na fila e recebe a mensagem salva lá.
+- Se cotar de novo ou comprar durante a espera, a mensagem não sai. Quem está **Cancelada** na base continua sem receber.
+
+Os prazos mudam em **Resgate > Ir para a Base (dias)** e em **Base de Clientes > Regras de envio > Espera do Resgate (meses)**. Para não esperar, clique na **seta** da linha, na base.
+
+Vale para quem tem a tela **Base de Clientes** liberada.`,
+  },
   {
     id: "base-clientes-importar",
     fortes: [/(import|sub(o|ir)\b|carreg|jog|coloc|traz)\w*.*(planilha|excel|xlsx|csv|lista de clientes|carteira)|(planilha|excel|xlsx|csv) (de|dos|com|com os|com meus) (meus )?clientes/],
@@ -444,6 +459,7 @@ O prazo muda em **Regras de envio > Prazo do resultado**. Se a cotação saiu co
 - **Mensagens por dia** e **intervalo**: o ritmo do envio. O limite é separado do limite do Resgate.
 - **Repetir após (meses)**: quem ficou **Sem retorno** recebe de novo depois desse prazo (padrão 6; 0 não repete).
 - **Prazo do resultado**: dias para a cotação contar como resposta à mensagem (padrão 30).
+- **Espera do Resgate (meses)**: quem veio do Resgate sem comprar espera esse prazo até entrar na fila (padrão 3; 0 entra logo).
 
 As mensagens saem só de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h. Muitas por dia **aumentam o risco de o WhatsApp bloquear o número**.
 
@@ -460,7 +476,7 @@ Para repetir antes do prazo, use **Enviar de novo para todos**: volta para a fil
 3. Escreva a **Mensagem automática** e clique em **Salvar mensagem**. Pode usar **{nome}**, **{corretor}** e **{empresa}**.
 4. Marque **Enviar a mensagem automaticamente**. Antes disso, nada sai.
 
-Na lista, quem está **Na fila** fica à esquerda, e quem **já saiu da fila** (enviada, cancelada e outras situações), à direita.
+Na lista, quem está **Na fila** fica à esquerda, e quem **já saiu da fila** (enviada, cancelada e outras situações) ou está **Aguardando**, à direita.
 
 Cada login vê só a própria base. Se o menu não aparece, peça ao administrador para liberar em **Configurações > Usuários**.`,
   },

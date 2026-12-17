@@ -12,14 +12,15 @@ import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, de
 
 const SITUACOES = [
   { chave: "pendente", rotulo: "Na fila", classe: "st-neg" },
+  { chave: "aguardando", rotulo: "Aguardando", classe: "st-env" },
   { chave: "enviado", rotulo: "Enviada", classe: "st-ok" },
   { chave: "incerto", rotulo: "Conferir envio", classe: "st-neg" },
   { chave: "erro", rotulo: "Não enviada", classe: "st-off" },
   { chave: "cancelado", rotulo: "Cancelada", classe: "st-env" },
   { chave: "fora", rotulo: "Fora da fila", classe: "st-env" },
 ];
-// Na fila, mas já em negociação ou comprou: a mensagem não sai (o servidor pula).
-const situacaoDe = (c) => (c.status === "pendente" && c.naoRecebe ? "fora" : c.status);
+// Na fila (ou esperando para entrar nela), mas já em negociação ou comprou: a mensagem não sai (o servidor pula).
+const situacaoDe = (c) => (["pendente", "aguardando"].includes(c.status) && c.naoRecebe ? "fora" : c.status);
 const situacao = (c) => SITUACOES.find((x) => x.chave === situacaoDe(c)) ?? SITUACOES[0];
 
 // O que aconteceu depois da mensagem, só com as cotações e os contratos deste login.
@@ -201,6 +202,7 @@ const PARAMETROS = [
   { chave: "intervaloMax", campo: "#cli-int-max", faixa: (r) => [r.intervaloMin, r.intervaloMax], nome: "o intervalo máximo" },
   { chave: "repetirMeses", campo: "#cli-repetir", faixa: (r) => [0, r.repetirMax], nome: "o prazo para repetir, em meses," },
   { chave: "prazoDias", campo: "#cli-prazo", faixa: (r) => [1, r.prazoMax], nome: "o prazo do resultado, em dias," },
+  { chave: "resgateMeses", campo: "#cli-resgate", faixa: (r) => [0, r.resgateMax], nome: "a espera de quem veio do Resgate, em meses," },
 ];
 
 async function salvarRegras() {
@@ -254,7 +256,7 @@ const LADOS = [
     ordem: { campo: "cliente", dir: "asc" }, pagina: 1,
   },
   {
-    chave: "fora", titulo: "Já saíram da fila", vazio: "Nenhum cliente saiu da fila ainda.", tem: (c) => situacaoDe(c) !== "pendente",
+    chave: "fora", titulo: "Aguardando ou já saíram da fila", vazio: "Nenhum cliente saiu da fila ainda.", tem: (c) => situacaoDe(c) !== "pendente",
     colunas: [
       COL_CLIENTE,
       COL_FONE,
@@ -280,7 +282,8 @@ function linha(c, lado) {
   const altera = pode("clientes", "editar");
   const s = situacao(c), r = c.resultado;
   const dica = s.chave === "fora" ? "Está em negociação ou já comprou: a mensagem não sai" : c.status === "enviado" ? `Enviada em ${diaHora(c.enviadoEm)}` : ["erro", "incerto"].includes(c.status) ? c.erro
-    : c.status === "pendente" ? (c.erro ? `Vai tentar de novo. Última falha: ${c.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
+    : c.status === "pendente" ? (c.erro ? `Vai tentar de novo. Última falha: ${c.erro}` : "Sai na próxima vez que houver envio")
+    : c.status === "aguardando" ? `Entra na fila em ${new Date(c.proximaEm).toLocaleDateString("pt-BR")}` : "Não será enviada";
   const acoes = [
     c.mensagem ? botaoIcone("ver", "Ver a última mensagem", { atributos: "data-ver" }) : "",
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(c.fone, "", navigator.userAgent) }),
@@ -289,10 +292,10 @@ function linha(c, lado) {
     c.status === "incerto" ? botaoIcone("contato", "Chegou: marcar como enviada", { atributos: 'data-acao="confirmar"' }) : "",
     r.tipo === "sem_retorno" ? botaoIcone("calculadora", "Cotou com outro telefone: marcar como Cotou", { atributos: 'data-acao="cotou"' }) : "",
     r.marcado ? botaoIcone("ocultar", "Desmarcar o Cotou marcado à mão", { atributos: 'data-acao="desmarcar"' }) : "",
-    c.status === "enviado" && !c.naoRecebe ? botaoIcone("bloquear", "Não enviar mais para este cliente", { atributos: 'data-acao="cancelar"' }) : "",
+    ["enviado", "aguardando"].includes(c.status) && !c.naoRecebe ? botaoIcone("bloquear", "Não enviar mais para este cliente", { atributos: 'data-acao="cancelar"' }) : "",
     s.chave !== "pendente" && c.naoRecebe ? "" : c.status === "pendente"
       ? botaoIcone("bloquear", "Não enviar para este cliente", { atributos: 'data-acao="cancelar"' })
-      : botaoIcone("desfazer", "Colocar na fila de novo", { atributos: 'data-acao="reenviar"' }),
+      : botaoIcone("desfazer", c.status === "aguardando" ? "Colocar na fila agora" : "Colocar na fila de novo", { atributos: 'data-acao="reenviar"' }),
     botaoIcone("editar", "Editar cliente", { atributos: "data-editar" }),
     botaoIcone("excluir", "Excluir da base", { atributos: "data-excluir" }),
     ]),
@@ -300,14 +303,15 @@ function linha(c, lado) {
   const cadastro = new Date(c.criadoEm).toLocaleDateString("pt-BR");
   // Quem voltou para a fila já recebeu antes: o último envio e o resultado, sem coluna deste lado, ficam na dica do telefone e da data.
   const antes = c.enviadoEm ? [`Último envio: ${diaHora(c.enviadoEm)}`, `Resultado: ${RESULTADOS.find((x) => x.chave === r.tipo)?.rotulo ?? "—"}`] : [];
-  const dicaFila = esc([...antes, dica].join("\n"));
+  const veio = c.resgateEm ? [`Veio do Resgate em ${new Date(c.resgateEm).toLocaleDateString("pt-BR")}`] : [];
+  const dicaFila = esc([...veio, ...antes, dica].join("\n"));
   const doLado = lado.chave === "fila"
     ? `<td class="grade-data" title="${dicaFila}">${esc(cadastro)}</td>`
-    : `<td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
-      <td class="grade-data" title="Cadastrado em ${esc(cadastro)}">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
+    : `<td><span class="pill ${s.classe}" title="${esc([...(c.status === "aguardando" ? veio : []), dica].join("\n"))}">${s.rotulo}</span></td>
+      <td class="grade-data" title="${esc([`Cadastrado em ${cadastro}`, ...veio].join("\n"))}">${c.enviadoEm ? esc(diaHora(c.enviadoEm)) : "—"}</td>
       <td>${celulaDoResultado(c)}</td>`;
   return `<tr class="grade-linha" data-id="${esc(c.id)}">
-      <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(doisNomes(c.cliente))}</div></td>
+      <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(doisNomes(c.cliente) || "Sem nome")}</div></td>
       <td class="grade-fone"${lado.chave === "fila" ? ` title="${dicaFila}"` : ""}>${esc(fmtFone(c.fone))}${lado.chave === "fila" && c.erro ? `<br><span class="pill st-off" style="white-space:nowrap" title="${esc(dica)}">Nova tentativa</span>` : ""}</td>
       ${doLado}
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`cli-${c.id}`, `Mensagem para ${c.cliente}`, aberto === c.id ? `<div class="bubble res-previa">${waHtml(c.mensagem)}</div>` : "")}</td>
@@ -359,9 +363,9 @@ function render() {
   $("#cli-count").textContent = quantosClientes(itens.length);
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
   $("#cli-regras-resumo").textContent = `Até ${limite} por dia, com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra${dados.repetirMeses ? `; sem retorno, repete em ${plural(dados.repetirMeses, "mês", "meses")}` : ""}`;
-  $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. ${dados.repetirMeses ? `Quem fica sem retorno recebe a mensagem salva de novo depois de ${plural(dados.repetirMeses, "mês", "meses")}, com o envio ligado.` : "A mensagem não se repete para quem fica sem retorno."} A cotação conta como resultado da mensagem quando sai em até ${plural(dados.prazoDias, "dia", "dias")} depois dela. O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
+  $("#cli-regras").textContent = `As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervalo} ${intervaloMax === 1 ? "minuto" : "minutos"} entre uma e outra. ${dados.repetirMeses ? `Quem fica sem retorno recebe a mensagem salva de novo depois de ${plural(dados.repetirMeses, "mês", "meses")}, com o envio ligado.` : "A mensagem não se repete para quem fica sem retorno."} A cotação conta como resultado da mensagem quando sai em até ${plural(dados.prazoDias, "dia", "dias")} depois dela. Quem veio do Resgate sem comprar ${dados.resgateMeses ? `espera ${plural(dados.resgateMeses, "mês", "meses")} e entra na fila` : "entra logo na fila"}. O limite desta tela é separado do limite do Resgate, e os dois usam o mesmo número. Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
   // Cards: na fila, enviadas e o resultado da mensagem. As outras situações ficam só no filtro. Um card por vez; os dois seletores podem ser combinados.
-  const cards = SITUACOES.filter((s) => ["pendente", "enviado", "cancelado"].includes(s.chave)).map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }));
+  const cards = SITUACOES.filter((s) => ["pendente", "aguardando", "enviado", "cancelado"].includes(s.chave)).map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }));
   for (const [chave, rotulo] of [["cotaram", "Cotaram"], ["vendido", "Venderam"]]) { const qtd = comResultado(chave); cards.push({ chave, rotulo: rotulo + parte(qtd), qtd }); }
   desenharCards($("#cli-cards"), cards, filtroRes !== "todos" ? (filtro === "todos" ? filtroRes : "") : filtro, (chave) => {
     const doResultado = ["cotaram", "vendido"].includes(chave);

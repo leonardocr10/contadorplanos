@@ -6,15 +6,18 @@ export const PRAZO_RESULTADO_PADRAO = 30, PRAZO_RESULTADO_MAX = 365;
 // Quem comprou há menos de tantos dias não recebe mensagem.
 const COMPRA_RECENTE_DIAS = 30;
 
-const aberta = (c) => c?.status === "Enviada" || c?.status === "Em Negociação";
 const somarDias = (iso, dias) => new Date(new Date(iso).getTime() + dias * DIA).toISOString();
 
 // cotacoes [{ id, criadoEm, status, plano }] e contratos [{ criadoEm, plano }], da mais antiga para a mais nova. Devolve:
 //   "cotou", "negativa" ou "vendido": cotou (ou fechou) até prazoDias depois da mensagem;
 //   "atendimento": a última cotação está aberta sem ter vindo da mensagem, ou ele comprou nos últimos 30 dias;
 //   "sem_retorno": recebeu e não cotou; "": ainda não recebeu.
-export function resultadoDoCliente({ enviadoEm, cotouEm }, cotacoes, contratos, agora, prazoDias = PRAZO_RESULTADO_PADRAO) {
+// resgateEm: quando o cliente veio do Resgate, sem venda. O que aconteceu antes disso (cotação aberta, mensagem anterior) já
+// não segura a mensagem: foi justamente por não ter virado venda que ele veio. Se comprar depois, não recebe a primeira.
+export function resultadoDoCliente({ enviadoEm, cotouEm, resgateEm }, cotacoes, contratos, agora, prazoDias = PRAZO_RESULTADO_PADRAO) {
+  if (resgateEm && enviadoEm && enviadoEm < resgateEm) enviadoEm = null;
   const ultima = cotacoes.at(-1);
+  const aberta = (c) => (c?.status === "Enviada" || c?.status === "Em Negociação") && !(resgateEm && c.criadoEm < resgateEm);
   const detalhe = (tipo, x) => ({ tipo, em: x?.criadoEm ?? null, plano: x?.plano ?? "", temCotacao: cotacoes.length > 0 });
   if (enviadoEm) {
     const fim = somarDias(enviadoEm, prazoDias);
@@ -28,11 +31,18 @@ export function resultadoDoCliente({ enviadoEm, cotouEm }, cotacoes, contratos, 
       return { ...detalhe(cotacao.status === "Negativa" ? "negativa" : "cotou", cotacao), marcado };
     }
   }
-  const desde = somarDias(agora, -COMPRA_RECENTE_DIAS);
+  const recente = somarDias(agora, -COMPRA_RECENTE_DIAS);
+  const desde = resgateEm && !enviadoEm && resgateEm < recente ? resgateEm : recente;
   const compra = contratos.filter((k) => k.criadoEm >= desde).at(-1) ?? cotacoes.filter((c) => c.status === "Vendida" && c.criadoEm >= desde).at(-1);
   if (aberta(ultima) || compra) return detalhe("atendimento", aberta(ultima) ? ultima : compra);
   return detalhe(enviadoEm ? "sem_retorno" : "", null);
 }
+
+// Quem recebeu a mensagem do Resgate e não comprou vem para a base depois de tantos dias (0 = fica no Resgate) e espera
+// tantos meses até entrar na fila (0 = entra logo).
+export const BASE_DIAS_PADRAO = 30, BASE_DIAS_MAX = 365;
+export const RESGATE_MESES_PADRAO = 3, RESGATE_MESES_MAX = 24;
+export const entraNaFilaEm = (resgateEm, meses) => (meses ? proximaMensagem(resgateEm, meses) : resgateEm);
 
 // Sem retorno, a mensagem se repete depois de tantos meses (0 = não repete). Devolve a data a partir da qual ela sai.
 export const REPETIR_MESES_PADRAO = 6, REPETIR_MESES_MAX = 24;

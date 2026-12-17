@@ -238,7 +238,12 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
   };
   let rodando = false, timer = null;
 
-  const coletar = () => banco.coletarResgates(relogio().toISOString());
+  // Refaz a fila do Resgate e passa para a Base de Clientes quem foi contatado e não comprou (só de quem tem a tela da base).
+  const coletar = () => {
+    const agora = relogio().toISOString(), novos = banco.coletarResgates(agora);
+    for (const u of banco.listarUsuarios()) if (u.ativo && BASE.liberada(u)) banco.levarResgatesParaBase(u.id, agora);
+    return novos;
+  };
 
   // As duas filas que saem pelo WhatsApp de cada login.
   const RESGATE = {

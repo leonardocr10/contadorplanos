@@ -25,7 +25,7 @@ import {
   DIAS_RESGATE_MAX, DIAS_RESGATE_MIN, ErroWhatsApp, HORARIO, INTERVALO_RESGATE_MAX, INTERVALO_RESGATE_MIN, LIMITE_RESGATE_MAX, LIMITE_RESGATE_MIN,
   MENSAGEM_PADRAO, criarResgate, instanciaDoLogin,
 } from "./resgate.js";
-import { PRAZO_RESULTADO_MAX, REPETIR_MESES_MAX } from "./resultado-clientes.js";
+import { BASE_DIAS_MAX, PRAZO_RESULTADO_MAX, REPETIR_MESES_MAX, RESGATE_MESES_MAX } from "./resultado-clientes.js";
 import { NIVEIS, TELAS, TELAS_COM_PLANOS, atende, nivelPadrao } from "./permissoes.js";
 import { CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, SEGMENTOS } from "../public/js/comissao.js";
 import { DIA_MAX, DIA_MIN, DIAS_BLOQUEIO_MAX, FORMAS, REGUA_ANTES_MAX, REGUA_DEPOIS_MAX, descreverAlteracaoDaCobranca, descreverAlteracaoDoMes, hojeLocal, resumoDoCorretor, validarCompetencia, validarDia } from "../public/js/mensalidade.js";
@@ -537,13 +537,15 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.get("/api/resgate", exige("resgate", "ver"), (req, res) => {
     resgate.coletar();
     const dono = req.usuario?.id ?? "";
+    // Quando cada cliente contatado vai para a Base de Clientes, para quem tem essa tela.
+    const previsao = req.usuario && req.usuario.permissoes?.clientes !== "nenhum" ? banco.previsaoParaBase(dono) : new Map();
     res.json({
       ...banco.lerConfigResgate(dono), configurado: resgate.configurado, mensagemPadrao: MENSAGEM_PADRAO,
       regras: {
         diasMin: DIAS_RESGATE_MIN, diasMax: DIAS_RESGATE_MAX, limiteMin: LIMITE_RESGATE_MIN, limiteMax: LIMITE_RESGATE_MAX,
-        intervaloMin: INTERVALO_RESGATE_MIN, intervaloMax: INTERVALO_RESGATE_MAX, horario: HORARIO,
+        intervaloMin: INTERVALO_RESGATE_MIN, intervaloMax: INTERVALO_RESGATE_MAX, horario: HORARIO, baseMax: BASE_DIAS_MAX,
       },
-      itens: banco.listarResgates(dono).map(resgateParaTela),
+      itens: banco.listarResgates(dono).map((r) => resgateParaTela({ ...r, vaiParaBaseEm: previsao.get(r.id) ?? null })),
     });
   });
 
@@ -553,9 +555,12 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (b.dias !== undefined && (!Number.isInteger(b.dias) || b.dias < DIAS_RESGATE_MIN || b.dias > DIAS_RESGATE_MAX)) {
       throw new ErroEntrada(`Os dias sem cotar precisam ser um número inteiro de ${DIAS_RESGATE_MIN} a ${DIAS_RESGATE_MAX}.`);
     }
+    if (b.baseDias !== undefined && (!Number.isInteger(b.baseDias) || b.baseDias < 0 || b.baseDias > BASE_DIAS_MAX)) {
+      throw new ErroEntrada(`Os dias para ir para a Base de Clientes precisam ser um número inteiro de 0 a ${BASE_DIAS_MAX}.`);
+    }
     const dono = precisaDeLogin(req);
     conferirIntervalo(ritmo, banco.lerConfigResgate(dono));
-    const cfg = banco.gravarConfigResgate(dono, { ...ritmo, dias: b.dias });
+    const cfg = banco.gravarConfigResgate(dono, { ...ritmo, dias: b.dias, baseDias: b.baseDias });
     // Com outros dias, a fila muda na hora: entra quem passou do novo limite e sai quem ainda não chegou nele.
     if (b.dias !== undefined) resgate.coletar();
     res.json(cfg);
@@ -605,7 +610,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.post("/api/clientes/whatsapp/desconectar", exige("clientes", "editar"), desconectarWhatsApp);
 
   // Quem já recebeu também pode ser cancelado (pediu para não receber mais): a mensagem não se repete para ele.
-  const ACOES_DA_BASE = { ...ACOES_DO_RESGATE, cancelar: ["pendente", "enviado"], reenviar: ["enviado", ...ACOES_DO_RESGATE.reenviar] };
+  const ACOES_DA_BASE = { ...ACOES_DO_RESGATE, cancelar: ["pendente", "aguardando", "enviado"], reenviar: ["aguardando", "enviado", ...ACOES_DO_RESGATE.reenviar] };
   const meuCliente = (req) => {
     const c = banco.obterBaseCliente(req.params.id);
     if (!c || c.usuarioId !== precisaDeLogin(req)) throw new ErroNaoEncontrado("Cliente não encontrado na base.");
@@ -626,12 +631,13 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   };
 
   app.get("/api/clientes", exige("clientes", "ver"), (req, res) => {
+    resgate.coletar();
     const dono = req.usuario?.id ?? "";
     res.json({
       ...banco.lerConfigBaseClientes(dono), configurado: resgate.configurado,
       regras: {
         limiteMin: LIMITE_RESGATE_MIN, limiteMax: LIMITE_RESGATE_MAX, intervaloMin: INTERVALO_RESGATE_MIN, intervaloMax: INTERVALO_RESGATE_MAX, horario: HORARIO,
-        repetirMax: REPETIR_MESES_MAX, prazoMax: PRAZO_RESULTADO_MAX,
+        repetirMax: REPETIR_MESES_MAX, prazoMax: PRAZO_RESULTADO_MAX, resgateMax: RESGATE_MESES_MAX,
       },
       itens: banco.comResultado(dono, banco.listarBaseClientes(dono)).map(resgateParaTela),
     });
@@ -661,6 +667,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (prazo !== undefined) {
       if (!Number.isInteger(prazo) || prazo < 1 || prazo > PRAZO_RESULTADO_MAX) throw new ErroEntrada(`O prazo do resultado precisa ser de 1 a ${PRAZO_RESULTADO_MAX} dias.`);
       novo.prazoDias = prazo;
+    }
+    const espera = req.body?.resgateMeses;
+    if (espera !== undefined) {
+      if (!Number.isInteger(espera) || espera < 0 || espera > RESGATE_MESES_MAX) throw new ErroEntrada(`A espera de quem veio do Resgate precisa ser de 0 a ${RESGATE_MESES_MAX} meses.`);
+      novo.resgateMeses = espera;
     }
     conferirIntervalo(novo, atual);
     if ((novo.ativo ?? atual.ativo) && !(novo.mensagem ?? atual.mensagem).trim()) throw new ErroEntrada("Escreva e salve a mensagem para usar o envio automático.");
