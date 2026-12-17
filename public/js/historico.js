@@ -1,7 +1,7 @@
 // Tela "Histórico" e o quadro "Histórico deste número" da cotação.
 import { brl, fmtFone, normFone, parseBRL } from "./calculo.js";
 import { nascimentosDoTexto } from "./nascimento.js";
-import { $, S, api, avisoCentral, esc, pode, render, show, toast } from "./estado.js";
+import { $, S, api, avisoCentral, dadosMudaram, esc, pode, render, show, toast } from "./estado.js";
 import { carregarContratos } from "./contratos.js";
 import { carregarFinanceiro } from "./financeiro.js";
 import { linkConversaDireta, waHtml } from "./mensagem.js";
@@ -28,6 +28,7 @@ export async function carregarHistorico() {
   } catch (e) {
     S.histErr = e.message;
   }
+  dadosMudaram();
   renderHist();
   renderHistCli();
   // Sem nenhuma cotação, renderHist para antes de redesenhar a janela: ela fecha aqui.
@@ -96,37 +97,7 @@ function wireRows(box) {
       }
     };
     const st = row.querySelector(".hq-st");
-    st.onchange = async () => {
-      const nova = st.value;
-      // Vendida leva o cliente para Contratos Vendidos: a janela pede a data de ativação e só ela salva a situação.
-      // Cancelar volta a situação de antes.
-      if (nova === "Vendida" && !h.emContratos && pode("contratos", "editar")) {
-        abrirVenda(h, () => (st.value = h.status || "Enviada"));
-        return;
-      }
-      // Sair de Vendida tira de Contratos Vendidos o contrato desta venda (com os documentos dele): pede confirmação.
-      if (nova !== "Vendida" && h.contratoDaVenda && !(await confirmar({
-        titulo: "Tirar de Vendida?",
-        texto: `O contrato de <b>${esc(h.cliente || "este cliente")}</b> sai de <b>Contratos Vendidos</b>, com os documentos salvos nele. Não dá para desfazer.`,
-        botao: `Mudar para ${nova}`, perigo: true,
-      }))) {
-        st.value = h.status || "Enviada";
-        return;
-      }
-      try {
-        const salva = await api(`/api/cotacoes/${encodeURIComponent(h.id)}`, { metodo: "PATCH", json: { status: nova } });
-        await carregarHistorico();
-        if (salva?.contratoRemovido) {
-          avisoCentral("Situação salva. O contrato saiu de Contratos Vendidos");
-          await carregarContratos();
-          carregarFinanceiro();
-        } else {
-          avisoCentral(nova === "Vendida" && h.emContratos ? "Situação salva. O cliente já está em Contratos Vendidos" : "Situação salva com sucesso");
-        }
-      } catch (e) {
-        toast(`Não deu para atualizar: ${e.message}`, "erro");
-      }
-    };
+    st.onchange = () => mudarSituacao(h, st.value, () => (st.value = h.status || "Enviada"));
     const d = row.querySelector("[data-del]");
     if (d) {
       const c = row.querySelector("[data-confirm]");
@@ -143,6 +114,39 @@ function wireRows(box) {
       };
     }
   });
+}
+
+// Troca a situação da cotação (no Histórico e ao arrastar no Kanban); aoDesistir desfaz a escolha na tela.
+export async function mudarSituacao(h, nova, aoDesistir = () => {}) {
+  // Vendida leva o cliente para Contratos Vendidos: a janela pede a data de ativação e só ela salva a situação.
+  // Cancelar volta a situação de antes.
+  if (nova === "Vendida" && !h.emContratos && pode("contratos", "editar")) {
+    abrirVenda(h, aoDesistir);
+    return;
+  }
+  // Sair de Vendida tira de Contratos Vendidos o contrato desta venda (com os documentos dele): pede confirmação.
+  if (nova !== "Vendida" && h.contratoDaVenda && !(await confirmar({
+    titulo: "Tirar de Vendida?",
+    texto: `O contrato de <b>${esc(h.cliente || "este cliente")}</b> sai de <b>Contratos Vendidos</b>, com os documentos salvos nele. Não dá para desfazer.`,
+    botao: `Mudar para ${nova}`, perigo: true,
+  }))) {
+    aoDesistir();
+    return;
+  }
+  try {
+    const salva = await api(`/api/cotacoes/${encodeURIComponent(h.id)}`, { metodo: "PATCH", json: { status: nova } });
+    await carregarHistorico();
+    if (salva?.contratoRemovido) {
+      avisoCentral("Situação salva. O contrato saiu de Contratos Vendidos");
+      await carregarContratos();
+      carregarFinanceiro();
+    } else {
+      avisoCentral(nova === "Vendida" && h.emContratos ? "Situação salva. O cliente já está em Contratos Vendidos" : "Situação salva com sucesso");
+    }
+  } catch (e) {
+    toast(`Não deu para atualizar: ${e.message}`, "erro");
+    aoDesistir();
+  }
 }
 
 /* ---------- venda: a cotação vira contrato em Contratos Vendidos ---------- */
@@ -166,7 +170,7 @@ function opcoesDaVenda(h) {
   return opcoes;
 }
 
-function abrirVenda(h, aoDesistir = () => {}) {
+export function abrirVenda(h, aoDesistir = () => {}) {
   const opcoes = opcoesDaVenda(h);
   venda = { h, opcoes, aoDesistir, salva: false };
   $("#hist-venda-sub").textContent = `${h.cliente || "Cliente"} · ${fmtFone(h.fone || "")} · cotação de ${fmtData(h.criadoEm)}`;
@@ -304,7 +308,7 @@ const COLUNAS = [
 ];
 
 // Sem WhatsApp, as cotações são agrupadas pelo nome do cliente.
-function grupos() {
+export function grupos() {
   const mapa = new Map();
   for (const h of S.hist) {
     const chave = h.fone || `sem-whatsapp:${(h.cliente || "").trim().toLowerCase()}`;
@@ -384,7 +388,7 @@ export function renderHist() {
 }
 
 /* ---------- janela com as cotações de um cliente ---------- */
-function abrirCotacoes(chave) {
+export function abrirCotacoes(chave) {
   clienteAberto = chave;
   selecionadas.clear();
   desenharCotacoes();

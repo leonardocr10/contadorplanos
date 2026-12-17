@@ -68,11 +68,14 @@ export const toast = (texto, tipo = "aviso") => avisoCentral(texto, tipo);
 export const eAdmin = () => S.eu?.perfil === "admin";
 const ORDEM_NIVEIS = ["nenhum", "ver", "editar"];
 export const pode = (tela, minimo = "ver") => ORDEM_NIVEIS.indexOf(S.eu?.permissoes?.[tela] ?? "nenhum") >= ORDEM_NIVEIS.indexOf(minimo);
-export const VIEWS = ["cotacao", "historico", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "clientes", "mensagens", "configuracoes", "manual"];
+export const VIEWS = ["inicio", "relatorios", "cotacao", "historico", "kanban", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "clientes", "mensagens", "configuracoes", "manual"];
 // Telas que são parte de outra na permissão (os submenus do Financeiro).
 export const telaDaView = (v) => VIEW_PARA_TELA[v] ?? v;
 // O login abre esta tela? Configurações e o manual são de todos.
-export const abreView = (v) => VIEWS_LIVRES.includes(v) || pode(telaDaView(v));
+// O Início é do perfil Usuário: o administrador tem Relatórios no lugar.
+export const abreView = (v) => VIEWS_LIVRES.includes(v) || (pode(telaDaView(v)) && !(v === "inicio" && eAdmin()));
+// Os dados de uma tela mudaram: o Início, os Relatórios e o Kanban, que juntam várias telas, se redesenham (painel.js).
+export const dadosMudaram = () => dispatchEvent(new Event("cotador:dados"));
 // Grupo do menu (Financeiro): os submenus só aparecem com o grupo aberto.
 export function abrirGrupoDoMenu(aberto) {
   const grupo = document.querySelector(".tabs-grupo");
@@ -91,6 +94,7 @@ export function show(telaPedida) {
   else if (matchMedia("(max-width:900px)").matches) abrirGrupoDoMenu(false);
   for (const id of VIEWS) $("#v-" + id).hidden = id !== v;
   if (location.hash.slice(1) !== v) history.replaceState(null, "", "#" + v);
+  dadosMudaram();
 }
 
 // automatico: pedido que a tela faz sozinha (conferência periódica). O servidor não o conta como uso do sistema,

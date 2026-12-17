@@ -782,6 +782,13 @@ const MIGRACOES = [
       if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
     }
   },
+  // Quando a situação da cotação mudou pela última vez (Início, Relatórios e Kanban: "parada há tantos dias"). O gatilho vale
+  // para qualquer caminho que mude a situação; nas cotações antigas fica vazio, e conta a data da cotação.
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(cotacoes)").all().some((c) => c.name === "status_em")) db.exec("ALTER TABLE cotacoes ADD COLUMN status_em TEXT");
+    db.exec(`CREATE TRIGGER IF NOT EXISTS cotacoes_status_em AFTER UPDATE OF status ON cotacoes WHEN NEW.status IS NOT OLD.status
+      BEGIN UPDATE cotacoes SET status_em = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id; END`);
+  },
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
@@ -957,7 +964,7 @@ function linhaParaPlano(l) {
 function linhaParaCotacao(l) {
   return {
     id: l.id, fone: l.fone, cliente: l.cliente, criadoEm: l.criado_em, usuarioId: l.usuario_id, tipo: l.tipo, uf: l.uf, municipio: l.municipio, idades: l.idades,
-    vidas: JSON.parse(l.vidas), planos: JSON.parse(l.planos), status: l.status,
+    vidas: JSON.parse(l.vidas), planos: JSON.parse(l.planos), status: l.status, statusEm: l.status_em ?? null,
     // Na lista do Histórico (resumo), a mensagem e os valores digitados ficam de fora.
     ...(l.mensagem === undefined ? {} : { over: JSON.parse(l.overrides), mensagem: l.mensagem }),
     emContratos: !!l.em_contratos, contratoDaVenda: !!l.da_venda,
@@ -1556,7 +1563,7 @@ export class Banco {
     if (usuarioId !== undefined) { where.push("c.usuario_id = ?"); args.push(usuarioId); }
     if (fone) { where.push("c.fone = ?"); args.push(fone); }
     if (status) { where.push("c.status = ?"); args.push(status); }
-    const colunas = resumo ? "c.id, c.fone, c.cliente, c.criado_em, c.usuario_id, c.tipo, c.uf, c.municipio, c.idades, c.vidas, c.planos, c.status" : "c.*";
+    const colunas = resumo ? "c.id, c.fone, c.cliente, c.criado_em, c.usuario_id, c.tipo, c.uf, c.municipio, c.idades, c.vidas, c.planos, c.status, c.status_em" : "c.*";
     const sql = `SELECT ${colunas}, ${EM_CONTRATOS} AS em_contratos, ${DA_VENDA} AS da_venda FROM cotacoes c ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY c.criado_em DESC, c.id DESC${limite > 0 ? ` LIMIT ${Number(limite)}` : ""}`;
     let lista = this.db.prepare(sql).all(...args).map(linhaParaCotacao);
     const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -1864,17 +1871,35 @@ export class Banco {
 
   // Cada cliente com o resultado da mensagem (ver resultado-clientes.js), só com as cotações e os contratos deste login.
   comResultado(usuarioId, clientes, agora = new Date()) {
-    const porFone = (linhas) => { const m = new Map(); for (const l of linhas) { if (!m.has(l.fone)) m.set(l.fone, []); m.get(l.fone).push(l); } return m; };
-    const daBase = "usuario_id = ? AND fone IN (SELECT fone FROM base_clientes WHERE usuario_id = ?)";
-    const cotacoes = porFone(this.db.prepare(`SELECT id, fone, criado_em AS criadoEm, status, planos FROM cotacoes WHERE ${daBase} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId)
-      .map((c) => ({ ...c, plano: JSON.parse(c.planos)[0]?.nome ?? "" })));
-    const contratos = porFone(this.db.prepare(`SELECT fone, criado_em AS criadoEm, plano FROM contratos WHERE ${daBase} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId));
+    const { cotacoes, contratos } = this.vendasPorFone(usuarioId, "base_clientes");
     const { repetirMeses, prazoDias, resgateMeses } = this.lerConfigBaseClientes(usuarioId);
     return clientes.map((c) => {
       const resultado = resultadoDoCliente(c, cotacoes.get(c.fone) ?? [], contratos.get(c.fone) ?? [], agora, prazoDias);
       const repete = c.status === "enviado" && resultado.tipo === "sem_retorno";
       return { ...c, resultado, naoRecebe: naoRecebe(resultado), proximaEm: repete ? proximaMensagem(c.enviadoEm, repetirMeses) : c.status === "aguardando" ? entraNaFilaEm(c.resgateEm, resgateMeses) : null };
     });
+  }
+
+  // Cotações e contratos do próprio login, por telefone, só de quem está na tabela (base_clientes ou resgates).
+  vendasPorFone(usuarioId, tabela) {
+    const porFone = (linhas) => { const m = new Map(); for (const l of linhas) { if (!m.has(l.fone)) m.set(l.fone, []); m.get(l.fone).push(l); } return m; };
+    const daLista = `usuario_id = ? AND fone IN (SELECT fone FROM ${tabela} WHERE usuario_id = ?)`;
+    return {
+      cotacoes: porFone(this.db.prepare(`SELECT id, fone, criado_em AS criadoEm, status, planos FROM cotacoes WHERE ${daLista} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId)
+        .map((c) => ({ ...c, plano: JSON.parse(c.planos)[0]?.nome ?? "" }))),
+      contratos: porFone(this.db.prepare(`SELECT fone, criado_em AS criadoEm, plano FROM contratos WHERE ${daLista} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId)),
+    };
+  }
+
+  // Retorno das mensagens automáticas (Início, Relatórios e Kanban): a data de cada envio e o que aconteceu depois, sem nome
+  // nem telefone. O prazo para a cotação contar como resultado é o da Base de Clientes.
+  retornoDasMensagens(usuarioId, tabela, agora = new Date()) {
+    const { prazoDias } = this.lerConfigBaseClientes(usuarioId), { cotacoes, contratos } = this.vendasPorFone(usuarioId, tabela);
+    const daBase = tabela === "base_clientes";
+    return this.db.prepare(`SELECT * FROM ${tabela} WHERE usuario_id = ? AND enviado_em IS NOT NULL AND status <> 'incerto' ORDER BY enviado_em`).all(usuarioId).map((l) => ({
+      enviadoEm: l.enviado_em,
+      resultado: resultadoDoCliente({ enviadoEm: l.enviado_em, cotouEm: daBase ? l.cotou_em : null }, cotacoes.get(l.fone) ?? [], contratos.get(l.fone) ?? [], agora, prazoDias).tipo,
+    }));
   }
 
   // O próximo a enviar: na fila, quem foi cadastrado primeiro, sem quem já está em negociação ou comprou. Com a fila vazia,

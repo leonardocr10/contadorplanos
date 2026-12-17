@@ -23,7 +23,7 @@ import { conferirSenha, gerarHashSemTravar } from "./senhas.js";
 import { criarEnviadorDeEmail } from "./email.js";
 import {
   DIAS_RESGATE_MAX, DIAS_RESGATE_MIN, ErroWhatsApp, HORARIO, INTERVALO_RESGATE_MAX, INTERVALO_RESGATE_MIN, LIMITE_RESGATE_MAX, LIMITE_RESGATE_MIN,
-  MENSAGEM_PADRAO, criarResgate, instanciaDoLogin,
+  MENSAGEM_PADRAO, criarResgate, inicioDoDia, instanciaDoLogin,
 } from "./resgate.js";
 import { BASE_DIAS_MAX, PRAZO_RESULTADO_MAX, REPETIR_MESES_MAX, RESGATE_MESES_MAX } from "./resultado-clientes.js";
 import { NIVEIS, TELAS, TELAS_COM_PLANOS, atende, nivelPadrao } from "./permissoes.js";
@@ -601,6 +601,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.get("/api/resgate/whatsapp", exige("resgate", "ver"), estadoDoWhatsApp);
   app.post("/api/resgate/whatsapp/conectar", exige("resgate", "editar"), conectarWhatsApp);
   app.post("/api/resgate/whatsapp/desconectar", exige("resgate", "editar"), desconectarWhatsApp);
+
+  // Mensagens automáticas do próprio login: quantas saíram hoje, o limite do dia e o retorno de cada envio. Só entra a lista
+  // que o login pode ver.
+  app.get("/api/mensagens-automaticas", (req, res, next) => exige(pode(req, "resgate", "ver") ? "resgate" : "clientes", "ver")(req, res, next), (req, res) => {
+    const dono = req.usuario?.id ?? "", hoje = inicioDoDia(new Date()).toISOString();
+    res.json({
+      resgate: pode(req, "resgate", "ver") ? { limite: banco.lerConfigResgate(dono).limite, hoje: banco.contarResgatesEnviados(dono, hoje), envios: banco.retornoDasMensagens(dono, "resgates") } : null,
+      clientes: pode(req, "clientes", "ver") ? { limite: banco.lerConfigBaseClientes(dono).limite, hoje: banco.contarBaseClientesEnviados(dono, hoje), envios: banco.retornoDasMensagens(dono, "base_clientes") } : null,
+    });
+  });
 
   /* ---------- base de clientes ---------- */
   // Cada login tem a própria lista, que recebe a mensagem pelo WhatsApp dele; nem o administrador vê a de outro (LGPD).

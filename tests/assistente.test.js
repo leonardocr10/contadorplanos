@@ -203,6 +203,10 @@ test("cada dúvida comum cai no tema certo", () => {
     "o que acontece ao excluir um aceite": "excluir",
     "como mudo a cor do sistema": "cor-tema",
     "esqueci minha senha": "esqueci-senha",
+    "como funciona o kanban": "kanban",
+    "como uso o funil": "kanban",
+    "o que aparece na tela inicial": "inicio",
+    "para que serve a tela relatorios": "relatorios",
     "como funciona o sistema": "visao-geral",
     "o que e iof": "termo-iof",
   };

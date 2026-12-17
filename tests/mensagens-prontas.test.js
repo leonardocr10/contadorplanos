@@ -191,7 +191,7 @@ test("mensagens prontas: os campos viram os dados do contrato e o que fica sem d
 test("ordem do menu: Mensagens Prontas depois de Tabelas de Valores e Documentos, antes de Configurações", () => {
   const html = readFileSync(join(raiz, "public", "index.html"), "utf8");
   const menu = [...html.matchAll(/<button[^>]*data-(?:view|tela)="([\w-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(menu, ["cotacao", "historico", "aceites", "contratos", "financeiro", "regras", "comissoes", "resgate", "clientes", "planos", "documentos", "mensagens", "configuracoes"]);
+  assert.deepEqual(menu, ["inicio", "relatorios", "cotacao", "historico", "kanban", "aceites", "contratos", "financeiro", "regras", "comissoes", "resgate", "clientes", "planos", "documentos", "mensagens", "configuracoes"]);
   assert.ok(html.includes('id="v-mensagens"'));
 });
 

@@ -80,6 +80,29 @@
     <li>A faixa vermelha no topo avisa os planos que ativaram e cujo cliente ainda não recebeu o contato. Clique nela para ir aos contratos.</li>
   </ul>
 
+  <h3 id="m-inicio" data-tela="inicio">Início</h3>
+  <p>É a tela que abre ao entrar com o perfil <b>Usuário</b>. Ela junta o que espera por você nas outras telas, só com os seus clientes. O administrador abre em <b>Relatórios</b>, no lugar do Início.</p>
+  <ul>
+    <li><b>Plano ativado, falar com o cliente</b>: contratos que já ativaram e ainda estão sem o contato feito. <b>Preparar mensagem</b> abre o contrato com a mensagem pronta.</li>
+    <li><b>Aceites esperando você</b>: quem aceitou e falta pedir os documentos, ou já enviou tudo e falta enviar a proposta. O botão abre o aceite direto no próximo passo.</li>
+    <li><b>Em negociação, sem novidade há mais de 5 dias</b>: conta da data da cotação ou da última mudança de situação. <b>Retomar</b> abre a conversa no WhatsApp.</li>
+    <li><b>Mensagens automáticas hoje</b>: quantas já saíram do Resgate e da Base de Clientes, do limite do dia, e se o seu WhatsApp está conectado.</li>
+    <li><b>Próximas ativações</b> e os <b>números do mês</b>: cotações, vendas e comissão a receber.</li>
+  </ul>
+  <p>Clicar no nome do cliente abre o contrato, o aceite ou as cotações dele. Só aparece a parte das telas que o seu login pode ver.</p>
+
+  <h3 id="m-relatorios" data-tela="relatorios">Relatórios</h3>
+  <p>Os resultados do mês, sempre com os dados do próprio login. É a tela que abre para o administrador; para um usuário, ela só aparece se o administrador liberar. Escolha outro mês no topo; a borracha volta para o atual.</p>
+  <ul>
+    <li><b>Avisos do topo</b>: clientes para contatar, aceites esperando você e negociações paradas. Valem para hoje, seja qual for o mês escolhido. Clique para abrir a tela.</li>
+    <li><b>Cotações</b>: todas as do mês, ao lado das do mês anterior até o mesmo dia.</li>
+    <li><b>Vendas</b> e <b>Mensalidades vendidas</b>: os contratos cadastrados no mês, pela data do cadastro, e não da ativação.</li>
+    <li><b>Comissão a receber</b> e <b>Comissões por mês</b>: a mesma conta da tela Comissões, pela data prevista de cada pagamento. Passe o mouse numa coluna para ver os valores. Contrato sem regra não entra.</li>
+    <li><b>Situação dos clientes que cotaram</b>: igual aos cards do Histórico, pela última cotação de cada um.</li>
+    <li><b>Retorno das mensagens automáticas</b>: das mensagens enviadas no mês, quantos clientes cotaram depois e quantos compraram. A cotação conta dentro do prazo das regras de envio da Base de Clientes (30 dias, se você não mudou).</li>
+    <li><b>Operadoras mais vendidas</b>: os contratos do mês, por operadora.</li>
+  </ul>
+
   <h3 id="m-assistente" data-tela="assistente">Assistente</h3>
   <p>O botão redondo no canto de baixo, à direita, abre o <b>Assistente</b>: escreva o que precisa, do seu jeito, e ele responde com os dados do sistema. Ele funciona aqui no cotador, sem enviar nada para fora.</p>
   <ul>
@@ -206,6 +229,15 @@
     <li><b>Vendida</b>: ao escolher essa situação, abre a janela <b>Cadastrar em Contratos Vendidos</b>. Escolha o plano e a acomodação vendidos (o valor vem da cotação e pode ser ajustado), informe a data de ativação e clique em <b>Cadastrar venda</b>: a cotação fica como Vendida e o contrato entra em Contratos Vendidos. <b>Cancelar</b> volta a situação de antes. Se o cliente já está em Contratos Vendidos, só a situação muda. Tirar a cotação de Vendida depois tira de Contratos Vendidos o contrato que ela gerou, com os documentos dele.</li>
   </ul>
   <div class="dica"><b>Dica:</b> mude a situação conforme a conversa avança. Os cards contam a situação da cotação mais recente de cada cliente, então o Histórico vira o seu funil de vendas.</div>
+
+  <h3 id="m-kanban" data-tela="kanban">Kanban</h3>
+  <p>Os seus clientes em colunas, uma para cada etapa da venda: <b>Cotação enviada</b>, <b>Em negociação</b>, <b>Aceitou</b>, <b>Documentos</b> e <b>Vendida</b>. Cada cliente aparece uma vez, na etapa mais adiantada, e quem está parado há mais tempo vem primeiro. Em vermelho, quem está sem novidade há mais de 5 dias ou precisa do seu contato hoje.</p>
+  <ul>
+    <li><b>Mudar de etapa</b>: no computador, arraste o cartão entre <b>Cotação enviada</b>, <b>Em negociação</b> e <b>Vendida</b>. A situação muda também no Histórico, e em <b>Vendida</b> abre a janela para cadastrar o contrato. No celular, toque no cartão e troque a situação.</li>
+    <li><b>Aceitou</b> e <b>Documentos</b> andam sozinhas, quando o cliente aceita pelo link e envia os documentos.</li>
+    <li><b>Clicar no cartão</b> abre as cotações, o aceite ou o contrato do cliente.</li>
+    <li><b>Período</b>: mostra quem teve alguma novidade nos últimos 30, 60 ou 90 dias, ou todos. Contrato que ainda espera o seu contato aparece sempre. Cotação <b>Negativa</b> fica fora do quadro.</li>
+  </ul>
 
   <h3 id="m-resgate" data-tela="resgate">Resgate</h3>
   <p>O cliente que está sem cotar há mais dias que o escolhido por você (o padrão é <b>90 dias</b>), não fechou e não está como <b>Negativa</b> vai sozinho para a tela <b>Resgate</b>. Ele recebe, <b>uma vez só</b>, uma mensagem no seu WhatsApp perguntando se ainda tem interesse, sem você precisar clicar em nada.</p>

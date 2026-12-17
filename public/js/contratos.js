@@ -1,6 +1,6 @@
 // Tela "Contratos vendidos": cadastro dos planos vendidos e o aviso de contato no dia da ativação.
 import { brl, fmtFone, normFone, parseBRL } from "./calculo.js";
-import { $, S, api, avisoCentral, esc, pode, show, toast } from "./estado.js";
+import { $, S, api, avisoCentral, dadosMudaram, esc, pode, show, toast } from "./estado.js";
 import { linkConversaDireta, mensagemAtivacao, preencherMensagemPronta } from "./mensagem.js";
 import { ampliarImagemDaMensagem, baixarImagemDaMensagem, copiarImagemDaMensagem, imagemDaMensagem, mensagensProntasDoPlano } from "./mensagens-prontas.js";
 import { ligarVisualizacao } from "./visor-documento.js";
@@ -25,7 +25,7 @@ const hoje = () => {
 const fmtDia = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
 
 // pendente: ativou hoje ou antes e o contato ainda não foi feito.
-function situacao(c, dia = hoje()) {
+export function situacao(c, dia = hoje()) {
   if (c.contatoEm) return { chave: "feito", rotulo: "CONTATO FEITO", classe: "st-ok" };
   if (c.ativacao === dia) return { chave: "pendente", rotulo: "ENTRAR EM CONTATO HOJE", classe: "st-off" };
   if (c.ativacao < dia) return { chave: "pendente", rotulo: "CONTATO ATRASADO", classe: "st-off" };
@@ -49,6 +49,7 @@ export async function carregarContratos() {
   } catch (e) {
     erro = e.message;
   }
+  dadosMudaram();
   renderContratos();
 }
 
@@ -654,6 +655,19 @@ export function conferirDiaDosContratos() {
   if (hoje() === diaDaTela) return;
   diaDaTela = hoje();
   renderContratos();
+}
+
+export const contratosAtuais = () => contratos;
+// Outra tela abre Contratos Vendidos já no contrato (no topo, destacado), com a mensagem ao cliente pronta se pedir.
+export function abrirNosContratos(id, { comMensagem = false } = {}) {
+  const c = contratos.find((x) => x.id === id);
+  if (!c) return;
+  destaque = id; filtro = "todos"; mes = "todos"; pagina = 1;
+  edicao = mensagem = docsAbertos = excluindo = null;
+  show("contratos");
+  renderContratos();
+  scrollTo({ top: 0 });
+  if (comMensagem && pode("contratos", "editar")) abrirMensagem(c);
 }
 
 export function iniciarContratos() {

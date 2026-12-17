@@ -15,6 +15,7 @@ import { iniciarFiltroSelects } from "./filtro-select.js";
 import { confirmar, iniciarBorrachas, iniciarOlhosDeSenha } from "./grade.js";
 import { prepararAssistente } from "./assistente.js";
 import { montarManual } from "./manual.js";
+import { carregarPainel, iniciarPainel, painelCarregado } from "./painel.js";
 import { carregarMensalidades } from "./mensalidades.js";
 import "./sessao.js";
 
@@ -37,6 +38,9 @@ $(".tabs-grupo").onclick = (e) => abrirGrupoDoMenu(e.currentTarget.getAttribute(
 // Clicar no menu (mesmo na tela que já está aberta) busca de novo os dados dela: o que outro usuário, a VPS ou o link
 // do cliente mudou aparece na hora, sem recarregar a página. Nova Cotação tem o próprio clique, logo abaixo.
 const RECARREGAR = {
+  inicio: () => carregarPainel(),
+  relatorios: () => carregarPainel(),
+  kanban: () => carregarPainel(),
   historico: () => carregarHistorico(),
   aceites: () => (pode("aceites") ? carregarAceites() : null),
   planos: () => carregarPlanos().then(render),
@@ -62,7 +66,8 @@ $("#tab-cot").onclick = async () => {
   if (TELAS_COM_PLANOS.some((t) => pode(t))) carregarPlanos().then(render).catch(() => {});
   carregarHistorico();
 };
-const viewDoHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "cotacao");
+// Sem tela no endereço, abre o Início; para quem não o tem (o administrador), show() abre a primeira permitida: Relatórios.
+const viewDoHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "inicio");
 // Manual de uso: a tela traz o conteúdo de manual.html na primeira vez que abre.
 let manualCarregado = false;
 async function carregarManual() {
@@ -80,7 +85,7 @@ async function carregarManual() {
     $("#manual-conteudo").innerHTML = `<p class="status">Não deu para abrir o manual agora. Tente de novo.</p>`;
   }
 }
-addEventListener("hashchange", () => { show(viewDoHash()); carregarManual(); if (viewDoHash() === "manual") scrollTo({ top: 0 }); });
+addEventListener("hashchange", () => { show(viewDoHash()); carregarManual(); if (["inicio", "relatorios", "kanban"].includes(viewDoHash())) recarregarTela(viewDoHash()); if (viewDoHash() === "manual") scrollTo({ top: 0 }); });
 show(viewDoHash());
 carregarManual();
 
@@ -328,6 +333,8 @@ async function carregar() {
     prepararAssistente();
     show(viewDoHash());
     extras = Promise.all([
+      // O que só o Início, os Relatórios e o Kanban usam; o resto deles é o que as outras telas carregam aqui embaixo.
+      carregarPainel({ soExtras: true }),
       carregarHistorico(),
       carregarResgate({ comWhatsApp: viewDoHash() === "resgate" }),
       viewDoHash() === "clientes" ? carregarBaseClientes({ comWhatsApp: true }) : null,
@@ -352,6 +359,7 @@ async function carregar() {
   }
   render();
   await extras;
+  painelCarregado();
 }
 
 // O aceite chega do link, fora desta tela, então a lista é conferida de tempos em tempos.
@@ -366,6 +374,7 @@ async function verificarAceites() {
 
 iniciarBorrachas();
 iniciarOlhosDeSenha();
+iniciarPainel();
 iniciarCotacao();
 iniciarPlanos();
 iniciarHistorico();

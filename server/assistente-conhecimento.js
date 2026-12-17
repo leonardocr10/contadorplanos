@@ -327,8 +327,45 @@ Os valores salvos valem para as próximas cotações. **Excluir plano** fica no 
 A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se tirar de Vendida depois, o contrato gerado sai junto.`,
   },
   {
+    id: "kanban",
+    fortes: [/kanban|funil|(arrast|mov)\w* (o |os |um )?(cart(ao|oes)|card|cliente)|etapas? da venda|colunas? (aceitou|vendida|documentos)/],
+    fracos: [/etapa|cartao|coluna|cotac/],
+    resposta: `O **Kanban** mostra os seus clientes por etapa: **Cotação enviada**, **Em negociação**, **Aceitou**, **Documentos** e **Vendida**. Quem está parado há mais tempo vem primeiro.
+
+- **Mudar de etapa**: no computador, arraste o cartão entre Cotação enviada, Em negociação e Vendida. A situação muda também no Histórico. No celular, toque no cartão e troque a situação.
+- **Vendida** abre a janela para cadastrar o contrato.
+- **Aceitou** e **Documentos** andam sozinhas, quando o cliente aceita pelo link e envia os documentos.
+- **Período** mostra quem teve novidade nos últimos 30, 60 ou 90 dias, ou todos.`,
+  },
+  {
+    id: "relatorios",
+    fortes: [/relatorios?|resultados? do mes|operadoras? mais vendid|retorno das mensagens|grafico/],
+    fracos: [/mes|comiss|venda|numeros/],
+    resposta: `**Relatórios** mostra os resultados do mês, com os dados do seu login. É a tela que abre para o administrador; para um usuário, só aparece se ele liberar.
+
+- **Cotações, vendas, mensalidades vendidas e comissão a receber** do mês escolhido no topo.
+- **Comissões por mês**: recebidas e a receber nos últimos seis meses.
+- **Situação dos clientes que cotaram**, como nos cards do Histórico.
+- **Retorno das mensagens automáticas**: quantas saíram, quantos cotaram e quantos compraram.
+- **Operadoras mais vendidas**.
+
+As vendas contam pela data em que o contrato foi cadastrado, e não pela ativação.`,
+  },
+  {
+    id: "inicio",
+    fortes: [/tela (de )?inici(o|al)|menu inicio|para fazer hoje|(minhas )?pendencias|negociac(ao|oes) parad/],
+    fracos: [/hoje|abre|entrar/],
+    resposta: `O **Início** é a tela que abre para o perfil Usuário, com o que espera por você:
+
+- **Planos que ativaram** e cujo cliente ainda não recebeu o seu contato.
+- **Aceites** em que falta pedir os documentos ou enviar a proposta.
+- **Negociações** sem novidade há mais de 5 dias.
+
+Ao lado ficam as mensagens automáticas de hoje, as próximas ativações e os números do mês. O administrador abre em **Relatórios**.`,
+  },
+  {
     id: "situacao",
-    fortes: [/(mud|alter|troc)\w* (a )?situac|situac(ao|oes) d[ao]s? cotac|funil|em negociac\w*.*(como|o que)|cards? do historico/],
+    fortes: [/(mud|alter|troc)\w* (a )?situac|situac(ao|oes) d[ao]s? cotac|em negociac\w*.*(como|o que)|cards? do historico/],
     fracos: [/historico|cotac|negativ|negociac/],
     resposta: `No **Histórico**, clique no **olho** da linha do cliente: em cada cotação dá para mudar a situação (**Enviada**, **Em Negociação**, **Vendida** ou **Negativa**).
 

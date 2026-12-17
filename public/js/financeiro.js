@@ -1,7 +1,7 @@
 // Menu Financeiro: "Regras de pagamento" (corretoras e as regras de comissão de cada uma) e
 // "Comissões" (a comissão de cada contrato vendido, pela regra escolhida).
 import { brl, fmtFone, parseBRL } from "./calculo.js";
-import { $, S, api, avisoCentral, esc, pode, toast } from "./estado.js";
+import { $, S, api, avisoCentral, dadosMudaram, esc, pode, toast } from "./estado.js";
 import { normalizar } from "./filtro-select.js";
 import { calcularComissao, CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, parcelaDe, rotuloDoSegmento, SEGMENTOS, totalDaRegra } from "./comissao.js";
 import { gerarXlsx } from "./xlsx.js";
@@ -26,6 +26,7 @@ export async function carregarFinanceiro() {
     corretoras = cs;
     contratos = ks;
     carregado = true;
+    dadosMudaram();
     erro = null;
   } catch (e) {
     erro = e.message;
@@ -34,6 +35,15 @@ export async function carregarFinanceiro() {
   if (!corretoras.some((c) => c.id === corretoraAtual)) corretoraAtual = null;
   renderRegras();
   renderComissoes();
+}
+
+// Contratos com a comissão calculada pela regra de cada um: [{ c, regra, itens }] (Início, Relatórios e Kanban).
+export function comissoesAtuais() {
+  const regras = regraPorId();
+  return contratos.map((c) => {
+    const regra = c.regraId ? regras.get(c.regraId) ?? null : null;
+    return { c, regra, itens: calcularComissao(c, regra).itens };
+  });
 }
 
 /* =================== Regras de pagamento =================== */

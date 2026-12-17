@@ -31,6 +31,8 @@
 <link rel="modulepreload" href="js/ler-planilha.js">
 <link rel="modulepreload" href="js/mensagens-prontas.js">
 <link rel="modulepreload" href="js/telas.js">
+<link rel="modulepreload" href="js/painel.js">
+<link rel="modulepreload" href="js/painel-dados.js">
 <link rel="modulepreload" href="js/aceites.js">
 <link rel="modulepreload" href="js/documentos.js">
 <link rel="modulepreload" href="js/contratos.js">
@@ -69,8 +71,11 @@
     <h1>HubSaúde<small>Monte a proposta e envie pelo WhatsApp em poucos cliques</small></h1>
     <button type="button" class="usuario-logado" id="usuario-logado" title="Abrir Meus dados" hidden></button>
     <nav class="tabs" role="tablist">
-      <button id="tab-cot" role="tab" aria-selected="true" data-view="cotacao" title="Nova Cotação"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span class="tab-rotulo">Nova Cotação</span></button>
+      <button role="tab" aria-selected="false" data-view="inicio" title="Início" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10M10 20v-6h4v6"/></svg><span class="tab-rotulo">Início</span></button>
+      <button role="tab" aria-selected="false" data-view="relatorios" title="Relatórios" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M8.5 16v-4M13 16V8M17.5 16v-6"/></svg><span class="tab-rotulo">Relatórios</span></button>
+      <button id="tab-cot" role="tab" aria-selected="false" data-view="cotacao" title="Nova Cotação"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span class="tab-rotulo">Nova Cotação</span></button>
       <button role="tab" aria-selected="false" data-view="historico" title="Histórico"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="tab-rotulo">Histórico</span></button>
+      <button role="tab" aria-selected="false" data-view="kanban" title="Kanban" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="16" y="4" width="5" height="13" rx="1.5"/></svg><span class="tab-rotulo">Kanban</span></button>
       <button role="tab" aria-selected="false" data-view="aceites" title="Aceites"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg><span class="tab-rotulo">Aceites</span> <span class="pill" id="ace-selo" hidden style="margin:0 0 0 4px"></span></button>
       <button role="tab" aria-selected="false" data-view="contratos" title="Contratos Vendidos"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg><span class="tab-rotulo">Contratos Vendidos</span> <span class="pill st-off" id="ctr-selo" hidden style="margin:0 0 0 4px"></span></button>
       <button type="button" class="tabs-grupo" data-tela="financeiro" aria-expanded="false" title="Financeiro"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 12.5h.01M18 12.5h.01"/></svg><span class="tab-rotulo">Financeiro</span><svg class="tab-seta" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -87,8 +92,42 @@
   </header>
   <button type="button" class="alerta-contratos" id="ctr-alerta" hidden></button>
 
+  <!-- INÍCIO: o que fazer hoje (perfil Usuário) -->
+  <section id="v-inicio" class="pn-tela">
+    <div class="pn-topo">
+      <div class="tela-titulo" data-tela="inicio"><h2 id="inicio-ola">Início</h2><p id="inicio-data">O que fazer hoje</p></div>
+      <button type="button" class="btn primary pn-nova" data-nova-cotacao data-edita="cotacao"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nova cotação</button>
+    </div>
+    <div id="inicio-corpo"><div class="status">Carregando…</div></div>
+  </section>
+
+  <!-- RELATÓRIOS: os números do mês -->
+  <section id="v-relatorios" class="pn-tela" hidden>
+    <div class="pn-topo">
+      <div class="tela-titulo" data-tela="relatorios"><h2>Resultados do mês</h2><p id="rel-sub"></p></div>
+      <div class="fin-mes-pag">
+        <div class="field"><label for="rel-mes">Mês</label><select id="rel-mes" data-icone="calendario" data-contagem="mês|meses"></select></div>
+        <button type="button" class="btn btn-limpar" id="rel-limpar-mes" data-limpa="rel-mes" title="Voltar para o mês atual" aria-label="Voltar para o mês atual" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button>
+      </div>
+    </div>
+    <div id="relatorios-corpo"><div class="status">Carregando…</div></div>
+    <div class="pn-dica" id="pn-dica" aria-hidden="true" hidden></div>
+  </section>
+
+  <!-- KANBAN: os clientes por etapa da venda -->
+  <section id="v-kanban" class="pn-tela" hidden>
+    <div class="pn-topo">
+      <div class="tela-titulo" data-tela="kanban"><h2>Kanban de vendas</h2><p>Os seus clientes por etapa; quem está parado há mais tempo vem primeiro</p></div>
+      <div class="fin-mes-pag">
+        <div class="field"><label for="kb-periodo" title="Clientes com alguma novidade neste período. Contrato que espera o seu contato aparece sempre">Período</label><select id="kb-periodo" data-icone="calendario"><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="0">Todos</option></select></div>
+        <button type="button" class="btn primary pn-nova" data-nova-cotacao data-edita="cotacao"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nova cotação</button>
+      </div>
+    </div>
+    <div id="kanban-corpo"><div class="status">Carregando…</div></div>
+  </section>
+
   <!-- COTAÇÃO -->
-  <section id="v-cotacao" class="grid">
+  <section id="v-cotacao" class="grid" hidden>
     <div class="stack">
       <div class="panel">
         <div class="contratacao">

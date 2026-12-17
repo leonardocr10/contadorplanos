@@ -1,6 +1,6 @@
 // Tela "Aceites": clientes que aceitaram a proposta pelo link, o pedido dos documentos e o que o cliente já enviou.
 import { brl, fmtFone } from "./calculo.js";
-import { $, S, api, avisoCentral, esc, pode, toast } from "./estado.js";
+import { $, S, api, avisoCentral, dadosMudaram, esc, pode, show, toast } from "./estado.js";
 import { copiarTexto } from "./cotacao.js";
 import { normalizar } from "./filtro-select.js";
 import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, mesDeHoje, mesLocal, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
@@ -28,6 +28,7 @@ export async function carregarAceites({ automatico = false } = {}) {
   const concluiram = assinatura === null ? [] : lista.filter((a) => a.docsConcluidoEm && aceites.some((x) => x.token === a.token && x.docsConcluidoEm !== a.docsConcluidoEm));
   assinatura = nova;
   aceites = lista;
+  dadosMudaram();
   if (aviso && !aceites.find((a) => a.token === aviso.token)?.docsConcluidoEm) aviso = null;
   renderAceites();
   for (const a of concluiram) toast(`${a.cliente || "Um cliente"} concluiu o envio dos documentos`, "sucesso");
@@ -219,6 +220,21 @@ export function renderAceites() {
 }
 
 // Busca, situação, quantidade por página e limpar: ligados uma vez, quando a tela carrega.
+export const aceitesAtuais = () => aceites;
+// Outra tela abre o Aceites já no cliente, com a lista de documentos para pedir ("pedir") ou os recebidos ("recebidos").
+export function abrirNosAceites(token, janela = "") {
+  const a = aceites.find((x) => x.token === token);
+  if (!a) return;
+  busca = a.fone || a.cliente || ""; $("#ace-busca").value = a.fone ? fmtFone(a.fone) : busca;
+  filtroSituacao = "todos"; mesAceite = "todos"; pagina = 1;
+  escolha = aviso = cadastro = excluindo = null;
+  recebidosAbertos = janela === "recebidos" ? token : null;
+  show("aceites");
+  renderAceites();
+  scrollTo({ top: 0 });
+  if (janela === "pedir" && pode("aceites", "editar")) escolherDocumentos(a);
+}
+
 export function iniciarAceites() {
   $("#ace-busca").oninput = () => { busca = $("#ace-busca").value; pagina = 1; renderAceites(); };
   $("#ace-filtro").onchange = () => { filtroSituacao = $("#ace-filtro").value; pagina = 1; renderAceites(); };
