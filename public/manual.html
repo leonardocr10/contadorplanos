@@ -80,6 +80,7 @@
       <ul>
         <li>Uma barra no topo mostra o tempo todo de quem é a visão. <b>Voltar para minha conta</b> sai dela.</li>
         <li>Começa em <b>somente leitura</b>: dá para abrir tudo, mas nada é salvo. Para alterar no lugar da pessoa, clique em <b>Liberar alterações</b>; a barra fica vermelha, e o que você fizer vale de verdade na conta dela.</li>
+        <li>O registro de quem viu a conta de quem, quando e se liberou alterações fica em <b>Configurações &gt; Ver como</b>, só para o administrador.</li>
         <li>O assistente da pessoa não aparece, e senha, logins, backup e atualização do sistema só mudam na sua própria conta.</li>
         <li>A pessoa continua usando o sistema normalmente e não aparece como online por causa disso. O sistema guarda quem viu como quem e quando.</li>
       </ul>
@@ -278,7 +279,7 @@
   <h3 id="m-base-clientes" data-tela="clientes">Base de Clientes</h3>
   <p>Esta tela fica logo abaixo do Resgate no menu. Ela começa liberada só para o <b>administrador</b>, que pode liberar para outros usuários em <b>Configurações › Usuários</b>. Nela você cadastra clientes pelo <b>nome</b> e <b>telefone</b>, e eles recebem uma mensagem automática pelo seu WhatsApp. Cada login tem a própria base, que nenhum outro vê, nem o administrador.</p>
   <ol class="passos">
-    <li>Preencha nome e WhatsApp e clique em <b>Cadastrar cliente</b>. O mesmo telefone não entra duas vezes. Para cadastrar vários de uma vez, clique em <b>Importar planilha</b> e escolha um arquivo <b>.xlsx</b> ou <b>.csv</b> com as colunas <b>Nome</b> e <b>Telefone</b>: antes de gravar, a tela mostra quem é novo, quem será atualizado e quais linhas ficaram de fora. Quem já está na base não é cadastrado de novo: com o mesmo telefone, muda o nome; com o mesmo nome completo e telefone novo, muda o telefone. A situação do envio continua como estava.</li>
+    <li>Preencha nome e WhatsApp e clique em <b>Cadastrar cliente</b>. O mesmo telefone não entra duas vezes, nem com e sem o nono dígito. Para cadastrar vários de uma vez, clique em <b>Importar planilha</b> e escolha um arquivo <b>.xlsx</b> ou <b>.csv</b> com as colunas <b>Nome</b> e <b>Telefone</b>: antes de gravar, a tela mostra quem é novo, quem será atualizado e quais linhas ficaram de fora. Quem já está na base não é cadastrado de novo: com o mesmo telefone, muda o nome; com o mesmo nome completo e telefone novo, muda o telefone. A situação do envio continua como estava.</li>
     <li>Em <b>Meu WhatsApp</b>, conecte o número pelo QR Code. É a mesma conexão do Resgate: se já está conectado lá, não precisa de novo.</li>
     <li>Escreva o texto em <b>Mensagem automática</b> e clique em <b>Salvar mensagem</b>. Dá para usar <b>{nome}</b>, <b>{corretor}</b> e <b>{empresa}</b>.</li>
     <li>Marque <b>Enviar a mensagem automaticamente</b>. O envio começa desligado: nada sai antes disso.</li>
@@ -288,7 +289,7 @@
     <li><b>Repetir após (meses)</b>, nas Regras de envio: quem recebeu e ficou <b>Sem retorno</b> continua na tela e recebe a mensagem salva de novo depois desse prazo (6 meses; 0 não repete). Passe o mouse em <b>Sem retorno</b> para ver a data. Se o cliente pedir para não receber mais, clique no ícone <b>Não enviar mais</b>.</li>
     <li><b>Aguardando</b>: quem recebeu a mensagem do <b>Resgate</b> e não comprou sai de lá depois de 30 dias e aparece aqui sozinho, como <b>Aguardando</b>. Depois de 3 meses na base, entra na fila e recebe a mensagem salva nesta tela (mude em <b>Espera do Resgate</b>, nas Regras de envio; 0 entra logo). Passe o mouse em <b>Aguardando</b> para ver a data; a <b>seta</b> da linha coloca na fila agora. Quem já estava na base não é cadastrado de novo e espera o mesmo prazo; quem está <b>Cancelada</b> continua sem receber. Se ele cotar de novo ou comprar durante a espera, a mensagem não sai.</li>
     <li><b>Enviar de novo para todos</b>: para não esperar o prazo, salve o texto e use este botão: quem recebeu e está <b>Sem retorno</b> volta para a fila. Os outros ficam como estão.</li>
-    <li><b>Resultado</b>: o sistema compara a mensagem com as <b>suas</b> cotações e os <b>seus</b> contratos do mesmo telefone; por causa da LGPD, os de outros vendedores não entram. <b>Cotou</b>: cotação em até 30 dias depois da mensagem (mude em <b>Prazo do resultado</b>, nas Regras de envio). <b>Vendido</b>: cotou e fechou. <b>Negativa</b>: a cotação virou Negativa; só volta para a fila se você colocar. <b>Em atendimento</b>: tem cotação aberta ou comprou nos últimos 30 dias, sem ser pela mensagem. Quem cotou, comprou ou está em atendimento não recebe mensagens desta tela. Se a cotação saiu com outro telefone, marque <b>Cotou</b> no ícone da linha.</li>
+    <li><b>Resultado</b>: o sistema compara a mensagem com as <b>suas</b> cotações e os <b>seus</b> contratos do mesmo telefone (com ou sem o nono dígito); por causa da LGPD, os de outros vendedores não entram. <b>Cotou</b>: cotação em até 30 dias depois da mensagem (mude em <b>Prazo do resultado</b>, nas Regras de envio). <b>Vendido</b>: cotou e fechou. <b>Negativa</b>: a cotação virou Negativa; só volta para a fila se você colocar. <b>Em atendimento</b>: tem cotação aberta ou comprou nos últimos 30 dias, sem ser pela mensagem. Quem cotou, comprou ou está em atendimento não recebe mensagens desta tela. Se a cotação saiu com outro telefone, marque <b>Cotou</b> no ícone da linha.</li>
     <li><b>Lista em dois lados</b>: à esquerda, quem está <b>Na fila</b>; à direita, quem está <b>aguardando ou já saiu da fila</b> (enviada, cancelada e as outras situações), com os envios mais recentes primeiro. A lista mostra o primeiro e o segundo nome: passe o mouse nele para ver o nome completo. Na fila, passe o mouse no telefone ou na data para ver o último envio e o resultado de quem já recebeu antes; do outro lado, passe no <b>Último envio</b> para ver a data do cadastro. Cada lado tem a sua ordem e as suas páginas; em telas estreitas, um fica abaixo do outro. A busca e os filtros valem para os dois, e o lado sem ninguém some.</li>
     <li><b>Conferir envio</b>, na coluna Situação: o WhatsApp não confirmou na hora se a mensagem saiu. O sistema confere sozinho em alguns minutos: vira <b>Enviada</b> ou volta para a fila. Se continuar assim, olhe a conversa: se chegou, clique no <b>✓</b>; se não chegou, na <b>seta</b>.</li>
     <li><b>Enviada hoje</b>: o card conta só as mensagens enviadas no dia e zera à meia-noite. Para ver também as dos dias anteriores, escolha <b>Enviada</b> no filtro <b>Situação</b>.</li>
@@ -320,6 +321,9 @@
   <ul>
     <li>O <b>avião de papel</b> só libera depois que o cliente concluiu o envio. Ele abre a mensagem pronta para o WhatsApp, que pode ser editada antes de enviar.</li>
     <li>O ícone do <b>contrato</b> (maleta) só libera depois da proposta enviada. Ele pede a data de ativação e leva os documentos junto para Contratos Vendidos.</li>
+    <li>Quando o cliente aceita, a cotação dele passa sozinha de <b>Enviada</b> para <b>Em Negociação</b>.</li>
+    <li><b>Aceitou 2 planos</b>: aparece na linha quando o mesmo cliente aceitou mais de uma proposta sua. Passe o mouse para ver quais e confirme com ele qual vale.</li>
+    <li><b>Registro do aceite</b>: no fim da janela dos documentos ficam a data e a hora, o telefone informado, o endereço de internet e o aparelho usados, e se a proposta é a mesma que o cliente aceitou. Os aceites antigos têm só a data.</li>
     <li>O cliente entra na página de envio com o telefone dele, pode mandar os documentos aos poucos e continuar depois.</li>
     <li>O ícone de <b>link</b> copia de novo o link de envio, para reenviar ao cliente.</li>
     <li>A <b>lixeira</b> exclui o aceite e os documentos dele, e o link da proposta deixa de abrir para o cliente.</li>
@@ -338,7 +342,7 @@
   <h3>Cadastrar um contrato</h3>
   <ol class="passos">
     <li>Preencha nome, telefone, e-mail (opcional), plano, valor da mensalidade e data de ativação.</li>
-    <li>Clique em <b>Cadastrar contrato</b>. O contrato novo aparece no topo da lista, destacado em verde.</li>
+    <li>Clique em <b>Cadastrar contrato</b>. O contrato novo aparece no topo da lista, destacado em verde. Se já existir um igual (mesmo cliente, plano e ativação), o sistema pergunta antes de repetir.</li>
   </ol>
   <p>Contratos vindos de Aceites já chegam preenchidos e com os documentos. Os vindos do Histórico (situação <b>Vendida</b> ou a maleta da linha) chegam com o plano, o valor e a data de ativação escolhidos na janela da venda.</p>
   <div class="atencao"><b>Atenção:</b> o <b>valor</b> é a mensalidade total do contrato. É sobre ele que a comissão é calculada; um valor errado aqui muda a comissão.</div>
@@ -444,7 +448,7 @@
   <p>Cada login cuida dos próprios dados e da senha; o administrador também cuida dos usuários, das mensalidades, do backup e das atualizações.</p>
   <ul>
     <li><b>Meus dados</b>: nome, telefone, empresa, e-mail e foto. Nome, telefone e empresa vão na proposta enviada ao cliente, e o e-mail serve para recuperar a senha.</li>
-    <li><b>Alterar senha</b>: informe a senha atual e a nova, com no mínimo 8 caracteres.</li>
+    <li><b>Alterar senha</b>: informe a senha atual e a nova, com 8 caracteres ou mais. Senhas fáceis de adivinhar são recusadas: sequências (12345678), só números, palavras comuns com números (senha123) e o próprio login. Uma frase curta funciona bem. Depois de 5 erros na senha atual, a tela espera 1 minuto. As senhas que já existem continuam valendo.</li>
   </ul>
   <h3 id="m-so-o-administrador" data-tela="admin">Só o administrador</h3>
   <figure>
@@ -464,7 +468,7 @@
       <ul>
         <li>os cards no topo mostram o previsto por mês, o recebido e o que falta receber no mês e o total em atraso. Clicar num deles filtra a lista pelos corretores daquela conta, e clicar de novo tira o filtro. Os cards de situação (inclusive <b>Bloqueado</b>, quando há alguém bloqueado) também filtram, e a busca acha o corretor pelo nome, login, e-mail ou telefone;</li>
         <li>a coluna <b>Última cobrança</b> mostra o mês mais recente do corretor e se ele está pago, em aberto ou atrasado;</li>
-        <li>o ícone da calculadora <b>programa a cobrança</b>: valor, dia do vencimento (de 1 a 28) e o primeiro mês cobrado. Antes de salvar, a janela mostra a prévia, como "Serão cobrados R$ 99,90 todo dia 10, a partir de 10/12/2026", e os próximos vencimentos. Desmarcar <b>Cobrança ativa</b> pausa a cobrança;</li>
+        <li>o ícone da calculadora <b>programa a cobrança</b>: valor, dia do vencimento (de 1 a 28) e o primeiro mês cobrado, que fica a até 12 meses de hoje. Antes de salvar, a janela mostra a prévia, como "Serão cobrados R$ 99,90 todo dia 10, a partir de 10/12/2026", e os próximos vencimentos. Desmarcar <b>Cobrança ativa</b> pausa a cobrança;</li>
         <li>os meses aparecem sozinhos todo mês. O ícone do olho abre uma janela com os meses do corretor: <b>Marcar como pago</b> pede a data e a forma de pagamento, <b>Dispensar</b> deixa de cobrar aquele mês e <b>Desfazer pagamento</b> volta atrás. Na mesma janela, abaixo dos meses, fica o <b>Registro de alterações</b>: quem programou ou mudou a cobrança, marcou ou desfez um pagamento, dispensou um mês, e quando. O bloqueio e a liberação automáticos aparecem como feitos pelo Sistema;</li>
         <li>o ícone do WhatsApp abre a conversa com o corretor e a mensagem de cobrança pronta, com os meses atrasados e os que vencem nos próximos 7 dias;</li>
         <li><b>Régua de cobrança</b> (a barra mostra o resumo; clique nela para abrir a janela com os campos): lembretes automáticos para cada mês em aberto, de segunda a sexta (menos feriados nacionais e Carnaval), das 9h às 18h.
@@ -502,7 +506,7 @@
   <div class="faq">
     <p><b>Fui desconectado sozinho.</b> O mesmo login entrou em outro aparelho. Cada login é individual; peça ao administrador um login seu.</p>
     <p><b>"Muitas tentativas" ao entrar.</b> Depois de 5 senhas erradas, a entrada espera 1 minuto. Erros de outra pessoa com o seu login não travam o aparelho em que você já entrou.</p>
-    <p><b>Não consigo mexer nas faixas etárias.</b> Preencha antes o nome e o WhatsApp do cliente, com DDD.</p>
+    <p><b>Não consigo mexer nas faixas etárias.</b> Preencha antes o nome e o WhatsApp do cliente, com DDD. Se o número não existir (DDD errado ou celular sem o 9 na frente dos 8 dígitos, por exemplo), o aviso diz o que corrigir.</p>
     <p><b>Um plano não aparece na cotação.</b> Confira a cidade e o tipo (Pessoa física ou CNPJ) escolhidos, e a área de comercialização do plano em <a href="#m-tabelas-de-valores">Tabelas de Valores</a>.</p>
     <p><b>O cliente aceitou, mas não aparece em Aceites.</b> Ele precisa abrir o link da proposta e clicar em <b>Confirmar aceite</b>, informando o <b>mesmo WhatsApp</b> que está na cotação. Se o número foi digitado errado na cotação, corrija e envie um link novo. Só abrir o link, ou ver a prévia no WhatsApp, não conta como aceite.</p>
     <p><b>O cliente vê "Os valores deste plano mudaram".</b> O preço do plano mudou (ou o plano foi excluído) depois que o link foi enviado, e a proposta antiga não pode mais ser aceita. Abra a cotação no Histórico, confira os valores e envie o link de novo. Quem já tinha aceitado não é afetado.</p>

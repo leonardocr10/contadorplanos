@@ -410,7 +410,8 @@ function secaoCarencias(P) {
 }
 
 // Só aceita quem informa o telefone para o qual a proposta foi feita: o link encaminhado serve para ver, não para aceitar.
-export const aceitePedeFone = (proposta) => normFone(proposta?.fone ?? "").length >= 10;
+// Nas propostas antigas, feitas sem o telefone do cliente, o informado no aceite passa a ser o acesso aos documentos.
+export const propostaTemFone = (proposta) => normFone(proposta?.fone ?? "").length >= 10;
 
 // tentativa: o que o cliente preencheu e o motivo, quando o telefone não conferiu; o formulário volta aberto.
 function botaoAceite(s, { token, aceite, tentativa, desatualizada }, paraImagem) {
@@ -418,8 +419,8 @@ function botaoAceite(s, { token, aceite, tentativa, desatualizada }, paraImagem)
   if (paraImagem) return opcoes.length ? `<details class="aceitar"><summary>Aceitar proposta</summary></details>` : "";
   if (aceite?.aceitoEm || desatualizada || !token || !opcoes.length) return "";
   const unica = opcoes.length === 1;
-  const fone = !aceitePedeFone(aceite) ? "" : `
-      <label class="fone-aceite"><span>Seu WhatsApp com DDD</span><input type="tel" name="fone" inputmode="tel" autocomplete="tel-national" placeholder="(34) 99999-0000" maxlength="20" required value="${esc(tentativa?.fone ?? "")}"><small>O mesmo número em que você recebeu esta proposta.</small></label>`;
+  const fone = `
+      <label class="fone-aceite"><span>Seu WhatsApp com DDD</span><input type="tel" name="fone" inputmode="tel" autocomplete="tel-national" placeholder="(34) 99999-0000" maxlength="20" required value="${esc(tentativa?.fone ?? "")}"><small>${propostaTemFone(aceite) ? "O mesmo número em que você recebeu esta proposta." : "Com ele você envia os documentos depois do aceite."}</small></label>`;
   return `<details class="aceitar"${tentativa ? " open" : ""}>
     <summary>Aceitar proposta</summary>
     <form class="painel" method="post" action="/p/${esc(token)}/aceite">${tentativa ? `
@@ -427,6 +428,7 @@ function botaoAceite(s, { token, aceite, tentativa, desatualizada }, paraImagem)
       <fieldset><legend>Escolha a acomodação</legend>${opcoes.map((o) =>
     `<label class="opcao"><input type="radio" name="acomodacao" value="${o.nome}" required${unica || tentativa?.acomodacao === o.nome ? " checked" : ""}> <span>${o.nome}</span> <b>${moeda(o.valor)}</b></label>`).join("")}</fieldset>${fone}
       <label class="confirma"><input type="checkbox" name="confirmo" value="1" required> <span>Li as condições desta proposta e quero seguir com a contratação.</span></label>
+      <p class="registro-aceite">Ao confirmar, guardamos a data, o telefone, o endereço de internet e o aparelho usados neste aceite.</p>
       <button class="botao" type="submit">Confirmar aceite</button>
     </form>
   </details>`;
@@ -524,6 +526,7 @@ legend{font-weight:800;font-size:14px;padding:0;margin-bottom:8px}
 .fone-aceite input{display:block;width:100%;margin:6px 0 4px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:16px;font-weight:500;color:inherit;background:#fff}
 .fone-aceite input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
 .fone-aceite small{font-size:12px;font-weight:400}
+.registro-aceite{margin:10px 0 12px;font-size:12px}
 .erro-aceite{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:#fdecea;color:#8c1d18;font-size:13px;line-height:1.4}
 .confirma{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.4;cursor:pointer}
 input[type=radio],input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--accent)}

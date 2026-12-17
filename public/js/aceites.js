@@ -4,7 +4,7 @@ import { $, S, api, avisoCentral, dadosMudaram, esc, pode, show, toast } from ".
 import { copiarTexto } from "./cotacao.js";
 import { normalizar } from "./filtro-select.js";
 import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, mesDeHoje, mesLocal, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
-import { carregarContratos, ehPdf, esquecerArquivo, fmtTamanho, miniaturaPronta, mostrarMiniaturas } from "./contratos.js";
+import { cadastrarContrato, carregarContratos, ehPdf, esquecerArquivo, fmtTamanho, miniaturaPronta, mostrarMiniaturas } from "./contratos.js";
 import { ligarVisualizacao } from "./visor-documento.js";
 import { linkConversaDireta, mensagemDocumentos, mensagemPropostaEnviada } from "./mensagem.js";
 
@@ -74,6 +74,9 @@ function listaVisivel() {
   return ordenarPor(filtrados, COLUNAS, ordem, (x, y) => String(y.aceitoEm).localeCompare(String(x.aceitoEm)));
 }
 
+// O mesmo cliente aceitou mais de uma proposta: o corretor confere com ele qual vale.
+const textoDosOutros = (a) => `Este cliente também aceitou: ${a.outrosAceites.map((o) => `${o.plano} · ${o.acomodacao} (em ${new Date(o.aceitoEm).toLocaleDateString("pt-BR")})`).join("; ")}. Confirme com ele qual vale.`;
+
 function linhaDoAceite(a) {
   const st = situacao(a), tipo = a.categoria === "CNPJ" ? "CNPJ" : "PF", edita = pode("aceites", "editar"), email = emailDe(a);
   const dicaSituacao = [a.arquivos.length || a.docsConcluidoEm ? resumoDosRecebidos(a) : "", a.docsEnviadosEm ? `Lista aberta no WhatsApp em ${fmtData(a.docsEnviadosEm)}` : "", a.propostaEnviadaEm ? `Aviso da proposta enviado em ${fmtData(a.propostaEnviadaEm)}` : "", a.emContratos ? "Em Contratos Vendidos" : a.propostaEnviadaEm ? "Ainda não está em Contratos Vendidos" : ""].filter(Boolean).join(" · ");
@@ -104,9 +107,9 @@ function linhaDoAceite(a) {
       <td><div class="grade-nome" title="${esc(a.cliente || "Sem nome")}">${esc(a.cliente || "Sem nome")}</div></td>
       <td class="grade-fone">${a.fone ? esc(fmtFone(a.fone)) : "Sem número"}</td>
       <td><div class="grade-email">${email ? `<a href="mailto:${esc(email)}" title="${esc(email)}">${esc(email)}</a>` : `<span class="vazio" title="O cliente informa o e-mail ao concluir o envio dos documentos">—</span>`}</div></td>
-      <td><div class="grade-plano" title="${esc(`${a.plano} · ${a.acomodacao} · ${tipo}`)}">${esc(a.plano)} <span class="ctr-sub">· ${esc(a.acomodacao)} · ${tipo}</span></div></td>
+      <td><div class="grade-plano" title="${esc(`${a.plano} · ${a.acomodacao} · ${tipo}`)}">${esc(a.plano)} <span class="ctr-sub">· ${esc(a.acomodacao)} · ${tipo}</span></div>${a.outrosAceites.length ? `<span class="ace-outros" title="${esc(textoDosOutros(a))}">Aceitou ${a.outrosAceites.length + 1} planos</span>` : ""}</td>
       <td class="grade-valor dir">R$ ${brl(a.valor)}</td>
-      <td class="grade-data" title="Aceitou em ${esc(fmtData(a.aceitoEm))}">${esc(new Date(a.aceitoEm).toLocaleDateString("pt-BR"))}</td>
+      <td class="grade-data" title="Aceitou em ${esc(fmtData(a.aceitoEm))}. O registro completo está em Documentos do cliente">${esc(new Date(a.aceitoEm).toLocaleDateString("pt-BR"))}</td>
       <td><span class="pill ${st.pendente ? "st-neg" : "st-ok"}"${dicaSituacao ? ` title="${esc(dicaSituacao)}"` : ""}>${st.rotulo}</span></td>
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`ace-${a.token}`, `Aceite de ${a.cliente || "Sem nome"}`, paineis)}</td>
     </tr>`;
@@ -310,7 +313,7 @@ function ligarCadastro(form, a) {
     const botao = form.querySelector("[type=submit]");
     botao.disabled = true;
     try {
-      await api(`/api/aceites/${encodeURIComponent(a.token)}/contrato`, { metodo: "POST", json: { ativacao: data.value } });
+      if (!(await cadastrarContrato(`/api/aceites/${encodeURIComponent(a.token)}/contrato`, { ativacao: data.value }))) { botao.disabled = false; return; }
       cadastro = null;
       avisoCentral(`Contrato de ${a.contatoCliente?.nome || a.cliente || "cliente"} cadastrado em Contratos Vendidos`);
       await Promise.all([carregarAceites(), carregarContratos()]);
@@ -346,6 +349,23 @@ function resumoDosRecebidos(a) {
 
 const urlDoArquivo = (a, x, baixar) => `/api/aceites/${encodeURIComponent(a.token)}/arquivos/${encodeURIComponent(x.id)}${baixar ? "?baixar=1" : ""}`;
 
+// Navegador e sistema, do jeito que se fala; a identificação completa fica ao passar o mouse.
+function nomeDoAparelho(agente) {
+  const achar = (lista) => lista.find(([padrao]) => padrao.test(agente))?.[1] ?? "";
+  const navegador = achar([[/Edg/, "Edge"], [/OPR|Opera/, "Opera"], [/SamsungBrowser/, "Samsung Internet"], [/Firefox|FxiOS/, "Firefox"], [/Chrome|CriOS/, "Chrome"], [/Safari/, "Safari"]]);
+  const sistema = achar([[/iPhone/, "iPhone"], [/iPad/, "iPad"], [/Android/, "Android"], [/Windows/, "Windows"], [/Mac OS X/, "Mac"], [/Linux/, "Linux"]]);
+  return [navegador, sistema].filter(Boolean).join(" no ") || "aparelho não identificado";
+}
+
+// O que ficou guardado no momento do aceite. Os aceites antigos têm só a data.
+function registroDoAceite(a) {
+  const p = a.prova;
+  if (!p) return `<p class="note ace-registro"><b>Registro do aceite:</b> ${esc(fmtData(a.aceitoEm))}. Este aceite é de antes do registro completo.</p>`;
+  const itens = [["Data", fmtData(a.aceitoEm)], ["Telefone informado", p.fone ? fmtFone(p.fone) : "Não informado"], ["Endereço de internet (IP)", p.ip || "Este computador"], ["Aparelho", nomeDoAparelho(p.agente), p.agente],
+    ["Proposta", p.intacta ? "Igual à que o cliente aceitou" : "Alterada depois do aceite", `Código de conferência (SHA-256): ${p.resumo}`]];
+  return `<div class="ace-registro"><span class="label">Registro do aceite</span><dl>${itens.map(([nome, valor, dica]) => `<div><dt>${nome}</dt><dd${dica ? ` title="${esc(dica)}"` : ""}>${esc(valor)}</dd></div>`).join("")}</dl></div>`;
+}
+
 // Documentos que o cliente enviou pelo link, no mesmo formato dos Contratos Vendidos.
 // Cada cartão diz a que documento do plano o arquivo pertence; os que faltam aparecem embaixo.
 function painelDeRecebidos(a) {
@@ -370,7 +390,9 @@ function painelDeRecebidos(a) {
     ${a.contatoCliente ? contatoDoCliente(a.contatoCliente) : ""}
     ${linhas ? `<ul class="ctr-docs-lista">${linhas}</ul>` : ""}
     ${a.arquivos.length && faltam.length ? `<p class="note" style="margin:0"><b>Falta:</b> ${esc(faltam.join(", "))}</p>` : ""}
+    ${a.outrosAceites.length ? `<p class="note" style="margin:0"><b>${esc(textoDosOutros(a))}</b></p>` : ""}
     ${a.linkDocumentos ? `<p class="note" style="margin:0">O cliente envia por este link, entrando com o telefone${a.fone ? ` ${esc(fmtFone(a.fone))}` : ""}: <span style="overflow-wrap:anywhere">${esc(a.linkDocumentos)}</span></p>` : ""}
+    ${registroDoAceite(a)}
   </div>`;
 }
 

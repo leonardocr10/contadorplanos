@@ -259,7 +259,7 @@ function abrirGaveta(u = null) {
   $("#usr-senha").required = !u;
   esconderSenha($("#usr-senha"));
   $("#usr-senha-rotulo").textContent = u ? "Nova senha" : "Senha inicial";
-  $("#usr-senha-dica").textContent = u ? "deixe em branco para manter a atual" : "mínimo de 8 caracteres";
+  $("#usr-senha-dica").textContent = u ? "deixe em branco para manter a atual" : "8 caracteres ou mais, difícil de adivinhar";
   document.querySelectorAll('[name="usr-perfil"]').forEach((r) => {
     r.checked = r.value === (u?.perfil ?? "usuario");
     r.disabled = proprio;
@@ -342,6 +342,27 @@ export function abrirItem(item) {
   document.querySelectorAll("[data-cfg]").forEach((p) => (p.hidden = p.dataset.cfg !== item));
   if (item === "mensalidades") carregarMensalidades();
   if (item === "assistente") carregarPainelAssistente();
+  if (item === "ver-como") carregarRegistro();
+}
+
+/* ---------- registro do Ver como ---------- */
+const O_QUE_FEZ = { entrou: "Entrou na visão", liberou: "Liberou alterações", bloqueou: "Voltou para somente leitura", voltou: "Voltou para a própria conta" };
+let registro = [], paginaReg = 1;
+async function carregarRegistro() {
+  try {
+    registro = await api("/api/ver-como/registro");
+    paginaReg = 1;
+    renderRegistro();
+  } catch (e) {
+    toast(e.message, "erro");
+  }
+}
+function renderRegistro() {
+  const pag = paginar(registro, paginaReg, 10);
+  paginaReg = pag.pagina;
+  $("#vcr-lista").innerHTML = pag.itens.map((l) => `<tr><td>${esc(new Date(l.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}</td><td data-rotulo="Administrador">${esc(l.admin)}</td><td data-rotulo="Viu como">${esc(l.usuario)}</td><td${l.acao === "liberou" ? ' class="vcr-liberou"' : ""}>${esc(O_QUE_FEZ[l.acao] ?? l.acao)}</td></tr>`).join("")
+    || '<tr><td colspan="4"><div class="status">Ninguém usou o Ver como ainda.</div></td></tr>';
+  desenharPaginacao($("#vcr-paginacao"), pag, ["registro", "registros"], (p) => { paginaReg = p; renderRegistro(); }, { compacta: true });
 }
 
 export function iniciarConfiguracoes() {

@@ -1,6 +1,6 @@
 // Tela "Base de Clientes": nome e telefone cadastrados à mão ou por planilha, que recebem a mensagem automática pelo
 // WhatsApp do login. O envio é o mesmo do Resgate (Evolution API, no servidor), com mensagem e ritmo próprios.
-import { fmtFone, normFone } from "./calculo.js";
+import { fmtFone, normFone, problemaNoFone } from "./calculo.js";
 import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { abrirNoHistorico } from "./historico.js";
 import { linkConversaDireta, waHtml } from "./mensagem.js";
@@ -68,10 +68,11 @@ export async function carregarBaseClientes({ comWhatsApp = false } = {}) {
 
 /* ---------- cadastro ---------- */
 // Confere e grava o nome e o telefone dos campos; serve para o cadastro e para a janela de editar. Devolve true se gravou.
-async function gravarCliente({ nome, fone, botao, id = "" }) {
+async function gravarCliente({ nome, fone, botao, id = "", foneAtual = "" }) {
   const cliente = nome.value.trim(), numero = normFone(fone.value);
   if (!cliente) { toast("Informe o nome do cliente.", "erro"); nome.focus(); return false; }
-  if (numero.length < 10) { toast("Informe o telefone do cliente com DDD.", "erro"); fone.focus(); return false; }
+  const problema = numero.length < 10 ? "Informe o telefone do cliente com DDD." : numero === foneAtual ? "" : problemaNoFone(numero);
+  if (problema) { toast(problema, "erro"); fone.focus(); return false; }
   botao.disabled = true;
   try {
     await api(id ? `/api/clientes/${encodeURIComponent(id)}` : "/api/clientes", { metodo: id ? "PUT" : "POST", json: { cliente, fone: numero } });
@@ -115,7 +116,7 @@ function editar(c) {
   dlg.addEventListener("close", fechar);
   dlg.querySelector("form").onsubmit = async (e) => {
     e.preventDefault();
-    if (!(await gravarCliente({ nome, fone, botao: dlg.querySelector("[type=submit]"), id: c.id }))) return;
+    if (!(await gravarCliente({ nome, fone, botao: dlg.querySelector("[type=submit]"), id: c.id, foneAtual: c.fone }))) return;
     fechar();
     await carregarBaseClientes();
     avisoCentral("Cliente alterado com sucesso");

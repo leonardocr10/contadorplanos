@@ -41,7 +41,7 @@ function subir(t, linkPublico) {
   });
 }
 
-const pedir = (base, corpo) => fetch(base + "/api/propostas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+const pedir = (base, corpo) => fetch(base + "/api/propostas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fone: "34999990000", ...corpo }) });
 const ativo = () => ({ estado: "ativo", url: "https://teste.trycloudflare.com" });
 
 test("página traz valores, tabelas e rede, sem a observação do plano", () => {
@@ -996,16 +996,22 @@ test("aceite pede o telefone da proposta: outro número não aceita, e muitos er
   assert.equal((await fetch(url + "/aceite", { redirect: "manual" })).status, 303);
 });
 
-test("aceite vale com ou sem o nono dígito, e proposta antiga sem telefone não pede", async (t) => {
+test("aceite vale com ou sem o nono dígito; na proposta antiga sem telefone, o informado vira o acesso aos documentos", async (t) => {
   const { admin, publico, banco } = await subir(t, ativo);
   const a = await criarLink(admin, publico), b = await criarLink(admin, publico, { cliente: "Antiga" });
   const token = (u) => new URL(u).pathname.slice(3);
   assert.equal((await aceitar(a, { acomodacao: "Enfermaria", confirmo: "1", fone: "34 9999-0000" })).status, 303);
   assert.ok(banco.obterProposta(token(a)).aceitoEm);
   banco.db.prepare("UPDATE propostas SET fone = '' WHERE token = ?").run(token(b));
-  assert.ok(!(await (await fetch(b)).text()).includes('name="fone"'));
-  await aceitar(b, { acomodacao: "Enfermaria", confirmo: "1", fone: "" });
-  assert.ok(banco.obterProposta(token(b)).aceitoEm);
+  assert.match(await (await fetch(b)).text(), /Com ele você envia os documentos/);
+  for (const fone of ["", "00000000000"]) assert.equal((await aceitar(b, { acomodacao: "Enfermaria", confirmo: "1", fone })).status, 400, fone);
+  assert.ok(!banco.obterProposta(token(b)).aceitoEm);
+  await aceitar(b, { acomodacao: "Enfermaria", confirmo: "1", fone: "34977770000" });
+  assert.equal(banco.obterProposta(token(b)).docsFone, "34977770000");
+  // Outra pessoa com o link não entra nos documentos com o número dela.
+  const entrar = (fone) => fetch(b + "/documentos/entrar", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ fone }) });
+  assert.equal((await entrar("34966660000")).status, 401);
+  assert.equal((await entrar("34977770000")).status, 303);
 });
 
 test("preço que mudou ou plano excluído: o cliente vê a proposta, mas não aceita o valor antigo", async (t) => {

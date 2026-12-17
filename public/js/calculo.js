@@ -314,9 +314,23 @@ function calcularLocais(planos) {
 }
 
 export function normFone(s) {
-  let d = String(s || "").replace(/\D/g, "");
+  let d = (typeof s === "string" || typeof s === "number" ? String(s) : "").replace(/\D/g, "");
   if (d.length > 11 && d.startsWith("55")) d = d.slice(2);
   return d;
+}
+
+// Um cliente é o mesmo com ou sem o nono dígito: vale o DDD e os oito últimos dígitos.
+export const chaveDoFone = (fone) => (fone.length >= 10 ? fone.slice(0, 2) + fone.slice(-8) : fone);
+export const mesmoFone = (a, b) => a.length >= 10 && b.length >= 10 && chaveDoFone(a) === chaveDoFone(b);
+
+const DDDS = new Set("11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split(" "));
+// O que há de errado num telefone já sem máscara (ver normFone); "" = pode existir. Celular tem 11 dígitos e começa com 9;
+// com 10, é fixo ou celular sem o nono dígito.
+export function problemaNoFone(fone) {
+  if (fone.length < 10 || fone.length > 11) return "Informe o telefone com DDD, como (34) 99999-0000.";
+  if (!DDDS.has(fone.slice(0, 2))) return `O DDD ${fone.slice(0, 2)} não existe. Confira o telefone.`;
+  if (fone.length === 11 ? fone[2] !== "9" : !/[2-9]/.test(fone[2])) return "Este telefone não existe. Confira o número digitado.";
+  return /^(\d)\1+$/.test(fone) ? "Este telefone não existe. Confira o número digitado." : "";
 }
 
 export const fmtFone = (d) =>

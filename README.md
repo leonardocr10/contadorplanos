@@ -109,17 +109,19 @@ A página guarda os valores do momento em que o link foi criado. Mudar o plano d
 
 ### Aceite da proposta
 
-A página da proposta tem o botão **Aceitar proposta**: o cliente escolhe a acomodação e confirma. Depois disso:
+A página da proposta tem o botão **Aceitar proposta**: o cliente escolhe a acomodação, informa o WhatsApp da cotação e confirma. O link só é criado com o telefone do cliente. Depois disso:
 
 - A página avisa o cliente que ele receberá a lista de documentos necessários para a contratação, e oferece o botão **Falar com o corretor no WhatsApp**.
 - O aceite aparece na tela **Aceites**. O botão **Pedir documentos no WhatsApp** mostra os documentos do plano: desmarque o que não quer pedir, e a conversa abre com a mensagem pronta e o link de envio.
+- A cotação ligada ao link passa de Enviada para **Em Negociação**.
+- Ficam guardados a data, o telefone informado, o endereço de internet, o aparelho e o resumo SHA-256 da proposta. Eles aparecem em **Documentos do cliente**, na tela Aceites. Quem errar o telefone 5 vezes espera 1 minuto, sem travar o cliente em outro endereço.
 
 ### Envio de documentos pelo cliente
 
 Depois de aceitar, o cliente vê na própria proposta o botão **Enviar documentos**. O endereço é o da proposta com `/documentos` no fim.
 
-- **Login pelo telefone:** o cliente informa o número de WhatsApp da proposta, com DDD. Vale com ou sem o nono dígito. Se a proposta foi criada sem número, o primeiro telefone informado passa a ser o login dela. Cinco números errados bloqueiam a entrada por um minuto.
-- **Envio aos poucos:** a página lista os documentos do plano aceito e aceita foto ou PDF de até 20 MB, vários por documento. Cada arquivo é guardado assim que chega: o cliente pode parar e voltar depois pelo mesmo link, em qualquer aparelho, informando o telefone. O acesso dura 30 dias em cada aparelho.
+- **Login pelo telefone:** o cliente informa o número de WhatsApp da proposta, com DDD. Vale com ou sem o nono dígito. Nas propostas antigas, criadas sem número, vale o telefone informado no aceite. Cinco números errados bloqueiam a entrada por um minuto, só para o endereço que errou.
+- **Envio aos poucos:** a página lista os documentos do plano aceito e aceita foto ou PDF de até 20 MB, vários por documento, até 60 arquivos e 200 MB por proposta. Com menos de 500 MB livres no disco, o servidor para de receber arquivos. Cada arquivo é guardado assim que chega: o cliente pode parar e voltar depois pelo mesmo link, em qualquer aparelho, informando o telefone. O acesso dura 30 dias em cada aparelho.
 - **Fotos grandes:** são reduzidas no próprio celular antes de subir, para o envio ser rápido.
 - **Concluir:** ao terminar, o cliente toca em **Concluir envio**. Ele pode concluir com documentos faltando e também reabrir para trocar ou acrescentar algum.
 - **Para o corretor:** a tela **Aceites** mostra quantos documentos chegaram e, em **Documentos do cliente**, cada arquivo para abrir ou baixar. **Copiar link de envio** copia o endereço para mandar ao cliente.
@@ -270,7 +272,7 @@ PUBLIC_URL=https://propostas.seudominio.com.br
 
 Quem receber o link consegue ver o nome do cliente e os valores da proposta. Exponha na internet só a porta pública (9090): nela, as propostas abrem sem login, e a tela do cotador, o histórico e o backup sempre pedem login. A porta 3210 atende só o próprio computador.
 
-**Proteções já ligadas** (`server/protecao.js` e `server/minificar.js`): os scripts e o estilo vão ao navegador minificados, sem comentários e sem source map (os arquivos do projeto não mudam; para investigar um erro, `COTADOR_SEM_MINIFICAR=1` no `.env`); cabeçalhos de segurança (CSP, X-Frame-Options, Permissions-Policy, nosniff e, pelo HTTPS, HSTS); envios vindos de outros sites são recusados; e a porta da internet aceita até 3.000 pedidos por minuto de cada endereço (240 envios). Atrás de um proxy na mesma máquina (Caddy, por exemplo), vale o endereço que ele informa no `X-Forwarded-For`; de qualquer outro lugar, esse cabeçalho é ignorado. No login, 5 senhas erradas fazem quem errou esperar 1 minuto, e o aparelho em que a pessoa já entrou (cookie `cotador_aparelho`) não trava com os erros dos outros. Essas camadas não substituem o HTTPS: publique sempre por um domínio com certificado.
+**Proteções já ligadas** (`server/protecao.js` e `server/minificar.js`): os scripts e o estilo vão ao navegador minificados, sem comentários e sem source map (os arquivos do projeto não mudam; para investigar um erro, `COTADOR_SEM_MINIFICAR=1` no `.env`); cabeçalhos de segurança (CSP, X-Frame-Options, Permissions-Policy, nosniff e, pelo HTTPS, HSTS); envios vindos de outros sites são recusados; e a porta da internet aceita até 3.000 pedidos por minuto de cada endereço (240 envios). Atrás de um proxy na mesma máquina (Caddy, por exemplo), vale o endereço que ele informa no `X-Forwarded-For`; de qualquer outro lugar, esse cabeçalho é ignorado. No login, 5 senhas erradas fazem quem errou esperar 1 minuto, e o aparelho em que a pessoa já entrou (cookie `cotador_aparelho`) não trava com os erros dos outros. As senhas novas fáceis de adivinhar são recusadas (`server/senha-forte.js`). Essas camadas não substituem o HTTPS: publique sempre por um domínio com certificado.
 
 ## Leitura automática de tabelas (opcional)
 

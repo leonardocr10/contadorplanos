@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { pipeline } from "node:stream/promises";
 import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { completarCarencias, lerArea, normFone, planPrices } from "../public/js/calculo.js";
+import { chaveDoFone, completarCarencias, lerArea, normFone, planPrices, problemaNoFone, totalVidas } from "../public/js/calculo.js";
 import { ErroBackup, STATUS, tipoImagem } from "./db.js";
 import { ErroBackupDaAtualizacao } from "./sistema.js";
 import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
@@ -14,12 +14,13 @@ import { completarCopiaSemTravar } from "./completar-copia.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { ErroLeitura, MODELO_PADRAO, lerTabela } from "./claude.js";
 import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js";
-import { criarLogin } from "./login.js";
+import { contadorDeFalhas, criarLogin } from "./login.js";
 import { cacheDoArquivo, cacheDoEnvio, naoGuardar } from "./cache.js";
 import { comprimir } from "./compressao.js";
 import { cabecalhosDeSeguranca, recusarEnviosDeOutrosSites } from "./protecao.js";
 import { criarVersaoDosArquivos } from "./versao-arquivos.js";
-import { conferirSenha, gerarHashSemTravar } from "./senhas.js";
+import { conferirSenhaSemTravar, gerarHashSemTravar } from "./senhas.js";
+import { problemaNaSenha } from "./senha-forte.js";
 import { criarEnviadorDeEmail } from "./email.js";
 import {
   DIAS_RESGATE_MAX, DIAS_RESGATE_MIN, ErroWhatsApp, HORARIO, INTERVALO_RESGATE_MAX, INTERVALO_RESGATE_MIN, LIMITE_RESGATE_MAX, LIMITE_RESGATE_MIN,
@@ -51,9 +52,10 @@ const textoOpc = (v, campo, max = 100_000) => {
   return v.trim();
 };
 
+// Nenhum preço, taxa ou ordem passa de 10 milhões.
 const numeroOpc = (v, campo) => {
   if (v == null || v === "") return null;
-  if (typeof v !== "number" || !isFinite(v) || v < 0) throw new ErroEntrada(`O valor de ${campo} é inválido.`);
+  if (typeof v !== "number" || !isFinite(v) || v < 0 || v > 10_000_000) throw new ErroEntrada(`O valor de ${campo} é inválido.`);
   return v;
 };
 
@@ -195,7 +197,7 @@ function validarAjustes(b) {
     if (v.data) {
       const m = DATA_ISO.exec(String(v.data));
       const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-      if (!d || d.getUTCDate() !== +m[3] || d.getUTCMonth() !== +m[2] - 1) throw new ErroEntrada("Data prevista inválida.");
+      if (!d || d.getUTCDate() !== +m[3] || d.getUTCMonth() !== +m[2] - 1 || +m[1] < 2000 || +m[1] > 2100) throw new ErroEntrada("Data prevista inválida.");
       item.data = String(v.data);
     }
     if (v.pago === true) item.pago = true;
@@ -204,30 +206,71 @@ function validarAjustes(b) {
   }
   return saida;
 }
-function validarContrato(b) {
+// Telefone do cliente. Um número que não pode existir só passa onde já estava gravado (cadastros antigos): jaUsado.
+function validarFone(v, vazio, jaUsado = () => false) {
+  const fone = normFone(v);
+  if (fone.length < 10) throw new ErroEntrada(vazio);
+  const problema = problemaNoFone(fone);
+  if (problema && !jaUsado(fone)) throw new ErroEntrada(problema);
+  return fone;
+}
+
+const CONTRATO_MIN = 1, CONTRATO_MAX = 1_000_000, ATIVACAO_MIN = "2000-01-01", ATIVACAO_ANOS_A_FRENTE = 2;
+// atual: o contrato que está sendo editado (o que ele já tinha não é recusado agora).
+function validarContrato(b, { atual = null, foneConhecido = "", hoje = hojeLocal() } = {}) {
   if (!b || typeof b !== "object") throw new ErroEntrada("Dados do contrato inválidos.");
-  const nome = textoOpc(b.nome, "nome", 200), plano = textoOpc(b.plano, "plano", 200), fone = normFone(b.fone);
+  const nome = textoOpc(b.nome, "nome", 200), plano = textoOpc(b.plano, "plano", 200);
   if (!nome) throw new ErroEntrada("Informe o nome do cliente.");
-  if (fone.length < 10) throw new ErroEntrada("Informe o telefone do cliente com DDD.");
+  const fone = validarFone(b.fone, "Informe o telefone do cliente com DDD.", (f) => f === atual?.fone || f === foneConhecido);
   if (!plano) throw new ErroEntrada("Informe o plano contratado.");
   const valor = Number(b.valor);
   if (typeof b.valor !== "number" || !Number.isFinite(valor) || valor <= 0) throw new ErroEntrada("Informe o valor do contrato.");
+  if (valor !== atual?.valor && (valor < CONTRATO_MIN || valor > CONTRATO_MAX)) throw new ErroEntrada("O valor do contrato precisa ficar entre R$ 1,00 e R$ 1.000.000,00.");
   const m = DATA_ISO.exec(String(b.ativacao ?? ""));
   const data = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   if (!m || data.getUTCMonth() !== +m[2] - 1 || data.getUTCDate() !== +m[3]) throw new ErroEntrada("Informe a data de ativação do plano.");
+  const ate = `${Number(hoje.slice(0, 4)) + ATIVACAO_ANOS_A_FRENTE}${hoje.slice(4)}`;
+  if (m[0] !== atual?.ativacao && (m[0] < ATIVACAO_MIN || m[0] > ate)) throw new ErroEntrada(`Confira o ano da data de ativação: ela vai de 2000 até ${ATIVACAO_ANOS_A_FRENTE} anos depois de hoje.`);
   return { nome, fone, email: validarEmail(b.email, true), plano, valor: Math.round(valor * 100) / 100, ativacao: m[0] };
 }
 
-function validarCotacao(b) {
-  if (!b || typeof b !== "object") throw new ErroEntrada("Dados da cotação inválidos.");
-  const fone = normFone(b.fone);
-  if (!textoOpc(b.cliente, "cliente", 200)) throw new ErroEntrada("Informe o nome do cliente para salvar no histórico.");
-  if (fone.length < 10) throw new ErroEntrada("Informe o WhatsApp do cliente para salvar no histórico.");
-  if (b.tipo !== "PF" && b.tipo !== "CNPJ") throw new ErroEntrada("O tipo da cotação precisa ser PF ou CNPJ.");
-  if (!Array.isArray(b.vidas) || b.vidas.length !== 10 || !b.vidas.every((n) => Number.isInteger(n) && n >= 0)) {
-    throw new ErroEntrada("As vidas da cotação são inválidas.");
+// Vidas por faixa etária. O teto é o mesmo do mínimo de vidas de um plano.
+const MAX_VIDAS = 9999;
+function validarVidas(v) {
+  if (!Array.isArray(v) || v.length !== 10 || !v.every((n) => Number.isInteger(n) && n >= 0)) throw new ErroEntrada("As vidas da cotação são inválidas.");
+  if (totalVidas(v) > MAX_VIDAS) throw new ErroEntrada(`A cotação vai até ${MAX_VIDAS} vidas.`);
+  return v;
+}
+
+const MAX_PLANOS_DA_COTACAO = 50;
+function validarListaDePlanos(v) {
+  if (!Array.isArray(v) || !v.length) throw new ErroEntrada("Escolha ao menos um plano.");
+  if (v.length > MAX_PLANOS_DA_COTACAO) throw new ErroEntrada(`Escolha no máximo ${MAX_PLANOS_DA_COTACAO} planos por cotação.`);
+  return v;
+}
+
+// O que o corretor mudou em cada plano: valores digitados, coluna de carências e entidade. O resto não é guardado.
+function validarOver(v) {
+  const itens = Object.entries(v && typeof v === "object" ? v : {}), over = {};
+  if (itens.length > 500) throw new ErroEntrada("A cotação tem planos demais.");
+  for (const [id, o] of itens) {
+    if (id === "__proto__" || id.length > 200) continue;
+    over[id] = {};
+    if (o?.enf !== undefined) over[id].enf = numeroOpc(o.enf, "enfermaria");
+    if (o?.apto !== undefined) over[id].apto = numeroOpc(o.apto, "apartamento");
+    if (Number.isInteger(o?.carencia) && o.carencia > 0) over[id].carencia = o.carencia;
+    if (typeof o?.entidade === "string") over[id].entidade = textoOpc(o.entidade, "entidade", 120);
   }
-  if (!Array.isArray(b.planos) || !b.planos.length) throw new ErroEntrada("Escolha ao menos um plano.");
+  return over;
+}
+
+function validarCotacao(b, jaUsado) {
+  if (!b || typeof b !== "object") throw new ErroEntrada("Dados da cotação inválidos.");
+  if (!textoOpc(b.cliente, "cliente", 200)) throw new ErroEntrada("Informe o nome do cliente para salvar no histórico.");
+  const fone = validarFone(b.fone, "Informe o WhatsApp do cliente para salvar no histórico.", jaUsado);
+  if (b.tipo !== "PF" && b.tipo !== "CNPJ") throw new ErroEntrada("O tipo da cotação precisa ser PF ou CNPJ.");
+  validarVidas(b.vidas);
+  validarListaDePlanos(b.planos);
   const status = b.status ?? "Enviada";
   if (!STATUS.includes(status)) throw new ErroEntrada("Situação inválida.");
   return {
@@ -238,7 +281,7 @@ function validarCotacao(b) {
     municipio: textoOpc(b.municipio, "cidade", 200),
     idades: textoOpc(b.idades, "idades", 4000),
     vidas: b.vidas,
-    over: b.over && typeof b.over === "object" ? b.over : {},
+    over: validarOver(b.over),
     planos: b.planos.map((p) => ({ id: textoOpc(p?.id, "plano", 200), nome: textoOpc(p?.nome, "plano", 200), enf: numeroOpc(p?.enf, "enfermaria"), apto: numeroOpc(p?.apto, "apartamento") })),
     mensagem: textoOpc(b.mensagem, "mensagem"),
     status,
@@ -259,8 +302,9 @@ function validarNomeCompleto(v) {
   return nome;
 }
 
-function validarSenha(v) {
-  if (typeof v !== "string" || v.length < 8 || v.length > 200) throw new ErroEntrada("A senha precisa ter pelo menos 8 caracteres.");
+function validarSenha(v, login) {
+  const problema = problemaNaSenha(v, login);
+  if (problema) throw new ErroEntrada(problema);
   return v;
 }
 
@@ -287,12 +331,17 @@ function validarPerfil(v) {
 }
 
 // Assinatura da mensalidade de um corretor: valor por mês, dia do vencimento e mês da primeira cobrança.
-function validarAssinatura(b) {
+// O primeiro mês fica a até 12 meses de hoje: um ano digitado errado criaria centenas de mensalidades de uma vez. O mês que
+// a cobrança já tinha (atual) continua valendo na edição.
+const MESES_DO_INICIO = 12;
+const mesesAte = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+function validarAssinatura(b, dia, atual = null) {
   if (!b || typeof b !== "object") throw new ErroEntrada("Os dados da mensalidade são inválidos.");
   const valor = b.valor;
   if (typeof valor !== "number" || !isFinite(valor) || valor <= 0 || valor > 100_000) throw new ErroEntrada("Informe o valor da mensalidade, maior que zero.");
   if (!Number.isInteger(b.dia) || b.dia < DIA_MIN || b.dia > DIA_MAX) throw new ErroEntrada(`O dia do vencimento precisa ser de ${DIA_MIN} a ${DIA_MAX}.`);
   if (!validarCompetencia(b.inicio)) throw new ErroEntrada("Informe o mês da primeira cobrança.");
+  if (b.inicio !== atual?.inicio && Math.abs(mesesAte(dia, b.inicio)) > MESES_DO_INICIO) throw new ErroEntrada(`Confira o primeiro mês cobrado: ele precisa ficar a no máximo ${MESES_DO_INICIO} meses de hoje.`);
   return { valor: Math.round(valor * 100) / 100, dia: b.dia, inicio: b.inicio, ativa: b.ativa !== false, observacao: textoOpc(b.observacao, "observação", 500) };
 }
 
@@ -303,21 +352,11 @@ const carimbo = (d = new Date()) => {
 
 function validarPedidoDeLinks(b) {
   if (!b || typeof b !== "object") throw new ErroEntrada("Dados da proposta inválidos.");
-  if (!Array.isArray(b.planos) || !b.planos.length) throw new ErroEntrada("Escolha ao menos um plano.");
-  if (!Array.isArray(b.vidas) || b.vidas.length !== 10 || !b.vidas.every((n) => Number.isInteger(n) && n >= 0)) {
-    throw new ErroEntrada("As vidas da cotação são inválidas.");
-  }
-  const over = {};
-  for (const [id, o] of Object.entries(b.over && typeof b.over === "object" ? b.over : {})) {
-    over[id] = {};
-    if (o?.enf !== undefined) over[id].enf = numeroOpc(o.enf, "enfermaria");
-    if (o?.apto !== undefined) over[id].apto = numeroOpc(o.apto, "apartamento");
-    if (Number.isInteger(o?.carencia) && o.carencia > 0) over[id].carencia = o.carencia;
-    if (typeof o?.entidade === "string") over[id].entidade = textoOpc(o.entidade, "entidade", 120);
-  }
+  const planos = validarListaDePlanos(b.planos), vidas = validarVidas(b.vidas);
+  if (!totalVidas(vidas)) throw new ErroEntrada("Informe ao menos um beneficiário.");
   const o = b.opts ?? {};
   return {
-    planos: b.planos, vidas: b.vidas, over, cliente: textoOpc(b.cliente, "cliente", 200), fone: normFone(b.fone),
+    planos, vidas, over: validarOver(b.over), cliente: textoOpc(b.cliente, "cliente", 200), fone: normFone(b.fone),
     opts: { copart: o.copart !== false, rede: o.rede !== false, acom: o.acom !== false },
     municipio: textoOpc(b.municipio, "cidade", 200),
   };
@@ -467,15 +506,17 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(c);
   });
 
+  // Cliente de uma cotação antiga com telefone errado: o login continua podendo cotar para ele.
+  const foneJaCotado = (req) => (fone) => banco.jaCotou(req.usuario?.id ?? "", fone);
   app.post("/api/cotacoes", exige("cotacao", "editar"), (req, res) => {
     // O dono vem do login, nunca do que a tela envia.
-    const { cotacao, duplicada } = banco.salvarCotacao({ ...validarCotacao(req.body), usuarioId: req.usuario?.id ?? "" });
+    const { cotacao, duplicada } = banco.salvarCotacao({ ...validarCotacao(req.body, foneJaCotado(req)), usuarioId: req.usuario?.id ?? "" });
     res.status(duplicada ? 200 : 201).json(cotacao);
   });
 
   app.put("/api/cotacoes/:id", exige("cotacao", "editar"), (req, res) => {
     if (!cotacaoVisivel(req)) return res.status(404).json(NAO_ACHOU_COTACAO);
-    res.json(banco.atualizarCotacao(req.params.id, validarCotacao(req.body)));
+    res.json(banco.atualizarCotacao(req.params.id, validarCotacao(req.body, foneJaCotado(req))));
   });
 
   app.patch("/api/cotacoes/:id", exige("historico", "editar"), (req, res) => {
@@ -501,7 +542,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (!c) return res.status(404).json(NAO_ACHOU_COTACAO);
     if (c.emContratos) return res.status(409).json({ erro: "Este cliente já está em Contratos Vendidos." });
     // O contrato fica com o dono da cotação, que é o próprio login.
-    const venda = banco.venderCotacao(c.id, { ...validarContrato(req.body), usuarioId: c.usuarioId ?? "" });
+    const venda = banco.venderCotacao(c.id, { ...validarContrato(req.body, { foneConhecido: c.fone }), usuarioId: c.usuarioId ?? "" });
     res.status(201).json({ contratoId: venda.contrato.id, cotacao: venda.cotacao });
   });
 
@@ -629,16 +670,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return c;
   };
   const clienteParaTela = (c) => resgateParaTela(banco.comResultado(c.usuarioId, [c])[0]);
-  const nomeEFone = (b) => {
-    const cliente = textoOpc(b?.cliente, "nome", 200), fone = normFone(b?.fone);
+  const nomeEFone = (b, atual = null) => {
+    const cliente = textoOpc(b?.cliente, "nome", 200);
     if (!cliente) throw new ErroEntrada("Informe o nome do cliente.");
-    if (fone.length < 10 || fone.length > 11) throw new ErroEntrada("Informe o telefone do cliente com DDD.");
-    return { cliente, fone };
+    return { cliente, fone: validarFone(b?.fone, "Informe o telefone do cliente com DDD.", (f) => f === atual?.fone) };
   };
-  const validarBaseCliente = (req, id = null) => {
-    const { cliente, fone } = nomeEFone(req.body);
-    const igual = banco.baseClientePorFone(precisaDeLogin(req), fone);
-    if (igual && igual.id !== id) throw new ErroEntrada(`Este telefone já está na base, no nome de ${igual.cliente}.`);
+  // O mesmo número com e sem o nono dígito é o mesmo cliente. Quem já estava repetido na base continua podendo corrigir o nome.
+  const validarBaseCliente = (req, atual = null) => {
+    const { cliente, fone } = nomeEFone(req.body, atual);
+    const igual = fone === atual?.fone ? null : banco.baseClientePorFone(precisaDeLogin(req), fone, atual?.id);
+    if (igual) throw new ErroEntrada(`Este telefone já está na base, no nome de ${igual.cliente}.`);
     return { cliente, fone };
   };
 
@@ -665,7 +706,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const dono = precisaDeLogin(req), lista = req.body?.clientes;
     if (!Array.isArray(lista) || !lista.length) throw new ErroEntrada("A planilha não tem clientes para importar.");
     if (lista.length > MAX_IMPORTACAO) throw new ErroEntrada(`Importe no máximo ${MAX_IMPORTACAO} clientes por vez.`);
-    res.json(banco.importarBaseClientes(dono, lista.map(nomeEFone)));
+    res.json(banco.importarBaseClientes(dono, lista.map((c) => nomeEFone(c))));
   });
 
   app.put("/api/clientes/config", exige("clientes", "editar"), (req, res) => {
@@ -696,7 +737,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.put("/api/clientes/:id", exige("clientes", "editar"), (req, res) => {
     const c = meuCliente(req);
-    res.json(clienteParaTela(banco.editarBaseCliente(c.id, validarBaseCliente(req, c.id))));
+    res.json(clienteParaTela(banco.editarBaseCliente(c.id, validarBaseCliente(req, c))));
   });
 
   app.patch("/api/clientes/:id", exige("clientes", "editar"), (req, res) => {
@@ -765,13 +806,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.status(204).end();
   });
 
+  // O mesmo cliente, plano e ativação já cadastrados: a tela pergunta antes de repetir (clique duplo, por exemplo).
+  const contratoRepetido = (req, dados) => req.body?.confirmarRepetido !== true && banco.contratoIgual(dados)
+    && { erro: `${dados.nome} já tem um contrato de ${dados.plano} com a mesma data de ativação.`, codigo: "contrato_repetido" };
+
   app.post("/api/contratos", exige("contratos", "editar"), (req, res) => {
-    res.status(201).json(semDono(banco.criarContrato({ ...validarContrato(req.body), usuarioId: donoDoLogin(req) })));
+    const dados = { ...validarContrato(req.body), usuarioId: donoDoLogin(req) }, repetido = contratoRepetido(req, dados);
+    if (repetido) return res.status(409).json(repetido);
+    res.status(201).json(semDono(banco.criarContrato(dados)));
   });
 
   app.put("/api/contratos/:id", exige("contratos", "editar"), (req, res) => {
-    if (!contratoDoLogin(req)) return res.status(404).json(NAO_ACHOU_CONTRATO);
-    res.json(semDono(banco.gravarContrato(req.params.id, validarContrato(req.body))));
+    const atual = contratoDoLogin(req);
+    if (!atual) return res.status(404).json(NAO_ACHOU_CONTRATO);
+    res.json(semDono(banco.gravarContrato(req.params.id, validarContrato(req.body, { atual }))));
   });
 
   app.patch("/api/contratos/:id/contato", exige("contratos", "editar"), (req, res) => {
@@ -800,6 +848,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.post("/api/propostas", exige("cotacao", "editar"), (req, res) => {
     const pedido = validarPedidoDeLinks(req.body);
+    // Só quem tem o telefone da proposta pode aceitar: sem ele, qualquer pessoa com o link aceitaria.
+    validarFone(req.body.fone, "Informe o WhatsApp do cliente para gerar o link da proposta.", foneJaCotado(req));
     const { estado, url } = linkPublico();
     if (estado !== "ativo") return res.status(503).json({ erro: "Os links das propostas não estão disponíveis agora. Tente de novo em instantes.", codigo: "sem_link" });
     const corretor = corretorDaProposta(req);
@@ -939,15 +989,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const aceites = banco.listarAceites().filter((a) => podeVer(req, donoDaProposta(a)));
     // Documentos que o cliente enviou pelo link (sem o conteúdo) e o endereço em que ele envia.
     const arquivos = banco.arquivosDasPropostas(aceites.map((a) => a.token)), link = linkPublico();
+    // Aceites do mesmo cliente com o mesmo corretor: cada um avisa dos outros.
+    const doCliente = new Map(), chave = (a) => { const f = a.fone || a.docsFone; return f ? `${donoDaProposta(a)}|${chaveDoFone(f)}` : `token ${a.token}`; };
+    for (const a of aceites) doCliente.set(chave(a), [...(doCliente.get(chave(a)) ?? []), a]);
     res.json(aceites.map((a) => {
       // A lista de documentos sai assinada pelo corretor da proposta, mesmo quando o administrador envia.
       const dono = donoDaProposta(a) ? banco.obterUsuario(donoDaProposta(a)) : null;
       return {
-        token: a.token, fone: a.fone, cliente: a.dados.cliente, plano: a.dados.plano.nome, categoria: a.dados.plano.categoria,
+        token: a.token, fone: a.fone || a.docsFone, cliente: a.dados.cliente, plano: a.dados.plano.nome, categoria: a.dados.plano.categoria,
         acomodacao: a.acomodacao, valor: a.valor, aceitoEm: a.aceitoEm, docsEnviadosEm: a.docsEnviadosEm,
         documentos: banco.documentosDaProposta(a.dados),
         arquivos: arquivos.get(a.token) ?? [], docsConcluidoEm: a.docsConcluidoEm, propostaEnviadaEm: a.propostaEnviadaEm,
         emContratos: !!(a.contratoId && banco.obterContrato(a.contratoId)),
+        outrosAceites: doCliente.get(chave(a)).filter((o) => o !== a).map((o) => ({ plano: o.dados.plano.nome, acomodacao: o.acomodacao, aceitoEm: o.aceitoEm })),
+        prova: a.prova,
         // Contato que o cliente informou ao concluir o envio dos documentos.
         contatoCliente: a.docsEmail ? { nome: a.docsNome, fone: a.docsFone || a.fone, email: a.docsEmail } : null,
         linkDocumentos: link.estado === "ativo" ? `${link.url}/p/${a.token}/documentos` : null,
@@ -983,9 +1038,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const dados = validarContrato({
       nome: proposta.docsNome || proposta.dados.cliente, fone: proposta.docsFone || proposta.fone, email: proposta.docsEmail,
       plano: proposta.dados.plano.nome, valor: proposta.valor, ativacao: req.body?.ativacao,
-    });
+    }, { foneConhecido: normFone(proposta.docsFone || proposta.fone) });
     // O contrato fica com o corretor da proposta, mesmo quando o administrador cadastra por ele.
-    const contrato = banco.contratoDoAceite(proposta.token, { ...dados, usuarioId: donoDaProposta(proposta) || donoDoLogin(req) });
+    const novo = { ...dados, usuarioId: donoDaProposta(proposta) || donoDoLogin(req) }, repetido = contratoRepetido(req, novo);
+    if (repetido) return res.status(409).json(repetido);
+    const contrato = banco.contratoDoAceite(proposta.token, novo);
     res.status(201).json({ contratoId: contrato.id });
   });
 
@@ -1144,11 +1201,19 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.status(204).end();
   });
 
+  // Quem achar a tela aberta não fica testando a senha atual: 5 erros esperam 1 minuto, como no login.
+  const errosDeSenha = contadorDeFalhas();
   app.put("/api/eu/senha", async (req, res) => {
     if (!req.usuario) throw new ErroEntrada("Entre com o seu login para alterar a senha.");
-    const hashAtual = banco.lerHashDaSenha(req.usuario.id);
-    if (!conferirSenha(req.body?.atual ?? "", hashAtual)) throw new ErroEntrada("A senha atual está incorreta.");
-    const hash = await gerarHashSemTravar(validarSenha(req.body?.nova));
+    const { id, login: nomeDoLogin } = req.usuario, livre = () => !errosDeSenha.travadoAte(id, "");
+    const certa = livre() ? await conferirSenhaSemTravar(typeof req.body?.atual === "string" ? req.body.atual : "", banco.lerHashDaSenha(id), livre) : null;
+    if (certa === null || !livre()) return res.status(429).json({ erro: "Muitas tentativas com a senha atual errada. Aguarde um minuto e tente de novo." });
+    if (!certa) {
+      errosDeSenha.falhou(id, "");
+      throw new ErroEntrada("A senha atual está incorreta.");
+    }
+    errosDeSenha.acertou(id, "");
+    const hash = await gerarHashSemTravar(validarSenha(req.body?.nova, nomeDoLogin));
     banco.alterarSenhaDoUsuario(req.usuario.id, hash);
     login.manterSessao(req.tokenDaSessao, hash);
     res.json({ ok: true });
@@ -1160,6 +1225,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (dono && dono.id !== idAtual) throw new ErroEntrada("Já existe um usuário com este e-mail.");
     return email;
   };
+
+  // Quem usou "Ver como outro usuário", quando e o que fez: do mais novo ao mais antigo.
+  app.get("/api/ver-como/registro", soAdmin, (_req, res) => res.json(banco.listarVisoes()));
 
   // Online: usou o sistema nos últimos 90 segundos (com a tela aberta e à vista, o navegador conversa com o servidor
   // a cada 5). A conta é feita aqui, com o relógio do servidor, para não depender do relógio de quem olha.
@@ -1190,7 +1258,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     emailLivre(b.email);
     const perfil = b.perfil === undefined ? "usuario" : validarPerfil(b.perfil);
     const permissoes = b.permissoes === undefined ? undefined : validarPermissoes(b.permissoes);
-    const senhaHash = await gerarHashSemTravar(validarSenha(b.senha));
+    const senhaHash = await gerarHashSemTravar(validarSenha(b.senha, novoLogin));
     // Outro pedido pode ter usado o mesmo login ou e-mail enquanto a senha era calculada.
     loginLivre();
     const email = emailLivre(b.email);
@@ -1200,7 +1268,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.put("/api/usuarios/:id", soAdmin, async (req, res) => {
     const b = req.body ?? {};
     // O cálculo da senha vem antes das conferências, que assim olham o banco já atualizado.
-    const hash = b.senha === undefined ? undefined : await gerarHashSemTravar(validarSenha(b.senha));
+    const hash = b.senha === undefined ? undefined : await gerarHashSemTravar(validarSenha(b.senha, typeof b.login === "string" ? b.login : banco.obterUsuario(req.params.id)?.login));
     const alvo = banco.obterUsuario(req.params.id);
     if (!alvo) throw new ErroNaoEncontrado("Usuário não encontrado.");
     const perfil = b.perfil === undefined ? undefined : validarPerfil(b.perfil);
@@ -1296,7 +1364,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.put("/api/mensalidades/corretores/:id/assinatura", soAdmin, (req, res) => {
     const u = corretorDaMensalidade(req.params.id);
     const dia = hoje();
-    const antes = banco.obterAssinatura(u.id), nova = validarAssinatura(req.body);
+    const antes = banco.obterAssinatura(u.id), nova = validarAssinatura(req.body, dia, antes);
     banco.gravarAssinatura(u.id, nova, dia);
     banco.registrarAlteracao(u.id, autorDe(req), descreverAlteracaoDaCobranca(antes, nova));
     banco.aplicarBloqueios(dia);
@@ -1490,6 +1558,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (err.type === "entity.too.large") return res.status(413).json({ erro: "O arquivo enviado é grande demais." });
     if (err.type === "entity.parse.failed") return res.status(400).json({ erro: "Os dados enviados são inválidos." });
     if (err.status === 404) return res.status(404).json({ erro: "Arquivo não encontrado." });
+    if (err.status === 503) return res.status(503).json({ erro: err.message });
+    // Endereço que não decodifica, compressão ou acentuação desconhecida: o erro é do pedido, não do cotador.
+    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ erro: "Os dados enviados são inválidos." });
     console.error(err);
     res.status(500).json({ erro: "Erro inesperado no cotador. Tente de novo." });
   });

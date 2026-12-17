@@ -1,6 +1,6 @@
 // Tela "Contratos vendidos": cadastro dos planos vendidos e o aviso de contato no dia da ativação.
-import { brl, fmtFone, normFone, parseBRL } from "./calculo.js";
-import { $, S, api, avisoCentral, dadosMudaram, esc, pode, show, toast } from "./estado.js";
+import { brl, fmtFone, normFone, parseBRL, problemaNoFone } from "./calculo.js";
+import { $, S, api, avisoCentral, confirmar, dadosMudaram, esc, pode, show, toast } from "./estado.js";
 import { linkConversaDireta, mensagemAtivacao, preencherMensagemPronta } from "./mensagem.js";
 import { ampliarImagemDaMensagem, baixarImagemDaMensagem, copiarImagemDaMensagem, imagemDaMensagem, mensagensProntasDoPlano } from "./mensagens-prontas.js";
 import { ligarVisualizacao } from "./visor-documento.js";
@@ -505,10 +505,23 @@ export function atualizarPlanosDoContrato() {
   sel.value = valor;
 }
 
-// Confere os dados antes de mandar ao servidor; devolve a mensagem do primeiro problema.
-function problemaNoContrato(d) {
+// Cadastra o contrato. Se já existe um igual (mesmo cliente, plano e ativação), pergunta antes de repetir; null = desistiu.
+export async function cadastrarContrato(url, json) {
+  try {
+    return await api(url, { metodo: "POST", json });
+  } catch (e) {
+    if (e.codigo !== "contrato_repetido") throw e;
+    if (!(await confirmar({ titulo: "Contrato já cadastrado", texto: `${e.message} Quer cadastrar outro igual mesmo assim?`, botao: "Cadastrar mesmo assim" }))) return null;
+    return api(url, { metodo: "POST", json: { ...json, confirmarRepetido: true } });
+  }
+}
+
+// Confere os dados antes de mandar ao servidor; devolve a mensagem do primeiro problema. O telefone que o contrato já tinha
+// não é conferido de novo.
+function problemaNoContrato(d, foneAtual = "") {
   if (!d.nome) return "Informe o nome do cliente.";
   if (d.fone.length < 10) return "Informe o telefone do cliente com DDD.";
+  if (d.fone !== foneAtual && problemaNoFone(d.fone)) return problemaNoFone(d.fone);
   if (!d.plano) return "Selecione o plano contratado.";
   if (!(d.valor > 0)) return "Informe o valor do contrato.";
   if (!d.ativacao) return "Informe a data de ativação do plano.";
@@ -536,7 +549,8 @@ async function salvar(e) {
   const botao = $("#ctr-salvar");
   botao.disabled = true;
   try {
-    const novo = await api("/api/contratos", { metodo: "POST", json: d });
+    const novo = await cadastrarContrato("/api/contratos", d);
+    if (!novo) { botao.disabled = false; return; }
     contratos = [novo, ...contratos];
     destaque = novo.id;
     filtro = "todos";
@@ -597,7 +611,7 @@ function ligarEdicao(form, c) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const d = { nome: edicao.nome.trim(), fone: normFone(edicao.fone), email: edicao.email.trim().toLowerCase(), plano: edicao.plano.trim(), valor: parseBRL(edicao.valor), ativacao: edicao.ativacao };
-    const problema = problemaNoContrato(d);
+    const problema = problemaNoContrato(d, c.fone);
     if (problema) return toast(problema, "erro");
     const botao = form.querySelector("[data-ed-salvar]");
     botao.disabled = true;

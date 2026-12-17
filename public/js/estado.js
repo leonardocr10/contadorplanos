@@ -64,6 +64,23 @@ export function avisoCentral(texto, tipo = "sucesso") {
 
 export const toast = (texto, tipo = "aviso") => avisoCentral(texto, tipo);
 
+// Pergunta numa janela por cima de tudo; devolve true só quando a pessoa confirma.
+export const confirmar = ({ titulo, texto, botao }) => new Promise((responder) => {
+  const dlg = document.createElement("dialog");
+  dlg.className = "men-modal cli-editar";
+  dlg.setAttribute("aria-label", titulo);
+  dlg.innerHTML = `<header class="men-modal-topo"><h2>${esc(titulo)}</h2><button class="gaveta-fechar" type="button" data-nao aria-label="Fechar">×</button></header>
+    <div class="men-modal-corpo"><p style="margin:0">${esc(texto)}</p></div>
+    <footer class="men-modal-rodape"><button class="btn" type="button" data-nao>Cancelar</button><button class="btn primary" type="button" data-sim>${esc(botao)}</button></footer>`;
+  const fim = (sim) => { if (dlg.open) dlg.close(); dlg.remove(); responder(sim); };
+  dlg.querySelectorAll("[data-nao]").forEach((b) => (b.onclick = () => fim(false)));
+  dlg.querySelector("[data-sim]").onclick = () => fim(true);
+  dlg.addEventListener("close", () => fim(false));
+  document.body.append(dlg);
+  dlg.showModal();
+  dlg.querySelector("footer [data-nao]").focus();
+});
+
 // Só para decidir o que aparece na tela: a permissão de verdade é conferida no servidor.
 export const eAdmin = () => S.eu?.perfil === "admin";
 const ORDEM_NIVEIS = ["nenhum", "ver", "editar"];

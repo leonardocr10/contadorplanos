@@ -1,5 +1,5 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
-import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
+import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
 import { $, S, api, comNovaTentativa, esc, pode, render, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
 import { paginaParaPng } from "./imagem-proposta.js";
@@ -25,12 +25,18 @@ const limiteDoPreco = (v) => (v.minimo ? `Para grupos a partir de ${v.minimo} vi
 
 /* ---------- beneficiários ---------- */
 // Nome e WhatsApp do cliente são obrigatórios: as faixas etárias só liberam depois dos dois.
-const clienteIdentificado = () => !!nomeCliente() && normFone($("#fone").value).length >= 10;
+// Telefone que não pode existir só vale para cliente que já está no histórico com ele (cotações antigas).
+const problemaNoCliente = (fone) => (S.hist.some((h) => h.fone === fone) ? "" : problemaNoFone(fone));
+const clienteIdentificado = () => !!nomeCliente() && !problemaNoCliente(normFone($("#fone").value));
+const AVISO_FAIXAS = "Preencha o <b>nome</b> e o <b>WhatsApp</b> do cliente para informar os beneficiários.";
 
 function renderFaixas() {
   const tv = totalVidas(S.vidas), liberado = clienteIdentificado();
   $("#vidas-total").textContent = `${tv} ${tv === 1 ? "vida" : "vidas"}`;
-  $("#faixas-aviso").hidden = liberado;
+  const aviso = $("#faixas-aviso"), digitado = normFone($("#fone").value);
+  aviso.hidden = liberado;
+  // Número completo, mas impossível: diz o que está errado nele.
+  aviso.innerHTML = digitado.length >= 10 && problemaNoCliente(digitado) ? esc(problemaNoCliente(digitado)) : AVISO_FAIXAS;
   $("#faixas").setAttribute("aria-disabled", String(!liberado));
   const trava = liberado ? "" : " disabled";
   $("#faixas").innerHTML = FAIXAS.map((f, i) => `<div class="fx" data-on="${S.vidas[i] ? 1 : 0}"><span>${f}</span><div class="ctr"><button class="iconbtn" data-m="${i}" aria-label="Menos uma pessoa de ${f} anos"${trava}>−</button><b>${S.vidas[i]}</b><button class="iconbtn" data-p="${i}" aria-label="Mais uma pessoa de ${f} anos"${trava}>+</button></div></div>`).join("");
@@ -549,7 +555,7 @@ function dadosCotacao(mensagem) {
 const auto = { id: null, fone: "", assinatura: "", timer: null, fila: Promise.resolve(false) };
 
 // Só vai para o histórico com nome, WhatsApp completo e um plano com valor.
-const podeSalvar = (d) => !!d.cliente && d.fone.length >= 10 && d.planos.some((p) => p.enf != null || p.apto != null);
+const podeSalvar = (d) => !!d.cliente && !problemaNoCliente(d.fone) && d.planos.some((p) => p.enf != null || p.apto != null);
 const AVISO_SEM_DADOS = "Preencha o nome e o WhatsApp do cliente para salvar no histórico";
 
 function salvar() {

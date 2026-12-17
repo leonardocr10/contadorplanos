@@ -3,14 +3,15 @@
 import express from "express";
 import { comprimir } from "./compressao.js";
 import { join } from "node:path";
-import { aceitePedeFone, motivoDesatualizada, opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
+import { propostaTemFone, motivoDesatualizada, opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
 import { cacheDoArquivo, cacheDoEnvio } from "./cache.js";
 import { timingSafeEqual } from "node:crypto";
-import { normFone } from "../public/js/calculo.js";
+import { mesmoFone, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { linkConversaDireta } from "../public/js/mensagem.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { OUTROS, paginaEntrada, paginaEnvio } from "./documentos-html.js";
-import { podar } from "./login.js";
+import { contadorDeFalhas, enderecoDoPedido } from "./login.js";
+import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
 import { cabecalhosDeSeguranca, limitarPedidos } from "./protecao.js";
@@ -19,9 +20,8 @@ import { cabecalhosDeSeguranca, limitarPedidos } from "./protecao.js";
 const COOKIE_DOCS = "cotador_docs";
 const DURACAO_DOCS = 30 * 24 * 60 * 60;
 const MAX_ARQUIVOS_POR_PROPOSTA = 60;
-const MAX_TENTATIVAS = 5, ESPERA_TENTATIVAS = 60 * 1000;
-// O mesmo número com ou sem o nono dígito é aceito: vale o DDD e os oito últimos dígitos.
-const mesmoFone = (a, b) => a.length >= 10 && b.length >= 10 && a.slice(0, 2) === b.slice(0, 2) && a.slice(-8) === b.slice(-8);
+// Todos os documentos de uma proposta juntos: dá com folga uma família inteira e não deixa um link encher o disco.
+const MAX_TOTAL_POR_PROPOSTA = 200 * 1024 * 1024;
 
 const paginaErro = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposta não encontrada</title><body style="font-family:system-ui,sans-serif;padding:32px"><h1>Proposta não encontrada</h1><p>Confira o link ou peça um novo ao seu corretor. Os links de proposta valem 30 dias.</p></body></html>`;
 
@@ -54,7 +54,8 @@ export function criarAppExterna({ publica, cotador }) {
 }
 
 // endereco: devolve o endereço público dos links (PUBLIC_URL), usado na imagem do cartão do WhatsApp.
-export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "" }) {
+// espacoLivre: quantos bytes sobram no disco dos documentos (trocado nos testes).
+export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(comprimir());
@@ -103,24 +104,24 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const opcao = opcoesDeAceite(proposta.dados).find((o) => o.nome === req.body?.acomodacao);
     if (opcao && req.body?.confirmo === "1" && !proposta.aceitoEm) {
       // O telefone tem de ser o da proposta, com o mesmo limite de erros da entrada dos documentos.
-      if (aceitePedeFone(proposta)) {
-        const digitado = String(req.body?.fone ?? "").slice(0, 30), fone = normFone(digitado);
-        const recusar = (status, erro) => {
-          res.setHeader("Cache-Control", "no-store");
-          res.status(status).type("html").send(renderizarProposta(proposta.dados, {
-            token: proposta.token, aceite: proposta, foneCorretor: foneDoCorretor(proposta), agente: req.get("user-agent"),
-            tentativa: { erro, fone: digitado, acomodacao: opcao.nome },
-          }, { endereco: endereco() }));
-        };
-        if (bloqueado(proposta.token)) return recusar(429, AVISO_TENTATIVAS);
-        if (fone.length < 10 || fone.length > 11) return recusar(400, "Informe o telefone com DDD, como (34) 99999-0000.");
+      const digitado = String(req.body?.fone ?? "").slice(0, 30), fone = normFone(digitado), ip = enderecoDoPedido(req);
+      const recusar = (status, erro) => {
+        res.setHeader("Cache-Control", "no-store");
+        res.status(status).type("html").send(renderizarProposta(proposta.dados, {
+          token: proposta.token, aceite: proposta, foneCorretor: foneDoCorretor(proposta), agente: req.get("user-agent"),
+          tentativa: { erro, fone: digitado, acomodacao: opcao.nome },
+        }, { endereco: endereco() }));
+      };
+      if (tentativas.travadoAte(proposta.token, ip)) return recusar(429, AVISO_TENTATIVAS);
+      if (fone.length < 10 || fone.length > 11) return recusar(400, "Informe o telefone com DDD, como (34) 99999-0000.");
+      if (propostaTemFone(proposta)) {
         if (!mesmoFone(fone, normFone(proposta.fone))) {
-          registrarFalha(proposta.token);
+          tentativas.falhou(proposta.token, ip);
           return recusar(401, "Este número não confere com o da proposta. Use o WhatsApp em que você recebeu a proposta ou fale com o seu corretor.");
         }
-        tentativas.delete(proposta.token);
-      }
-      banco.aceitarProposta(proposta.token, opcao.nome, opcao.valor);
+        tentativas.acertou(proposta.token, ip);
+      } else if (problemaNoFone(fone)) return recusar(400, problemaNoFone(fone));
+      banco.aceitarProposta(proposta.token, opcao.nome, opcao.valor, { fone, ip, agente: req.get("user-agent") });
     }
     res.redirect(303, `/p/${proposta.token}`);
   });
@@ -128,18 +129,9 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   app.get("/p/:token/aceite", (req, res) => res.redirect(303, `/p/${encodeURIComponent(req.params.token)}`));
 
   /* ---------- envio de documentos pelo cliente ---------- */
-  const tentativas = new Map();
-  const bloqueado = (token) => (tentativas.get(token)?.ate ?? 0) > Date.now();
-  const registrarFalha = (token) => {
-    // Ficam os bloqueados e quem errou nos últimos 10 minutos: encher a lista de logins falsos não zera a contagem de ninguém.
-    const agora = Date.now();
-    podar(tentativas, (f) => f.ate > agora || agora - f.em < 10 * 60 * 1000, 10_000);
-    const f = tentativas.get(token) ?? { n: 0, ate: 0 };
-    f.n++;
-    f.em = agora;
-    if (f.n >= MAX_TENTATIVAS) { f.ate = Date.now() + ESPERA_TENTATIVAS; f.n = 0; }
-    tentativas.set(token, f);
-  };
+  // As mesmas regras do login (ver contadorDeFalhas), com a proposta no lugar do usuário: quem erra trava o próprio
+  // endereço, e não o cliente que tem o número certo.
+  const tentativas = contadorDeFalhas();
   const AVISO_TENTATIVAS = "Muitas tentativas. Aguarde um minuto e tente de novo.";
   const semMemoria = (res) => res.setHeader("Cache-Control", "no-store");
   const aceita = (req) => { const p = buscar(req.params.token); return p?.aceitoEm ? p : null; };
@@ -170,7 +162,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     if (!proposta) return res.status(404).type("html").send(paginaErro);
     semMemoria(res);
     if (!proposta.aceitoEm) return res.redirect(303, `/p/${proposta.token}`);
-    if (!entrou(req, proposta)) return res.type("html").send(paginaEntrada(proposta, bloqueado(proposta.token) ? { erro: AVISO_TENTATIVAS, bloqueado: true } : {}));
+    if (!entrou(req, proposta)) return res.type("html").send(paginaEntrada(proposta, tentativas.travadoAte(proposta.token, enderecoDoPedido(req)) ? { erro: AVISO_TENTATIVAS, bloqueado: true } : {}));
     const fone = normFone(foneDoCorretor(proposta) ?? "");
     const whatsapp = fone.length >= 10 ? linkConversaDireta(fone, `Olá! Estou enviando os documentos do plano ${proposta.dados.plano.nome}.`, req.get("user-agent")) : "";
     res.type("html").send(paginaEnvio(proposta, { whatsapp }));
@@ -180,16 +172,16 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const proposta = aceita(req);
     if (!proposta) return res.status(404).type("html").send(paginaErro);
     semMemoria(res);
-    const digitado = String(req.body?.fone ?? "").slice(0, 30), fone = normFone(digitado);
-    if (bloqueado(proposta.token)) return res.status(429).type("html").send(paginaEntrada(proposta, { erro: AVISO_TENTATIVAS, bloqueado: true }));
+    const digitado = String(req.body?.fone ?? "").slice(0, 30), fone = normFone(digitado), ip = enderecoDoPedido(req);
+    if (tentativas.travadoAte(proposta.token, ip)) return res.status(429).type("html").send(paginaEntrada(proposta, { erro: AVISO_TENTATIVAS, bloqueado: true }));
     if (fone.length < 10 || fone.length > 11) return res.status(400).type("html").send(paginaEntrada(proposta, { erro: "Informe o telefone com DDD, como (34) 99999-0000.", fone: digitado }));
     const esperado = proposta.fone || proposta.docsFone;
     if (esperado && !mesmoFone(fone, esperado)) {
-      registrarFalha(proposta.token);
+      tentativas.falhou(proposta.token, ip);
       return res.status(401).type("html").send(paginaEntrada(proposta, { erro: "Este número não confere com o da proposta. Use o WhatsApp em que você recebeu a proposta ou fale com o seu corretor.", fone: digitado }));
     }
     if (!esperado) banco.definirFoneDosDocumentos(proposta.token, fone);
-    tentativas.delete(proposta.token);
+    tentativas.acertou(proposta.token, ip);
     res.setHeader("Set-Cookie", cookie(proposta.token, banco.chaveDosDocumentos(proposta.token), DURACAO_DOCS));
     res.redirect(303, `/p/${proposta.token}/documentos`);
   });
@@ -220,7 +212,9 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     if (documento !== OUTROS && !banco.documentosDaProposta(proposta.dados).includes(documento)) return res.status(400).json({ erro: "Este documento não faz parte da lista. Atualize a página e tente de novo." });
     const tipo = tipoDoDocumento(req.body);
     if (!tipo) return res.status(400).json({ erro: "Envie uma foto (JPG, PNG ou WebP) ou um arquivo PDF." });
-    if (banco.arquivosDaProposta(proposta.token).length >= MAX_ARQUIVOS_POR_PROPOSTA) return res.status(400).json({ erro: "Você chegou ao limite de arquivos. Fale com o seu corretor." });
+    const enviados = banco.arquivosDaProposta(proposta.token);
+    if (enviados.length >= MAX_ARQUIVOS_POR_PROPOSTA || enviados.reduce((s, a) => s + a.tamanho, req.body.length) > maxTotal) return res.status(400).json({ erro: "Você chegou ao limite de arquivos. Fale com o seu corretor." });
+    if (faltaEspaco(espacoLivre(), req.body.length)) return res.status(507).json({ erro: "Não deu para guardar o arquivo agora. Fale com o seu corretor." });
     banco.guardarArquivoDaProposta(proposta.token, { documento, nome: nomeDoArquivo(req, tipo), tipo, dados: req.body });
     res.status(201).json(estado(proposta));
   });
@@ -271,9 +265,11 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     // O envio de documentos conversa em JSON: o erro precisa chegar legível à página.
     if (/^\/p\/[\w.-]+\/documentos\//.test(req.path)) {
       if (err.type === "entity.too.large") return res.status(413).json({ erro: "Este arquivo passa de 20 MB. Envie uma foto ou um PDF menor." });
+      if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ erro: "O envio não chegou inteiro. Tente de novo." });
       console.error(err);
       return res.status(500).json({ erro: "Não deu para concluir agora. Tente de novo em instantes." });
     }
+    if (err.status >= 400 && err.status < 500) return res.status(err.status).type("html").send(paginaErro);
     console.error(err);
     res.status(500).type("html").send(paginaErro);
   });

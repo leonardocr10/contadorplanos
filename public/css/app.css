@@ -648,6 +648,24 @@ a.grade-ico{text-decoration:none}
 .ace-contato{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;font-size:14px;font-weight:600}
 .ace-contato .label{margin:0}
 .ace-contato a{color:var(--accent);overflow-wrap:anywhere}
+.ace-outros{display:inline-block;margin-top:3px;padding:1px 8px;border-radius:8px;background:var(--accent-soft);color:var(--pine);font-size:12px;font-weight:600;white-space:nowrap;cursor:help}
+.ace-registro{margin:0;padding-top:10px;border-top:1px solid var(--line)}
+.ace-registro dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 18px;margin:6px 0 0}
+.ace-registro dt{font-size:12px;color:var(--muted)}
+.ace-registro dd{margin:0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+/* Registro do Ver como (Configurações). */
+.vcr-tabela{width:100%;margin-top:12px;border-collapse:collapse}
+.vcr-tabela th{padding:8px 12px;border-block:1px solid var(--line);font-size:12px;font-weight:700;letter-spacing:.06em;text-align:left;text-transform:uppercase;color:var(--muted)}
+.vcr-tabela td{padding:9px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.vcr-tabela td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.vcr-tabela .vcr-liberou{font-weight:700}
+@media (max-width:640px){
+  .vcr-tabela thead{display:none}
+  .vcr-tabela,.vcr-tabela tbody,.vcr-tabela tr,.vcr-tabela td{display:block}
+  .vcr-tabela tr{padding:10px 0;border-bottom:1px solid var(--line)}
+  .vcr-tabela td{padding:2px 0;border:0}
+  .vcr-tabela td[data-rotulo]::before{content:attr(data-rotulo) ": ";color:var(--muted)}
+}
 .hq-st{width:auto;padding:5px 10px;font-size:13px;font-weight:700;border-radius:999px}
 .st-env{background:var(--bg);color:var(--muted)}
 .st-neg{background:var(--accent-soft);color:var(--pine)}

@@ -27,7 +27,7 @@ Pergunte sobre qualquer passo, por exemplo: "como faço uma cotação?".`,
     fracos: [/beneficiario|idade/],
     resposta: `As faixas etárias só liberam depois do **nome** e do **WhatsApp do cliente com DDD**, por exemplo (34) 99111-0001.
 
-Preencha os dois em Nova Cotação e as faixas destravam na hora.`,
+Preencha os dois em Nova Cotação e as faixas destravam na hora. Se o número tiver um DDD que não existe ou estiver incompleto, a tela diz o que corrigir.`,
   },
   {
     id: "plano-nao-aparece",
@@ -129,9 +129,15 @@ O link chega no e-mail do seu cadastro e só funciona uma vez. Se o e-mail estiv
   },
   {
     id: "alterar-senha",
-    fortes: [/(alter|troc|mud)\w* (a |minha )?senha|nova senha/],
+    fortes: [/(alter|troc|mud)\w* (a |minha )?senha|nova senha|senha (foi )?(fraca|facil|forte|recusada)|nao aceita (a |minha )?senha/],
     fracos: [],
-    resposta: `Em **Configurações > Alterar senha**, informe a senha atual e a nova. A nova precisa ter **pelo menos 8 caracteres**.`,
+    resposta: `Em **Configurações > Alterar senha**, informe a senha atual e a nova. A nova precisa ter **8 caracteres ou mais** e não pode ser fácil de adivinhar.
+
+- São recusadas sequências (12345678), só números (como datas), palavras comuns com números (senha123) e o próprio login.
+- Uma frase curta funciona bem.
+- Depois de 5 erros na senha atual, a tela espera 1 minuto.
+
+Quem já tem uma senha antiga continua entrando com ela.`,
   },
   {
     id: "meus-dados",
@@ -166,12 +172,13 @@ A escolha fica guardada no seu navegador.`,
   {
     id: "ver-como",
     fortes: [/(ver|vejo) (o sistema )?como (um |o |a )?(outr[oa]|usuario|corretor|pessoa)|(entr|acess|abr)\w*( \w+){0,3} (conta|visao|telas?) (de|do|da) (um |uma )?(outr[oa]|usuario|corretor|pessoa)|liber\w* (as )?alterac|voltar para (a )?minha conta/],
-    fracos: [/visao|outro usuario|somente leitura/],
+    fracos: [/visao|outro usuario|somente leitura/, /registro|historico|quem/],
     resposta: `Só o **administrador** pode: no fim do menu, clique em **Ver como outro usuário**, escolha a pessoa e confirme.
 
 - O sistema abre com os menus, as telas e os dados dela, em **somente leitura**.
 - Para alterar no lugar dela, clique em **Liberar alterações** na barra do topo. O que você fizer vale de verdade na conta dela.
 - **Voltar para minha conta**, na mesma barra, sai da visão.
+- Quem viu a conta de quem, quando e se liberou alterações fica em **Configurações > Ver como**.
 
 Senha, logins e backup só mudam na sua própria conta.`,
   },
@@ -260,7 +267,17 @@ Use quando o cliente quer comparar dois ou mais planos: marque os planos e cliqu
     fracos: [/link/],
     resposta: `Os botões **Copiar mensagem** e **Copiar link**, em Nova Cotação, copiam só o texto ou só o link da proposta, para colar em outro aplicativo.
 
-O link é importante: é por ele que o cliente aceita o plano e envia os documentos, e o aceite aparece sozinho em **Aceites**.`,
+O link é importante: é por ele que o cliente aceita o plano e envia os documentos, e o aceite aparece sozinho em **Aceites**. Só aceita quem informa o WhatsApp da cotação, por isso o link só sai com o telefone do cliente preenchido.`,
+  },
+  {
+    id: "registro-aceite",
+    fortes: [/(prova|registro|comprov\w*) (d[oe] )?aceite|aceitou (dois|2|mais de um|outro) planos?|(cliente|quem).*(nega|negou|nao aceitou).*aceit|\bip\b.*aceite/],
+    fracos: [/aceite|cliente/],
+    resposta: `Cada aceite guarda o registro de como foi feito: **data e hora**, **telefone informado**, **endereço de internet**, **aparelho** e a conferência de que a proposta é a mesma que o cliente aceitou.
+
+Para ver, abra **Aceites**, clique no ícone de **documentos** da linha e olhe o fim da janela. Os aceites antigos têm só a data.
+
+Se o cliente aceitou mais de um plano, a linha mostra **Aceitou 2 planos** (ou mais): confirme com ele qual vale.`,
   },
   {
     id: "proposta-desatualizada",
@@ -503,7 +520,7 @@ Vale para quem tem a tela **Base de Clientes** liberada.`,
 2. Escolha um arquivo **.xlsx** ou **.csv** com as colunas **Nome** e **Telefone**.
 3. Confira quem é novo, quem será atualizado e o que ficou de fora, e clique em **Importar**.
 
-Quem já está na base **não é cadastrado de novo**: só o nome ou o telefone é atualizado, e a situação do envio continua como estava.`,
+Quem já está na base **não é cadastrado de novo**: só o nome ou o telefone é atualizado, e a situação do envio continua como estava. O mesmo número **com e sem o nono dígito** é o mesmo cliente, e telefone que não existe fica de fora.`,
   },
   {
     id: "base-clientes-resultado",
@@ -590,7 +607,7 @@ Se ele perder o link, o **ícone de link** da linha copia de novo.`,
 4. **Proposta enviada**: avise o cliente pelo **avião de papel**.
 5. Plano aprovado: clique na **maleta** para virar contrato. Os documentos vão junto.
 
-A linha com faixa vermelha ainda precisa do pedido de documentos.`,
+A linha com faixa vermelha ainda precisa do pedido de documentos. Quando o cliente aceita, a cotação dele passa sozinha de Enviada para **Em Negociação**.`,
   },
 
   /* ----- contratos ----- */
@@ -624,6 +641,8 @@ Contratos que vieram de Aceites já chegam com os documentos.`,
 3. Clique em **Cadastrar contrato**. Ele aparece no topo da lista, em verde.
 
 Atalho: se a venda veio de um aceite ou do Histórico, use a **maleta** da linha. O contrato já chega preenchido (e com os documentos, no caso do aceite).
+
+Se já existir um contrato igual (mesmo cliente, plano e ativação), o sistema pergunta antes de repetir.
 
 Atenção: o valor é a **mensalidade total**. A comissão é calculada sobre ele.`,
   },
@@ -700,7 +719,7 @@ A **calculadora** da linha mostra cada pagamento e deixa mudar o percentual só 
     fracos: [/corretor|atras|pag/],
     resposta: `Em **Configurações > Mensalidades** (só o administrador) você cobra o uso do sistema de cada corretor:
 
-1. Ícone da **calculadora**: programe valor, dia do vencimento e o primeiro mês. A janela mostra a prévia antes de salvar.
+1. Ícone da **calculadora**: programe valor, dia do vencimento e o primeiro mês (até 12 meses antes ou depois de hoje). A janela mostra a prévia antes de salvar.
 2. Ícone do **olho**: marque o mês como pago, dispense ou desfaça.
 3. Ícone do **WhatsApp**: abre a mensagem de cobrança pronta.
 4. **Régua de cobrança**: lembretes automáticos (antes, no dia e depois do vencimento) e o bloqueio do login com atraso.`,

@@ -4,7 +4,8 @@ import express from "express";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { conferirSenha, gerarHash } from "./senhas.js";
+import { conferirSenhaSemTravar, gerarHash, gerarHashSemTravar } from "./senhas.js";
+import { problemaNaSenha } from "./senha-forte.js";
 import { esc } from "../public/js/html.js";
 import { readFileSync } from "node:fs";
 
@@ -154,7 +155,7 @@ function paginaRecuperar(aviso = "", sucesso = "", disponivel = true) {
 }
 
 function paginaRedefinir(token, aviso = "") {
-  return casca("Nova senha", `<p>Escolha a nova senha, com pelo menos 8 caracteres.</p>
+  return casca("Nova senha", `<p>Escolha a nova senha, com 8 caracteres ou mais. Não use sequências, datas nem o seu login.</p>
   ${aviso ? `<div class="aviso" role="alert">${esc(aviso)}</div>` : ""}
   <form method="post" action="/login/redefinir">
     <input type="hidden" name="token" value="${esc(token)}">
@@ -361,17 +362,29 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     res.type("html").send(pagina(Object.hasOwn(AVISOS_DO_FIM, motivo) ? AVISOS_DO_FIM[motivo] : ""));
   });
 
-  rotas.post("/login", express.urlencoded({ extended: false, limit: "4kb" }), (req, res) => {
+  rotas.post("/login", express.urlencoded({ extended: false, limit: "4kb" }), async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (!garantirAdmin()) return res.status(503).type("html").send(pagina(AVISO_CONFIG, false));
     const login = String(req.body?.usuario ?? "").trim().toLowerCase();
     const ip = enderecoDoPedido(req);
-    const usuario = banco.obterUsuarioPorLogin(login);
+    let usuario = banco.obterUsuarioPorLogin(login);
     const hash = (usuario && banco.lerHashDaSenha(usuario.id)) || HASH_FALSO;
     const aparelho = usuario ? aparelhoConhecido(req, usuario.id, hash) : "";
-    const travado = falhas.travadoAte(login, ip, aparelho);
-    if (travado) return res.status(429).type("html").send(pagina(avisoDeEspera(travado)));
-    const senhaCerta = conferirSenha(req.body?.senha ?? "", hash);
+    const livre = () => !falhas.travadoAte(login, ip, aparelho);
+    const esperar = () => res.status(429).type("html").send(pagina(avisoDeEspera(falhas.travadoAte(login, ip, aparelho))));
+    if (!livre()) return esperar();
+    let senhaCerta;
+    try {
+      senhaCerta = await conferirSenhaSemTravar(req.body?.senha ?? "", hash, livre);
+    } catch (e) {
+      if (e.status !== 503) throw e;
+      return res.status(503).type("html").send(pagina(e.message));
+    }
+    // Vários palpites enviados juntos: depois do último erro permitido, nem a senha certa entra até o fim da espera.
+    if (!livre()) return esperar();
+    // O usuário pode ter sido desativado, excluído ou trocado de senha durante o cálculo.
+    if (usuario) usuario = banco.obterUsuario(usuario.id);
+    if (usuario && banco.lerHashDaSenha(usuario.id) !== hash) senhaCerta = false;
     if (!usuario || !senhaCerta || !usuario.ativo) {
       falhas.falhou(login, ip, aparelho);
       return res.status(401).type("html").send(pagina("Login ou senha incorretos."));
@@ -464,15 +477,19 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     res.type("html").send(paginaRedefinir(token));
   });
 
-  rotas.post("/login/redefinir", express.urlencoded({ extended: false, limit: "4kb" }), (req, res) => {
+  rotas.post("/login/redefinir", express.urlencoded({ extended: false, limit: "4kb" }), async (req, res) => {
     semMemoria(res);
     const token = String(req.body?.token ?? ""), senha = String(req.body?.senha ?? "");
     const usuarioId = banco.lerRecuperacaoDeSenha(resumoDoToken(token));
     const usuario = usuarioId ? banco.obterUsuario(usuarioId) : null;
     if (!usuario?.ativo) return res.status(400).type("html").send(paginaRecuperar(AVISO_LINK_INVALIDO, "", podeEnviar()));
-    if (senha.length < 8 || senha.length > 200) return res.status(400).type("html").send(paginaRedefinir(token, "A senha precisa ter pelo menos 8 caracteres."));
+    const fraca = problemaNaSenha(senha, usuario.login);
+    if (fraca) return res.status(400).type("html").send(paginaRedefinir(token, fraca));
     if (senha !== req.body?.repete) return res.status(400).type("html").send(paginaRedefinir(token, "A nova senha e a repetição estão diferentes."));
-    banco.alterarSenhaDoUsuario(usuario.id, gerarHash(senha));
+    const hash = await gerarHashSemTravar(senha);
+    // O mesmo link enviado duas vezes: só o primeiro vale.
+    if (banco.lerRecuperacaoDeSenha(resumoDoToken(token)) !== usuario.id) return res.status(400).type("html").send(paginaRecuperar(AVISO_LINK_INVALIDO, "", podeEnviar()));
+    banco.alterarSenhaDoUsuario(usuario.id, hash);
     banco.apagarRecuperacoesDeSenha(usuario.id);
     falhas.esquecerLogin(usuario.login.toLowerCase());
     res.type("html").send(pagina("", true, "Senha alterada. Entre com a nova senha."));

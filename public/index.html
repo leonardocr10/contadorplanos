@@ -591,6 +591,7 @@
       <button type="button" class="cfg-item" data-abre="usuarios" data-admin hidden>Usuários</button>
       <button type="button" class="cfg-item" data-abre="mensalidades" data-admin hidden>Mensalidades <span class="pill off" id="men-selo" hidden style="margin:0 0 0 4px"></span></button>
       <button type="button" class="cfg-item" data-abre="assistente" data-admin hidden>Assistente</button>
+      <button type="button" class="cfg-item" data-abre="ver-como" data-admin hidden>Ver como</button>
       <button type="button" class="cfg-item" data-abre="backup" data-admin hidden>Backup</button>
       <button type="button" class="cfg-item" data-abre="atualizar" data-admin hidden>Atualizar sistema</button>
     </nav>
@@ -621,7 +622,7 @@
       <h2>Alterar senha</h2>
       <div class="row">
         <div class="field"><label for="senha-atual">Senha atual</label><input id="senha-atual" class="campo-senha" type="password" autocomplete="current-password" required></div>
-        <div class="field"><label for="senha-nova">Nova senha (mínimo de 8 caracteres)</label><input id="senha-nova" class="campo-senha" type="password" autocomplete="new-password" minlength="8" required></div>
+        <div class="field"><label for="senha-nova">Nova senha (8 caracteres ou mais, difícil de adivinhar)</label><input id="senha-nova" class="campo-senha" type="password" autocomplete="new-password" minlength="8" required></div>
         <div class="field"><label for="senha-repete">Repita a nova senha</label><input id="senha-repete" class="campo-senha" type="password" autocomplete="new-password" minlength="8" required></div>
       </div>
       <div class="actions"><button class="btn primary" type="submit">Alterar senha</button></div>
@@ -670,7 +671,7 @@
             <div class="field"><label for="usr-nome">Nome completo<small>nome e sobrenome de quem vai usar o login</small></label><input id="usr-nome" type="text" placeholder="Ex.: Maria Aparecida Souza" autocomplete="off" maxlength="120" required></div>
             <div class="field"><label for="usr-login">Login</label><input id="usr-login" type="text" placeholder="Ex.: maria" autocomplete="off" autocapitalize="none" required></div>
             <div class="field"><label for="usr-email">E-mail<small>para recuperar a senha</small></label><input id="usr-email" type="email" placeholder="nome@exemplo.com" autocomplete="off" autocapitalize="none"></div>
-            <div class="field"><label for="usr-senha"><span id="usr-senha-rotulo">Senha inicial</span><small id="usr-senha-dica">mínimo de 8 caracteres</small></label><input id="usr-senha" class="campo-senha" type="password" autocomplete="new-password" minlength="8"></div>
+            <div class="field"><label for="usr-senha"><span id="usr-senha-rotulo">Senha inicial</span><small id="usr-senha-dica">8 caracteres ou mais, difícil de adivinhar</small></label><input id="usr-senha" class="campo-senha" type="password" autocomplete="new-password" minlength="8"></div>
             <div class="field">
               <div class="gaveta-rotulo" id="usr-perfil-rotulo">Perfil</div>
               <div class="usr-perfis" role="radiogroup" aria-labelledby="usr-perfil-rotulo">
@@ -864,6 +865,15 @@
           </footer>
         </form>
       </dialog>
+    </div>
+    <div class="panel cfg-painel" data-cfg="ver-como" hidden>
+      <h2>Registro do Ver como</h2>
+      <p class="note" style="margin:0">Quem entrou na visão de outro usuário, quando e se liberou alterações. Aparecem os 500 registros mais recentes.</p>
+      <table class="vcr-tabela">
+        <thead><tr><th scope="col">Quando</th><th scope="col">Administrador</th><th scope="col">Viu como</th><th scope="col">O que fez</th></tr></thead>
+        <tbody id="vcr-lista"></tbody>
+      </table>
+      <nav class="grade-paginacao" id="vcr-paginacao" aria-label="Páginas do registro"></nav>
     </div>
     <div class="panel cfg-painel" data-cfg="backup" hidden>
       <h2>Backup</h2>

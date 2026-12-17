@@ -1,5 +1,5 @@
 // Tela "Histórico" e o quadro "Histórico deste número" da cotação.
-import { brl, fmtFone, normFone, parseBRL } from "./calculo.js";
+import { brl, fmtFone, normFone, parseBRL, problemaNoFone } from "./calculo.js";
 import { nascimentosDoTexto } from "./nascimento.js";
 import { $, S, api, avisoCentral, dadosMudaram, esc, pode, render, show, toast } from "./estado.js";
 import { carregarContratos } from "./contratos.js";
@@ -188,12 +188,13 @@ export function abrirVenda(h, aoDesistir = () => {}) {
 }
 
 // Confere os dados antes de mandar ao servidor; devolve a mensagem do primeiro problema.
-function problemaNaVenda(d) {
+function problemaNaVenda(d, foneDaCotacao) {
   if (!d.plano) return "Escolha o plano vendido.";
   if (!(d.valor > 0)) return "Informe o valor do contrato.";
   if (!d.ativacao) return "Informe a data de ativação do plano.";
   if (!d.nome) return "Informe o nome do cliente.";
   if (d.fone.length < 10) return "Informe o telefone do cliente com DDD.";
+  if (d.fone !== foneDaCotacao && problemaNoFone(d.fone)) return problemaNoFone(d.fone);
   if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return "Informe um e-mail válido, como nome@exemplo.com, ou deixe em branco.";
   return "";
 }
@@ -210,7 +211,7 @@ async function salvarVenda(e) {
     fone: normFone($("#hv-fone").value),
     email: $("#hv-email").value.trim().toLowerCase(),
   };
-  const problema = problemaNaVenda(d);
+  const problema = problemaNaVenda(d, h.fone);
   if (problema) return toast(problema, "erro");
   const botao = $("#hv-salvar");
   botao.disabled = true;

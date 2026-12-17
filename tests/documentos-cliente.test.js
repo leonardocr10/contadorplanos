@@ -36,9 +36,11 @@ function subir(t) {
 }
 
 // Cria o link de uma proposta e, se pedido, já aceita. Devolve o endereço público e o token.
-async function proposta({ admin, publico }, { fone = "(34) 99999-0000", aceitar = true } = {}) {
-  const r = await fetch(admin + "/api/propostas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Maria Silva", fone, opts }) });
+async function proposta({ admin, publico, banco }, { fone = "(34) 99999-0000", aceitar = true } = {}) {
+  const r = await fetch(admin + "/api/propostas", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planos: ["plam-saude-pf"], vidas, over: {}, cliente: "Maria Silva", fone: fone || "34999990000", opts }) });
   const caminho = new URL((await r.json()).links[0].url).pathname;
+  // Os links de hoje têm sempre o telefone do cliente: sem ele, só os antigos.
+  if (!fone) banco.db.prepare("UPDATE propostas SET fone = '' WHERE token = ?").run(caminho.split("/").pop());
   const url = publico + caminho;
   if (aceitar) await fetch(url + "/aceite", { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ acomodacao: "Enfermaria", confirmo: "1", fone }) });
   return { url, token: caminho.split("/").pop() };
@@ -113,7 +115,8 @@ test("o telefone do cliente é o login: número errado não entra, e muitas tent
 
 test("proposta sem número: o primeiro telefone informado vira o login", async (t) => {
   const s = await subir(t);
-  const { url, token } = await proposta(s, { fone: "" });
+  const { url, token } = await proposta(s, { fone: "", aceitar: false });
+  s.banco.aceitarProposta(token, "Enfermaria", 100);
   assert.match(await (await fetch(url + "/documentos")).text(), /Ele será o seu acesso/);
   const cookie = (await entrar(url, "(34) 96666-0000")).cookie;
   assert.equal(s.banco.obterProposta(token).docsFone, "34966660000");
@@ -305,7 +308,7 @@ test("contrato vendido guarda o e-mail do cliente, que é opcional", async (t) =
   const sem = await (await salvar({})).json();
   assert.equal(sem.email, "");
   assert.equal((await salvar({ email: "maria@" })).status, 400);
-  const com = await (await salvar({ email: " Maria@Exemplo.com " })).json();
+  const com = await (await salvar({ email: " Maria@Exemplo.com ", ativacao: "2026-12-02" })).json();
   assert.equal(com.email, "maria@exemplo.com");
   const editado = await (await salvar({ email: "nova@exemplo.com" }, `/api/contratos/${sem.id}`, "PUT")).json();
   assert.equal(editado.email, "nova@exemplo.com");

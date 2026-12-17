@@ -4,7 +4,7 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync,
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { completarCarencias, linhaDoPlano, redeDaCidade } from "../public/js/calculo.js";
+import { chaveDoFone, completarCarencias, linhaDoPlano, mesmoFone, redeDaCidade } from "../public/js/calculo.js";
 import { TABELAS_DE_DOCUMENTOS, apagarDoDisco, documentosNoDisco, gravarNoDisco, guardarDocumentosNaCopia, lerDoDisco, nomeNoDisco } from "./documentos-disco.js";
 import { permissoesDoUsuario } from "./permissoes.js";
 import { comRecibos, soOsPagos } from "../public/js/comissao.js";
@@ -800,6 +800,11 @@ const MIGRACOES = [
      usuario_nome TEXT NOT NULL,
      acao TEXT NOT NULL
    );`,
+  // Prova do aceite: telefone informado, endereço de internet, aparelho e o resumo (SHA-256) da proposta aceita.
+  (db) => {
+    const tem = new Set(db.prepare("PRAGMA table_info(propostas)").all().map((c) => c.name));
+    for (const c of ["aceite_fone", "aceite_ip", "aceite_agente", "aceite_resumo"]) if (!tem.has(c)) db.exec(`ALTER TABLE propostas ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+  },
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
@@ -984,6 +989,10 @@ function linhaParaCotacao(l) {
 
 // O cliente (dono e telefone) já está em Contratos Vendidos: um contrato com o mesmo telefone, ou o contrato que
 // uma cotação dele gerou, mesmo que o telefone tenha sido trocado depois no contrato.
+const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// chaveDoFone (calculo.js) para as consultas.
+const CHAVE_DO_FONE = "(CASE WHEN length(fone) >= 10 THEN substr(fone, 1, 2) || substr(fone, -8) ELSE fone END)";
 const EM_CONTRATOS = `EXISTS (SELECT 1 FROM contratos k WHERE k.usuario_id = c.usuario_id AND (k.fone = c.fone
   OR k.id IN (SELECT o.contrato_id FROM cotacoes o WHERE o.usuario_id = c.usuario_id AND o.fone = c.fone AND o.contrato_id IS NOT NULL)))`;
 // O contrato que esta cotação gerou pelo Histórico ainda está em Contratos Vendidos.
@@ -1033,12 +1042,16 @@ function linhaParaUsuario(l) {
   return { id: l.id, login: l.login, email: l.email, perfil: l.perfil, permissoes: permissoesDoUsuario(l.perfil, l.permissoes), nome: l.nome, fone: l.fone, empresa: l.empresa, foto: l.foto, ativo: !!l.ativo, criadoEm: l.criado_em, vistoEm: l.visto_em ?? null };
 }
 
+// Identifica o conteúdo exato da proposta: qualquer mudança nela dá outro resumo.
+const resumoDaProposta = (dados) => createHash("sha256").update(dados).digest("hex");
+
 function linhaParaProposta(l) {
   return {
     token: l.token, dados: JSON.parse(l.dados), fone: l.fone, criadoEm: l.criado_em,
     aceitoEm: l.aceito_em, acomodacao: l.acomodacao, valor: l.valor, docsEnviadosEm: l.docs_enviados_em,
     docsFone: l.docs_fone, docsChave: l.docs_chave, docsConcluidoEm: l.docs_concluido_em,
     docsNome: l.docs_nome ?? "", docsEmail: l.docs_email ?? "", propostaEnviadaEm: l.proposta_enviada_em ?? null, contratoId: l.contrato_id ?? null,
+    prova: l.aceite_resumo ? { fone: l.aceite_fone, ip: l.aceite_ip, agente: l.aceite_agente, resumo: l.aceite_resumo, intacta: l.aceite_resumo === resumoDaProposta(l.dados) } : null,
   };
 }
 
@@ -1586,7 +1599,6 @@ export class Banco {
     const colunas = resumo ? "c.id, c.fone, c.cliente, c.criado_em, c.usuario_id, c.tipo, c.uf, c.municipio, c.idades, c.vidas, c.planos, c.status, c.status_em" : "c.*";
     const sql = `SELECT ${colunas}, ${EM_CONTRATOS} AS em_contratos, ${DA_VENDA} AS da_venda FROM cotacoes c ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY c.criado_em DESC, c.id DESC${limite > 0 ? ` LIMIT ${Number(limite)}` : ""}`;
     let lista = this.db.prepare(sql).all(...args).map(linhaParaCotacao);
-    const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const busca = semAcento(q.trim());
     if (busca) {
       const digitos = busca.replace(/\D/g, "");
@@ -1652,6 +1664,16 @@ export class Banco {
     }
     this.db.prepare("UPDATE cotacoes SET status = ? WHERE id = ?").run(status, id);
     return { ...this.obterCotacao(id), contratoRemovido };
+  }
+
+  jaCotou(usuarioId, fone) {
+    return !!this.db.prepare("SELECT 1 FROM cotacoes WHERE usuario_id = ? AND fone = ? LIMIT 1").get(usuarioId, fone);
+  }
+
+  // Contrato do mesmo login para o mesmo cliente (nome e telefone), com o mesmo plano e a mesma ativação.
+  contratoIgual({ usuarioId, nome, fone, plano, ativacao }) {
+    return this.db.prepare("SELECT nome, fone FROM contratos WHERE usuario_id = ? AND plano = ? AND ativacao = ?").all(usuarioId, plano, ativacao)
+      .some((c) => mesmoFone(c.fone, fone) && semAcento(c.nome.trim()) === semAcento(nome.trim()));
   }
 
   ligarPropostaACotacao(token, cotacaoId) {
@@ -1791,7 +1813,14 @@ export class Banco {
       const sair = this.db.prepare("UPDATE resgates SET base_em = ? WHERE id = ?");
       this.db.exec("BEGIN");
       try {
-        for (const id of prontos) { levar.run("b" + randomUUID(), agoraIso, agoraIso, id); sair.run(agoraIso, id); }
+        for (const id of prontos) {
+          // Na base com o número escrito de outro jeito (com ou sem o nono dígito): é o mesmo cliente, não entra de novo.
+          const fone = this.db.prepare("SELECT fone FROM resgates WHERE id = ?").get(id).fone, naBase = this.baseClientePorFone(usuarioId, fone);
+          if (naBase && naBase.fone !== fone) {
+            this.db.prepare("UPDATE base_clientes SET status = 'aguardando', resgate_em = ?, tentativas = 0, erro = '' WHERE id = ? AND status IN ('pendente', 'enviado')").run(agoraIso, naBase.id);
+          } else levar.run("b" + randomUUID(), agoraIso, agoraIso, id);
+          sair.run(agoraIso, id);
+        }
         this.db.exec("COMMIT");
       } catch (e) {
         this.db.exec("ROLLBACK");
@@ -1878,8 +1907,9 @@ export class Banco {
     return l ? linhaParaBaseCliente(l) : null;
   }
 
-  baseClientePorFone(usuarioId, fone) {
-    const l = this.db.prepare("SELECT * FROM base_clientes WHERE usuario_id = ? AND fone = ?").get(usuarioId, fone);
+  // Reconhece o número com ou sem o nono dígito; havendo os dois na base, vale o igual.
+  baseClientePorFone(usuarioId, fone, menosId = "") {
+    const l = this.db.prepare(`SELECT * FROM base_clientes WHERE usuario_id = ? AND ${CHAVE_DO_FONE} = ? AND id <> ? ORDER BY fone = ? DESC, criado_em LIMIT 1`).get(usuarioId, chaveDoFone(fone), menosId, fone);
     return l ? linhaParaBaseCliente(l) : null;
   }
 
@@ -1921,16 +1951,16 @@ export class Banco {
     const { cotacoes, contratos } = this.vendasPorFone(usuarioId, "base_clientes");
     const { repetirMeses, prazoDias, resgateMeses } = this.lerConfigBaseClientes(usuarioId);
     return clientes.map((c) => {
-      const resultado = resultadoDoCliente(c, cotacoes.get(c.fone) ?? [], contratos.get(c.fone) ?? [], agora, prazoDias);
+      const resultado = resultadoDoCliente(c, cotacoes.get(chaveDoFone(c.fone)) ?? [], contratos.get(chaveDoFone(c.fone)) ?? [], agora, prazoDias);
       const repete = c.status === "enviado" && resultado.tipo === "sem_retorno";
       return { ...c, resultado, naoRecebe: naoRecebe(resultado), proximaEm: repete ? proximaMensagem(c.enviadoEm, repetirMeses) : c.status === "aguardando" ? entraNaFilaEm(c.resgateEm, resgateMeses) : null };
     });
   }
 
-  // Cotações e contratos do próprio login, por telefone, só de quem está na tabela (base_clientes ou resgates).
+  // Cotações e contratos do próprio login, por telefone (ver chaveDoFone), só de quem está na tabela (base_clientes ou resgates).
   vendasPorFone(usuarioId, tabela) {
-    const porFone = (linhas) => { const m = new Map(); for (const l of linhas) { if (!m.has(l.fone)) m.set(l.fone, []); m.get(l.fone).push(l); } return m; };
-    const daLista = `usuario_id = ? AND fone IN (SELECT fone FROM ${tabela} WHERE usuario_id = ?)`;
+    const porFone = (linhas) => { const m = new Map(); for (const l of linhas) { const k = chaveDoFone(l.fone); if (!m.has(k)) m.set(k, []); m.get(k).push(l); } return m; };
+    const daLista = `usuario_id = ? AND ${CHAVE_DO_FONE} IN (SELECT ${CHAVE_DO_FONE} FROM ${tabela} WHERE usuario_id = ?)`;
     return {
       cotacoes: porFone(this.db.prepare(`SELECT id, fone, criado_em AS criadoEm, status, planos FROM cotacoes WHERE ${daLista} ORDER BY criado_em, rowid`).all(usuarioId, usuarioId)
         .map((c) => ({ ...c, plano: JSON.parse(c.planos)[0]?.nome ?? "" }))),
@@ -1945,7 +1975,7 @@ export class Banco {
     const daBase = tabela === "base_clientes";
     return this.db.prepare(`SELECT * FROM ${tabela} WHERE usuario_id = ? AND enviado_em IS NOT NULL AND status <> 'incerto' ORDER BY enviado_em`).all(usuarioId).map((l) => ({
       enviadoEm: l.enviado_em,
-      resultado: resultadoDoCliente({ enviadoEm: l.enviado_em, cotouEm: daBase ? l.cotou_em : null }, cotacoes.get(l.fone) ?? [], contratos.get(l.fone) ?? [], agora, prazoDias).tipo,
+      resultado: resultadoDoCliente({ enviadoEm: l.enviado_em, cotouEm: daBase ? l.cotou_em : null }, cotacoes.get(chaveDoFone(l.fone)) ?? [], contratos.get(chaveDoFone(l.fone)) ?? [], agora, prazoDias).tipo,
     }));
   }
 
@@ -2278,10 +2308,23 @@ export class Banco {
   }
 
   // Só o primeiro aceite vale: repetir o envio do formulário não muda a escolha já registrada.
-  aceitarProposta(token, acomodacao, valor) {
-    this.db
-      .prepare("UPDATE propostas SET aceito_em = ?, acomodacao = ?, valor = ? WHERE token = ? AND aceito_em IS NULL")
-      .run(new Date().toISOString(), acomodacao, valor, token);
+  // A cotação de onde o link saiu passa de Enviada para Em Negociação. Sem telefone na proposta (links antigos), o
+  // informado no aceite passa a ser o acesso aos documentos.
+  aceitarProposta(token, acomodacao, valor, { fone = "", ip = "", agente = "" } = {}) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const l = this.db.prepare("SELECT dados FROM propostas WHERE token = ? AND aceito_em IS NULL").get(token);
+      if (l) {
+        this.db.prepare(`UPDATE propostas SET aceito_em = ?, acomodacao = ?, valor = ?, aceite_fone = ?, aceite_ip = ?, aceite_agente = ?, aceite_resumo = ?,
+            docs_fone = CASE WHEN fone = '' AND docs_fone = '' THEN ? ELSE docs_fone END WHERE token = ?`)
+          .run(new Date().toISOString(), acomodacao, valor, fone, ip, String(agente ?? "").slice(0, 300), resumoDaProposta(l.dados), fone, token);
+        this.db.prepare("UPDATE cotacoes SET status = 'Em Negociação' WHERE status = 'Enviada' AND id IN (SELECT cotacao_id FROM propostas_cotacoes WHERE token = ?)").run(token);
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      throw e;
+    }
     return this.obterProposta(token);
   }
 
@@ -2428,6 +2471,10 @@ export class Banco {
 
   listarUsuarios() {
     return this.db.prepare("SELECT * FROM usuarios ORDER BY login COLLATE NOCASE").all().map(linhaParaUsuario);
+  }
+
+  listarVisoes(limite = 500) {
+    return this.db.prepare("SELECT em, admin_nome AS admin, usuario_nome AS usuario, acao FROM ver_como_log ORDER BY id DESC LIMIT ?").all(limite).map((l) => ({ ...l }));
   }
 
   registrarVisao(admin, alvo, acao) {
