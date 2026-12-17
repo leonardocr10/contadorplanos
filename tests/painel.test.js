@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
 import { permissoesDoUsuario } from "../server/permissoes.js";
+import { S, VIEWS, abreView } from "../public/js/estado.js";
 import {
   aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, negociacoesParadas, numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, retornoDoMes, somarMes,
 } from "../public/js/painel-dados.js";
@@ -80,11 +81,18 @@ test("Kanban: cada cliente uma vez, na etapa mais adiantada, com o mais parado p
   assert.equal(cartao("ven").texto, "Ativa em 30/12");
 });
 
-test("permissões: Início para o usuário, Relatórios só se o administrador liberar, Kanban igual ao Histórico", () => {
+test("permissões: Início para todos, Relatórios só se o administrador liberar, Kanban igual ao Histórico", () => {
   const p = permissoesDoUsuario("usuario", "");
   assert.deepEqual([p.inicio, p.relatorios, p.kanban], ["ver", "nenhum", "editar"]);
   assert.equal(permissoesDoUsuario("usuario", JSON.stringify({ historico: "nenhum" })).kanban, "nenhum");
   assert.equal(permissoesDoUsuario("admin", "").relatorios, "editar");
+  assert.equal(permissoesDoUsuario("usuario", JSON.stringify({ relatorios: "ver" })).relatorios, "ver");
+  // O administrador também abre no Início.
+  S.eu = { perfil: "admin", permissoes: permissoesDoUsuario("admin", "") };
+  assert.equal(VIEWS.find(abreView), "inicio");
+  S.eu = { perfil: "usuario", permissoes: p };
+  assert.deepEqual([abreView("inicio"), abreView("relatorios"), abreView("kanban")], [true, false, true]);
+  S.eu = null;
 });
 
 test("servidor: guarda quando a situação mudou e conta o retorno das mensagens só do próprio login", async (t) => {

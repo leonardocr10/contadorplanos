@@ -68,12 +68,11 @@ export const toast = (texto, tipo = "aviso") => avisoCentral(texto, tipo);
 export const eAdmin = () => S.eu?.perfil === "admin";
 const ORDEM_NIVEIS = ["nenhum", "ver", "editar"];
 export const pode = (tela, minimo = "ver") => ORDEM_NIVEIS.indexOf(S.eu?.permissoes?.[tela] ?? "nenhum") >= ORDEM_NIVEIS.indexOf(minimo);
-export const VIEWS = ["inicio", "relatorios", "cotacao", "historico", "kanban", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "clientes", "mensagens", "configuracoes", "manual"];
+export const VIEWS = ["inicio", "cotacao", "historico", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "clientes", "mensagens", "relatorios", "kanban", "configuracoes", "manual"];
 // Telas que são parte de outra na permissão (os submenus do Financeiro).
 export const telaDaView = (v) => VIEW_PARA_TELA[v] ?? v;
 // O login abre esta tela? Configurações e o manual são de todos.
-// O Início é do perfil Usuário: o administrador tem Relatórios no lugar.
-export const abreView = (v) => VIEWS_LIVRES.includes(v) || (pode(telaDaView(v)) && !(v === "inicio" && eAdmin()));
+export const abreView = (v) => VIEWS_LIVRES.includes(v) || pode(telaDaView(v));
 // Os dados de uma tela mudaram: o Início, os Relatórios e o Kanban, que juntam várias telas, se redesenham (painel.js).
 export const dadosMudaram = () => dispatchEvent(new Event("cotador:dados"));
 // Grupo do menu (Financeiro): os submenus só aparecem com o grupo aberto.

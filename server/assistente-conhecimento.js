@@ -363,7 +363,7 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
     id: "relatorios",
     fortes: [/relatorios?|resultados? do mes|operadoras? mais vendid|retorno das mensagens|grafico/],
     fracos: [/mes|comiss|venda|numeros/],
-    resposta: `**Relatórios** mostra os resultados do mês, com os dados do seu login. É a tela que abre para o administrador; para um usuário, só aparece se ele liberar.
+    resposta: `**Relatórios** mostra os resultados do mês, com os dados do seu login. No menu, fica abaixo de **Mensagens Prontas**. Para um usuário, só aparece se o administrador liberar em **Configurações > Usuários**.
 
 - **Cotações, vendas, mensalidades vendidas e comissão a receber** do mês escolhido no topo.
 - **Comissões por mês**: recebidas e a receber nos últimos seis meses.
@@ -377,13 +377,13 @@ As vendas contam pela data em que o contrato foi cadastrado, e não pela ativaç
     id: "inicio",
     fortes: [/tela (de )?inici(o|al)|menu inicio|para fazer hoje|(minhas )?pendencias|negociac(ao|oes) parad/],
     fracos: [/hoje|abre|entrar/],
-    resposta: `O **Início** é a tela que abre para o perfil Usuário, com o que espera por você:
+    resposta: `O **Início** é a tela que abre ao entrar no sistema, com o que espera por você:
 
 - **Planos que ativaram** e cujo cliente ainda não recebeu o seu contato.
 - **Aceites** em que falta pedir os documentos ou enviar a proposta.
 - **Negociações** sem novidade há mais de 5 dias.
 
-Ao lado ficam as mensagens automáticas de hoje, as próximas ativações e os números do mês. O administrador abre em **Relatórios**.`,
+Ao lado ficam as mensagens automáticas de hoje, as próximas ativações e os números do mês.`,
   },
   {
     id: "situacao",
