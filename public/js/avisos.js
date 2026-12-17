@@ -1,0 +1,93 @@
+// Sino no alto do menu: o cliente aceitou ou concluiu os documentos, alguém pediu para não receber mensagens e, para o
+// administrador, backup com falha, disco enchendo e WhatsApp que caiu. Abrir a lista marca os avisos como vistos.
+import { $, api, esc, pode, show, toast } from "./estado.js";
+import { abrirNosAceites, carregarAceites } from "./aceites.js";
+
+const ICONES = {
+  aceite: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  documentos: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  saiu: '<circle cx="12" cy="12" r="9"/><path d="m5.8 5.8 12.4 12.4"/>',
+  alerta: '<path d="M12 4 2.8 20h18.4Z"/><path d="M12 10v4.5M12 17.3h.01"/>',
+};
+const DO_SERVIDOR = ["backup", "disco", "whatsapp"];
+let ligado = false, itens = [], ultimo = null;
+
+const quando = (iso) => {
+  const min = Math.round((Date.now() - new Date(iso)) / 60_000);
+  return min < 1 ? "agora" : min < 60 ? `há ${min} min` : new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+};
+// O que abre ao clicar; null quando o aviso é só informativo.
+const destino = (a) => (["aceite", "documentos"].includes(a.tipo) && pode("aceites") ? "aceites" : a.tipo === "backup" ? "backup" : a.tipo === "whatsapp" && pode("resgate") ? "resgate" : null);
+const linha = (a) => {
+  const miolo = `<span class="onl-ico ${DO_SERVIDOR.includes(a.tipo) ? "avi-alerta" : a.tipo === "saiu" ? "" : "admin"}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[a.tipo] ?? ICONES.alerta}</svg></span>
+    <span class="avi-texto"><span>${esc(a.texto)}</span><small>${esc(quando(a.em))}</small></span>${a.lido ? "" : '<i class="avi-novo" title="Novo"></i>'}`;
+  return `<li>${destino(a) ? `<button type="button" class="onl-botao" data-id="${a.id}">${miolo}</button>` : miolo}</li>`;
+};
+
+function desenhar(novos) {
+  const texto = novos ? `${novos} ${novos === 1 ? "aviso novo" : "avisos novos"}` : "Avisos";
+  const botao = $("#menu-avisos");
+  botao.title = texto;
+  botao.querySelector(".sr").textContent = texto;
+  $("#menu-avisos-n").textContent = novos > 99 ? "99+" : novos || "";
+  if ($("#painel-avisos").matches(":popover-open")) $("#avi-lista").innerHTML = itens.map(linha).join("") || '<li class="onl-vazio">Nenhum aviso por aqui.</li>';
+}
+
+export async function atualizarAvisos() {
+  if (!ligado) return;
+  let r;
+  try {
+    r = await api("/api/avisos", { automatico: true });
+  } catch {
+    return; // a próxima volta tenta de novo
+  }
+  itens = r.itens;
+  // Chegou com a tela aberta: aparece também no canto, sem precisar abrir a lista.
+  const chegou = ultimo !== null && itens.find((a) => a.id > ultimo && !a.lido);
+  ultimo = Math.max(ultimo ?? 0, itens[0]?.id ?? 0);
+  desenhar(r.novos);
+  if (chegou) toast(chegou.texto);
+}
+
+function posicionar() {
+  const painel = $("#painel-avisos"), b = $("#menu-avisos").getBoundingClientRect(), topo = b.bottom + 8;
+  painel.style.top = `${topo}px`;
+  painel.style.left = `${Math.max(8, Math.min(b.left, document.documentElement.clientWidth - painel.offsetWidth - 8))}px`;
+  painel.style.maxHeight = `${Math.min(560, innerHeight - topo - 12)}px`;
+}
+
+async function abrir(a) {
+  $("#painel-avisos").hidePopover();
+  const onde = destino(a);
+  if (onde === "backup") { show("configuracoes"); document.querySelector('#cfg-menu [data-abre="backup"]').click(); return; }
+  if (onde === "resgate") { show("resgate"); return; }
+  await carregarAceites().catch(() => {});
+  if (!abrirNosAceites(a.alvo, a.tipo === "documentos" ? "recebidos" : "")) toast("Este aceite não está mais na lista.");
+}
+
+// Na visão de outra pessoa o sino some: os avisos são de cada um.
+export function iniciarAvisos(eu) {
+  ligado = !!eu?.id && !eu.verComo;
+  const botao = $("#menu-avisos"), painel = $("#painel-avisos");
+  botao.hidden = !ligado;
+  if (!ligado) return;
+  if (!botao.dataset.pronto) {
+    botao.dataset.pronto = "1";
+    painel.addEventListener("toggle", async (e) => {
+      const aberto = e.newState === "open";
+      botao.setAttribute("aria-expanded", String(aberto));
+      if (!aberto) return;
+      await atualizarAvisos();
+      posicionar();
+      if (!itens.some((a) => !a.lido)) return;
+      // A lista aberta continua mostrando quais eram novos; o número do sino zera.
+      try { await api("/api/avisos/lidos", { metodo: "POST", json: { ate: itens[0].id }, automatico: true }); desenhar(0); } catch { /* fica como novo */ }
+    });
+    $("#avi-lista").onclick = (e) => {
+      const a = itens.find((x) => String(x.id) === e.target.closest("button")?.dataset.id);
+      if (a) abrir(a);
+    };
+    addEventListener("resize", () => { if (painel.matches(":popover-open")) posicionar(); });
+  }
+  atualizarAvisos();
+}

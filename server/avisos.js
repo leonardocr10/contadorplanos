@@ -1,0 +1,28 @@
+// Avisos de cada login: aparecem no sino do alto do menu e, com o e-mail do servidor configurado, vão também por e-mail.
+// Um aviso nunca atrapalha o que o gerou: se falhar, só fica no log.
+const primeiro = (nome) => String(nome ?? "").trim().split(/\s+/)[0] || "O cliente";
+
+export function criarAvisos({ banco, enviarEmail = null }) {
+  function mandar(usuarioId, { tipo, assunto, texto, alvo = "" }) {
+    try {
+      const u = banco.obterUsuario(usuarioId);
+      if (!u?.ativo) return;
+      banco.criarAviso({ usuarioId, tipo, texto, alvo });
+      if (enviarEmail && u.email) {
+        Promise.resolve(enviarEmail({ para: u.email, assunto, texto: `${texto}\n\nAbra o HubSaúde para ver os detalhes.` }))
+          .catch((e) => console.error("Avisos: o e-mail não saiu.", e.message));
+      }
+    } catch (e) {
+      console.error("Avisos: não deu para registrar.", e.message);
+    }
+  }
+  const admins = (aviso, menos = "") => { for (const u of banco.listarUsuarios()) if (u.perfil === "admin" && u.id !== menos) mandar(u.id, aviso); };
+  // A proposta de antes dos logins não tem dono: ela aparece para os administradores.
+  const aoCorretor = (p, aviso) => { const dono = p.dados.corretor?.usuarioId; if (dono) mandar(dono, aviso); else admins(aviso); };
+  return {
+    mandar,
+    admins,
+    aceitou: (p) => aoCorretor(p, { tipo: "aceite", alvo: p.token, assunto: "Proposta aceita", texto: `${primeiro(p.dados.cliente)} aceitou a proposta do plano ${p.dados.plano.nome}.` }),
+    concluiu: (p) => aoCorretor(p, { tipo: "documentos", alvo: p.token, assunto: "Documentos enviados", texto: `${primeiro(p.docsNome || p.dados.cliente)} concluiu o envio dos documentos do plano ${p.dados.plano.nome}.` }),
+  };
+}

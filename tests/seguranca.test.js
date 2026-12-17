@@ -56,7 +56,7 @@ test("segurança: usuário sem acesso a nenhuma tela não lê nem altera nada; u
   const { pedir, criar } = await subir(t);
   const semAcesso = await criar("semacesso", NENHUM);
   // Livres para qualquer login: os próprios dados, o status e os planos/mensagens que a cotação usa.
-  const LIVRES = /^\/api\/(status|eu(\/.*)?|config|planos|mensagens-prontas)$/;
+  const LIVRES = /^\/api\/(status|eu(\/.*)?|config|planos|mensagens-prontas|avisos|lixeira)$/;
   const passaram = [];
   for (const { metodo, rota } of ROTAS) {
     if (LIVRES.test(rota)) continue;
@@ -65,7 +65,7 @@ test("segurança: usuário sem acesso a nenhuma tela não lê nem altera nada; u
   }
   assert.deepEqual(passaram, []);
   const comum = await criar("comum");
-  for (const rota of ["/api/usuarios", "/api/usuarios-online", "/api/backup", "/api/mensalidades", "/api/assistente/painel"]) {
+  for (const rota of ["/api/usuarios", "/api/usuarios-online", "/api/backup", "/api/mensalidades", "/api/registro", "/api/assistente/painel"]) {
     assert.equal((await pedir(comum, rota)).status, 403, rota);
   }
   assert.equal((await pedir(comum, "/api/usuarios", "POST", { nome: "Invasor Teste", login: "invasor", email: "i@exemplo.com", senha: "senha-invasor-1", perfil: "admin" })).status, 403);

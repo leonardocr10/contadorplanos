@@ -88,6 +88,9 @@ test("aceite e contrato dividem o arquivo: ele só sai do disco quando os dois s
   assert.equal(banco.excluirArquivoDaProposta(token, id), true);
   assert.ok(banco.lerArquivoDoContrato(c, doc.id).dados.equals(PDF));
   banco.excluirContrato(c);
+  // O contrato fica na lixeira com o documento; apagar de lá tira do disco.
+  assert.equal(e.naPasta().length, 1);
+  banco.apagarDaLixeira(banco.listarLixeira()[0].id);
   assert.deepEqual(e.naPasta(), []);
   assert.equal(banco.db.prepare("SELECT COUNT(*) AS n FROM documentos_a_apagar").get().n, 0);
 });

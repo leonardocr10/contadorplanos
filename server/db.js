@@ -12,6 +12,7 @@ import { competenciasDevidas, somarDias, vencimentoDe } from "../public/js/mensa
 import { BASE_DIAS_PADRAO, PRAZO_RESULTADO_PADRAO, REPETIR_MESES_PADRAO, RESGATE_MESES_PADRAO, entraNaFilaEm, naoRecebe, proximaMensagem, resultadoDoCliente } from "./resultado-clientes.js";
 import { planejarImportacao } from "../public/js/ler-planilha.js";
 import { grupoDaMensagem, operadoraDoPlano } from "../public/js/mensagem.js";
+import { DIAS_DA_LIXEIRA } from "../public/js/lixeira-dias.js";
 
 export const STATUS = ["Enviada", "Em Negociação", "Vendida", "Negativa"];
 // Dias sem cotar até o cliente entrar no resgate: o padrão e o intervalo que o corretor pode escolher.
@@ -705,7 +706,7 @@ const MIGRACOES = [
   // Os documentos dos clientes saem do banco para a pasta dados\documentos (ver tirarDocumentosDoBanco). A fila guarda
   // o que já foi excluído e ainda falta apagar do disco: se o cotador cair no meio, termina ao abrir.
   (db) => {
-    for (const tabela of TABELAS_DE_DOCUMENTOS) {
+    for (const tabela of ["contratos_arquivos", "propostas_arquivos"]) {
       if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === "arquivo")) db.exec(`ALTER TABLE ${tabela} ADD COLUMN arquivo TEXT NOT NULL DEFAULT ''`);
     }
     db.exec("CREATE TABLE IF NOT EXISTS documentos_a_apagar (arquivo TEXT PRIMARY KEY)");
@@ -804,6 +805,36 @@ const MIGRACOES = [
   (db) => {
     const tem = new Set(db.prepare("PRAGMA table_info(propostas)").all().map((c) => c.name));
     for (const c of ["aceite_fone", "aceite_ip", "aceite_agente", "aceite_resumo"]) if (!tem.has(c)) db.exec(`ALTER TABLE propostas ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+  },
+  // Lixeira (cotações, aceites e contratos excluídos voltam por 30 dias), registro de quem excluiu ou alterou, avisos de
+  // cada login e quem pediu para não receber mensagens. "dados" da lixeira guarda as linhas excluídas, por tabela.
+  (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS lixeira (
+       id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL, tipo TEXT NOT NULL, titulo TEXT NOT NULL, detalhe TEXT NOT NULL DEFAULT '',
+       dados TEXT NOT NULL, autor TEXT NOT NULL DEFAULT '', em TEXT NOT NULL
+     );
+     CREATE INDEX IF NOT EXISTS idx_lixeira_dono ON lixeira (usuario_id, em);
+     CREATE TABLE IF NOT EXISTS lixeira_arquivos (
+       id TEXT PRIMARY KEY, lixeira_id TEXT NOT NULL, documento TEXT NOT NULL DEFAULT '', nome TEXT NOT NULL, tipo TEXT NOT NULL,
+       tamanho INTEGER NOT NULL, dados BLOB NOT NULL, arquivo TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL
+     );
+     CREATE INDEX IF NOT EXISTS idx_lixeira_arquivos ON lixeira_arquivos (lixeira_id);
+     CREATE TABLE IF NOT EXISTS registro_alteracoes (
+       id INTEGER PRIMARY KEY AUTOINCREMENT, em TEXT NOT NULL, autor_id TEXT NOT NULL, autor TEXT NOT NULL, conta TEXT NOT NULL DEFAULT '',
+       acao TEXT NOT NULL, item TEXT NOT NULL, detalhe TEXT NOT NULL DEFAULT ''
+     );
+     CREATE TABLE IF NOT EXISTS avisos (
+       id INTEGER PRIMARY KEY AUTOINCREMENT, usuario_id TEXT NOT NULL, em TEXT NOT NULL, tipo TEXT NOT NULL, texto TEXT NOT NULL,
+       alvo TEXT NOT NULL DEFAULT '', lido_em TEXT
+     );
+     CREATE INDEX IF NOT EXISTS idx_avisos_dono ON avisos (usuario_id, id);
+     CREATE TABLE IF NOT EXISTS nao_receber (
+       usuario_id TEXT NOT NULL, chave TEXT NOT NULL, fone TEXT NOT NULL, em TEXT NOT NULL, PRIMARY KEY (usuario_id, chave)
+     );`);
+    const novas = [["whatsapp_conexoes", "lidas_ate", "TEXT"], ["resgate_config", "avisar_sair", "INTEGER NOT NULL DEFAULT 0"], ["base_clientes_config", "avisar_sair", "INTEGER NOT NULL DEFAULT 0"]];
+    for (const [tabela, coluna, tipo] of novas) {
+      if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
+    }
   },
 ];
 
@@ -990,6 +1021,8 @@ function linhaParaCotacao(l) {
 // O cliente (dono e telefone) já está em Contratos Vendidos: um contrato com o mesmo telefone, ou o contrato que
 // uma cotação dele gerou, mesmo que o telefone tenha sido trocado depois no contrato.
 const semAcento = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+const diaEmTexto = (iso) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 // chaveDoFone (calculo.js) para as consultas.
 const CHAVE_DO_FONE = "(CASE WHEN length(fone) >= 10 THEN substr(fone, 1, 2) || substr(fone, -8) ELSE fone END)";
@@ -1654,12 +1687,12 @@ export class Banco {
 
   // Saindo de Vendida, o contrato que a cotação gerou pelo Histórico sai de Contratos Vendidos (com os documentos dele).
   // Contratos de outra origem (Aceites ou cadastro direto) ficam.
-  mudarStatus(id, status) {
+  mudarStatus(id, status, autor = "") {
     const antes = this.db.prepare("SELECT contrato_id FROM cotacoes WHERE id = ?").get(id);
     if (!antes) return null;
     let contratoRemovido = false;
     if (status !== "Vendida" && antes.contrato_id) {
-      contratoRemovido = this.excluirContrato(antes.contrato_id);
+      contratoRemovido = this.excluirContrato(antes.contrato_id, autor);
       this.db.prepare("UPDATE cotacoes SET contrato_id = NULL WHERE id = ?").run(id);
     }
     this.db.prepare("UPDATE cotacoes SET status = ? WHERE id = ?").run(status, id);
@@ -1684,11 +1717,15 @@ export class Banco {
   // aceitou (estão em Aceites, com os documentos, e podem estar num contrato) e os que outra cotação usa.
   // Links de antes da ligação com a cotação: saem os do mesmo cliente (telefone), corretor e plano, quando
   // nenhuma outra cotação desse cliente e corretor tem o plano.
-  excluirCotacao(id) {
+  // Tudo o que sai vai para a lixeira, de onde volta em até 30 dias.
+  excluirCotacao(id, autor = "") {
     const c = this.db.prepare("SELECT * FROM cotacoes WHERE id = ?").get(id);
     if (!c) return false;
     this.db.exec("BEGIN");
     try {
+      const ligacoes = this.db.prepare("SELECT * FROM propostas_cotacoes WHERE cotacao_id = ?").all(id);
+      // Quem estava cancelado no Resgate sai da lista junto com a última cotação, e volta cancelado com ela.
+      const resgates = this.db.prepare("SELECT * FROM resgates WHERE usuario_id = ? AND fone = ? AND status IN ('cancelado', 'erro')").all(c.usuario_id, c.fone);
       this.db.prepare("DELETE FROM cotacoes WHERE id = ?").run(id);
       const ligados = this.db.prepare("SELECT token FROM propostas_cotacoes WHERE cotacao_id = ?").all(id).map((l) => l.token);
       this.db.prepare("DELETE FROM propostas_cotacoes WHERE cotacao_id = ?").run(id);
@@ -1704,14 +1741,205 @@ export class Banco {
         const plano = d?.plano?.id;
         if (plano && planosDaCotacao.has(plano) && !outros.has(plano) && (d.corretor?.usuarioId ?? "") === c.usuario_id) sair.push(p.token);
       }
-      const apagar = this.db.prepare("DELETE FROM propostas WHERE token = ? AND aceito_em IS NULL AND contrato_id IS NULL");
-      for (const t of new Set(sair)) apagar.run(t);
+      const ler = this.db.prepare("SELECT * FROM propostas WHERE token = ? AND aceito_em IS NULL AND contrato_id IS NULL"), apagar = this.db.prepare("DELETE FROM propostas WHERE token = ?");
+      const propostas = [...new Set(sair)].map((t) => ler.get(t)).filter(Boolean);
+      for (const p of propostas) apagar.run(p.token);
+      let nomes = [];
+      try { nomes = JSON.parse(c.planos).map((p) => p.nome).filter(Boolean); } catch { /* lista inválida fica sem os nomes */ }
+      this.porNaLixeira({
+        usuarioId: c.usuario_id, tipo: "cotacao", titulo: c.cliente || "Sem nome", autor,
+        detalhe: `${diaEmTexto(c.criado_em)} · ${nomes.slice(0, 3).join(", ")}${nomes.length > 3 ? ` e mais ${nomes.length - 3}` : ""}`,
+        dados: { cotacoes: [c], propostas, propostas_cotacoes: ligacoes, resgates },
+      });
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
     }
     return true;
+  }
+
+  /* ---------- lixeira ---------- */
+  // Guarda as linhas excluídas. Quem chama já está numa transação, e apaga as linhas das tabelas de origem.
+  porNaLixeira({ usuarioId = "", tipo, titulo, detalhe = "", dados, autor = "", agora = new Date() }) {
+    const id = "x" + randomUUID();
+    this.db.prepare("INSERT INTO lixeira (id, usuario_id, tipo, titulo, detalhe, dados, autor, em) VALUES (?,?,?,?,?,?,?,?)")
+      .run(id, usuarioId, tipo, titulo, detalhe, JSON.stringify(dados), autor, agora.toISOString());
+    return id;
+  }
+
+  // O que o login excluiu, do mais novo ao mais antigo, com a data em que sai de vez. donos: um ou mais logins.
+  listarLixeira(donos) {
+    const arquivos = new Map(this.db.prepare("SELECT lixeira_id, COUNT(*) AS n FROM lixeira_arquivos GROUP BY lixeira_id").all().map((l) => [l.lixeira_id, l.n]));
+    const where = donos ? `WHERE usuario_id IN (${donos.map(() => "?").join(",")})` : "";
+    return this.db.prepare(`SELECT id, usuario_id, tipo, titulo, detalhe, autor, em FROM lixeira ${where} ORDER BY em DESC, rowid DESC`).all(...(donos ?? [])).map((l) => ({
+      id: l.id, usuarioId: l.usuario_id, tipo: l.tipo, titulo: l.titulo, detalhe: l.detalhe, autor: l.autor, em: l.em, arquivos: arquivos.get(l.id) ?? 0,
+      apagaEm: new Date(new Date(l.em).getTime() + DIAS_DA_LIXEIRA * 86_400_000).toISOString(),
+    }));
+  }
+
+  // Devolve a linha à tabela dela, só com as colunas que existem hoje (a lixeira pode ser de uma versão anterior).
+  devolverLinha(tabela, linha) {
+    const colunas = this.db.prepare(`PRAGMA table_info(${tabela})`).all().map((c) => c.name).filter((c) => linha[c] !== undefined);
+    return this.db.prepare(`INSERT OR IGNORE INTO ${tabela} (${colunas.join(", ")}) VALUES (${colunas.map(() => "?").join(", ")})`).run(...colunas.map((c) => linha[c])).changes > 0;
+  }
+
+  // Põe de volta o que estava na lixeira, com os documentos e as ligações que ainda fazem sentido.
+  restaurarDaLixeira(id) {
+    const l = this.db.prepare("SELECT * FROM lixeira WHERE id = ?").get(id);
+    if (!l) return null;
+    const d = JSON.parse(l.dados), existe = (tabela, coluna, valor) => !!valor && !!this.db.prepare(`SELECT 1 FROM ${tabela} WHERE ${coluna} = ?`).get(valor);
+    if (l.tipo === "contrato") {
+      const c = d.contratos[0];
+      if (this.contratoIgual({ usuarioId: c.usuario_id, nome: c.nome, fone: c.fone, plano: c.plano, ativacao: c.ativacao })) throw new ErroLixeira(`${c.nome} já tem outro contrato de ${c.plano} com a mesma data de ativação.`);
+    }
+    this.db.exec("BEGIN");
+    try {
+      // A mesma proposta pode ter sido refeita depois, com outro link: a que volta ganha uma chave própria.
+      const devolverProposta = (p) => this.devolverLinha("propostas", {
+        ...p, chave: existe("propostas", "chave", p.chave) ? `${p.chave}-${p.token}` : p.chave, contrato_id: existe("contratos", "id", p.contrato_id) ? p.contrato_id : null,
+      });
+      if (l.tipo === "cotacao") {
+        for (const c of d.cotacoes) {
+          const semContrato = c.contrato_id && !existe("contratos", "id", c.contrato_id);
+          this.devolverLinha("cotacoes", semContrato ? { ...c, contrato_id: null, status: c.status === "Vendida" ? "Em Negociação" : c.status } : c);
+        }
+        for (const p of d.propostas) devolverProposta(p);
+        for (const r of d.resgates) this.devolverLinha("resgates", r);
+      } else if (l.tipo === "aceite") {
+        for (const p of d.propostas) devolverProposta(p);
+        this.db.prepare(`INSERT INTO propostas_arquivos (id, token, documento, nome, tipo, tamanho, dados, arquivo, criado_em)
+          SELECT id, ?, documento, nome, tipo, tamanho, dados, arquivo, criado_em FROM lixeira_arquivos WHERE lixeira_id = ? ORDER BY rowid`).run(d.propostas[0].token, id);
+      } else {
+        const c = d.contratos[0], regra = c.regra_id && !existe("comissao_regras", "id", c.regra_id);
+        // A regra de comissão saiu enquanto isso: fica só o que já foi pago, como nos outros contratos dela.
+        const pagos = regra ? soOsPagos(c.comissao_ajustes ? JSON.parse(c.comissao_ajustes) : {}) : null;
+        this.devolverLinha("contratos", regra ? { ...c, regra_id: null, comissao_ajustes: Object.keys(pagos).length ? JSON.stringify(pagos) : "" } : c);
+        this.db.prepare(`INSERT INTO contratos_arquivos (id, contrato_id, nome, tipo, tamanho, dados, arquivo, criado_em)
+          SELECT id, ?, nome, tipo, tamanho, dados, arquivo, criado_em FROM lixeira_arquivos WHERE lixeira_id = ? ORDER BY rowid`).run(c.id, id);
+        for (const x of d.vendidas) this.db.prepare("UPDATE cotacoes SET status = 'Vendida', contrato_id = ? WHERE id = ? AND contrato_id IS NULL").run(c.id, x);
+        for (const t of d.aceites) this.db.prepare("UPDATE propostas SET contrato_id = ? WHERE token = ? AND contrato_id IS NULL").run(c.id, t);
+      }
+      for (const x of d.propostas_cotacoes ?? []) if (existe("propostas", "token", x.token) && existe("cotacoes", "id", x.cotacao_id)) this.devolverLinha("propostas_cotacoes", x);
+      this.db.prepare("DELETE FROM lixeira_arquivos WHERE lixeira_id = ?").run(id);
+      this.db.prepare("DELETE FROM lixeira WHERE id = ?").run(id);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      throw e;
+    }
+    return { tipo: l.tipo, titulo: l.titulo };
+  }
+
+  // Apaga de vez: as linhas e os documentos.
+  apagarDaLixeira(id) {
+    this.db.exec("BEGIN");
+    let apagou = false;
+    try {
+      this.excluirDocumentos("lixeira_arquivos", "lixeira_id = ?", id);
+      apagou = this.db.prepare("DELETE FROM lixeira WHERE id = ?").run(id).changes > 0;
+      this.db.exec("COMMIT");
+    } catch (e) {
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      throw e;
+    }
+    if (apagou) this.liberarEspaco();
+    return apagou;
+  }
+
+  limparLixeira(agora = new Date()) {
+    const antes = new Date(agora.getTime() - DIAS_DA_LIXEIRA * 86_400_000).toISOString();
+    return this.db.prepare("SELECT id FROM lixeira WHERE em < ?").all(antes).filter((l) => this.apagarDaLixeira(l.id)).length;
+  }
+
+  /* ---------- registro de alterações ---------- */
+  // Quem excluiu ou alterou cada coisa. conta: de quem são os dados, quando outra pessoa mexeu neles (Ver como).
+  registrar({ autorId = "", autor, conta = "", acao, item, detalhe = "" }, em = new Date().toISOString()) {
+    this.db.prepare("INSERT INTO registro_alteracoes (em, autor_id, autor, conta, acao, item, detalhe) VALUES (?,?,?,?,?,?,?)").run(em, autorId, autor, conta, acao, item, detalhe);
+  }
+
+  listarRegistro(limite = 1000) {
+    return this.db.prepare("SELECT em, autor, conta, acao, item, detalhe FROM registro_alteracoes ORDER BY id DESC LIMIT ?").all(limite).map((l) => ({ ...l }));
+  }
+
+  /* ---------- avisos ---------- */
+  criarAviso({ usuarioId, tipo, texto, alvo = "" }, em = new Date().toISOString()) {
+    this.db.prepare("INSERT INTO avisos (usuario_id, em, tipo, texto, alvo) VALUES (?,?,?,?,?)").run(usuarioId, em, tipo, texto, alvo);
+  }
+
+  listarAvisos(usuarioId, limite = 30) {
+    return {
+      itens: this.db.prepare("SELECT id, em, tipo, texto, alvo, lido_em FROM avisos WHERE usuario_id = ? ORDER BY id DESC LIMIT ?").all(usuarioId, limite).map(({ lido_em, ...a }) => ({ ...a, lido: !!lido_em })),
+      novos: this.db.prepare("SELECT COUNT(*) AS n FROM avisos WHERE usuario_id = ? AND lido_em IS NULL").get(usuarioId).n,
+    };
+  }
+
+  // Só os que a pessoa viu (até o mais novo da lista dela): o que chegou depois continua novo.
+  marcarAvisosLidos(usuarioId, ate) {
+    this.db.prepare("UPDATE avisos SET lido_em = ? WHERE usuario_id = ? AND id <= ? AND lido_em IS NULL").run(new Date().toISOString(), usuarioId, ate);
+  }
+
+  // O registro fica 1 ano e os avisos, 60 dias.
+  limparRegistroEAvisos(agora = new Date()) {
+    const antes = (dias) => new Date(agora.getTime() - dias * 86_400_000).toISOString();
+    this.db.prepare("DELETE FROM registro_alteracoes WHERE em < ?").run(antes(365));
+    this.db.prepare("DELETE FROM avisos WHERE em < ?").run(antes(60));
+  }
+
+  // Um valor guardado em JSON na tabela config.
+  lerValor(chave, padrao = null) {
+    try { return JSON.parse(this.db.prepare("SELECT valor FROM config WHERE chave = ?").get(chave)?.valor ?? "null") ?? padrao; } catch { return padrao; }
+  }
+
+  gravarValor(chave, valor) {
+    this.db.prepare("INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(chave, JSON.stringify(valor));
+  }
+
+  /* ---------- quem pediu para não receber mensagens ---------- */
+  // Vale por login e pelo número (com ou sem o nono dígito), nas duas filas. Quem já recebeu no Resgate continua como
+  // Enviada, para a conta do dia não mudar, mas não vai para a Base de Clientes.
+  marcarSaida(usuarioId, fone, em = new Date().toISOString()) {
+    const nova = this.db.prepare("INSERT OR IGNORE INTO nao_receber (usuario_id, chave, fone, em) VALUES (?,?,?,?)").run(usuarioId, chaveDoFone(fone), fone, em).changes > 0;
+    this.aplicarSaidas();
+    return nova;
+  }
+
+  tirarSaida(usuarioId, fone) {
+    return this.db.prepare("DELETE FROM nao_receber WHERE usuario_id = ? AND chave = ?").run(usuarioId, chaveDoFone(fone)).changes > 0;
+  }
+
+  saidaDe(usuarioId, fone) {
+    return this.db.prepare("SELECT em FROM nao_receber WHERE usuario_id = ? AND chave = ?").get(usuarioId, chaveDoFone(fone))?.em ?? null;
+  }
+
+  aplicarSaidas() {
+    if (!this.db.prepare("SELECT 1 FROM nao_receber LIMIT 1").get()) return;
+    const pediu = `(usuario_id, ${CHAVE_DO_FONE}) IN (SELECT usuario_id, chave FROM nao_receber)`;
+    this.db.exec(`UPDATE resgates SET status = 'cancelado', erro = '' WHERE status IN ('pendente', 'erro') AND ${pediu};
+      UPDATE base_clientes SET status = 'cancelado', erro = '' WHERE status IN ('pendente', 'aguardando', 'enviado', 'erro') AND ${pediu}`);
+  }
+
+  // Este número recebeu alguma mensagem automática do login até esta data? Só assim um "SAIR" é sobre elas.
+  recebeuAutomatica(usuarioId, fone, ate) {
+    const em = (t) => `SELECT nome_do_cliente FROM (SELECT ${t === "resgates" ? "cliente" : "nome"} AS nome_do_cliente, fone, usuario_id, enviado_em FROM ${t}) WHERE usuario_id = ? AND ${CHAVE_DO_FONE} = ? AND enviado_em <= ? LIMIT 1`;
+    for (const t of ["base_clientes", "resgates"]) {
+      const l = this.db.prepare(em(t)).get(usuarioId, chaveDoFone(fone), ate);
+      if (l) return { cliente: l.nome_do_cliente };
+    }
+    return null;
+  }
+
+  enviouAutomaticas(usuarioId) {
+    return ["resgates", "base_clientes"].some((t) => !!this.db.prepare(`SELECT 1 FROM ${t} WHERE usuario_id = ? AND enviado_em IS NOT NULL LIMIT 1`).get(usuarioId));
+  }
+
+  // Até quando as respostas dos clientes deste login já foram lidas.
+  lidasAte(usuarioId) {
+    return this.db.prepare("SELECT lidas_ate FROM whatsapp_conexoes WHERE usuario_id = ?").get(usuarioId)?.lidas_ate ?? null;
+  }
+
+  marcarLidasAte(usuarioId, em) {
+    this.db.prepare("INSERT INTO whatsapp_conexoes (usuario_id, versao, lidas_ate) VALUES (?, 0, ?) ON CONFLICT (usuario_id) DO UPDATE SET lidas_ate = excluded.lidas_ate").run(usuarioId, em);
   }
 
   /* ---------- resgate ---------- */
@@ -1796,7 +2024,8 @@ export class Banco {
       ORDER BY r.enviado_em, r.id`).all(usuarioId);
     // Sem nenhuma cotação, ela foi excluída no Histórico: o cliente não vai para a base.
     // Quem aceitou a proposta depois da última cotação está em atendimento e também não vai.
-    return new Map(linhas.filter((l) => l.cotacao && (aceites.get(`${usuarioId}|${l.fone}`) ?? "") < l.cotacao)
+    // Quem pediu para não receber também não.
+    return new Map(linhas.filter((l) => l.cotacao && !this.saidaDe(usuarioId, l.fone) && (aceites.get(`${usuarioId}|${l.fone}`) ?? "") < l.cotacao)
       .map((l) => [l.id, new Date(new Date(l.cotacao > l.enviado_em ? l.cotacao : l.enviado_em).getTime() + baseDias * 86_400_000).toISOString()]));
   }
 
@@ -1846,7 +2075,8 @@ export class Banco {
 
   // O próximo a enviar: o cliente que está esperando há mais tempo.
   proximoResgate(usuarioId) {
-    const l = this.db.prepare("SELECT * FROM resgates WHERE usuario_id = ? AND status = 'pendente' ORDER BY cotacao_em, id LIMIT 1").get(usuarioId);
+    const l = this.db.prepare(`SELECT * FROM resgates WHERE usuario_id = ? AND status = 'pendente'
+      AND ${CHAVE_DO_FONE} NOT IN (SELECT chave FROM nao_receber WHERE usuario_id = ?) ORDER BY cotacao_em, id LIMIT 1`).get(usuarioId, usuarioId);
     return l ? linhaParaResgate(l) : null;
   }
 
@@ -1883,17 +2113,17 @@ export class Banco {
     return {
       ativo: l ? !!l.ativo : true, mensagem: l?.mensagem ?? "", dias: l?.dias ?? DIAS_RESGATE_PADRAO,
       limite: l?.limite_dia ?? LIMITE_RESGATE_PADRAO, intervaloMin: l?.intervalo_min ?? INTERVALO_RESGATE_PADRAO.min, intervaloMax: l?.intervalo_max ?? INTERVALO_RESGATE_PADRAO.max,
-      baseDias: l?.base_dias ?? BASE_DIAS_PADRAO,
+      baseDias: l?.base_dias ?? BASE_DIAS_PADRAO, avisarSair: !!l?.avisar_sair,
     };
   }
 
-  gravarConfigResgate(usuarioId, { ativo, mensagem, dias, limite, intervaloMin, intervaloMax, baseDias }) {
+  gravarConfigResgate(usuarioId, { ativo, mensagem, dias, limite, intervaloMin, intervaloMax, baseDias, avisarSair }) {
     const atual = this.lerConfigResgate(usuarioId);
-    this.db.prepare(`INSERT INTO resgate_config (usuario_id, ativo, mensagem, dias, limite_dia, intervalo_min, intervalo_max, base_dias) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    this.db.prepare(`INSERT INTO resgate_config (usuario_id, ativo, mensagem, dias, limite_dia, intervalo_min, intervalo_max, base_dias, avisar_sair) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (usuario_id) DO UPDATE SET ativo = excluded.ativo, mensagem = excluded.mensagem, dias = excluded.dias,
-        limite_dia = excluded.limite_dia, intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max, base_dias = excluded.base_dias`)
+        limite_dia = excluded.limite_dia, intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max, base_dias = excluded.base_dias, avisar_sair = excluded.avisar_sair`)
       .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, dias ?? atual.dias,
-        limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax, baseDias ?? atual.baseDias);
+        limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax, baseDias ?? atual.baseDias, (avisarSair ?? atual.avisarSair) ? 1 : 0);
     return this.lerConfigResgate(usuarioId);
   }
 
@@ -1983,7 +2213,8 @@ export class Banco {
   // quem está sem retorno há mais tempo e já passou do prazo de repetir.
   proximoBaseCliente(usuarioId, agora = new Date()) {
     const buscar = (status, ordem) => this.comResultado(usuarioId,
-      this.db.prepare(`SELECT * FROM base_clientes WHERE usuario_id = ? AND status = ? ORDER BY ${ordem}, rowid`).all(usuarioId, status).map(linhaParaBaseCliente), agora);
+      this.db.prepare(`SELECT * FROM base_clientes WHERE usuario_id = ? AND status = ?
+        AND ${CHAVE_DO_FONE} NOT IN (SELECT chave FROM nao_receber WHERE usuario_id = ?) ORDER BY ${ordem}, rowid`).all(usuarioId, status, usuarioId).map(linhaParaBaseCliente), agora);
     const naFila = buscar("pendente", "criado_em").find((c) => !c.naoRecebe);
     if (naFila) return naFila;
     const repetir = buscar("enviado", "enviado_em").find((c) => c.proximaEm && c.proximaEm <= agora.toISOString());
@@ -2031,17 +2262,17 @@ export class Banco {
       ativo: !!l?.ativo, mensagem: l?.mensagem ?? "", limite: l?.limite_dia ?? LIMITE_RESGATE_PADRAO,
       intervaloMin: l?.intervalo_min ?? INTERVALO_RESGATE_PADRAO.min, intervaloMax: l?.intervalo_max ?? INTERVALO_RESGATE_PADRAO.max,
       repetirMeses: l?.repetir_meses ?? REPETIR_MESES_PADRAO, prazoDias: l?.prazo_dias ?? PRAZO_RESULTADO_PADRAO,
-      resgateMeses: l?.resgate_meses ?? RESGATE_MESES_PADRAO,
+      resgateMeses: l?.resgate_meses ?? RESGATE_MESES_PADRAO, avisarSair: !!l?.avisar_sair,
     };
   }
 
-  gravarConfigBaseClientes(usuarioId, { ativo, mensagem, limite, intervaloMin, intervaloMax, repetirMeses, prazoDias, resgateMeses }) {
+  gravarConfigBaseClientes(usuarioId, { ativo, mensagem, limite, intervaloMin, intervaloMax, repetirMeses, prazoDias, resgateMeses, avisarSair }) {
     const atual = this.lerConfigBaseClientes(usuarioId);
-    this.db.prepare(`INSERT INTO base_clientes_config (usuario_id, ativo, mensagem, limite_dia, intervalo_min, intervalo_max, repetir_meses, prazo_dias, resgate_meses) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    this.db.prepare(`INSERT INTO base_clientes_config (usuario_id, ativo, mensagem, limite_dia, intervalo_min, intervalo_max, repetir_meses, prazo_dias, resgate_meses, avisar_sair) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (usuario_id) DO UPDATE SET ativo = excluded.ativo, mensagem = excluded.mensagem, limite_dia = excluded.limite_dia,
         intervalo_min = excluded.intervalo_min, intervalo_max = excluded.intervalo_max, repetir_meses = excluded.repetir_meses, prazo_dias = excluded.prazo_dias,
-        resgate_meses = excluded.resgate_meses`)
-      .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax, repetirMeses ?? atual.repetirMeses, prazoDias ?? atual.prazoDias, resgateMeses ?? atual.resgateMeses);
+        resgate_meses = excluded.resgate_meses, avisar_sair = excluded.avisar_sair`)
+      .run(usuarioId, (ativo ?? atual.ativo) ? 1 : 0, mensagem ?? atual.mensagem, limite ?? atual.limite, intervaloMin ?? atual.intervaloMin, intervaloMax ?? atual.intervaloMax, repetirMeses ?? atual.repetirMeses, prazoDias ?? atual.prazoDias, resgateMeses ?? atual.resgateMeses, (avisarSair ?? atual.avisarSair) ? 1 : 0);
     return this.lerConfigBaseClientes(usuarioId);
   }
 
@@ -2080,11 +2311,24 @@ export class Banco {
   // O contrato e os documentos dele saem juntos: nunca fica documento sem contrato no banco. A cotação e o aceite
   // que geraram o contrato deixam de apontar para ele, e a cotação que estava Vendida volta para Em Negociação
   // (sem contrato, a venda não existe mais). Saindo de Vendida pelo Histórico, mudarStatus grava em seguida a situação escolhida.
-  excluirContrato(id) {
+  // Tudo vai para a lixeira, com os documentos, de onde volta em até 30 dias.
+  excluirContrato(id, autor = "") {
+    const c = this.db.prepare("SELECT * FROM contratos WHERE id = ?").get(id);
     let apagou = false;
     this.db.exec("BEGIN");
     try {
-      this.excluirDocumentos("contratos_arquivos", "contrato_id = ?", id);
+      if (c) {
+        const naLixeira = this.porNaLixeira({
+          usuarioId: c.usuario_id, tipo: "contrato", titulo: c.nome, detalhe: `${c.plano} · ativação em ${c.ativacao.split("-").reverse().join("/")}`, autor,
+          dados: {
+            contratos: [c], vendidas: this.db.prepare("SELECT id FROM cotacoes WHERE contrato_id = ? AND status = 'Vendida'").all(id).map((l) => l.id),
+            aceites: this.db.prepare("SELECT token FROM propostas WHERE contrato_id = ?").all(id).map((l) => l.token),
+          },
+        });
+        this.db.prepare(`INSERT INTO lixeira_arquivos (id, lixeira_id, nome, tipo, tamanho, dados, arquivo, criado_em)
+          SELECT id, ?, nome, tipo, tamanho, dados, arquivo, criado_em FROM contratos_arquivos WHERE contrato_id = ? ORDER BY criado_em, rowid`).run(naLixeira, id);
+        this.db.prepare("DELETE FROM contratos_arquivos WHERE contrato_id = ?").run(id);
+      }
       this.db.prepare("UPDATE cotacoes SET status = CASE status WHEN 'Vendida' THEN 'Em Negociação' ELSE status END, contrato_id = NULL WHERE contrato_id = ?").run(id);
       this.db.prepare("UPDATE propostas SET contrato_id = NULL WHERE contrato_id = ?").run(id);
       apagou = this.db.prepare("DELETE FROM contratos WHERE id = ?").run(id).changes > 0;
@@ -2332,20 +2576,27 @@ export class Banco {
     return this.db.prepare("SELECT * FROM propostas WHERE aceito_em IS NOT NULL ORDER BY aceito_em DESC").all().map(linhaParaProposta);
   }
 
-  // O aceite e os documentos que o cliente enviou saem juntos.
-  excluirAceite(token) {
-    let apagou = false;
+  // O aceite e os documentos que o cliente enviou vão juntos para a lixeira, de onde voltam em até 30 dias.
+  excluirAceite(token, autor = "") {
+    const p = this.db.prepare("SELECT * FROM propostas WHERE token = ? AND aceito_em IS NOT NULL").get(token);
+    if (!p) return false;
     this.db.exec("BEGIN");
     try {
-      apagou = this.db.prepare("DELETE FROM propostas WHERE token = ? AND aceito_em IS NOT NULL").run(token).changes > 0;
-      if (apagou) this.excluirDocumentos("propostas_arquivos", "token = ?", token);
+      const dados = JSON.parse(p.dados);
+      const naLixeira = this.porNaLixeira({
+        usuarioId: dados.corretor?.usuarioId ?? "", tipo: "aceite", titulo: dados.cliente || "Sem nome", detalhe: `${dados.plano?.nome ?? ""} · aceito em ${diaEmTexto(p.aceito_em)}`, autor,
+        dados: { propostas: [p], propostas_cotacoes: this.db.prepare("SELECT * FROM propostas_cotacoes WHERE token = ?").all(token) },
+      });
+      this.db.prepare(`INSERT INTO lixeira_arquivos (id, lixeira_id, documento, nome, tipo, tamanho, dados, arquivo, criado_em)
+        SELECT id, ?, documento, nome, tipo, tamanho, dados, arquivo, criado_em FROM propostas_arquivos WHERE token = ? ORDER BY criado_em, rowid`).run(naLixeira, token);
+      this.db.prepare("DELETE FROM propostas_arquivos WHERE token = ?").run(token);
+      this.db.prepare("DELETE FROM propostas WHERE token = ?").run(token);
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
     }
-    if (apagou) this.liberarEspaco();
-    return apagou;
+    return true;
   }
 
   /* ---------- documentos enviados pelo cliente ---------- */
@@ -2564,7 +2815,8 @@ export class Banco {
     if (!u) return null;
     this.db.exec("BEGIN");
     try {
-      for (const tabela of ["recuperacoes_senha", "resgate_config", "base_clientes_config", "assinaturas", "mensalidade_log", "mensagens_prontas",
+      this.excluirDocumentos("lixeira_arquivos", "lixeira_id IN (SELECT id FROM lixeira WHERE usuario_id = ?)", id);
+      for (const tabela of ["lixeira", "avisos", "nao_receber", "recuperacoes_senha", "resgate_config", "base_clientes_config", "assinaturas", "mensalidade_log", "mensagens_prontas",
         "assistente_conversas", "assistente_acoes", "assistente_registro", "assistente_lacunas", "assistente_avaliacoes"]) {
         this.db.prepare(`DELETE FROM ${tabela} WHERE usuario_id = ?`).run(id);
       }
@@ -2576,6 +2828,7 @@ export class Banco {
       this.db.exec("ROLLBACK");
       throw e;
     }
+    this.apagarDocumentosExcluidos();
     return u;
   }
 
@@ -2983,6 +3236,7 @@ export class Banco {
 }
 
 export class ErroBackup extends Error {}
+export class ErroLixeira extends Error {}
 
 const TABELA_IMAGENS = "backup_imagens";
 

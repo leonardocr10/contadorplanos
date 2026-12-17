@@ -1,13 +1,14 @@
 // Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o cotador.js.
 import express from "express";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream, mkdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { pipeline } from "node:stream/promises";
 import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { chaveDoFone, completarCarencias, lerArea, normFone, planPrices, problemaNoFone, totalVidas } from "../public/js/calculo.js";
-import { ErroBackup, STATUS, tipoImagem } from "./db.js";
+import { ErroBackup, ErroLixeira, STATUS, tipoImagem } from "./db.js";
+import { esquecerConexao } from "./alertas.js";
 import { ErroBackupDaAtualizacao } from "./sistema.js";
 import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
 import { completarCopiaSemTravar } from "./completar-copia.js";
@@ -408,6 +409,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return c && minhaCotacao(req, c.usuarioId) ? c : null;
   };
   const NAO_ACHOU_COTACAO = { erro: "Cotação não encontrada." };
+  // Quem fez a alteração, para os registros (sem login obrigatório, fica "Administrador").
+  const autorDe = (req) => { const u = req.contaReal ?? req.usuario; return u?.nome || u?.login || "Administrador"; };
+  // Registro de quem excluiu ou alterou cada coisa (Configurações > Registro, só do administrador). O cliente aparece só
+  // com o primeiro nome, a inicial e o final do telefone: dá para reconhecer sem expor a carteira de outro login (LGPD).
+  const registrar = (req, acao, item, detalhe = "") => {
+    const real = req.contaReal ?? req.usuario, conta = req.usuario?.verComo ? req.usuario.nome || req.usuario.login : "";
+    banco.registrar({ autorId: real?.id ?? "", autor: autorDe(req), conta, acao, item, detalhe });
+  };
+  const semExpor = (cliente, fone = "") => {
+    const p = String(cliente ?? "").trim().split(/\s+/).filter(Boolean), final = String(fone ?? "").slice(-4);
+    return `${p.length ? p[0] + (p.length > 1 ? ` ${p.at(-1)[0]}.` : "") : "Sem nome"}${final ? ` (final ${final})` : ""}`;
+  };
+  // O que mudou entre dois objetos, só com o nome dos campos.
+  const camposMudados = (antes, depois, nomes) => Object.entries(nomes).filter(([k]) => JSON.stringify(antes?.[k] ?? null) !== JSON.stringify(depois?.[k] ?? null)).map(([, n]) => n).join(", ");
 
   const chave = () => (env.ANTHROPIC_API_KEY || "").trim();
   const modelo = () => (env.ANTHROPIC_MODEL || "").trim() || MODELO_PADRAO;
@@ -448,6 +463,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     } finally {
       rmSync(recebido, { force: true });
     }
+    registrar(req, "Restaurou", "Backup do sistema");
     res.json({ ok: true });
   });
 
@@ -473,21 +489,55 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.send(pronta.json);
   });
 
-  app.post("/api/planos", exige("planos", "editar"), (req, res) => res.status(201).json(banco.criarPlano(validarPlano(req.body))));
+  app.post("/api/planos", exige("planos", "editar"), (req, res) => {
+    const p = banco.criarPlano(validarPlano(req.body));
+    registrar(req, "Cadastrou", `Plano ${p.nome}`);
+    res.status(201).json(p);
+  });
 
   app.put("/api/planos/:id", exige("planos", "editar"), (req, res) => {
-    if (!banco.obterPlano(req.params.id)) return res.status(404).json({ erro: "Plano não encontrado." });
-    res.json(banco.gravarPlano(req.params.id, validarPlano(req.body)));
+    const antes = banco.obterPlano(req.params.id);
+    if (!antes) return res.status(404).json({ erro: "Plano não encontrado." });
+    const p = banco.gravarPlano(req.params.id, validarPlano(req.body));
+    const precos = ["faixasEnf", "faixasApto", "faixasEnfFamilia", "faixasAptoFamilia", "tabelasPorVidas", "enfermaria", "apartamento"];
+    const mudouPreco = precos.some((k) => JSON.stringify(antes[k] ?? null) !== JSON.stringify(p[k] ?? null));
+    const outros = camposMudados(antes, p, { nome: "nome", ativo: "ativo", taxa: "taxa", iof: "IOF", cidade: "cidade", areaComercializacao: "área", administradora: "administradora", entidades: "entidades", rede: "rede", extras: "benefícios", descricao: "observação", copartTexto: "coparticipação", copartTabela: "tabela de coparticipação", carenciaTabela: "carências" });
+    registrar(req, "Alterou", `Plano ${p.nome}`, [mudouPreco ? "valores" : "", outros].filter(Boolean).join(", "));
+    res.json(p);
   });
 
   app.delete("/api/planos/:id", exige("planos", "editar"), (req, res) => {
-    if (!banco.excluirPlano(req.params.id)) return res.status(404).json({ erro: "Plano não encontrado." });
+    const p = banco.obterPlano(req.params.id);
+    if (!p || !banco.excluirPlano(p.id)) return res.status(404).json({ erro: "Plano não encontrado." });
+    registrar(req, "Excluiu", `Plano ${p.nome}`);
     res.status(204).end();
   });
 
   /* ---------- cotações ---------- */
+  // A lista do Histórico vem por mês. A tela diz os meses que já tem e a marca de cada um ("2026-12:ab12cd34ef"), e só volta
+  // o que mudou, dos mais novos aos mais antigos, até COTACOES_POR_PARTE por vez. Com "faltam", a tela pede o resto.
+  const COTACOES_POR_PARTE = 1000;
+  const historicoEmPartes = (req) => {
+    const tem = new Map(String(req.query.tem ?? "").split(",").filter(Boolean).map((x) => x.split(":")));
+    const porMes = new Map();
+    for (const c of banco.listarCotacoes({ usuarioId: req.usuario ? req.usuario.id : undefined, resumo: true })) {
+      const mes = c.criadoEm.slice(0, 7);
+      if (!porMes.has(mes)) porMes.set(mes, []);
+      porMes.get(mes).push(c);
+    }
+    let enviadas = 0, faltam = false;
+    const meses = [...porMes].map(([mes, itens]) => {
+      const marca = createHash("sha1").update(JSON.stringify(itens)).digest("hex").slice(0, 12);
+      if (tem.get(mes) === marca) return { mes, marca };
+      if (enviadas >= COTACOES_POR_PARTE) { faltam = true; return { mes }; }
+      enviadas += itens.length;
+      return { mes, marca, itens };
+    });
+    return { meses, faltam };
+  };
   app.get("/api/cotacoes", exige("historico", "ver"), (req, res) => {
     const { fone, q, status, resumo } = req.query;
+    if (req.query.partes === "1") return res.json(historicoEmPartes(req));
     // Com login, o filtro do dono vai para o banco: cada login só lê as próprias cotações.
     const lista = banco.listarCotacoes({
       usuarioId: req.usuario ? req.usuario.id : undefined,
@@ -515,8 +565,12 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   app.put("/api/cotacoes/:id", exige("cotacao", "editar"), (req, res) => {
-    if (!cotacaoVisivel(req)) return res.status(404).json(NAO_ACHOU_COTACAO);
-    res.json(banco.atualizarCotacao(req.params.id, validarCotacao(req.body, foneJaCotado(req))));
+    const antes = cotacaoVisivel(req);
+    if (!antes) return res.status(404).json(NAO_ACHOU_COTACAO);
+    const c = banco.atualizarCotacao(req.params.id, validarCotacao(req.body, foneJaCotado(req)));
+    const mudou = camposMudados(antes, c, { fone: "telefone", cliente: "nome", tipo: "tipo", municipio: "cidade", vidas: "vidas", planos: "planos e valores", mensagem: "mensagem" });
+    if (mudou) registrar(req, "Alterou", `Cotação de ${semExpor(c.cliente, c.fone)}`, mudou);
+    res.json(c);
   });
 
   app.patch("/api/cotacoes/:id", exige("historico", "editar"), (req, res) => {
@@ -527,11 +581,15 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (req.body.status !== "Vendida" && c.contratoDaVenda && !pode(req, "contratos", "editar")) {
       return res.status(403).json({ erro: "Tirar de Vendida apaga o contrato desta venda em Contratos Vendidos, e o seu usuário não altera contratos." });
     }
-    res.json(banco.mudarStatus(req.params.id, req.body.status));
+    const salva = banco.mudarStatus(req.params.id, req.body.status, autorDe(req));
+    if (c.status !== req.body.status) registrar(req, "Alterou", `Cotação de ${semExpor(c.cliente, c.fone)}`, `situação: ${c.status} → ${req.body.status}${salva.contratoRemovido ? "; o contrato foi para a Lixeira" : ""}`);
+    res.json(salva);
   });
 
   app.delete("/api/cotacoes/:id", exige("historico", "editar"), (req, res) => {
-    if (!cotacaoVisivel(req) || !banco.excluirCotacao(req.params.id)) return res.status(404).json(NAO_ACHOU_COTACAO);
+    const c = cotacaoVisivel(req);
+    if (!c || !banco.excluirCotacao(c.id, autorDe(req))) return res.status(404).json(NAO_ACHOU_COTACAO);
+    registrar(req, "Excluiu", `Cotação de ${semExpor(c.cliente, c.fone)}`, "foi para a Lixeira");
     res.status(204).end();
   });
 
@@ -543,6 +601,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (c.emContratos) return res.status(409).json({ erro: "Este cliente já está em Contratos Vendidos." });
     // O contrato fica com o dono da cotação, que é o próprio login.
     const venda = banco.venderCotacao(c.id, { ...validarContrato(req.body, { foneConhecido: c.fone }), usuarioId: c.usuarioId ?? "" });
+    registrar(req, "Cadastrou", `Contrato de ${semExpor(venda.contrato.nome, venda.contrato.fone)}`, venda.contrato.plano);
     res.status(201).json({ contratoId: venda.contrato.id, cotacao: venda.cotacao });
   });
 
@@ -557,21 +616,30 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return resgate.evolution;
   };
   // Cancelar tira da fila; tentar de novo devolve à fila o que foi cancelado ou deu erro.
+  // "liberar" e "sair" são de quem pediu para não receber (respondeu SAIR ou falou com o corretor).
   const ACOES_DO_RESGATE = { cancelar: ["pendente"], reenviar: ["erro", "cancelado", "incerto"], confirmar: ["incerto"] };
   const RECUSA_DO_RESGATE = { cancelar: "Esta mensagem já não está na fila.", reenviar: "Só dá para tentar de novo uma mensagem cancelada, com erro ou a conferir.", confirmar: "Só dá para confirmar uma mensagem a conferir." };
-  const resgateParaTela = ({ usuarioId, ...r }) => r;
+  const resgateParaTela = ({ usuarioId, ...r }) => ({ ...r, saiuEm: banco.saidaDe(usuarioId, r.fone) });
+  const mudarSaida = (c, acao) => {
+    if (acao === "sair") banco.marcarSaida(c.usuarioId, c.fone);
+    else if (!banco.tirarSaida(c.usuarioId, c.fone)) throw new ErroEntrada("Este cliente não pediu para parar de receber.");
+  };
+  const recusarQuemSaiu = (c, acao) => {
+    if (acao === "reenviar" && banco.saidaDe(c.usuarioId, c.fone)) throw new ErroEntrada("Este cliente pediu para não receber mensagens. Use Voltar a receber só se ele pedir.");
+  };
 
   // Mensagem, liga/desliga e ritmo do envio: as mesmas regras no Resgate e na Base de Clientes.
   const validarRitmo = (b) => {
     const mensagem = b.mensagem === undefined ? undefined : textoOpc(b.mensagem, "mensagem", 1000);
     if (b.ativo !== undefined && typeof b.ativo !== "boolean") throw new ErroEntrada("Escolha se o envio automático fica ligado.");
+    if (b.avisarSair !== undefined && typeof b.avisarSair !== "boolean") throw new ErroEntrada("Escolha se a mensagem ensina o cliente a sair.");
     const inteiro = (valor, min, max, texto) => {
       if (valor !== undefined && (!Number.isInteger(valor) || valor < min || valor > max)) throw new ErroEntrada(`${texto} precisa ser um número inteiro de ${min} a ${max}.`);
     };
     inteiro(b.limite, LIMITE_RESGATE_MIN, LIMITE_RESGATE_MAX, "O limite de mensagens por dia");
     inteiro(b.intervaloMin, INTERVALO_RESGATE_MIN, INTERVALO_RESGATE_MAX, "O intervalo mínimo, em minutos,");
     inteiro(b.intervaloMax, INTERVALO_RESGATE_MIN, INTERVALO_RESGATE_MAX, "O intervalo máximo, em minutos,");
-    return { ativo: b.ativo, mensagem, limite: b.limite, intervaloMin: b.intervaloMin, intervaloMax: b.intervaloMax };
+    return { ativo: b.ativo, avisarSair: b.avisarSair, mensagem, limite: b.limite, intervaloMin: b.intervaloMin, intervaloMax: b.intervaloMax };
   };
   const conferirIntervalo = (novo, atual) => {
     if ((novo.intervaloMin ?? atual.intervaloMin) > (novo.intervaloMax ?? atual.intervaloMax)) throw new ErroEntrada("O intervalo mínimo não pode ser maior que o máximo.");
@@ -613,6 +681,12 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const r = banco.obterResgate(req.params.id);
     if (!r || r.usuarioId !== precisaDeLogin(req)) return res.status(404).json({ erro: "Cliente não encontrado no resgate." });
     const acao = req.body?.acao;
+    if (acao === "sair" || acao === "liberar") {
+      mudarSaida(r, acao);
+      registrar(req, "Alterou", `Resgate de ${semExpor(r.cliente, r.fone)}`, acao === "sair" ? "não recebe mais mensagens" : "voltou a poder receber mensagens");
+      return res.json(resgateParaTela(banco.obterResgate(r.id)));
+    }
+    recusarQuemSaiu(r, acao);
     if (!Object.hasOwn(ACOES_DO_RESGATE, acao)) throw new ErroEntrada("Ação inválida.");
     if (!ACOES_DO_RESGATE[acao].includes(r.status)) throw new ErroEntrada(RECUSA_DO_RESGATE[acao]);
     const novo = { cancelar: { status: "cancelado" }, reenviar: { status: "pendente", tentativas: 0 }, confirmar: { status: "enviado", enviadoEm: r.enviadoEm } }[acao];
@@ -639,6 +713,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const id = precisaDeLogin(req);
     const { travada } = (await whatsappDoServidor().desconectar(instanciaDoLogin(banco, id))) ?? {};
     if (travada) banco.novaVersaoWhatsApp(id);
+    esquecerConexao(banco, id);
     res.json({ ok: true });
   };
   app.get("/api/resgate/whatsapp", exige("resgate", "ver"), estadoDoWhatsApp);
@@ -737,11 +812,19 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.put("/api/clientes/:id", exige("clientes", "editar"), (req, res) => {
     const c = meuCliente(req);
-    res.json(clienteParaTela(banco.editarBaseCliente(c.id, validarBaseCliente(req, c))));
+    const novo = banco.editarBaseCliente(c.id, validarBaseCliente(req, c)), mudou = camposMudados(c, novo, { cliente: "nome", fone: "telefone" });
+    if (mudou) registrar(req, "Alterou", `Base de Clientes: ${semExpor(novo.cliente, novo.fone)}`, mudou);
+    res.json(clienteParaTela(novo));
   });
 
   app.patch("/api/clientes/:id", exige("clientes", "editar"), (req, res) => {
     const c = meuCliente(req), acao = String(req.body?.acao ?? "");
+    if (acao === "sair" || acao === "liberar") {
+      mudarSaida(c, acao);
+      registrar(req, "Alterou", `Base de Clientes: ${semExpor(c.cliente, c.fone)}`, acao === "sair" ? "não recebe mais mensagens" : "voltou a poder receber mensagens");
+      return res.json(clienteParaTela(banco.obterBaseCliente(c.id)));
+    }
+    recusarQuemSaiu(c, acao);
     const { resultado, naoRecebe } = banco.comResultado(c.usuarioId, [c])[0];
     // Cotação feita com outro telefone: o administrador marca (e desmarca) à mão.
     if (acao === "cotou") {
@@ -760,7 +843,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   app.delete("/api/clientes/:id", exige("clientes", "editar"), (req, res) => {
-    banco.excluirBaseCliente(meuCliente(req).id);
+    const c = meuCliente(req);
+    banco.excluirBaseCliente(c.id);
+    registrar(req, "Excluiu", `Base de Clientes: ${semExpor(c.cliente, c.fone)}`);
     res.status(204).end();
   });
 
@@ -802,7 +887,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   app.delete("/api/contratos/:id/arquivos/:arquivo", exige("contratos", "editar"), (req, res) => {
-    if (!contratoDoLogin(req) || !banco.excluirArquivoDoContrato(req.params.id, req.params.arquivo)) return res.status(404).json({ erro: "Documento não encontrado." });
+    const c = contratoDoLogin(req);
+    if (!c || !banco.excluirArquivoDoContrato(c.id, req.params.arquivo)) return res.status(404).json({ erro: "Documento não encontrado." });
+    registrar(req, "Excluiu", `Documento do contrato de ${semExpor(c.nome, c.fone)}`);
     res.status(204).end();
   });
 
@@ -813,13 +900,17 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.post("/api/contratos", exige("contratos", "editar"), (req, res) => {
     const dados = { ...validarContrato(req.body), usuarioId: donoDoLogin(req) }, repetido = contratoRepetido(req, dados);
     if (repetido) return res.status(409).json(repetido);
+    registrar(req, "Cadastrou", `Contrato de ${semExpor(dados.nome, dados.fone)}`, dados.plano);
     res.status(201).json(semDono(banco.criarContrato(dados)));
   });
 
   app.put("/api/contratos/:id", exige("contratos", "editar"), (req, res) => {
     const atual = contratoDoLogin(req);
     if (!atual) return res.status(404).json(NAO_ACHOU_CONTRATO);
-    res.json(semDono(banco.gravarContrato(req.params.id, validarContrato(req.body, { atual }))));
+    const c = banco.gravarContrato(req.params.id, validarContrato(req.body, { atual }));
+    const mudou = camposMudados(atual, c, { nome: "nome", fone: "telefone", email: "e-mail", plano: "plano", valor: "valor", ativacao: "ativação" });
+    if (mudou) registrar(req, "Alterou", `Contrato de ${semExpor(c.nome, c.fone)}`, mudou);
+    res.json(semDono(c));
   });
 
   app.patch("/api/contratos/:id/contato", exige("contratos", "editar"), (req, res) => {
@@ -829,7 +920,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   app.delete("/api/contratos/:id", exige("contratos", "editar"), (req, res) => {
-    if (!contratoDoLogin(req) || !banco.excluirContrato(req.params.id)) return res.status(404).json(NAO_ACHOU_CONTRATO);
+    const c = contratoDoLogin(req);
+    if (!c || !banco.excluirContrato(c.id, autorDe(req))) return res.status(404).json(NAO_ACHOU_CONTRATO);
+    registrar(req, "Excluiu", `Contrato de ${semExpor(c.nome, c.fone)}`, "foi para a Lixeira");
     res.status(204).end();
   });
 
@@ -933,7 +1026,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(semDonoCorretora(banco.renomearCorretora(req.params.id, nomeDeCorretora(req, req.params.id))));
   });
   app.delete("/api/financeiro/corretoras/:id", exige("financeiro", "editar"), (req, res) => {
-    if (!corretoraDoLogin(req, req.params.id) || !banco.excluirCorretora(req.params.id)) return res.status(404).json(NAO_ACHOU_CORRETORA);
+    const c = corretoraDoLogin(req, req.params.id);
+    if (!c || !banco.excluirCorretora(c.id)) return res.status(404).json(NAO_ACHOU_CORRETORA);
+    registrar(req, "Excluiu", `Corretora ${c.nome}`, "com as regras de comissão dela");
     res.status(204).end();
   });
 
@@ -968,19 +1063,27 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const atual = regraDoLogin(req, req.params.id);
     if (!atual) return res.status(404).json(NAO_ACHOU_REGRA);
     const r = banco.gravarRegra(req.params.id, exigirPlano(validarRegra(req.body), atual));
+    const mudou = camposMudados(atual, r, { nome: "plano", segmento: "segmento", angariacao: "angariação", parcelas: "parcelas", observacao: "observação" });
+    if (mudou) registrar(req, "Alterou", `Regra de comissão de ${r.nome}`, mudou);
     res.json(r);
   });
   app.delete("/api/financeiro/regras/:id", exige("financeiro", "editar"), (req, res) => {
-    if (!regraDoLogin(req, req.params.id) || !banco.excluirRegra(req.params.id)) return res.status(404).json(NAO_ACHOU_REGRA);
+    const r = regraDoLogin(req, req.params.id);
+    if (!r || !banco.excluirRegra(r.id)) return res.status(404).json(NAO_ACHOU_REGRA);
+    registrar(req, "Excluiu", `Regra de comissão de ${r.nome}`);
     res.status(204).end();
   });
 
   // Regra e ajustes da comissão de um contrato do próprio login.
   app.patch("/api/contratos/:id/comissao", exige("financeiro", "editar"), (req, res) => {
-    if (!contratoDoLogin(req)) return res.status(404).json(NAO_ACHOU_CONTRATO);
+    const antes = contratoDoLogin(req);
+    if (!antes) return res.status(404).json(NAO_ACHOU_CONTRATO);
     const regraId = req.body?.regraId || null;
     if (regraId && !regraDoLogin(req, regraId)) throw new ErroEntrada("Regra de comissão não encontrada.");
-    res.json(semDono(banco.definirComissaoDoContrato(req.params.id, regraId, validarAjustes(req.body?.ajustes))));
+    const c = banco.definirComissaoDoContrato(req.params.id, regraId, validarAjustes(req.body?.ajustes));
+    const mudou = camposMudados(antes, c, { regraId: "regra", ajustes: "percentuais, datas ou pagamentos" });
+    if (mudou) registrar(req, "Alterou", `Comissão do contrato de ${semExpor(c.nome, c.fone)}`, mudou);
+    res.json(semDono(c));
   });
 
   /* ---------- aceites ---------- */
@@ -1043,6 +1146,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const novo = { ...dados, usuarioId: donoDaProposta(proposta) || donoDoLogin(req) }, repetido = contratoRepetido(req, novo);
     if (repetido) return res.status(409).json(repetido);
     const contrato = banco.contratoDoAceite(proposta.token, novo);
+    registrar(req, "Cadastrou", `Contrato de ${semExpor(contrato.nome, contrato.fone)}`, contrato.plano);
     res.status(201).json({ contratoId: contrato.id });
   });
 
@@ -1060,6 +1164,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.delete("/api/aceites/:token/arquivos/:arquivo", exige("aceites", "editar"), (req, res) => {
     const proposta = banco.obterProposta(req.params.token);
     if (!proposta?.aceitoEm || !podeVer(req, donoDaProposta(proposta)) || !banco.excluirArquivoDaProposta(req.params.token, req.params.arquivo)) return res.status(404).json({ erro: "Documento não encontrado." });
+    registrar(req, "Excluiu", `Documento do aceite de ${semExpor(proposta.dados.cliente, proposta.fone || proposta.docsFone)}`);
     res.status(204).end();
   });
 
@@ -1067,7 +1172,45 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.delete("/api/aceites/:token", exige("aceites", "editar"), (req, res) => {
     const proposta = banco.obterProposta(req.params.token);
     if (!proposta || !proposta.aceitoEm || !podeVer(req, donoDaProposta(proposta))) return res.status(404).json({ erro: "Aceite não encontrado." });
-    banco.excluirAceite(req.params.token);
+    banco.excluirAceite(req.params.token, autorDe(req));
+    registrar(req, "Excluiu", `Aceite de ${semExpor(proposta.dados.cliente, proposta.fone || proposta.docsFone)}`, "foi para a Lixeira");
+    res.status(204).end();
+  });
+
+  /* ---------- lixeira ---------- */
+  // Cada login vê e restaura só o que é dele, e só das telas que ele usa. O administrador também fica com o que é de antes
+  // dos logins (sem dono).
+  const TELA_DA_LIXEIRA = { cotacao: "historico", aceite: "aceites", contrato: "contratos" };
+  const NOME_NA_LIXEIRA = { cotacao: "Cotação", aceite: "Aceite", contrato: "Contrato" };
+  const lixeiraDoLogin = (req) => banco.listarLixeira(req.usuario ? [req.usuario.id, ...(eAdmin(req) ? [""] : [])] : null).filter((l) => pode(req, TELA_DA_LIXEIRA[l.tipo], "ver"));
+  const daLixeira = (req) => {
+    const l = lixeiraDoLogin(req).find((x) => x.id === req.params.id);
+    if (!l) throw new ErroNaoEncontrado("Este item não está mais na Lixeira.");
+    if (!pode(req, TELA_DA_LIXEIRA[l.tipo], "editar")) throw new ErroEntrada("O seu usuário só vê esta tela, então não restaura nem apaga o que é dela.");
+    return l;
+  };
+  app.get("/api/lixeira", (req, res) => res.json(lixeiraDoLogin(req).map(({ usuarioId, ...l }) => ({ ...l, podeMexer: pode(req, TELA_DA_LIXEIRA[l.tipo], "editar") }))));
+  app.post("/api/lixeira/:id/restaurar", (req, res) => {
+    const l = daLixeira(req);
+    banco.restaurarDaLixeira(l.id);
+    registrar(req, "Restaurou", `${NOME_NA_LIXEIRA[l.tipo]} de ${semExpor(l.titulo)}`);
+    res.json({ tipo: l.tipo });
+  });
+  app.delete("/api/lixeira/:id", (req, res) => {
+    const l = daLixeira(req);
+    banco.apagarDaLixeira(l.id);
+    registrar(req, "Apagou de vez", `${NOME_NA_LIXEIRA[l.tipo]} de ${semExpor(l.titulo)}`);
+    res.status(204).end();
+  });
+
+  /* ---------- registro de alterações e avisos ---------- */
+  app.get("/api/registro", soAdmin, (_req, res) => res.json(banco.listarRegistro()));
+  // Os avisos são pessoais: valem os de quem entrou, e não os da conta que ele está vendo.
+  const meuId = (req) => (req.contaReal ?? req.usuario)?.id ?? "";
+  app.get("/api/avisos", (req, res) => res.json(banco.listarAvisos(meuId(req))));
+  app.post("/api/avisos/lidos", (req, res) => {
+    if (!Number.isInteger(req.body?.ate)) throw new ErroEntrada("Aviso inválido.");
+    banco.marcarAvisosLidos(meuId(req), req.body.ate);
     res.status(204).end();
   });
 
@@ -1115,12 +1258,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.put("/api/documentos/:id", exige("documentos", "editar"), (req, res) => {
     const c = cartaoDoPedido(req.body);
     const d = documentoDoCartao(req, c);
-    res.json(banco.renomearDocumentoNoCartao(d.id, c.tipo, c.cartao, nomeDeDocumento(req.body, c, d.id), c.plano));
+    const novo = banco.renomearDocumentoNoCartao(d.id, c.tipo, c.cartao, nomeDeDocumento(req.body, c, d.id), c.plano);
+    registrar(req, "Alterou", `Documento pedido: ${d.nome}`, c.nomeEscopo);
+    res.json(novo);
   });
 
   app.delete("/api/documentos/:id", exige("documentos", "editar"), (req, res) => {
     const c = cartaoDoPedido(req.query);
-    banco.tirarDocumentoDoCartao(documentoDoCartao(req, c).id, c.tipo, c.cartao, c.plano);
+    const doc = documentoDoCartao(req, c);
+    banco.tirarDocumentoDoCartao(doc.id, c.tipo, c.cartao, c.plano);
+    registrar(req, "Excluiu", `Documento pedido: ${doc.nome}`, c.nomeEscopo);
     res.status(204).end();
   });
 
@@ -1136,7 +1283,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // A mensagem é do grupo (operadora e tipo, ex.: "CNPJ|AMIL"), que precisa ter algum plano cadastrado.
   app.put("/api/mensagens-prontas/:grupo", exige("mensagens", "editar"), (req, res) => {
     if (!banco.mensagensProntas().some((g) => g.id === req.params.grupo)) throw new ErroNaoEncontrado("Grupo de planos não encontrado.");
-    res.json(banco.salvarMensagemPronta(donoDaMensagem(req), req.params.grupo, textoOpc(req.body?.texto, "mensagem", 2000)));
+    const salva = banco.salvarMensagemPronta(donoDaMensagem(req), req.params.grupo, textoOpc(req.body?.texto, "mensagem", 2000));
+    registrar(req, "Alterou", `Mensagem pronta ${req.params.grupo.split("|").reverse().join(" ")}`);
+    res.json(salva);
   });
 
   // Imagem da mensagem para mandar ao cliente: o texto (salvo ou ainda em edição) preenchido sem o nome do cliente,
@@ -1262,7 +1411,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     // Outro pedido pode ter usado o mesmo login ou e-mail enquanto a senha era calculada.
     loginLivre();
     const email = emailLivre(b.email);
-    res.status(201).json(banco.criarUsuario({ login: novoLogin, nome, email, senhaHash, perfil, permissoes }));
+    const criado = banco.criarUsuario({ login: novoLogin, nome, email, senhaHash, perfil, permissoes });
+    registrar(req, "Cadastrou", `Usuário ${nome}`, perfil === "admin" ? "administrador" : "");
+    res.status(201).json(criado);
   });
 
   app.put("/api/usuarios/:id", soAdmin, async (req, res) => {
@@ -1288,7 +1439,10 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
       if (req.usuario?.id === alvo.id) login.manterSessao(req.tokenDaSessao, hash);
     }
     if (email !== undefined || nome !== undefined) banco.atualizarDadosDoUsuario(alvo.id, { email, nome });
-    res.json(banco.alterarAcessoDoUsuario(alvo.id, { perfil, ativo, permissoes }));
+    const depois = banco.alterarAcessoDoUsuario(alvo.id, { perfil, ativo, permissoes });
+    const mudou = [hash !== undefined ? "senha" : "", camposMudados(alvo, depois, { nome: "nome", email: "e-mail", perfil: "perfil", permissoes: "permissões" }), alvo.ativo !== depois.ativo ? (depois.ativo ? "ativado" : "desativado") : ""].filter(Boolean).join(", ");
+    if (mudou) registrar(req, "Alterou", `Usuário ${depois.nome || depois.login}`, mudou);
+    res.json(depois);
   });
 
   /* ---------- mensalidades do sistema (só o administrador) ---------- */
@@ -1312,8 +1466,6 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const excluivel = !u.ativo && !motivoParaNaoExcluir(u.id);
     return { id: u.id, login: u.login, nome: u.nome, email: u.email, fone: u.fone, foto: u.foto, ativo: u.ativo, excluivel, assinatura, mensalidades, alteracoes: banco.listarAlteracoes(u.id), ...resumoDoCorretor(assinatura, mensalidades, dia) };
   };
-  // Quem fez a alteração, para o registro (sem login obrigatório, fica "Administrador").
-  const autorDe = (req) => req.usuario?.nome || req.usuario?.login || "Administrador";
 
   app.get("/api/mensalidades", soAdmin, (_req, res) => {
     const dia = hoje();
@@ -1408,6 +1560,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const motivo = motivoParaNaoExcluir(alvo.id);
     if (motivo) return res.status(409).json({ erro: `Não dá para excluir: ${motivo}. Ele fica só desativado, para não perder esses dados.` });
     apagarFoto(banco.excluirUsuario(alvo.id)?.foto);
+    registrar(req, "Excluiu", `Usuário ${alvo.nome || alvo.login}`);
     res.status(204).end();
   });
 
@@ -1550,6 +1703,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
+    if (err instanceof ErroLixeira) return res.status(409).json({ erro: err.message });
     if (err instanceof ErroEntrada || err instanceof ErroBackup) return res.status(400).json({ erro: err.message });
     if (err instanceof ErroWhatsApp) return res.status(502).json({ erro: err.message });
     if (err instanceof ErroNaoEncontrado) return res.status(404).json({ erro: err.message });

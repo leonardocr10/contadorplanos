@@ -11,6 +11,7 @@ import { linkConversaDireta } from "../public/js/mensagem.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { OUTROS, paginaEntrada, paginaEnvio } from "./documentos-html.js";
 import { contadorDeFalhas, enderecoDoPedido } from "./login.js";
+import { criarAvisos } from "./avisos.js";
 import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
@@ -55,7 +56,7 @@ export function criarAppExterna({ publica, cotador }) {
 
 // endereco: devolve o endereço público dos links (PUBLIC_URL), usado na imagem do cartão do WhatsApp.
 // espacoLivre: quantos bytes sobram no disco dos documentos (trocado nos testes).
-export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA }) {
+export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA, avisos = criarAvisos({ banco }) }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(comprimir());
@@ -121,7 +122,8 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
         }
         tentativas.acertou(proposta.token, ip);
       } else if (problemaNoFone(fone)) return recusar(400, problemaNoFone(fone));
-      banco.aceitarProposta(proposta.token, opcao.nome, opcao.valor, { fone, ip, agente: req.get("user-agent") });
+      const aceita = banco.aceitarProposta(proposta.token, opcao.nome, opcao.valor, { fone, ip, agente: req.get("user-agent") });
+      if (aceita?.aceitoEm) avisos.aceitou(aceita);
     }
     res.redirect(303, `/p/${proposta.token}`);
   });
@@ -233,7 +235,10 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     if (nome.length < 2 || nome.length > 200) return res.status(400).json({ erro: "Informe o seu nome completo.", campo: "nome" });
     const email = String(req.body?.email ?? "").trim().toLowerCase();
     if (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ erro: "Informe um e-mail válido, como nome@exemplo.com.", campo: "email" });
-    res.json(estado(banco.concluirDocumentos(proposta.token, true, { nome, email, fone: proposta.docsFone ? "" : proposta.fone })));
+    const concluida = banco.concluirDocumentos(proposta.token, true, { nome, email, fone: proposta.docsFone ? "" : proposta.fone });
+    // Clicar duas vezes em concluir avisa uma vez só.
+    if (!proposta.docsConcluidoEm) avisos.concluiu(concluida);
+    res.json(estado(concluida));
   });
 
   // Minificados como os da tela do cotador (ver minificar.js); o ETag faz o navegador reaproveitar o que já tem.

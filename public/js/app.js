@@ -12,6 +12,7 @@ import { atualizarPlanosDoContrato, carregarContratos, conferirDiaDosContratos, 
 import { atualizarPlanosDaRegra, carregarFinanceiro, iniciarFinanceiro } from "./financeiro.js";
 import { iniciarVerComo } from "./ver-como.js";
 import { atualizarOnline, iniciarOnline } from "./usuarios-online.js";
+import { atualizarAvisos, iniciarAvisos } from "./avisos.js";
 import { abrirItem, aplicarPerfil, atualizarPresenca, avatarDoUsuario, carregarUsuarios, iniciarConfiguracoes, mostrarUsuarioLogado } from "./configuracoes.js";
 import { iniciarFiltroSelects } from "./filtro-select.js";
 import { confirmar, iniciarBorrachas, iniciarOlhosDeSenha } from "./grade.js";
@@ -87,7 +88,16 @@ async function carregarManual() {
     $("#manual-conteudo").innerHTML = `<p class="status">Não deu para abrir o manual agora. Tente de novo.</p>`;
   }
 }
-addEventListener("hashchange", () => { show(viewDoHash()); carregarManual(); if (["inicio", "relatorios", "kanban"].includes(viewDoHash())) recarregarTela(viewDoHash()); if (viewDoHash() === "manual") scrollTo({ top: 0 }); });
+// Voltar e Avançar do navegador, ou um link para outra tela: uma janela aberta é da tela que ficou para trás, e fecha. O
+// Resgate e a Base de Clientes recarregam sozinhos; a Nova Cotação continua como estava.
+addEventListener("hashchange", () => {
+  const v = viewDoHash();
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  show(v);
+  carregarManual();
+  if (S.eu && !["cotacao", "resgate", "clientes"].includes(v)) recarregarTela(v);
+  if (v === "manual") scrollTo({ top: 0 });
+});
 show(viewDoHash());
 carregarManual();
 
@@ -334,6 +344,7 @@ async function carregar() {
     aplicarPerfil(eu);
     iniciarOnline(eu);
     iniciarVerComo(eu);
+    iniciarAvisos(eu);
     prepararAssistente();
     show(viewDoHash());
     extras = Promise.all([
@@ -401,7 +412,7 @@ async function conferir() {
   conferirDiaDosContratos();
   if (!document.hidden) {
     const ok = await verificarLink();
-    if (ok && voltas++ % 3 === 2) await verificarAceites();
+    if (ok && voltas++ % 3 === 2) { await verificarAceites(); await atualizarAvisos(); }
     // Com a lista de usuários aberta, quem está online é atualizado a cada 30 s.
     if (ok && voltas % 6 === 0 && S.eu?.perfil === "admin") await atualizarPresenca();
     // O contador de usuários online, no alto do menu, a cada 60 s.
@@ -412,5 +423,5 @@ async function conferir() {
 }
 setTimeout(conferir, 5000);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) { verificarLink(); verificarAceites(); atualizarOnline(); }
+  if (!document.hidden) { verificarLink(); verificarAceites(); atualizarOnline(); atualizarAvisos(); }
 });

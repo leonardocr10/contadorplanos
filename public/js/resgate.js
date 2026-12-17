@@ -132,17 +132,23 @@ const LADOS = [
 ];
 const primeiraPagina = () => { for (const l of LADOS) l.pagina = 1; };
 
+// Pediu para não receber (respondeu SAIR ou falou com o corretor): nada mais sai para ele, até voltar a receber.
+const textoDaSaida = (r) => `Pediu para não receber mensagens em ${dia(r.saiuEm)}`;
 function linha(r, lado) {
-  const s = situacao(r.status), aberto = abertos.has(r.id), editar = pode("resgate", "editar");
-  const dica = r.status === "enviado" ? `Enviada em ${diaHora(r.enviadoEm)}${r.vaiParaBaseEm ? `\nSem venda, vai para a Base de Clientes em ${dia(r.vaiParaBaseEm)}` : ""}` : ["erro", "incerto"].includes(r.status) ? r.erro : r.status === "pendente" ? (r.erro ? `Vai tentar de novo. Última falha: ${r.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
+  const s = r.saiuEm ? { rotulo: "Pediu para sair", classe: "st-off" } : situacao(r.status), aberto = abertos.has(r.id), editar = pode("resgate", "editar");
+  const dica = r.saiuEm ? `${textoDaSaida(r)}${r.enviadoEm ? `\nEnviada em ${diaHora(r.enviadoEm)}` : ""}` : r.status === "enviado" ? `Enviada em ${diaHora(r.enviadoEm)}${r.vaiParaBaseEm ? `\nSem venda, vai para a Base de Clientes em ${dia(r.vaiParaBaseEm)}` : ""}` : ["erro", "incerto"].includes(r.status) ? r.erro : r.status === "pendente" ? (r.erro ? `Vai tentar de novo. Última falha: ${r.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
   const acoes = [
     r.mensagem ? botaoIcone("ver", aberto ? "Fechar a mensagem" : r.status === "incerto" ? "Ver a mensagem" : "Ver a mensagem enviada", { atributos: `data-ver aria-expanded="${aberto}"` }) : "",
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(r.fone, "", navigator.userAgent) }),
     editar && r.status === "pendente" ? botaoIcone("excluir", "Não enviar para este cliente", { atributos: "data-cancelar" }) : "",
     editar && r.status === "incerto" ? botaoIcone("contato", "Chegou: marcar como enviada", { atributos: "data-confirmar-envio" }) : "",
     editar && r.status === "incerto" ? botaoIcone("desfazer", "Não chegou: colocar na fila de novo", { atributos: "data-reenviar-incerto" }) : "",
-    editar && ["erro", "cancelado"].includes(r.status) ? botaoIcone("desfazer", "Colocar na fila de novo", { atributos: "data-reenviar" }) : "",
+    editar && r.saiuEm && !r.mensagem ? botaoIcone("desfazer", "Voltar a receber", { atributos: "data-liberar" }) : "",
+    editar && !r.saiuEm && ["erro", "cancelado"].includes(r.status) ? botaoIcone("desfazer", "Colocar na fila de novo", { atributos: "data-reenviar" }) : "",
   ].join("");
+  // Parar e voltar a receber ficam na janela da mensagem: são raros, e a linha não ganha mais um botão.
+  const pedido = !editar ? "" : r.saiuEm ? `<div class="actions"><span class="note">${esc(textoDaSaida(r))}.</span><button type="button" class="btn" data-liberar>Voltar a receber</button></div>`
+    : r.status === "enviado" ? `<div class="actions"><button type="button" class="btn" data-sair>O cliente pediu para não receber mais</button></div>` : "";
   const cotou = `Última cotação em ${dia(r.cotacaoEm)}`;
   const doLado = lado.chave === "fila"
     ? `<td class="grade-data" title="${esc(dica)}">${esc(dia(r.cotacaoEm))}</td>`
@@ -154,7 +160,7 @@ function linha(r, lado) {
       <td class="grade-fone"${lado.chave === "fila" ? ` title="${esc(dica)}"` : ""}>${esc(fmtFone(r.fone))}${lado.chave === "fila" && r.erro ? `<br><span class="pill st-off" style="white-space:nowrap" title="${esc(dica)}">Nova tentativa</span>` : ""}</td>
       <td><div class="grade-plano grade-plano-uma" title="${esc(r.plano)}">${esc(r.plano || "—")}</div></td>
       ${doLado}
-      <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`res-${r.id}`, `Mensagem para ${r.cliente || "o cliente"}`, aberto ? `<div class="bubble res-previa">${waHtml(r.mensagem)}</div>` : "")}</td>
+      <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`res-${r.id}`, `Mensagem para ${r.cliente || "o cliente"}`, aberto ? `<div class="bubble res-previa">${waHtml(r.mensagem)}</div>${pedido}` : "")}</td>
     </tr>`;
 }
 
@@ -182,6 +188,7 @@ export function renderResgate() {
   // O texto só é trocado quando a pessoa não está editando.
   if (document.activeElement !== $("#res-mensagem") && !$("#res-mensagem").dataset.alterado) $("#res-mensagem").value = dados.mensagem || dados.mensagemPadrao;
   $("#res-ativo").checked = dados.ativo;
+  $("#res-sair").checked = dados.avisarSair;
   // Sem card de "todos": clicar de novo no card escolhido volta a mostrar todas as situações.
   const EXPLICACOES = {
     pendente: "Vão receber a mensagem, quando o envio automático estiver ligado. Com Todos os meses, é o mesmo número do menu.",
@@ -248,6 +255,12 @@ export function renderResgate() {
   box.querySelectorAll("[data-reenviar-incerto]").forEach(acao("reenviar", "Cliente de volta na fila", {
     titulo: "Enviar de novo?", texto: "Confira antes na conversa do WhatsApp: se a primeira mensagem chegou, o cliente vai receber a mesma mensagem outra vez.", botao: "Colocar na fila",
   }));
+  box.querySelectorAll("[data-sair]").forEach(acao("sair", "Este cliente não recebe mais mensagens automáticas", {
+    titulo: "Parar de enviar?", texto: "Este cliente não recebe mais mensagens automáticas, nem do Resgate nem da Base de Clientes.", botao: "Parar de enviar",
+  }));
+  box.querySelectorAll("[data-liberar]").forEach(acao("liberar", "O cliente pode receber mensagens de novo", {
+    titulo: "Voltar a receber?", texto: "Este cliente pediu para não receber mensagens. Só continue se ele mesmo pediu para voltar.", botao: "Voltar a receber",
+  }));
   box.querySelectorAll("[data-reenviar]").forEach(acao("reenviar", "Cliente de volta na fila"));
 }
 
@@ -265,6 +278,7 @@ export function iniciarResgate() {
   };
   $("#res-dias-salvar").onclick = salvarParametros;
   for (const p of PARAMETROS) $(p.campo).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); salvarParametros(); } });
+  $("#res-sair").onchange = () => salvarConfig({ avisarSair: $("#res-sair").checked }, $("#res-sair").checked ? "A mensagem passa a ensinar o cliente a sair" : "Frase retirada da mensagem");
   $("#res-ativo").onchange = () => salvarConfig({ ativo: $("#res-ativo").checked }, $("#res-ativo").checked ? "Envio automático ligado" : "Envio automático desligado");
   $("#res-busca").addEventListener("input", () => { primeiraPagina(); renderResgate(); });
   $("#res-filtro").onchange = () => { filtro = $("#res-filtro").value; primeiraPagina(); renderResgate(); };

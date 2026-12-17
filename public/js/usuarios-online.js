@@ -1,7 +1,9 @@
 // Usuários online (só para o administrador): o ícone no alto do menu traz quantos estão usando o sistema agora, e
-// clicar nele abre a lista de quem usou nos últimos 30 minutos, com busca e filtro por perfil.
+// clicar nele abre a lista de quem usou nos últimos 30 minutos, com busca e filtro por perfil. Clicar numa pessoa pergunta
+// se é para ver o sistema como ela (ver-como.js).
 import { $, api, esc } from "./estado.js";
 import { normalizar } from "./filtro-select.js";
+import { escolher } from "./ver-como.js";
 
 const PERFIS = { admin: "Administrador", usuario: "Usuário" };
 const ICONES = {
@@ -16,9 +18,10 @@ export function filtrarOnline(todos, escolhido, busca) {
   return todos.filter((u) => (escolhido === "todos" || u.perfil === escolhido) && (!q || normalizar(`${u.nome} ${u.login}`).includes(q)));
 }
 
-const linha = (u) => `<li><span class="onl-ico ${u.perfil}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[u.perfil]}</svg></span>
+const podeVerComo = (u) => u.id !== eu?.id && !eu?.verComo;
+const linha = (u) => `<li>${podeVerComo(u) ? `<button type="button" class="onl-botao" data-id="${esc(u.id)}" title="Ver o sistema como ${esc(u.nome || u.login)}">` : ""}<span class="onl-ico ${u.perfil}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[u.perfil]}</svg></span>
   <div class="onl-quem"><b title="${esc(u.nome || u.login)}">${esc(u.nome || u.login)}</b><small>${PERFIS[u.perfil]} · ${esc(u.login)}${u.id === eu?.id ? " (você)" : ""}</small></div>
-  <span class="onl-quando ${u.online ? "agora" : ""}"><i aria-hidden="true"></i>${u.online ? "agora" : `há ${u.minutos} min`}</span></li>`;
+  <span class="onl-quando ${u.online ? "agora" : ""}"><i aria-hidden="true"></i>${u.online ? "agora" : `há ${u.minutos} min`}</span>${podeVerComo(u) ? "</button>" : ""}</li>`;
 
 function desenhar() {
   const agora = lista.filter((u) => u.online).length;
@@ -85,6 +88,12 @@ export function iniciarOnline(usuario) {
       if (!b) return;
       perfil = b.dataset.perfil;
       desenhar();
+    };
+    $("#onl-lista").onclick = (e) => {
+      const u = lista.find((x) => x.id === e.target.closest("button")?.dataset.id);
+      if (!u) return;
+      painel.hidePopover();
+      escolher(u);
     };
     addEventListener("resize", () => { if (painel.matches(":popover-open")) posicionar(); });
   }

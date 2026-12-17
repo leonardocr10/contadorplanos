@@ -107,15 +107,46 @@ Enquanto isso, o contrato aparece no topo, em vermelho.`,
 
   {
     id: "excluir",
-    fortes: [/exclu|apag|lixeira|delet/],
+    fortes: [/exclu|apag|lixeira|delet|(restaur|recuper|desfaz)\w* (o |a |um |uma )?(cotac|aceit|contrat|cliente|exclu)/],
     fracos: [/aceit|contrat|cotac|plano|regra|corretora|documento/],
     resposta: `O que acontece ao excluir, em cada tela (sempre pela **lixeira**; eu não excluo nada):
 
+- **Cotação, aceite e contrato** vão para **Configurações > Lixeira** por **30 dias**, com os documentos. Lá, **Restaurar** devolve tudo para a tela de origem. Depois do prazo, saem de vez.
 - **Cotação**: no Histórico, abra o **olho** da linha e exclua a cotação na janela.
-- **Aceite**: some o aceite com os documentos, e o **link da proposta deixa de abrir** para o cliente.
-- **Contrato**: apaga também os **documentos** do contrato.
+- **Aceite**: enquanto está na Lixeira, o **link da proposta não abre** para o cliente.
 - **Plano**: o botão **Excluir plano** fica no editor. As cotações já enviadas não mudam.
 - **Regra ou corretora**: os contratos que a usavam ficam **sem regra** em Comissões; o que já foi pago continua registrado.`,
+  },
+
+  {
+    id: "avisos",
+    fortes: [/\bsino\b|\bavisos?\b|notificac|(fico|ficar) sabendo|sou avisad|me avisa/],
+    fracos: [/aceit|document|backup|whats/],
+    resposta: `O **sino**, no alto do menu, mostra os seus avisos:
+
+- o cliente **aceitou** a proposta ou **concluiu os documentos**;
+- um cliente **pediu para não receber** mensagens;
+- o seu **WhatsApp desconectou**.
+
+Clique no aviso para abrir a tela dele. O administrador também é avisado se o **backup falhar** ou o **disco encher**. Se o e-mail do servidor estiver configurado, o aviso vai também por e-mail.`,
+  },
+  {
+    id: "sair-mensagens",
+    fortes: [/(respond\w*|escrev\w*|mand\w*|palavra|opcao|pediu para|quer) (o |a |de )?(sair|parar)|(parar|nao quer\w*|deixar|pediu para nao) (de )?(mais )?receber|descadastr|voltar a receber/],
+    fracos: [/mensag|resgate|cliente/],
+    resposta: `Quando o cliente responde só **SAIR** (ou "parar", "não quero receber mais") a uma mensagem automática, ele sai das filas do **Resgate** e da **Base de Clientes**, e você recebe um aviso no sino.
+
+- Para a mensagem ensinar isso, marque **Terminar com "Para não receber mais mensagens, responda SAIR."**, em Mensagem automática. A frase vem **desligada**.
+- Se ele pediu de outro jeito, no Resgate abra o **olho** da linha e clique em **O cliente pediu para não receber mais**; na Base de Clientes, use **Não enviar mais** na linha dele.
+- A seta **Voltar a receber** libera de novo. Use só se o próprio cliente pedir.`,
+  },
+  {
+    id: "registro-alteracoes",
+    fortes: [/quem (excluiu|apagou|alterou|mudou|mexeu)|registro de (alterac|quem)|historico de alterac/],
+    fracos: [/registro|usuario/],
+    resposta: `Em **Configurações > Registro**, só para o administrador, fica quem cadastrou, alterou, excluiu ou restaurou cada coisa, com data e hora.
+
+Do cliente só aparecem o primeiro nome e o final do telefone. Cada registro fica guardado por **1 ano**.`,
   },
 
   /* ----- acesso, conta e aparência ----- */
@@ -654,7 +685,7 @@ Atenção: o valor é a **mensalidade total**. A comissão é calculada sobre el
 
 - **Mês de ativação**, no topo, escolhe o mês da lista.
 - **Cards**: Todos, Entrar em contato, Aguardando ativação e Contato feito. Clique para filtrar.
-- Na linha: **balão** (WhatsApp), **visto** (contato feito), **documentos**, **lápis** (editar) e **lixeira** (excluir, apaga também os documentos).
+- Na linha: **balão** (WhatsApp), **visto** (contato feito), **documentos**, **lápis** (editar) e **lixeira** (excluir: fica 30 dias em **Configurações > Lixeira**).
 
 Se o contrato veio de uma venda no **Histórico**, excluir volta aquela cotação para **Em Negociação**.`,
   },

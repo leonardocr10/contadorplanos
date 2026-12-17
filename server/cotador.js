@@ -10,6 +10,8 @@ import { criarApp } from "./app.js";
 import { criarResgate } from "./resgate.js";
 import { criarRegua } from "./regua.js";
 import { criarEnviadorDeEmail } from "./email.js";
+import { criarAvisos } from "./avisos.js";
+import { criarAlertas } from "./alertas.js";
 import { criarAppExterna, criarAppPublica, enderecoDosLinks } from "./publico.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
 
@@ -56,8 +58,11 @@ const sistema = criarSistema({
     process.exit(CODIGO_REINICIAR);
   },
 });
+const enviarEmail = criarEnviadorDeEmail(process.env);
+const avisos = criarAvisos({ banco, enviarEmail });
 // O resgate é um só para as duas portas: a fila de envio e o intervalo entre as mensagens ficam juntos.
-const resgate = criarResgate({ banco });
+const resgate = criarResgate({ banco, avisos });
+const alertas = criarAlertas({ banco, avisos, backup, evolution: resgate.evolution });
 const opcoesCotador = {
   sistema,
   backup,
@@ -71,7 +76,7 @@ const opcoesCotador = {
 };
 const app = criarApp(opcoesCotador);
 // Lembretes das mensalidades: o mesmo WhatsApp do resgate e o e-mail do servidor.
-const regua = criarRegua({ banco, evolution: resgate.evolution, enviarEmail: criarEnviadorDeEmail(process.env) });
+const regua = criarRegua({ banco, evolution: resgate.evolution, enviarEmail });
 
 const servidor = app.listen(porta, "127.0.0.1", (erro) => {
   if (erro) return tratarErroDePorta(erro);
@@ -79,6 +84,7 @@ const servidor = app.listen(porta, "127.0.0.1", (erro) => {
   resgate.iniciar();
   iniciarMensalidades();
   backup.iniciar();
+  alertas.iniciar();
   if (resgate.configurado) console.log("Resgate: envio automático pelo WhatsApp ligado (Evolution API).");
   abrirNavegador();
   iniciarLinks();
@@ -111,6 +117,14 @@ function iniciarValidadeDasPropostas() {
     } catch (e) {
       console.error("Propostas: não deu para excluir os links vencidos agora.", e.message);
     }
+    // A lixeira guarda 30 dias; o registro de alterações, 1 ano; e os avisos, 60 dias.
+    try {
+      const n = banco.limparLixeira();
+      if (n) console.log(`Lixeira: ${n} item(ns) com mais de 30 dias apagado(s) de vez.`);
+      banco.limparRegistroEAvisos();
+    } catch (e) {
+      console.error("Lixeira: não deu para limpar agora.", e.message);
+    }
   };
   rodar();
   setInterval(rodar, 60 * 60 * 1000).unref();
@@ -118,7 +132,7 @@ function iniciarValidadeDasPropostas() {
 
 let servidorPublico = null;
 function iniciarLinks() {
-  const publica = criarAppPublica({ banco, pastaPublica, pastaUploads, endereco: () => estadoLinks.url ?? "" });
+  const publica = criarAppPublica({ banco, pastaPublica, pastaUploads, avisos, endereco: () => estadoLinks.url ?? "" });
   const cotador = criarApp({ ...opcoesCotador, aceitarQualquerHost: true });
   servidorPublico = criarAppExterna({ publica, cotador }).listen(portaPublica, hostPublico, (erro) => {
     if (erro) {

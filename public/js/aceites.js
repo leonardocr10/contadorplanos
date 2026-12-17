@@ -227,7 +227,7 @@ export const aceitesAtuais = () => aceites;
 // Outra tela abre o Aceites já no cliente, com a lista de documentos para pedir ("pedir") ou os recebidos ("recebidos").
 export function abrirNosAceites(token, janela = "") {
   const a = aceites.find((x) => x.token === token);
-  if (!a) return;
+  if (!a) return false;
   busca = a.fone || a.cliente || ""; $("#ace-busca").value = a.fone ? fmtFone(a.fone) : busca;
   filtroSituacao = "todos"; mesAceite = "todos"; pagina = 1;
   escolha = aviso = cadastro = excluindo = null;
@@ -236,6 +236,7 @@ export function abrirNosAceites(token, janela = "") {
   renderAceites();
   scrollTo({ top: 0 });
   if (janela === "pedir" && pode("aceites", "editar")) escolherDocumentos(a);
+  return true;
 }
 
 export function iniciarAceites() {
@@ -426,7 +427,7 @@ async function excluirAceite(a, botao) {
     aceites = aceites.filter((x) => x.token !== a.token);
     assinatura = JSON.stringify(aceites);
     renderAceites();
-    avisoCentral("Aceite excluído com sucesso");
+    avisoCentral("Aceite excluído. Ele fica 30 dias na Lixeira");
   } catch (e) {
     botao.disabled = false;
     toast(`Não deu para excluir: ${e.message}`, "erro");

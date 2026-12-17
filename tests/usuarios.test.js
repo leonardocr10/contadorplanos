@@ -619,7 +619,7 @@ test("contratos vendidos: documentos do cliente só para o dono do contrato", as
   assert.equal((await pedir(admin, `/api/contratos/${c.id}/arquivos/${arquivo.id}`, "DELETE")).status, 404);
   assert.equal((await pedir(comum, `/api/contratos/${c.id}/arquivos/${arquivo.id}`, "DELETE")).status, 204);
   assert.equal((await pedir(comum, `/api/contratos/${c.id}/arquivos/${arquivo.id}`)).status, 404);
-  // Excluir o contrato apaga os documentos dele do disco; o conteúdo nunca entra no banco.
+  // Excluir o contrato manda para a lixeira; apagar de lá tira os documentos do disco. O conteúdo nunca entra no banco.
   const marca = "DOCUMENTO-PESSOAL-DO-CLIENTE";
   const grande = Buffer.concat([Buffer.from(`%PDF-1.4\n${marca}\n`), Buffer.alloc(2 * 1024 * 1024, 7)]);
   assert.equal((await enviar(comum, grande, "grande.pdf")).status, 201);
@@ -628,6 +628,8 @@ test("contratos vendidos: documentos do cliente só para o dono do contrato", as
   assert.ok(!readFileSync(banco.caminho).includes(marca));
   assert.equal((await pedir(comum, `/api/contratos/${c.id}`, "DELETE")).status, 204);
   assert.equal(banco.db.prepare("SELECT COUNT(*) AS n FROM contratos_arquivos").get().n, 0);
+  assert.ok(naPasta().length > 0);
+  for (const l of banco.listarLixeira()) banco.apagarDaLixeira(l.id);
   assert.equal(banco.db.prepare("PRAGMA freelist_count").get().freelist_count, 0);
   assert.deepEqual(naPasta(), []);
   assert.ok(!readFileSync(banco.caminho).includes(marca), "o conteúdo do documento ficou no arquivo do banco");

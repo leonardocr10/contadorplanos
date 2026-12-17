@@ -6,6 +6,7 @@ import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-
 import { botaoIcone, desenharCards, desenharPaginacao, esconderSenha, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
 import { normalizar } from "./filtro-select.js";
 import { TELAS_DO_SISTEMA } from "./telas.js";
+import { carregarLixeira, iniciarLixeira } from "./lixeira.js";
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const msg = (t) => ($("#cfg-msg").textContent = t);
@@ -343,6 +344,29 @@ export function abrirItem(item) {
   if (item === "mensalidades") carregarMensalidades();
   if (item === "assistente") carregarPainelAssistente();
   if (item === "ver-como") carregarRegistro();
+  if (item === "lixeira") carregarLixeira();
+  if (item === "registro") carregarAlteracoes();
+}
+
+/* ---------- registro de quem excluiu ou alterou ---------- */
+let alteracoes = [], paginaAlt = 1;
+async function carregarAlteracoes() {
+  try {
+    alteracoes = await api("/api/registro");
+    paginaAlt = 1;
+    renderAlteracoes();
+  } catch (e) {
+    toast(e.message, "erro");
+  }
+}
+function renderAlteracoes() {
+  const q = normalizar($("#alt-busca").value), acao = $("#alt-acao").value;
+  const achados = alteracoes.filter((l) => (acao === "todas" || l.acao === acao) && (!q || normalizar(`${l.autor} ${l.conta} ${l.item} ${l.detalhe}`).includes(q)));
+  const pag = paginar(achados, paginaAlt, 15);
+  paginaAlt = pag.pagina;
+  $("#alt-lista").innerHTML = pag.itens.map((l) => `<tr><td>${esc(new Date(l.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))}</td><td data-rotulo="Quem">${esc(l.autor)}${l.conta ? `<br><span class="note">na conta de ${esc(l.conta)}</span>` : ""}</td><td${/^(Excluiu|Apagou)/.test(l.acao) ? ' class="vcr-liberou"' : ""}>${esc(l.acao)}</td><td>${esc(l.item)}${l.detalhe ? `<br><span class="note">${esc(l.detalhe)}</span>` : ""}</td></tr>`).join("")
+    || `<tr><td colspan="4"><div class="status">${alteracoes.length ? "Nada encontrado com esses filtros." : "Nenhuma alteração registrada ainda."}</div></td></tr>`;
+  desenharPaginacao($("#alt-paginacao"), pag, ["registro", "registros"], (p) => { paginaAlt = p; renderAlteracoes(); }, { compacta: true });
 }
 
 /* ---------- registro do Ver como ---------- */
@@ -370,6 +394,9 @@ export function iniciarConfiguracoes() {
   abrirItem("dados");
   iniciarMensalidades();
   iniciarPainelAssistente();
+  iniciarLixeira();
+  $("#alt-busca").oninput = () => { paginaAlt = 1; renderAlteracoes(); };
+  $("#alt-acao").onchange = () => { paginaAlt = 1; renderAlteracoes(); };
   $("#usr-novo").onclick = () => abrirGaveta();
   $("#usr-busca").addEventListener("input", () => { paginaUsr = 1; renderUsuarios(); });
   $("#usr-filtro").onchange = () => { filtroUsr = $("#usr-filtro").value; paginaUsr = 1; renderUsuarios(); };

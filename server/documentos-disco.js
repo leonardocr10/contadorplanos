@@ -6,7 +6,8 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
-export const TABELAS_DE_DOCUMENTOS = ["contratos_arquivos", "propostas_arquivos"];
+// A lixeira também guarda documentos: enquanto estão nela, o arquivo continua no disco e vai nos backups.
+export const TABELAS_DE_DOCUMENTOS = ["contratos_arquivos", "propostas_arquivos", "lixeira_arquivos"];
 const NOME = /^[0-9a-f]{40}$/;
 
 // O nome sai da tabela e do código do documento: refazer uma gravação interrompida cai no mesmo arquivo.

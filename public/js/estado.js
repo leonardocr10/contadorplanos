@@ -109,7 +109,10 @@ export function show(telaPedida) {
   // No celular o grupo aberto esconde o resto do menu: ao ir para outra tela (por um link, por exemplo), ele fecha.
   else if (matchMedia("(max-width:900px)").matches) abrirGrupoDoMenu(false);
   for (const id of VIEWS) $("#v-" + id).hidden = id !== v;
-  if (location.hash.slice(1) !== v) history.replaceState(null, "", "#" + v);
+  // Cada tela aberta entra no histórico do navegador: o Voltar mostra a tela anterior, em vez de sair do sistema. A primeira
+  // tela, e a que abriu no lugar de uma sem permissão, só corrigem o endereço.
+  const antes = location.hash.slice(1);
+  if (antes !== v) history[VIEWS.includes(antes) && antes !== telaPedida ? "pushState" : "replaceState"](null, "", "#" + v);
   dadosMudaram();
 }
 

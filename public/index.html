@@ -53,6 +53,9 @@
 <link rel="modulepreload" href="js/assistente-painel.js">
 <link rel="modulepreload" href="js/usuarios-online.js">
 <link rel="modulepreload" href="js/ver-como.js">
+<link rel="modulepreload" href="js/avisos.js">
+<link rel="modulepreload" href="js/lixeira.js">
+<link rel="modulepreload" href="js/lixeira-dias.js">
 </head>
 <body>
 <script src="js/menu-lateral.js"></script>
@@ -66,12 +69,17 @@
       <div class="onl-perfis" id="onl-perfis" role="group" aria-label="Perfil"><button type="button" data-perfil="todos"></button><button type="button" data-perfil="admin"></button><button type="button" data-perfil="usuario"></button></div>
     </div>
     <ul class="onl-lista" id="onl-lista"></ul>
-    <div class="onl-pe">Atividade nos últimos 30 min · atualiza a cada 60 s</div>
+    <div class="onl-pe">Clique em uma pessoa para ver o sistema como ela · últimos 30 min</div>
+  </div>
+  <div class="onl-painel" id="painel-avisos" popover role="dialog" aria-labelledby="avi-titulo">
+    <div class="onl-topo"><div class="onl-cabeca"><b id="avi-titulo">Avisos</b><span>últimos 60 dias</span></div></div>
+    <ul class="onl-lista" id="avi-lista"></ul>
   </div>
   <header class="top">
     <a class="menu-ajuda" id="menu-ajuda" href="#manual" title="Manual de uso do sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="sr">Manual de uso</span></a>
     <button type="button" class="menu-tema" id="menu-tema" title="Tema escuro" aria-pressed="false"><svg class="ico-lua" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><svg class="ico-sol" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span class="sr">Tema escuro</span></button>
     <button type="button" class="menu-online" id="menu-online" popovertarget="painel-online" aria-haspopup="dialog" aria-expanded="false" title="Usuários online" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-3.7 3-6 6.5-6s6 2.3 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.6c1.7.9 2.7 2.7 3 5.4"/></svg><span class="menu-online-n" id="menu-online-n" aria-hidden="true"></span><span class="sr">Usuários online</span></button>
+    <button type="button" class="menu-online menu-avisos" id="menu-avisos" popovertarget="painel-avisos" aria-haspopup="dialog" aria-expanded="false" title="Avisos" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg><span class="menu-online-n" id="menu-avisos-n" aria-hidden="true"></span><span class="sr">Avisos</span></button>
     <div class="menu-cor" id="menu-cor">
       <button type="button" class="menu-cor-botao" id="menu-cor-botao" title="Cor do sistema" aria-haspopup="true" aria-expanded="false" aria-controls="cor-sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/></svg><span class="sr">Cor do sistema</span></button>
       <div class="cor-sistema" id="cor-sistema" hidden>
@@ -277,6 +285,7 @@
       <div class="panel" data-edita="resgate" hidden>
         <h3 class="ctr-bloco-titulo">Mensagem automática</h3>
         <label class="uchk res-ativo"><input type="checkbox" id="res-ativo"> Enviar a mensagem automaticamente</label>
+        <label class="uchk res-ativo"><input type="checkbox" id="res-sair"> Terminar com “Para não receber mais mensagens, responda SAIR.”</label>
         <div class="field"><label for="res-mensagem">Texto da mensagem</label><textarea id="res-mensagem" maxlength="1000" rows="5"></textarea></div>
         <p class="note" style="margin:0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{plano}</b>, <b>{corretor}</b> (o seu nome) e <b>{empresa}</b>.</p>
         <div class="actions"><button type="button" class="btn primary" id="res-salvar">Salvar</button><button type="button" class="btn" id="res-padrao">Voltar ao texto padrão</button></div>
@@ -340,6 +349,7 @@
       <div class="panel" data-edita="clientes" hidden>
         <h3 class="ctr-bloco-titulo">Mensagem automática</h3>
         <label class="uchk res-ativo"><input type="checkbox" id="cli-ativo"> Enviar a mensagem automaticamente</label>
+        <label class="uchk res-ativo"><input type="checkbox" id="cli-sair"> Terminar com “Para não receber mais mensagens, responda SAIR.”</label>
         <div class="field"><label for="cli-mensagem">Texto da mensagem</label><textarea id="cli-mensagem" maxlength="1000" rows="5" placeholder="Olá, {nome}! Tudo bem? Aqui é {corretor}…"></textarea></div>
         <p class="note" style="margin:0">Use <b>{nome}</b> (primeiro nome do cliente), <b>{corretor}</b> (o seu nome) e <b>{empresa}</b>. Quem fica sem retorno recebe de novo, sozinho, depois do prazo das <b>Regras de envio</b>, com o texto salvo na época. Para não esperar, clique em <b>Enviar de novo para todos</b>.</p>
         <div class="actions"><button type="button" class="btn primary" id="cli-salvar">Salvar mensagem</button><button type="button" class="btn" id="cli-reenviar-todos" disabled>Enviar de novo para todos</button></div>
@@ -588,10 +598,12 @@
     <nav class="cfg-abas" id="cfg-menu" aria-label="Itens de configuração">
       <button type="button" class="cfg-item" data-abre="dados">Meus dados</button>
       <button type="button" class="cfg-item" data-abre="senha" id="cfg-item-senha">Alterar senha</button>
+      <button type="button" class="cfg-item" data-abre="lixeira">Lixeira</button>
       <button type="button" class="cfg-item" data-abre="usuarios" data-admin hidden>Usuários</button>
       <button type="button" class="cfg-item" data-abre="mensalidades" data-admin hidden>Mensalidades <span class="pill off" id="men-selo" hidden style="margin:0 0 0 4px"></span></button>
       <button type="button" class="cfg-item" data-abre="assistente" data-admin hidden>Assistente</button>
       <button type="button" class="cfg-item" data-abre="ver-como" data-admin hidden>Ver como</button>
+      <button type="button" class="cfg-item" data-abre="registro" data-admin hidden>Registro</button>
       <button type="button" class="cfg-item" data-abre="backup" data-admin hidden>Backup</button>
       <button type="button" class="cfg-item" data-abre="atualizar" data-admin hidden>Atualizar sistema</button>
     </nav>
@@ -874,6 +886,32 @@
         <tbody id="vcr-lista"></tbody>
       </table>
       <nav class="grade-paginacao" id="vcr-paginacao" aria-label="Páginas do registro"></nav>
+    </div>
+    <div class="panel cfg-painel" data-cfg="lixeira" hidden>
+      <h2>Lixeira</h2>
+      <p class="note" style="margin:0">As suas cotações, aceites e contratos excluídos ficam aqui por <span id="lix-dias">30</span> dias, com os documentos. Restaurar devolve tudo para a tela de origem. Depois desse prazo, saem de vez.</p>
+      <div class="reg-filtros">
+        <div class="field"><label for="lix-busca">Buscar</label><input type="search" id="lix-busca" placeholder="Cliente ou plano" autocomplete="off"></div>
+        <div class="field"><label for="lix-tipo">Tipo</label><select id="lix-tipo"><option value="todos">Tudo</option><option value="cotacao">Cotações</option><option value="aceite">Aceites</option><option value="contrato">Contratos</option></select></div>
+      </div>
+      <table class="vcr-tabela">
+        <thead><tr><th scope="col">Tipo</th><th scope="col">Cliente</th><th scope="col">Excluído em</th><th scope="col"><span class="sr">Ações</span></th></tr></thead>
+        <tbody id="lix-lista"></tbody>
+      </table>
+      <nav class="grade-paginacao" id="lix-paginacao" aria-label="Páginas da Lixeira"></nav>
+    </div>
+    <div class="panel cfg-painel" data-cfg="registro" hidden>
+      <h2>Registro de alterações</h2>
+      <p class="note" style="margin:0">Quem cadastrou, alterou, excluiu ou restaurou cada coisa. Aparecem os 1.000 registros mais recentes, e cada um fica guardado por 1 ano. Do cliente só aparecem o primeiro nome e o final do telefone.</p>
+      <div class="reg-filtros">
+        <div class="field"><label for="alt-busca">Buscar</label><input type="search" id="alt-busca" placeholder="Pessoa, cliente ou plano" autocomplete="off"></div>
+        <div class="field"><label for="alt-acao">Ação</label><select id="alt-acao"><option value="todas">Todas</option><option>Cadastrou</option><option>Alterou</option><option>Excluiu</option><option>Restaurou</option><option>Apagou de vez</option></select></div>
+      </div>
+      <table class="vcr-tabela">
+        <thead><tr><th scope="col">Quando</th><th scope="col">Quem</th><th scope="col">Ação</th><th scope="col">O quê</th></tr></thead>
+        <tbody id="alt-lista"></tbody>
+      </table>
+      <nav class="grade-paginacao" id="alt-paginacao" aria-label="Páginas do registro de alterações"></nav>
     </div>
     <div class="panel cfg-painel" data-cfg="backup" hidden>
       <h2>Backup</h2>

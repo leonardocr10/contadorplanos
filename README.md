@@ -125,7 +125,7 @@ Depois de aceitar, o cliente vê na própria proposta o botão **Enviar document
 - **Fotos grandes:** são reduzidas no próprio celular antes de subir, para o envio ser rápido.
 - **Concluir:** ao terminar, o cliente toca em **Concluir envio**. Ele pode concluir com documentos faltando e também reabrir para trocar ou acrescentar algum.
 - **Para o corretor:** a tela **Aceites** mostra quantos documentos chegaram e, em **Documentos do cliente**, cada arquivo para abrir ou baixar. **Copiar link de envio** copia o endereço para mandar ao cliente.
-- **Privacidade:** os arquivos ficam na pasta `dados\documentos`, sem endereço próprio, e entram no backup. Pela internet, o cliente vê só o nome dos arquivos que enviou e pode removê-los; o conteúdo só abre dentro do cotador, com login. Excluir o aceite apaga os documentos dele.
+- **Privacidade:** os arquivos ficam na pasta `dados\documentos`, sem endereço próprio, e entram no backup. Pela internet, o cliente vê só o nome dos arquivos que enviou e pode removê-los; o conteúdo só abre dentro do cotador, com login. O aceite excluído fica 30 dias na Lixeira, com os documentos; depois, saem de vez.
 
 O aceite registra o interesse do cliente, mas não substitui a assinatura do contrato com a operadora.
 
@@ -283,6 +283,13 @@ Para o Claude ler o PDF ou a imagem de uma tabela nova, é preciso ter uma chave
 3. Salve o arquivo, feche a janela do cotador e abra o `iniciar.bat` de novo.
 
 Sem a chave, todo o resto funciona normalmente, inclusive sem internet. Para atualizar valores, use o campo **Colar da planilha** no editor do plano.
+
+## Lixeira, registro e avisos
+
+- **Lixeira** (Configurações): cotações, aceites e contratos excluídos ficam 30 dias com os documentos, só para quem é dono deles. Para atender um pedido de exclusão do cliente (LGPD), apague também da Lixeira.
+- **Registro** (Configurações, só o administrador): quem cadastrou, alterou, excluiu ou restaurou, por 1 ano. O cliente aparece só com o primeiro nome e o final do telefone.
+- **Avisos** (sino no alto do menu): aceite, documentos concluídos e pedido para não receber mensagens, para o corretor; backup com falha, disco com menos de 2 GB e WhatsApp desconectado, para o administrador. Com o e-mail do servidor configurado no `.env`, vão também por e-mail. Ficam 60 dias.
+- **SAIR**: o cliente que responde só "SAIR" a uma mensagem automática sai das filas do Resgate e da Base de Clientes. O cotador lê as respostas pela Evolution API e não guarda a conversa. A frase que ensina isso no fim da mensagem vem desligada.
 
 ## Backup
 

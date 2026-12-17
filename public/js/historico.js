@@ -19,15 +19,44 @@ const fmtDiaHist = (iso) => {
   try { return new Date(iso).toLocaleDateString("pt-BR"); } catch { return ""; }
 };
 
+// A lista vem por mês, e só os meses que mudaram: com milhares de cotações, as mais novas aparecem logo, as antigas chegam
+// em seguida, e salvar ou excluir uma busca de novo só o mês dela.
+const meses = new Map();
+let buscando = null, buscarDeNovo = false;
+async function buscarMeses() {
+  for (let volta = 0; volta < 500; volta++) {
+    const tem = [...meses].map(([mes, m]) => `${mes}:${m.marca}`).join(",");
+    const r = await api(`/api/cotacoes?partes=1&tem=${tem}`);
+    const existem = new Set(r.meses.map((m) => m.mes));
+    for (const mes of meses.keys()) if (!existem.has(mes)) meses.delete(mes);
+    for (const m of r.meses) if (m.itens) meses.set(m.mes, m);
+    // Enquanto faltam meses já abertos antes, a lista antiga deles continua na tela.
+    S.hist = r.meses.flatMap((m) => meses.get(m.mes)?.itens ?? []);
+    S.histFaltam = r.faltam;
+    if (!r.faltam) return;
+    if (!S.histLoaded) { S.histLoaded = true; mostrarHistorico(); }
+  }
+}
 export async function carregarHistorico() {
   if (!pode("historico")) return;
-  try {
-    S.hist = await api("/api/cotacoes?resumo=1");
-    S.histLoaded = true;
-    S.histErr = null;
-  } catch (e) {
-    S.histErr = e.message;
-  }
+  // Um pedido feito durante outro roda logo depois dele: o que acabou de ser salvo não fica de fora.
+  if (buscando) { buscarDeNovo = true; return buscando; }
+  buscando = (async () => {
+    do {
+      buscarDeNovo = false;
+      try {
+        await buscarMeses();
+        S.histLoaded = true;
+        S.histErr = null;
+      } catch (e) {
+        S.histErr = e.message;
+      }
+    } while (buscarDeNovo);
+  })();
+  await buscando.finally(() => { buscando = null; });
+  mostrarHistorico();
+}
+function mostrarHistorico() {
   dadosMudaram();
   renderHist();
   renderHistCli();
@@ -74,7 +103,7 @@ function quoteRow(h, withDelete) {
       <select class="hq-st ${stClass(h.status)}" aria-label="Situação da cotação" ${pode("historico", "editar") ? "" : "disabled"}>${STATUS.map((s) => `<option ${s === h.status ? "selected" : ""}>${s}</option>`).join("")}</select></div>
     <div class="hq-plans">${resumoPlanos(h)}</div>
     <div class="actions">${pode("cotacao") ? `<button class="btn" data-reopen="1">Reabrir cotação</button>` : ""}${withDelete && pode("historico", "editar") ? `<button class="btn danger" data-del="1">Excluir</button>` : ""}</div>
-    <div class="status" data-confirm hidden>Excluir esta cotação do histórico? <span class="actions" style="margin-top:8px"><button class="btn danger" data-del2="1">Sim, excluir</button><button class="btn" data-delno="1">Manter</button></span></div>
+    <div class="status" data-confirm hidden>Excluir esta cotação do histórico? Ela fica 30 dias na Lixeira, em Configurações. <span class="actions" style="margin-top:8px"><button class="btn danger" data-del2="1">Sim, excluir</button><button class="btn" data-delno="1">Manter</button></span></div>
     <details data-mensagem><summary>Ver mensagem enviada</summary><div class="bubble" style="margin-top:8px;max-width:100%">Carregando…</div></details>
   </div>`;
 }
@@ -127,7 +156,7 @@ export async function mudarSituacao(h, nova, aoDesistir = () => {}) {
   // Sair de Vendida tira de Contratos Vendidos o contrato desta venda (com os documentos dele): pede confirmação.
   if (nova !== "Vendida" && h.contratoDaVenda && !(await confirmar({
     titulo: "Tirar de Vendida?",
-    texto: `O contrato de <b>${esc(h.cliente || "este cliente")}</b> sai de <b>Contratos Vendidos</b>, com os documentos salvos nele. Não dá para desfazer.`,
+    texto: `O contrato de <b>${esc(h.cliente || "este cliente")}</b> sai de <b>Contratos Vendidos</b>, com os documentos salvos nele, e fica 30 dias na <b>Lixeira</b>, em Configurações.`,
     botao: `Mudar para ${nova}`, perigo: true,
   }))) {
     aoDesistir();
@@ -365,7 +394,7 @@ export function renderHist() {
   desenharCards($("#hist-cards"), [{ chave: "Todas", rotulo: "Todos os clientes", qtd: todos.length }, ...STATUS.map((s) => ({ chave: s, rotulo: s, qtd: quantas(s) }))], filtroSt,
     (chave) => { filtroSt = chave === "todos" ? "Todas" : chave; pagina = 1; renderHist(); });
   if (!S.histLoaded) { box.innerHTML = `<div class="status">${S.histErr ? esc(S.histErr) : "Carregando histórico…"}</div>`; nav.innerHTML = ""; return; }
-  $("#hist-count").textContent = `${todosOsGrupos.length} ${todosOsGrupos.length === 1 ? "cliente" : "clientes"} · ${S.hist.length} ${S.hist.length === 1 ? "cotação" : "cotações"}`;
+  $("#hist-count").textContent = `${todosOsGrupos.length} ${todosOsGrupos.length === 1 ? "cliente" : "clientes"} · ${S.hist.length} ${S.hist.length === 1 ? "cotação" : "cotações"}${S.histFaltam ? " · carregando as mais antigas…" : ""}`;
   if (!S.hist.length) { box.innerHTML = `<div class="status">Nenhuma cotação salva ainda. Monte uma cotação em <b>Nova Cotação</b>: ela aparece aqui automaticamente.</div>`; nav.innerHTML = ""; return; }
   const qn = normalizar(q), qd = q.replace(/\D/g, "");
   const filtrados = todos.filter(({ lista: l }) => {
@@ -437,7 +466,7 @@ async function excluirSelecionadas() {
   const vendidas = alvo.filter((x) => x.status === "Vendida").length;
   if (!(await confirmar({
     titulo: n === 1 ? "Excluir 1 cotação?" : `Excluir ${n} cotações?`,
-    texto: `${todas ? `${n === 1 ? "A cotação" : "Todas as cotações"} de <b>${esc(nomeDoGrupo(g.lista))}</b> ${n === 1 ? "sai" : "saem"} do histórico, e o cliente some da lista.` : `${n === 1 ? "A cotação marcada sai" : `As ${n} cotações marcadas saem`} do histórico de <b>${esc(nomeDoGrupo(g.lista))}</b>.`}${vendidas ? ` ${n === 1 ? "Ela está" : vendidas === 1 ? "Uma delas está" : `${vendidas} delas estão`} como Vendida; o que já estiver em Contratos Vendidos continua lá.` : ""} Não dá para desfazer.`,
+    texto: `${todas ? `${n === 1 ? "A cotação" : "Todas as cotações"} de <b>${esc(nomeDoGrupo(g.lista))}</b> ${n === 1 ? "sai" : "saem"} do histórico, e o cliente some da lista.` : `${n === 1 ? "A cotação marcada sai" : `As ${n} cotações marcadas saem`} do histórico de <b>${esc(nomeDoGrupo(g.lista))}</b>.`}${vendidas ? ` ${n === 1 ? "Ela está" : vendidas === 1 ? "Uma delas está" : `${vendidas} delas estão`} como Vendida; o que já estiver em Contratos Vendidos continua lá.` : ""} ${n === 1 ? "Ela fica" : "Elas ficam"} 30 dias na <b>Lixeira</b>, em Configurações.`,
     botao: n === 1 ? "Excluir 1 cotação" : `Excluir ${n} cotações`, perigo: true,
   }))) return;
   const botao = $("#hist-cot-excluir");

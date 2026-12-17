@@ -2040,6 +2040,21 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
   .menu-online{position:absolute;top:12px;right:160px;width:32px;height:32px;margin:0;border-color:transparent;border-radius:9px;background:transparent}
   body.menu-recolhido header.top:not(:hover) .menu-online,body.menu-recolhido header.top.saindo-do-mouse .menu-online{display:none}
 }
+/* Sino dos avisos: ao lado do ícone de usuários online ou, para quem não tem esse ícone, no lugar dele. */
+@media (min-width:901px){.menu-avisos{right:196px}.menu-online[hidden]+.menu-avisos{right:160px}}
+.menu-avisos .menu-online-n{background:var(--danger);color:#fff}
+.onl-lista .onl-botao{display:flex;align-items:center;gap:12px;width:100%;margin:-10px 0;padding:10px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.onl-lista .onl-botao:hover :is(b,.avi-texto>span){text-decoration:underline}
+.avi-texto{flex:1;min-width:0;font-size:14px;line-height:1.4}
+.avi-texto small{display:block;font-size:12.5px;color:var(--muted)}
+.avi-novo{flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.onl-ico.avi-alerta{background:var(--danger-soft);color:var(--danger)}
+/* Lixeira e Registro de alterações (Configurações). */
+.reg-filtros{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.reg-filtros .field{flex:0 1 240px}
+@media (min-width:901px){#lix-lista td:nth-child(3){white-space:nowrap}}
+.lix-acoes{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+@media (max-width:700px){.reg-filtros .field{flex:1 1 100%}.lix-acoes{justify-content:flex-start;padding-top:6px}}
 /* No celular: marca à esquerda, depois o ícone e o usuário, e o menu embaixo. */
 @media (max-width:900px){.menu-online{order:1;margin-right:-4px}.usuario-logado{order:2}}
 .onl-painel{position:fixed;inset:auto;box-sizing:border-box;width:min(380px,calc(100vw - 16px));margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);box-shadow:var(--sh-lg);overflow:hidden}

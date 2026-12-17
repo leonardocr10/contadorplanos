@@ -85,7 +85,9 @@
         <li>A pessoa continua usando o sistema normalmente e não aparece como online por causa disso. O sistema guarda quem viu como quem e quando.</li>
       </ul>
     </li>
-    <li>Só para o administrador: o ícone das <b>pessoas</b>, também no topo, mostra quantos usuários estão online agora. Clique nele para ver quem usou o sistema nos últimos 30 minutos, com busca e filtro por perfil. Quem clica em <b>Sair</b> some da lista na hora; quem só fecha a página aparece com "há X min" até completar os 30.</li>
+    <li>Só para o administrador: o ícone das <b>pessoas</b>, também no topo, mostra quantos usuários estão online agora. Clique nele para ver quem usou o sistema nos últimos 30 minutos, com busca e filtro por perfil, e clique em uma pessoa para <b>ver o sistema como ela</b>. Quem clica em <b>Sair</b> some da lista na hora; quem só fecha a página aparece com "há X min" até completar os 30.</li>
+    <li>O <b>sino</b>, no alto do menu, mostra os seus avisos: o cliente aceitou a proposta, concluiu os documentos ou pediu para não receber mensagens, ou o seu WhatsApp desconectou. Clique no aviso para abrir a tela dele. O administrador também é avisado se o backup falhar, o disco do servidor encher ou o WhatsApp de alguém cair.</li>
+    <li>O botão <b>Voltar</b> do navegador mostra a tela anterior.</li>
     <li>Os números ao lado de <b>Resgate</b>, <b>Aceites</b> e <b>Contratos Vendidos</b> mostram o que espera por você: clientes na fila do resgate, aceites pendentes e clientes a contatar.</li>
     <li>A faixa vermelha no topo avisa os planos que ativaram e cujo cliente ainda não recebeu o contato. Clique nela para ir aos contratos.</li>
   </ul>
@@ -235,7 +237,7 @@
     <li><b>Dia</b>: depois de escolher o mês, filtra por um dia dele. A lista mostra só os dias com cotação, com a quantidade de clientes. Ao trocar de mês, volta para todos os dias.</li>
     <li><b>Buscar</b>: por nome, telefone ou plano.</li>
     <li><b>Ícones da linha</b>: o <b>olho</b> abre uma janela com as cotações do cliente (o número mostra quantas são); o <b>balão</b> abre a conversa no WhatsApp; a <b>seta circular</b> reabre a última cotação em Nova Cotação; a <b>maleta</b> cadastra a venda em Contratos Vendidos (em destaque quando o cliente está como Vendida e ainda não tem contrato; marcada quando ele já está lá).</li>
-    <li><b>Janela das cotações</b>: em cada cotação dá para mudar a situação, ver a mensagem enviada, reabrir ou excluir.</li>
+    <li><b>Janela das cotações</b>: em cada cotação dá para mudar a situação, ver a mensagem enviada, reabrir ou excluir. A cotação excluída fica 30 dias em <b>Configurações &gt; Lixeira</b>.</li>
     <li><b>Vendida</b>: ao escolher essa situação, abre a janela <b>Cadastrar em Contratos Vendidos</b>. Escolha o plano e a acomodação vendidos (o valor vem da cotação e pode ser ajustado), informe a data de ativação e clique em <b>Cadastrar venda</b>: a cotação fica como Vendida e o contrato entra em Contratos Vendidos. <b>Cancelar</b> volta a situação de antes. Se o cliente já está em Contratos Vendidos, só a situação muda. Tirar a cotação de Vendida depois tira de Contratos Vendidos o contrato que ela gerou, com os documentos dele.</li>
   </ul>
   <div class="dica"><b>Dica:</b> mude a situação conforme a conversa avança. Os cards contam a situação da cotação mais recente de cada cliente, então o Histórico vira o seu funil de vendas.</div>
@@ -268,6 +270,7 @@
     <li><b>Variáveis do texto</b>: <b>{nome}</b> vira o primeiro nome do cliente, <b>{plano}</b> o plano cotado, <b>{corretor}</b> o seu nome e <b>{empresa}</b> a sua corretora.</li>
     <li><b>Conferir envio</b>: o WhatsApp não confirmou na hora se a mensagem saiu. O sistema confere sozinho em alguns minutos: se saiu, vira <b>Enviada</b>; se não saiu, volta para a fila uma vez. Se depois de 10 minutos continuar assim, confira você: abra a conversa pelo ícone do WhatsApp: se chegou, clique no <b>✓</b>; se não chegou, clique na <b>seta</b> para voltar à fila.</li>
     <li><b>Lixeira</b> na linha: o cliente não recebe a mensagem. A <b>seta</b> coloca de volta na fila quem foi cancelado ou deu erro.</li>
+    <li><b>Cliente que pediu para parar</b>: quem responde só <b>SAIR</b> (ou "parar", "não quero receber mais") à mensagem automática sai das filas do Resgate e da Base de Clientes, e você recebe um aviso. Se ele pediu de outro jeito, abra o <b>olho</b> da linha, no Resgate, e clique em <b>O cliente pediu para não receber mais</b>; na Base de Clientes, use <b>Não enviar mais</b>. <b>Voltar a receber</b> libera de novo, se o próprio cliente pedir. Para a mensagem ensinar isso, marque <b>Terminar com "Para não receber mais mensagens, responda SAIR."</b> na Mensagem automática.</li>
     <li><b>Data do envio</b>: dia e hora em que a mensagem saiu, guardados no envio.</li>
     <li><b>Olho</b>: mostra a mensagem que foi enviada.</li>
     <li>Quem faz uma nova cotação, aceita a proposta, fecha a venda, ganha um contrato ou é marcado como <b>Negativa</b> no Histórico sai da fila sozinho.</li>
@@ -295,7 +298,7 @@
     <li><b>Enviada hoje</b>: o card conta só as mensagens enviadas no dia e zera à meia-noite. Para ver também as dos dias anteriores, escolha <b>Enviada</b> no filtro <b>Situação</b>.</li>
     <li><b>Cancelada</b>: o card mostra quem você tirou do envio em <b>Não enviar</b> ou <b>Não enviar mais</b>. Clique nele para ver a lista; a <b>seta</b> da linha põe o cliente de volta na fila.</li>
     <li><b>Cotaram</b> e <b>Venderam</b>: os cards mostram a quantidade e a porcentagem sobre quem já recebeu a mensagem. Passe o mouse em qualquer card para ver o que ele conta.</li>
-    <li><b>Ícones da linha</b>: ver a última mensagem, abrir a conversa, ver a cotação no Histórico, não enviar (ou colocar na fila de novo), editar e excluir.</li>
+    <li><b>Ícones da linha</b>: ver a última mensagem, abrir a conversa, ver a cotação no Histórico, não enviar (ou colocar na fila de novo), editar e excluir. Quem pediu para não receber mensagens aparece como <b>Pediu para sair</b>.</li>
   </ul>
 
   </section>
@@ -326,7 +329,7 @@
     <li><b>Registro do aceite</b>: no fim da janela dos documentos ficam a data e a hora, o telefone informado, o endereço de internet e o aparelho usados, e se a proposta é a mesma que o cliente aceitou. Os aceites antigos têm só a data.</li>
     <li>O cliente entra na página de envio com o telefone dele, pode mandar os documentos aos poucos e continuar depois.</li>
     <li>O ícone de <b>link</b> copia de novo o link de envio, para reenviar ao cliente.</li>
-    <li>A <b>lixeira</b> exclui o aceite e os documentos dele, e o link da proposta deixa de abrir para o cliente.</li>
+    <li>A <b>lixeira</b> exclui o aceite, e o link da proposta deixa de abrir para o cliente. Por 30 dias, dá para restaurar em <b>Configurações &gt; Lixeira</b>.</li>
     <li>Os cards e o <b>Mês do aceite</b> filtram a grade; a busca encontra nome, telefone, e-mail ou plano. O mês começa no atual.</li>
   </ul>
 
@@ -357,7 +360,7 @@
     <li><b>Balão do WhatsApp</b>: abre o texto pronto para o contato, editável antes de enviar. Fica verde enquanto o contato está pendente.</li>
     <li><b>Visto</b>: marca o contato como feito; a seta curva desfaz.</li>
     <li><b>Documentos</b>: guarda PDF, JPG, PNG ou WebP do cliente, sem limite de quantidade. Os arquivos abrem num visualizador na própria tela.</li>
-    <li><b>Lápis</b> edita e <b>lixeira</b> exclui. Excluir apaga também os documentos do contrato e, se ele veio de uma venda no Histórico, volta aquela cotação para <b>Em Negociação</b>.</li>
+    <li><b>Lápis</b> edita e <b>lixeira</b> exclui. O contrato excluído fica 30 dias em <b>Configurações &gt; Lixeira</b>, com os documentos. Se ele veio de uma venda no Histórico, aquela cotação volta para <b>Em Negociação</b>.</li>
   </ul>
   <h3 id="mensagens-prontas" data-tela="mensagens">Mensagens Prontas</h3>
   <p>No menu <b>Mensagens Prontas</b> fica a mensagem do WhatsApp dos planos vendidos. Em <b>Adesão (PF)</b>, cada plano tem a sua mensagem, porque cada um tem a sua administradora. Em <b>CNPJ</b>, os planos aparecem agrupados por operadora (AMIL, SULAMÉRICA, UNIMED…), e a mensagem vale para todos os planos dela. O balão do WhatsApp do contrato abre a mensagem do plano dele; sem nenhuma, o aviso de plano ativo.</p>
@@ -448,6 +451,7 @@
   <p>Cada login cuida dos próprios dados e da senha; o administrador também cuida dos usuários, das mensalidades, do backup e das atualizações.</p>
   <ul>
     <li><b>Meus dados</b>: nome, telefone, empresa, e-mail e foto. Nome, telefone e empresa vão na proposta enviada ao cliente, e o e-mail serve para recuperar a senha.</li>
+    <li><b>Lixeira</b>: as suas cotações, aceites e contratos excluídos ficam aqui por 30 dias, com os documentos. <b>Restaurar</b> devolve tudo para a tela de origem; depois do prazo, saem de vez.</li>
     <li><b>Alterar senha</b>: informe a senha atual e a nova, com 8 caracteres ou mais. Senhas fáceis de adivinhar são recusadas: sequências (12345678), só números, palavras comuns com números (senha123) e o próprio login. Uma frase curta funciona bem. Depois de 5 erros na senha atual, a tela espera 1 minuto. As senhas que já existem continuam valendo.</li>
   </ul>
   <h3 id="m-so-o-administrador" data-tela="admin">Só o administrador</h3>
@@ -490,6 +494,7 @@
         <li><b>Base de conhecimento</b>: as respostas escritas por você. Escreva várias formas de perguntar (uma por linha), confira a prévia e use <b>Testar</b> com uma pergunta. <b>Salvar para revisão</b> deixa a resposta aguardando; <b>Salvar e aprovar</b> (ou <b>Aprovar</b> na lista) faz o assistente usá-la na hora. Editar uma resposta aprovada a devolve para revisão, e arquivar faz o assistente parar de usá-la.</li>
       </ul>
     </li>
+    <li><b>Registro</b>, só para o administrador: quem cadastrou, alterou, excluiu ou restaurou cada coisa, por 1 ano. Do cliente só aparecem o primeiro nome e o final do telefone.</li>
     <li><b>Backup</b>: <b>Fazer backup</b> baixa um arquivo com planos, usuários, histórico, contratos com documentos e imagens. <b>Restaurar backup</b> troca todos os dados pelos do arquivo; uma cópia dos dados atuais fica na pasta backups. O cotador também guarda sozinho uma cópia por dia (depois das 3h, ou ao abrir) e outra antes de cada atualização: a tela mostra quando foi a última e avisa se falhar. Em <b>Apagar sozinho estas cópias</b>, escolha em quantos dias saem as cópias feitas à mão, que guardam dados de clientes já excluídos.</li>
     <li><b>Atualizar sistema</b>: baixa a versão mais recente e reinicia o cotador, depois de guardar uma cópia dos dados. Os links dos clientes ficam fora do ar por alguns instantes.</li>
   </ul>

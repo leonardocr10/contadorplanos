@@ -60,7 +60,7 @@ function perguntar({ titulo, pergunta, texto, botao }, acao) {
 // Trocar de visão recarrega a página inteira: nada da visão anterior continua na tela.
 const trocarVisao = async (pedido) => { await pedido; location.replace("/"); };
 
-function escolher(u) {
+export function escolher(u) {
   perguntar({
     titulo: "Ver como outro usuário", pergunta: `Ver o sistema como <b>${esc(u.nome || u.login)}</b>?`, botao: "Ver como",
     texto: "Menus, telas e dados aparecem como para essa pessoa, em modo somente leitura. Para sair, use “Voltar para minha conta” na barra do topo.",

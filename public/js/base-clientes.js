@@ -280,8 +280,8 @@ function celulaDoResultado(c) {
 
 function linha(c, lado) {
   const altera = pode("clientes", "editar");
-  const s = situacao(c), r = c.resultado;
-  const dica = s.chave === "fora" ? "Está em negociação ou já comprou: a mensagem não sai" : c.status === "enviado" ? `Enviada em ${diaHora(c.enviadoEm)}` : ["erro", "incerto"].includes(c.status) ? c.erro
+  const s = c.saiuEm ? { chave: "saiu", rotulo: "Pediu para sair", classe: "st-off" } : situacao(c), r = c.resultado;
+  const dica = c.saiuEm ? `Pediu para não receber mensagens em ${new Date(c.saiuEm).toLocaleDateString("pt-BR")}` : s.chave === "fora" ? "Está em negociação ou já comprou: a mensagem não sai" : c.status === "enviado" ? `Enviada em ${diaHora(c.enviadoEm)}` : ["erro", "incerto"].includes(c.status) ? c.erro
     : c.status === "pendente" ? (c.erro ? `Vai tentar de novo. Última falha: ${c.erro}` : "Sai na próxima vez que houver envio")
     : c.status === "aguardando" ? `Entra na fila em ${new Date(c.proximaEm).toLocaleDateString("pt-BR")}` : "Não será enviada";
   const acoes = [
@@ -292,8 +292,9 @@ function linha(c, lado) {
     c.status === "incerto" ? botaoIcone("contato", "Chegou: marcar como enviada", { atributos: 'data-acao="confirmar"' }) : "",
     r.tipo === "sem_retorno" ? botaoIcone("calculadora", "Cotou com outro telefone: marcar como Cotou", { atributos: 'data-acao="cotou"' }) : "",
     r.marcado ? botaoIcone("ocultar", "Desmarcar o Cotou marcado à mão", { atributos: 'data-acao="desmarcar"' }) : "",
+    c.saiuEm ? botaoIcone("desfazer", "Voltar a receber", { atributos: 'data-acao="liberar"' }) : "",
     ["enviado", "aguardando"].includes(c.status) && !c.naoRecebe ? botaoIcone("bloquear", "Não enviar mais para este cliente", { atributos: 'data-acao="cancelar"' }) : "",
-    s.chave !== "pendente" && c.naoRecebe ? "" : c.status === "pendente"
+    c.saiuEm || (s.chave !== "pendente" && c.naoRecebe) ? "" : c.status === "pendente"
       ? botaoIcone("bloquear", "Não enviar para este cliente", { atributos: 'data-acao="cancelar"' })
       : botaoIcone("desfazer", c.status === "aguardando" ? "Colocar na fila agora" : "Colocar na fila de novo", { atributos: 'data-acao="reenviar"' }),
     botaoIcone("editar", "Editar cliente", { atributos: "data-editar" }),
@@ -322,9 +323,11 @@ const PERGUNTAS = {
   enviado: { titulo: "Enviar de novo?", texto: "Este cliente já recebeu uma mensagem. Ele volta para a fila e recebe o texto salvo agora.", botao: "Colocar na fila" },
   incerto: { titulo: "Enviar de novo?", texto: "Confira antes na conversa do WhatsApp: se a primeira mensagem chegou, o cliente vai receber outra.", botao: "Colocar na fila" },
 };
-const AVISOS = { cotou: "Cliente marcado como Cotou", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai mais receber mensagens", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
+const VOLTAR_A_RECEBER = { titulo: "Voltar a receber?", texto: "Este cliente pediu para não receber mensagens. Só continue se ele mesmo pediu para voltar.", botao: "Voltar a receber" };
+const AVISOS = { liberar: "O cliente pode receber mensagens de novo", cotou: "Cliente marcado como Cotou", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai mais receber mensagens", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
 
 async function mudar(c, acao) {
+  if (acao === "liberar" && !(await confirmar(VOLTAR_A_RECEBER))) return;
   if (acao === "reenviar" && PERGUNTAS[c.status] && !(await confirmar(PERGUNTAS[c.status]))) return;
   try {
     Object.assign(c, await api(`/api/clientes/${encodeURIComponent(c.id)}`, { metodo: "PATCH", json: { acao } }));
@@ -359,6 +362,7 @@ function render() {
   if (!PARAMETROS.some((p) => document.activeElement === $(p.campo))) for (const p of PARAMETROS) $(p.campo).value = String(dados[p.chave]);
   if (document.activeElement !== $("#cli-mensagem") && !$("#cli-mensagem").dataset.alterado) $("#cli-mensagem").value = dados.mensagem;
   $("#cli-ativo").checked = dados.ativo;
+  $("#cli-sair").checked = dados.avisarSair;
   $("#cli-reenviar-todos").disabled = !itens.some(podeRepetir);
   $("#cli-count").textContent = quantosClientes(itens.length);
   const intervalo = intervaloMin === intervaloMax ? intervaloMin : `${intervaloMin} a ${intervaloMax}`;
@@ -437,6 +441,10 @@ export function iniciarBaseClientes() {
   $("#cli-salvar").onclick = salvarMensagem;
   $("#cli-reenviar-todos").onclick = reenviarTodos;
   $("#cli-ativo").onchange = ligarOuDesligar;
+  $("#cli-sair").onchange = async () => {
+    const ligar = $("#cli-sair").checked;
+    if (!(await salvarConfig({ avisarSair: ligar }, ligar ? "A mensagem passa a ensinar o cliente a sair" : "Frase retirada da mensagem"))) $("#cli-sair").checked = dados.avisarSair;
+  };
   $("#cli-regras-salvar").onclick = salvarRegras;
   for (const p of PARAMETROS) $(p.campo).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); salvarRegras(); } });
   $("#cli-busca").addEventListener("input", () => { primeiraPagina(); render(); });

@@ -79,6 +79,13 @@ const CONFERIR_ATE = 3 * DIA;
 // Nestes erros a ligação com o serviço nem abriu: com certeza nada foi enviado.
 const NAO_CONECTOU = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
 
+// "SAIR" e variações, sozinhas na mensagem: uma conversa que só cita a palavra não conta.
+const PEDIDOS_PARA_SAIR = new Set(["sair", "quero sair", "parar", "pare", "stop", "descadastrar", "nao quero receber", "nao quero receber mais", "nao quero receber mensagens", "nao quero receber mais mensagens", "nao quero mais receber mensagens"]);
+export const pediuParaSair = (texto) => PEDIDOS_PARA_SAIR.has(String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim());
+// Frase do fim da mensagem, quando o corretor liga a opção. Não repete o que ele já escreveu.
+export const FRASE_SAIR = "Para não receber mais mensagens, responda SAIR.";
+export const comAvisoDeSaida = (texto, avisar) => (avisar && !/\bSAIR\b/.test(texto) ? `${texto}\n\n${FRASE_SAIR}` : texto);
+
 // Conversa com a Evolution API. Sem EVOLUTION_URL ou EVOLUTION_API_KEY, devolve null e nada é enviado.
 export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promise((ok) => setTimeout(ok, ms))) {
   const url = (env.EVOLUTION_URL || "").trim().replace(/\/+$/, "");
@@ -228,11 +235,32 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
       // "Não há registro" só vale se a Evolution vinha guardando as mensagens deste número.
       return (await registradas(hora - 7 * DIA, hora - MINUTO, 1)).length ? false : null;
     },
+    // Mensagens recebidas entre as duas datas, fora as de grupo: { id, em, texto, fones }. Em fones, o número do cliente
+    // com DDD; fica vazio quando o WhatsApp só informa um código (@lid).
+    async recebidas(instancia, de, ate) {
+      const saida = [];
+      for (let page = 1; page <= 20; page++) {
+        const r = await pedir("POST", `/chat/findMessages/${instancia}`, {
+          where: { key: { fromMe: false }, messageTimestamp: { gte: new Date(de).toISOString(), lte: new Date(ate).toISOString() } }, offset: 200, page,
+        });
+        const lidas = r.dados?.messages?.records;
+        if (!r.ok || !Array.isArray(lidas)) throw falha(r);
+        for (const m of lidas) {
+          const jids = [m.key?.remoteJid, m.key?.remoteJidAlt, m.key?.senderPn].filter(Boolean).map(String);
+          // O filtro acima pode ser ignorado pela Evolution: as enviadas saem aqui.
+          if (!m.key || m.key.fromMe || jids.some((j) => /@(g\.us|broadcast|newsletter)$/.test(j))) continue;
+          const fones = jids.filter((j) => /@(s\.whatsapp\.net|c\.us)$/.test(j)).map((j) => j.split("@")[0].split(":")[0]).filter((n) => /^55\d{10,11}$/.test(n)).map((n) => n.slice(2));
+          saida.push({ id: String(m.key.id ?? m.id ?? ""), em: new Date(Number(m.messageTimestamp) * 1000 || ate).toISOString(), texto: String(m.message?.conversation ?? m.message?.extendedTextMessage?.text ?? ""), fones });
+        }
+        if (lidas.length < 200) break;
+      }
+      return saida;
+    },
   };
 }
 
 // Junta a lista do resgate e envia as mensagens, as do resgate e as da Base de Clientes (mesmo WhatsApp, cada fila com a sua configuração). iniciar() liga a rodada de cada minuto (só no cotador.js).
-export function criarResgate({ banco, env = process.env, evolution = criarEvolution(env), relogio = () => new Date(), sorteio = Math.random }) {
+export function criarResgate({ banco, env = process.env, evolution = criarEvolution(env), avisos = null, relogio = () => new Date(), sorteio = Math.random }) {
   // Último envio de cada vendedor e o sorteio da espera seguinte (0 = intervalo mínimo, 1 = máximo).
   // A espera é calculada com a configuração de agora: mudar o intervalo vale já para a próxima mensagem.
   const ultimo = new Map();
@@ -248,6 +276,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
   const coletar = () => {
     const agora = relogio().toISOString(), novos = banco.coletarResgates(agora);
     for (const u of banco.listarUsuarios()) if (u.ativo && BASE.liberada(u)) banco.levarResgatesParaBase(u.id, agora);
+    banco.aplicarSaidas();
     return novos;
   };
 
@@ -276,7 +305,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
   const filasDe = (u) => (ultimo.get(u.id)?.fila === RESGATE ? [BASE, RESGATE] : [RESGATE, BASE]);
 
   async function enviar(fila, r, usuario, cfg) {
-    const texto = montarMensagem(cfg.mensagem, { cliente: r.cliente, plano: r.plano, corretor: usuario.nome || usuario.login, empresa: usuario.empresa });
+    const texto = comAvisoDeSaida(montarMensagem(cfg.mensagem, { cliente: r.cliente, plano: r.plano, corretor: usuario.nome || usuario.login, empresa: usuario.empresa }), cfg.avisarSair);
     // Sai da fila antes de enviar: se o sistema parar no meio do envio, a mensagem fica para conferir e não sai outra vez.
     fila.marcar(r.id, { status: "incerto", enviadoEm: relogio().toISOString(), erro: CONFERINDO_ENVIO, mensagem: texto });
     let res;
@@ -327,7 +356,40 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     }
   }
 
-  // Uma volta: confere os envios sem confirmação, atualiza a lista e, no horário, envia no máximo uma mensagem por vendedor.
+  // Quem respondeu SAIR a uma mensagem automática não recebe mais nenhuma deste login. Só as respostas de quem já
+  // recebeu contam; a conversa em si não é guardada.
+  const respostasVistas = new Set();
+  async function lerSaidas(agora) {
+    if (!evolution?.recebidas) return;
+    for (const u of banco.listarUsuarios()) {
+      if (!u.ativo || !banco.enviouAutomaticas(u.id)) continue;
+      const desde = new Date(Math.max(agora.getTime() - 3 * DIA, new Date(banco.lidasAte(u.id) ?? 0).getTime() - 2 * MINUTO));
+      let lidas;
+      try {
+        lidas = await evolution.recebidas(instanciaDoLogin(banco, u.id), desde, agora);
+      } catch {
+        continue; // Evolution fora do ar ou login sem conexão: lê na próxima volta, desde onde parou.
+      }
+      for (const m of lidas) {
+        const chave = `${u.id} ${m.id}`;
+        if (!pediuParaSair(m.texto) || (m.id && respostasVistas.has(chave))) continue;
+        respostasVistas.add(chave);
+        if (!m.fones.length) {
+          avisos?.mandar(u.id, { tipo: "saiu", assunto: "Pedido para não receber mensagens", texto: "Um cliente respondeu SAIR, mas o WhatsApp não informou o número. Veja a conversa no celular e tire o cliente da fila." });
+          continue;
+        }
+        for (const fone of m.fones) {
+          const quem = banco.recebeuAutomatica(u.id, fone, m.em);
+          if (quem && banco.marcarSaida(u.id, fone, m.em)) {
+            avisos?.mandar(u.id, { tipo: "saiu", assunto: "Pedido para não receber mensagens", texto: `${String(quem.cliente).trim().split(/\s+/)[0] || "Um cliente"} pediu para não receber mais mensagens e saiu das filas.` });
+          }
+        }
+      }
+      banco.marcarLidasAte(u.id, agora.toISOString());
+    }
+  }
+
+  // Uma volta: confere os envios sem confirmação, lê quem pediu para sair, atualiza a lista e, no horário, envia no máximo uma mensagem por vendedor.
   async function rodada() {
     if (rodando) return;
     rodando = true;
@@ -335,6 +397,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
       coletar();
       const agora = relogio();
       await conferirIncertos(agora);
+      await lerSaidas(agora);
       if (!evolution || !horaDeEnviar(agora)) return;
       for (const u of banco.listarUsuarios()) {
         if (!u.ativo) continue;

@@ -117,7 +117,7 @@ function linhaDoContrato(c, dia, edita) {
         </div>
         ${prontaDoContrato(c) ? blocoDaImagem : ""}
       </div>` : "",
-    edita && excluindo === c.id ? `<div class="status" data-confirma>Excluir o contrato de <b>${esc(c.nome)}</b>${c.arquivos.length ? ` e ${c.arquivos.length === 1 ? "o documento salvo" : `os ${c.arquivos.length} documentos salvos`}` : ""}? Não dá para desfazer. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim>Sim, excluir</button><button class="btn" data-nao>Manter</button></span></div>` : "",
+    edita && excluindo === c.id ? `<div class="status" data-confirma>Excluir o contrato de <b>${esc(c.nome)}</b>${c.arquivos.length ? ` e ${c.arquivos.length === 1 ? "o documento salvo" : `os ${c.arquivos.length} documentos salvos`}` : ""}? Ele fica 30 dias na Lixeira, em Configurações. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim>Sim, excluir</button><button class="btn" data-nao>Manter</button></span></div>` : "",
   ].join("");
   return `<tr class="grade-linha${st.chave === "pendente" ? " grade-pendente" : ""}${c.id === destaque ? " grade-novo" : ""}" data-id="${esc(c.id)}">
       <td><div class="grade-nome" title="${esc(`${c.nome} · ${st.rotulo}${contato ? ` · ${contato}` : ""}`)}">${esc(c.nome)}</div></td>
@@ -656,7 +656,7 @@ async function excluir(c, botao) {
     emEnvio.delete(c.id);
     avisados = Math.min(avisados, pendentes().length);
     renderContratos();
-    avisoCentral(c.arquivos.length ? "Contrato e documentos excluídos com sucesso" : "Contrato excluído com sucesso");
+    avisoCentral("Contrato excluído. Ele fica 30 dias na Lixeira");
   } catch (e) {
     botao.disabled = false;
     toast(`Não deu para excluir: ${e.message}`, "erro");
