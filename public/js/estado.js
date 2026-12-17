@@ -109,6 +109,8 @@ export async function api(url, { metodo = "GET", json, corpo, tipo, cabecalhos, 
     opcoes.headers = { "Content-Type": tipo };
     opcoes.body = corpo;
   }
+  // De quem é a visão desta página: se outra aba trocou ("Ver como outro usuário"), o servidor recusa e ela recarrega.
+  if (S.eu?.id) cabecalhos = { ...cabecalhos, "X-Cotador-Visao": S.eu.verComo ? S.eu.id : "-" };
   if (cabecalhos) opcoes.headers = { ...opcoes.headers, ...cabecalhos };
   let r;
   try {
@@ -127,6 +129,7 @@ export async function api(url, { metodo = "GET", json, corpo, tipo, cabecalhos, 
   if (!r.ok) {
     const e = new Error(dados?.erro || "Erro inesperado no cotador.");
     e.codigo = dados?.codigo;
+    if (e.codigo === "visao_mudou") location.replace("/");
     e.status = r.status;
     throw e;
   }

@@ -164,6 +164,18 @@ A escolha fica guardada no seu navegador.`,
 - O **cadeado**, no topo, fixa o menu aberto ou o recolhe numa faixa de ícones (que abre ao passar o mouse).`,
   },
   {
+    id: "ver-como",
+    fortes: [/(ver|vejo) (o sistema )?como (um |o |a )?(outr[oa]|usuario|corretor|pessoa)|(entr|acess|abr)\w*( \w+){0,3} (conta|visao|telas?) (de|do|da) (um |uma )?(outr[oa]|usuario|corretor|pessoa)|liber\w* (as )?alterac|voltar para (a )?minha conta/],
+    fracos: [/visao|outro usuario|somente leitura/],
+    resposta: `Só o **administrador** pode: no fim do menu, clique em **Ver como outro usuário**, escolha a pessoa e confirme.
+
+- O sistema abre com os menus, as telas e os dados dela, em **somente leitura**.
+- Para alterar no lugar dela, clique em **Liberar alterações** na barra do topo. O que você fizer vale de verdade na conta dela.
+- **Voltar para minha conta**, na mesma barra, sai da visão.
+
+Senha, logins e backup só mudam na sua própria conta.`,
+  },
+  {
     id: "usuarios-online",
     fortes: [/^(?!.*(whats|zap)).*(quem|quantos|usuarios?|pessoas|corretor(es)?)( \w+){0,3} (online|conectad|logad|usando o sistema)/],
     fracos: [/online|contador/],

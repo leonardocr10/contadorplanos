@@ -18,6 +18,13 @@ export const LIMITE_SEM_ABA = 30 * 60 * 1000;
 export const ESPERA_FECHAMENTO = 20 * 1000;
 // Pedidos que a tela faz sozinha (conferências periódicas) vêm com este cabeçalho e não contam como ação de quem usa.
 export const CABECALHO_AUTOMATICO = "x-cotador-automatico";
+// De quem a tela acha que é a visão aberta: o id da pessoa, ou "-" na própria conta (ver "Ver como outro usuário").
+const CABECALHO_VISAO = "x-cotador-visao";
+// "Ver como" em somente leitura: além das consultas, só passa o que cuida da sessão e da própria visão, e a imagem da
+// proposta, que não grava nada.
+const PASSA_NA_LEITURA = /^\/api\/(sessao\/.*|ver-como(\/alteracoes)?|propostas\/previa)$/;
+// E isto não muda nem com as alterações liberadas: senha, logins, backup e o próprio sistema são só da conta de cada um.
+const SO_NA_PROPRIA_CONTA = /^\/api\/(eu\/senha|usuarios|backup|restaurar|sistema)(\/|$)/i;
 // Motivos do fim de uma sessão e o aviso de cada um na tela de login. O motivo também vai no endereço
 // (/login?motivo=inatividade), para o aviso não se perder; o texto é sempre o daqui.
 export const AVISOS_DO_FIM = {
@@ -264,6 +271,18 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     sessao.fechandoEm = 0;
     if (acao) sessao.ultimaAcao = t;
   };
+  // "Ver como outro usuário": a sessão continua do administrador, e só os pedidos dela passam a valer com os dados e as
+  // permissões da pessoa. Se ele deixar de ser administrador ou a pessoa for excluída, a visão acaba. O assistente fica
+  // de fora: as conversas são pessoais, e ele também executa ações.
+  const visaoDe = ({ usuario, sessao }) => {
+    if (!sessao.verComo) return null;
+    const alvo = usuario.perfil === "admin" ? banco.obterUsuario(sessao.verComo.usuarioId) : null;
+    if (!alvo) {
+      sessao.verComo = null;
+      return null;
+    }
+    return { ...alvo, permissoes: { ...alvo.permissoes, assistente: "nenhum" }, verComo: { por: usuario.nome || usuario.login, liberado: sessao.verComo.liberado } };
+  };
   const apagarCookie = (req, res) => res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${seguro(req)}`);
   // Última atividade de cada login: qualquer pedido com a sessão conta (com a tela aberta e à vista, o navegador
   // conversa com o servidor a cada 5 segundos). Fica na memória e vai para o banco no máximo uma vez por minuto,
@@ -442,6 +461,16 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     const sessao = sessaoDe(req);
     if (sessao) {
       req.usuario = sessao.usuario;
+      req.contaReal = sessao.usuario;
+      const alvo = visaoDe(sessao);
+      if (alvo) req.usuario = alvo;
+      // Outra aba que ficou aberta antes da troca de visão: nada é lido nem gravado na conta errada, e ela recarrega.
+      const daTela = req.get(CABECALHO_VISAO);
+      if (daTela && daTela !== (alvo?.id ?? "-")) return res.status(409).json({ erro: "A visão mudou em outra aba. A página vai recarregar.", codigo: "visao_mudou" });
+      if (alvo && !["GET", "HEAD"].includes(req.method)) {
+        if (SO_NA_PROPRIA_CONTA.test(req.path)) return res.status(403).json({ erro: "Volte para a sua conta para fazer isso.", codigo: "somente_leitura" });
+        if (!alvo.verComo.liberado && !PASSA_NA_LEITURA.test(req.path)) return res.status(403).json({ erro: "Somente leitura: você está vendo como outra pessoa. Para alterar, use Liberar alterações na barra do topo.", codigo: "somente_leitura" });
+      }
       req.tokenDaSessao = sessao.token;
       req.sessao = sessao.sessao;
       // O pulso e o aviso de fechamento cuidam da sessão nas próprias rotas, logo abaixo.
@@ -464,13 +493,35 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
   rotas.post("/api/sessao/pulso", express.json({ limit: "1kb" }), (req, res) => {
     const ativo = req.body?.ativo === true;
     tocar(req.sessao, ativo);
-    if (ativo) registrarAtividade(req.usuario.id);
+    if (ativo) registrarAtividade(req.contaReal.id);
     res.setHeader("Cache-Control", "no-store");
     res.json(estadoDaSessao(req.sessao));
   });
   // A aba avisa que fechou (ou recarregou). A sessão segue se, em 20 segundos, alguma aba der sinal.
   rotas.post("/api/sessao/fechar", (req, res) => {
     req.sessao.fechandoEm = agora();
+    res.status(204).end();
+  });
+  // Ver como outro usuário: só o administrador, e começa sempre em somente leitura. Cada passo fica registrado.
+  const soAdministrador = (req, res, next) => (req.contaReal.perfil === "admin" ? next() : res.status(403).json({ erro: "Só o administrador pode fazer isso." }));
+  rotas.post("/api/ver-como", soAdministrador, express.json({ limit: "1kb" }), (req, res) => {
+    const alvo = banco.obterUsuario(String(req.body?.usuarioId ?? ""));
+    if (!alvo) return res.status(404).json({ erro: "Usuário não encontrado." });
+    if (alvo.id === req.contaReal.id) return res.status(400).json({ erro: "Você já está na sua conta." });
+    req.sessao.verComo = { usuarioId: alvo.id, liberado: false };
+    banco.registrarVisao(req.contaReal, alvo, "entrou");
+    res.status(204).end();
+  });
+  rotas.post("/api/ver-como/alteracoes", soAdministrador, express.json({ limit: "1kb" }), (req, res) => {
+    if (!req.usuario.verComo) return res.status(409).json({ erro: "Você não está vendo como outra pessoa." });
+    const liberado = req.body?.liberado === true;
+    if (liberado !== req.sessao.verComo.liberado) banco.registrarVisao(req.contaReal, req.usuario, liberado ? "liberou" : "bloqueou");
+    req.sessao.verComo.liberado = liberado;
+    res.json({ ...req.usuario.verComo, liberado });
+  });
+  rotas.delete("/api/ver-como", soAdministrador, (req, res) => {
+    if (req.usuario.verComo) banco.registrarVisao(req.contaReal, req.usuario, "voltou");
+    req.sessao.verComo = null;
     res.status(204).end();
   });
   // Quem troca a própria senha continua conectado neste navegador; as outras sessões dele caem.

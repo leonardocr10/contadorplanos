@@ -52,10 +52,12 @@
 <link rel="modulepreload" href="js/assistente-texto.js">
 <link rel="modulepreload" href="js/assistente-painel.js">
 <link rel="modulepreload" href="js/usuarios-online.js">
+<link rel="modulepreload" href="js/ver-como.js">
 </head>
 <body>
 <script src="js/menu-lateral.js"></script>
 <script src="js/grade-celular.js"></script>
+<div class="vc-barra" id="vc-barra" role="status" hidden></div>
 <div class="wrap">
   <div class="onl-painel" id="painel-online" popover role="dialog" aria-labelledby="onl-titulo">
     <div class="onl-topo">
@@ -98,6 +100,7 @@
       <button role="tab" aria-selected="false" data-view="documentos" title="Documentos"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="tab-rotulo">Documentos</span></button>
       <button role="tab" aria-selected="false" data-view="mensagens" title="Mensagens Prontas"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10h7M8.5 13.5h4.5"/></svg><span class="tab-rotulo">Mensagens Prontas</span></button>
       <button role="tab" aria-selected="false" data-view="configuracoes" title="Configurações"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span class="tab-rotulo">Configurações</span></button>
+      <button type="button" id="menu-ver-como" title="Ver como outro usuário" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg><span class="tab-rotulo">Ver como outro usuário</span></button>
       <form method="post" action="/sair" style="display:contents"><button type="submit" title="Sair"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg><span class="tab-rotulo">Sair</span></button></form>
     </nav>
   </header>
@@ -895,6 +898,24 @@
 <!-- Fora das telas: uma tela escondida esconderia a janela junto. -->
 <div class="modal" id="modal" hidden><div class="panel modal-box" id="editor" role="dialog" aria-modal="true" aria-labelledby="ed-title"></div></div>
 <!-- Cotações de um cliente, abertas pelo olho no Histórico. -->
+<!-- Ver como outro usuário (só o administrador): a escolha e a confirmação, que também serve para liberar alterações. -->
+<dialog class="men-modal vc-escolha" id="vc-escolha" aria-labelledby="vc-titulo">
+  <header class="men-modal-topo">
+    <div class="vc-topo"><span class="vc-icone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg></span><div><h2 id="vc-titulo">Ver como outro usuário</h2><p class="note" style="margin:0">Busque por nome, login ou e-mail.</p></div></div>
+    <button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button>
+  </header>
+  <div class="vc-filtros">
+    <div><label class="so-leitor" for="vc-perfil">Perfil</label><select id="vc-perfil"><option value="todos">Todos os perfis</option><option value="admin">Administrador</option><option value="usuario">Usuário</option></select></div>
+    <div><label class="so-leitor" for="vc-busca">Buscar</label><input type="search" id="vc-busca" placeholder="Nome, login ou e-mail" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <ul class="vc-lista" id="vc-lista"></ul>
+  <footer class="men-modal-rodape vc-rodape"><span class="note" id="vc-conta" role="status"></span><button class="btn" type="button" data-fechar>Cancelar</button></footer>
+</dialog>
+<dialog class="men-modal vc-confirma" id="vc-confirma" aria-labelledby="vc-conf-titulo">
+  <header class="men-modal-topo"><h2 id="vc-conf-titulo"></h2><button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button></header>
+  <div class="men-modal-corpo"><p id="vc-conf-pergunta"></p><p class="note" id="vc-conf-texto"></p></div>
+  <footer class="men-modal-rodape"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary" type="button" id="vc-conf-ok"></button></footer>
+</dialog>
 <dialog class="men-modal hist-cotacoes" id="hist-cotacoes" aria-labelledby="hist-cot-titulo">
   <header class="men-modal-topo">
     <div><h2 id="hist-cot-titulo">Cotações</h2><p class="note" style="margin:0" id="hist-cot-sub"></p></div>

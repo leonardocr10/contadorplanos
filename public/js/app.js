@@ -10,6 +10,7 @@ import { carregarAceites, iniciarAceites, renderAceites } from "./aceites.js";
 import { carregarDocumentos, iniciarDocumentos, renderDocumentos } from "./documentos.js";
 import { atualizarPlanosDoContrato, carregarContratos, conferirDiaDosContratos, iniciarContratos } from "./contratos.js";
 import { atualizarPlanosDaRegra, carregarFinanceiro, iniciarFinanceiro } from "./financeiro.js";
+import { iniciarVerComo } from "./ver-como.js";
 import { atualizarOnline, iniciarOnline } from "./usuarios-online.js";
 import { abrirItem, aplicarPerfil, atualizarPresenca, avatarDoUsuario, carregarUsuarios, iniciarConfiguracoes, mostrarUsuarioLogado } from "./configuracoes.js";
 import { iniciarFiltroSelects } from "./filtro-select.js";
@@ -332,6 +333,7 @@ async function carregar() {
     S.eu = eu;
     aplicarPerfil(eu);
     iniciarOnline(eu);
+    iniciarVerComo(eu);
     prepararAssistente();
     show(viewDoHash());
     extras = Promise.all([

@@ -863,7 +863,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return r && corretoraDoLogin(req, r.corretoraId) ? r : null;
   };
   app.get("/api/financeiro/corretoras", exige("financeiro", "ver"), (req, res) => {
-    if (eAdmin(req)) banco.assumirCorretorasSemDono(donoDoLogin(req));
+    if (eAdmin(req) && !req.usuario?.verComo) banco.assumirCorretorasSemDono(donoDoLogin(req));
     res.json(banco.listarCorretoras({ usuarioId: donoDoLogin(req) }).map(semDonoCorretora));
   });
 

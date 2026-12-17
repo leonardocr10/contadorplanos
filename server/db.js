@@ -789,6 +789,17 @@ const MIGRACOES = [
     db.exec(`CREATE TRIGGER IF NOT EXISTS cotacoes_status_em AFTER UPDATE OF status ON cotacoes WHEN NEW.status IS NOT OLD.status
       BEGIN UPDATE cotacoes SET status_em = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = NEW.id; END`);
   },
+  // "Ver como outro usuário": quem viu como quem, quando liberou alterações e quando voltou. Os nomes ficam guardados
+  // para o registro continuar claro depois que um login é excluído.
+  `CREATE TABLE IF NOT EXISTS ver_como_log (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     em TEXT NOT NULL,
+     admin_id TEXT NOT NULL,
+     admin_nome TEXT NOT NULL,
+     usuario_id TEXT NOT NULL,
+     usuario_nome TEXT NOT NULL,
+     acao TEXT NOT NULL
+   );`,
 ];
 
 // Entidades que faltavam num plano por adesão. Só entra no cadastro que está sem entidade e com a mesma administradora.
@@ -2381,6 +2392,11 @@ export class Banco {
 
   listarUsuarios() {
     return this.db.prepare("SELECT * FROM usuarios ORDER BY login COLLATE NOCASE").all().map(linhaParaUsuario);
+  }
+
+  registrarVisao(admin, alvo, acao) {
+    this.db.prepare("INSERT INTO ver_como_log (em, admin_id, admin_nome, usuario_id, usuario_nome, acao) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(new Date().toISOString(), admin.id, admin.nome || admin.login, alvo.id, alvo.nome || alvo.login, acao);
   }
 
   marcarVisto(usuarioId, em) {

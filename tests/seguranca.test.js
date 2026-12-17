@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
 import { Banco } from "../server/db.js";
+import { filtrarPessoas, iniciais } from "../public/js/ver-como.js";
 import { criarApp } from "../server/app.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -168,4 +169,75 @@ test("segurança: a tela só roda os scripts dos próprios arquivos (CSP) e nada
   }
   // A página da proposta é montada num quadro só para medir a altura: sem permissão para rodar scripts.
   assert.match(readFileSync(join(raiz, "public", "js", "imagem-proposta.js"), "utf8"), /setAttribute\("sandbox", "allow-same-origin"\)/);
+});
+
+test("ver como outro usuário: só o administrador, em somente leitura, com registro e sem mexer na conta dos outros", async (t) => {
+  const { banco, base, pedir, admin, criar } = await subir(t);
+  const ana = await criar("ana"), bia = await criar("bia", { ...NENHUM, historico: "ver" });
+  const daAna = banco.obterUsuarioPorLogin("ana").id, daBia = banco.obterUsuarioPorLogin("bia").id, doChefe = banco.obterUsuarioPorLogin("chefe").id;
+  const { cotacao } = banco.salvarCotacao({ usuarioId: daAna, fone: "34991110001", cliente: "Maria", tipo: "PF", idades: "30", vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "x", nome: "AMIL PRATA", enf: 500 }], mensagem: "Oi" });
+  const eu = async (cookie) => (await pedir(cookie, "/api/eu")).json();
+  const cotacoes = async (cookie) => (await (await pedir(cookie, "/api/cotacoes?resumo=1")).json()).length;
+
+  // O usuário comum não usa, e o administrador não escolhe a si mesmo nem quem não existe.
+  assert.equal((await pedir(ana, "/api/ver-como", "POST", { usuarioId: daBia })).status, 403);
+  assert.equal((await eu(ana)).login, "ana");
+  assert.equal((await pedir(admin, "/api/ver-como", "POST", { usuarioId: doChefe })).status, 400);
+  assert.equal((await pedir(admin, "/api/ver-como", "POST", { usuarioId: "nada" })).status, 404);
+  assert.equal((await pedir(admin, "/api/ver-como/alteracoes", "POST", { liberado: true })).status, 409);
+
+  assert.equal(await cotacoes(admin), 0);
+  assert.equal((await pedir(admin, "/api/ver-como", "POST", { usuarioId: daAna })).status, 204);
+  const visto = await eu(admin);
+  assert.deepEqual([visto.login, visto.perfil, visto.verComo.liberado, visto.permissoes.assistente], ["ana", "usuario", false, "nenhum"]);
+  assert.equal(await cotacoes(admin), 1);
+  // Valem as permissões dela: nada de rotas do administrador.
+  assert.equal((await pedir(admin, "/api/usuarios")).status, 403);
+  // Somente leitura: nenhuma rota que grava passa, a não ser a imagem da proposta, que não grava nada.
+  const passaram = [];
+  for (const { metodo, rota } of ROTAS.filter((r) => r.metodo !== "GET" && r.rota !== "/api/propostas/previa")) {
+    const r = await pedir(admin, rota, metodo, metodo === "DELETE" ? undefined : {});
+    if (r.status !== 403) passaram.push(`${metodo} ${rota} → ${r.status}`);
+  }
+  assert.deepEqual(passaram, []);
+  assert.equal((await pedir(admin, `/API/Cotacoes/${cotacao.id}`, "DELETE")).status, 403);
+  assert.equal(banco.obterCotacao(cotacao.id).cliente, "Maria");
+
+  // Com as alterações liberadas, grava na conta dela; senha e logins continuam fechados, escritos de qualquer jeito.
+  assert.equal((await pedir(admin, "/api/ver-como/alteracoes", "POST", { liberado: true })).status, 200);
+  assert.equal((await pedir(admin, `/api/cotacoes/${cotacao.id}`, "PATCH", { status: "Em Negociação" })).status, 200);
+  assert.equal(banco.obterCotacao(cotacao.id).status, "Em Negociação");
+  for (const rota of ["/api/eu/senha", "/API/EU/Senha", "/api/eu/senha/"]) assert.equal((await pedir(admin, rota, "PUT", { atual: "senha-do-corretor", nova: "outra-senha-123" })).status, 403, rota);
+
+  // A pessoa não é desconectada, e ver como ela não a deixa online nem muda o último acesso.
+  assert.equal((await eu(ana)).verComo, undefined);
+  const vistoDaBia = banco.obterUsuario(daBia).vistoEm;
+  await pedir(admin, "/api/ver-como", "POST", { usuarioId: daBia });
+  assert.deepEqual([(await eu(admin)).login, (await eu(admin)).verComo.liberado], ["bia", false]);
+  assert.equal((await pedir(admin, "/api/contratos")).status, 403);
+  assert.equal(banco.obterUsuario(daBia).vistoEm, vistoDaBia);
+
+  // Uma aba que ficou na visão anterior não lê nem grava na conta errada.
+  const deOutraAba = (visao) => fetch(`${base}/api/cotacoes`, { headers: { cookie: admin, "X-Cotador-Visao": visao } });
+  assert.deepEqual([(await deOutraAba("-")).status, (await deOutraAba(daAna)).status, (await deOutraAba(daBia)).status], [409, 409, 200]);
+
+  assert.equal((await pedir(admin, "/api/ver-como", "DELETE")).status, 204);
+  assert.deepEqual([(await eu(admin)).login, (await eu(admin)).verComo], ["chefe", undefined]);
+  assert.deepEqual(banco.db.prepare("SELECT admin_nome, usuario_id, acao FROM ver_como_log ORDER BY id").all().map((l) => [l.admin_nome, l.usuario_id, l.acao]),
+    [["chefe", daAna, "entrou"], ["chefe", daAna, "liberou"], ["chefe", daBia, "entrou"], ["chefe", daBia, "voltou"]]);
+
+  // Quem deixa de ser administrador volta para a própria conta no mesmo instante.
+  await pedir(admin, "/api/ver-como", "POST", { usuarioId: daAna });
+  banco.alterarAcessoDoUsuario(doChefe, { perfil: "usuario", ativo: true });
+  assert.equal((await eu(admin)).login, "chefe");
+  assert.equal((await pedir(admin, "/api/ver-como", "POST", { usuarioId: daAna })).status, 403);
+});
+
+test("ver como: a lista não traz o próprio login e busca por nome, login ou e-mail", () => {
+  const todos = [{ id: "1", nome: "Rui Admin", login: "rui", email: "r@x.com", perfil: "admin" }, { id: "2", nome: "Zélia Souza", login: "ze", email: "zelia@x.com", perfil: "usuario" }, { id: "3", nome: "", login: "bruno", email: null, perfil: "usuario" }];
+  const ids = (f) => filtrarPessoas(todos, { eu: "1", ...f }).map((u) => u.id);
+  assert.deepEqual(ids({}), ["3", "2"]);
+  assert.deepEqual(ids({ busca: "ZELIA@" }), ["2"]);
+  assert.deepEqual(ids({ perfil: "admin" }), []);
+  assert.deepEqual([iniciais(todos[1]), iniciais(todos[2])], ["ZS", "B"]);
 });
