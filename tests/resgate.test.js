@@ -137,6 +137,44 @@ test("entra no resgate quem cotou há mais de 90 dias e não fechou, uma vez só
   assert.deepEqual(banco.listarResgates(u.id).map((r) => [r.cliente, r.status]), [["Antigo", "enviado"]]);
 });
 
+test("quem aceitou a proposta depois da última cotação sai da fila e não vai para a Base de Clientes", (t) => {
+  const banco = abrirBanco(t);
+  const u = banco.criarUsuario({ login: "ana", senhaHash: "x" });
+  const outro = banco.criarUsuario({ login: "joao", senhaHash: "x" });
+  const aceitar = (usuarioId, fone, dias) => {
+    const token = banco.salvarProposta({ cliente: "X", corretor: { usuarioId }, plano: { nome: "AMIL PRATA" } }, fone);
+    banco.db.prepare("UPDATE propostas SET aceito_em = ? WHERE token = ?").run(new Date(SEGUNDA_14H.getTime() - dias * DIA).toISOString(), token);
+  };
+  cotou(banco, u.id, "34999990001", "Aceitou", 120);
+  cotou(banco, u.id, "34999990002", "Aceitou antes", 120);
+  cotou(banco, u.id, "34999990003", "Aceitou com outro", 120);
+  assert.equal(banco.coletarResgates(AGORA), 3);
+  aceitar(u.id, "34999990001", 110);
+  aceitar(u.id, "34999990002", 300); // aceitou uma proposta antiga e voltou a cotar depois
+  aceitar(outro.id, "34999990003", 110); // o aceite de outro login não conta
+  banco.coletarResgates(AGORA);
+  const fila = banco.listarResgates(u.id);
+  assert.deepEqual(fila.map((r) => r.cliente).sort(), ["Aceitou antes", "Aceitou com outro"]);
+  // Recebeu a mensagem e depois aceitou: fica no Resgate, sem data para ir para a base.
+  for (const r of fila) banco.marcarResgate(r.id, { status: "enviado", enviadoEm: AGORA });
+  aceitar(u.id, "34999990003", 0);
+  assert.deepEqual([...banco.previsaoParaBase(u.id).keys()], [fila.find((r) => r.cliente === "Aceitou antes").id]);
+});
+
+test("quem cota de novo e continua na fila passa a ter os dados da última cotação", (t) => {
+  const banco = abrirBanco(t);
+  const u = banco.criarUsuario({ login: "ana", senhaHash: "x" });
+  banco.gravarConfigResgate(u.id, { dias: 1 });
+  cotou(banco, u.id, "34999990001", "Maria", 40);
+  banco.coletarResgates(AGORA);
+  const [antes] = banco.listarResgates(u.id);
+  cotou(banco, u.id, "34999990001", "Maria Alves", 5, { planos: [{ id: "b", nome: "PLANO NOVO", enf: 1, apto: 2 }] });
+  assert.equal(banco.coletarResgates(AGORA), 0);
+  const [depois] = banco.listarResgates(u.id);
+  assert.deepEqual([depois.id, depois.cliente, depois.plano], [antes.id, "Maria Alves", "PLANO NOVO"]);
+  assert.ok(depois.cotacaoEm > antes.cotacaoEm);
+});
+
 test("cada corretor escolhe os dias sem cotar; mudar os dias refaz a fila", (t) => {
   const banco = abrirBanco(t);
   const ana = banco.criarUsuario({ login: "ana", senhaHash: "x" });
@@ -343,6 +381,7 @@ test("pela API, cada login vê só o próprio resgate, ajusta a mensagem e conec
   assert.equal((await pedir(admin, `/api/resgate/${id}`, "PATCH", { acao: "cancelar" })).status, 404);
 
   assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "reenviar" })).status, 400);
+  for (const acao of ["constructor", "__proto__", "toString", null]) assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao })).status, 400);
   assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "cancelar" })).corpo.status, "cancelado");
   assert.equal((await pedir(corretor, `/api/resgate/${id}`, "PATCH", { acao: "reenviar" })).corpo.status, "pendente");
   // A conferir: o vendedor confirma que chegou ou devolve para a fila.

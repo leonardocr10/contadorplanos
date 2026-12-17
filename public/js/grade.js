@@ -108,6 +108,14 @@ export function desenharCards(caixa, itens, ativo, aoEscolher) {
   caixa.querySelectorAll("[data-chave]").forEach((b) => (b.onclick = () => aoEscolher(ativo === b.dataset.chave && b.dataset.chave !== "todos" ? "todos" : b.dataset.chave)));
 }
 
+// Primeiro e segundo nome, para as listas estreitas ("Maria da Silva" conta o "da"). O completo fica na dica e na busca.
+export function doisNomes(nome) {
+  const partes = nome.trim().split(/\s+/);
+  let fim = 1;
+  while (fim < partes.length - 1 && /^(d[aeo]s?|e)$/i.test(partes[fim])) fim++;
+  return partes.slice(0, fim + 1).join(" ");
+}
+
 /* ---------- borracha dos filtros ---------- */
 // Cada botão com data-limpa="id" limpa o campo indicado: a busca fica vazia e o seletor volta ao padrão
 // (data-padrao, ou "todos"). O campo avisa a tela pelo evento de sempre, então a tela se redesenha sozinha.
@@ -208,8 +216,8 @@ export function mesDeHoje() {
 }
 // Preenche o seletor de mês com o mês atual (mesmo sem itens) e os meses que têm itens, do mais recente para o mais
 // antigo, com a quantidade de cada um. Devolve o mês que continua valendo (o atual quando o escolhido sumiu da lista).
-// A borracha do seletor (data-limpa) volta ao mês atual, e não a todos os meses.
-export function desenharSeletorDeMes(sel, mesesDosItens, atual) {
+// A borracha do seletor (data-limpa) volta ao mês atual, e não a todos os meses, a não ser que a tela peça outro padrão.
+export function desenharSeletorDeMes(sel, mesesDosItens, atual, padrao = mesDeHoje()) {
   const hoje = mesDeHoje();
   const contagem = new Map([[hoje, 0]]);
   for (const m of mesesDosItens) if (m) contagem.set(m, (contagem.get(m) ?? 0) + 1);
@@ -219,7 +227,7 @@ export function desenharSeletorDeMes(sel, mesesDosItens, atual) {
   if (sel.dataset.opcoes !== html) { sel.innerHTML = html; sel.dataset.opcoes = html; }
   sel.value = valido;
   const borracha = document.querySelector(`[data-limpa="${sel.id}"]`);
-  if (borracha) borracha.dataset.padrao = hoje;
+  if (borracha) borracha.dataset.padrao = padrao;
   return valido;
 }
 

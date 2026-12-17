@@ -8,7 +8,7 @@ import { normalizar } from "./filtro-select.js";
 import { travarFone } from "./fone.js";
 import { lerClientesDaPlanilha, planejarImportacao } from "./ler-planilha.js";
 import { criarConexaoWhatsApp } from "./conexao-whatsapp.js";
-import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, doisNomes, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
   { chave: "pendente", rotulo: "Na fila", classe: "st-neg" },
@@ -247,13 +247,6 @@ async function reenviarTodos() {
 /* ---------- grade ---------- */
 const COL_CLIENTE = { campo: "cliente", rotulo: "Cliente", valor: (c) => normalizar(c.cliente) };
 const COL_FONE = { campo: "fone", rotulo: "Telefone", valor: (c) => c.fone };
-// A lista mostra o primeiro e o segundo nome ("Maria da Silva" conta o "da"); o completo fica na dica, na busca e na janela de editar.
-const doisNomes = (nome) => {
-  const partes = nome.trim().split(/\s+/);
-  let fim = 1;
-  while (fim < partes.length - 1 && /^(d[aeo]s?|e)$/i.test(partes[fim])) fim++;
-  return partes.slice(0, fim + 1).join(" ");
-};
 // A lista tem dois lados: quem espera a mensagem e quem já mudou de situação. Cada lado tem a sua ordem e a sua página.
 const LADOS = [
   {

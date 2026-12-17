@@ -1687,6 +1687,13 @@ export class Banco {
   // A última cotação de cada cliente (usuário e telefone), quando ela tem mais dias que o escolhido pelo dono
   // (limiteDe devolve a data limite de cada usuário). Fica de fora quem está como Negativa (a situação da última cotação, como no Histórico) e quem já fechou: alguma cotação vendida ou um
   // contrato com o mesmo telefone. Cotações de antes dos logins não têm WhatsApp de quem enviar.
+  // Último aceite de proposta de cada cliente ("login|telefone" -> data). Quem aceitou está em atendimento, mesmo antes de virar contrato.
+  ultimosAceites() {
+    const linhas = this.db.prepare(`SELECT json_extract(dados, '$.corretor.usuarioId') AS usuario_id, COALESCE(NULLIF(fone, ''), docs_fone) AS fone, MAX(aceito_em) AS em
+      FROM propostas WHERE aceito_em IS NOT NULL GROUP BY 1, 2`).all();
+    return new Map(linhas.filter((l) => l.usuario_id && l.fone).map((l) => [`${l.usuario_id}|${l.fone}`, l.em]));
+  }
+
   clientesParaResgate(limiteDe) {
     const linhas = this.db.prepare(`SELECT c.usuario_id, c.fone, c.cliente, c.planos, c.criado_em FROM cotacoes c
       JOIN (SELECT usuario_id, fone, MAX(criado_em) AS ultima FROM cotacoes WHERE usuario_id <> '' AND length(fone) >= 10 GROUP BY usuario_id, fone) u
@@ -1694,8 +1701,10 @@ export class Banco {
       WHERE c.status <> 'Negativa'
         AND NOT EXISTS (SELECT 1 FROM cotacoes v WHERE v.usuario_id = c.usuario_id AND v.fone = c.fone AND v.status = 'Vendida')
         AND NOT EXISTS (SELECT 1 FROM contratos k WHERE k.usuario_id = c.usuario_id AND k.fone = c.fone)`).all();
-    const unicos = new Map(), limites = new Map();
+    const unicos = new Map(), limites = new Map(), aceites = this.ultimosAceites();
     for (const l of linhas) {
+      // Aceitou a proposta depois da última cotação: não é cliente parado.
+      if ((aceites.get(`${l.usuario_id}|${l.fone}`) ?? "") >= l.criado_em) continue;
       if (!limites.has(l.usuario_id)) limites.set(l.usuario_id, limiteDe(l.usuario_id));
       if (l.criado_em >= limites.get(l.usuario_id)) continue;
       let planos = [];
@@ -1712,17 +1721,33 @@ export class Banco {
     const agora = new Date(agoraIso).getTime();
     const clientes = this.clientesParaResgate((usuarioId) => new Date(agora - this.lerConfigResgate(usuarioId).dias * 86_400_000).toISOString());
     const incluir = this.db.prepare("INSERT OR IGNORE INTO resgates (id, usuario_id, fone, cliente, plano, cotacao_em, status, criado_em) VALUES (?,?,?,?,?,?,'pendente',?)");
+    const atualizar = this.db.prepare("UPDATE resgates SET cliente = ?, plano = ?, cotacao_em = ? WHERE id = ?");
     const tirar = this.db.prepare("DELETE FROM resgates WHERE id = ?");
     let novos = 0;
-    for (const c of clientes.values()) novos += incluir.run("r" + randomUUID(), c.usuarioId, c.fone, c.cliente, c.plano, c.cotacaoEm, agoraIso).changes;
-    for (const r of this.db.prepare("SELECT id, usuario_id, fone FROM resgates WHERE status = 'pendente'").all()) {
-      if (!clientes.has(`${r.usuario_id}|${r.fone}`)) tirar.run(r.id);
+    // Tudo numa gravação só: uma por cliente parava o sistema por segundos quando muitos entravam de uma vez.
+    this.db.exec("BEGIN");
+    try {
+      for (const c of clientes.values()) novos += incluir.run("r" + randomUUID(), c.usuarioId, c.fone, c.cliente, c.plano, c.cotacaoEm, agoraIso).changes;
+      for (const r of this.db.prepare("SELECT id, usuario_id, fone, cliente, plano, cotacao_em FROM resgates WHERE status = 'pendente'").all()) {
+        const c = clientes.get(`${r.usuario_id}|${r.fone}`);
+        if (!c) tirar.run(r.id);
+        // Cotou de novo (ou corrigiu o nome) e continua na fila: a mensagem sai com os dados da última cotação.
+        else if (c.cliente !== r.cliente || c.plano !== r.plano || c.cotacaoEm !== r.cotacao_em) atualizar.run(c.cliente, c.plano, c.cotacaoEm, r.id);
+      }
+      this.tirarResgatesSemCotacao();
+      this.db.exec("COMMIT");
+    } catch (e) {
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
+      throw e;
     }
-    // Cliente que ficou sem nenhuma cotação (excluída no Histórico) sai da lista, a não ser que a mensagem já tenha
-    // saído: o envio fica registrado.
+    return novos;
+  }
+
+  // Cliente que ficou sem nenhuma cotação (excluída no Histórico) sai da lista, a não ser que a mensagem já tenha
+  // saído: o envio fica registrado.
+  tirarResgatesSemCotacao() {
     this.db.prepare(`DELETE FROM resgates WHERE status NOT IN ('enviado', 'incerto')
       AND NOT EXISTS (SELECT 1 FROM cotacoes c WHERE c.usuario_id = resgates.usuario_id AND c.fone = resgates.fone)`).run();
-    return novos;
   }
 
   // Quem recebeu a mensagem do Resgate e não comprou, com a data em que vai para a Base de Clientes: tantos dias depois da
@@ -1730,7 +1755,8 @@ export class Banco {
   previsaoParaBase(usuarioId) {
     const { baseDias } = this.lerConfigResgate(usuarioId);
     if (!baseDias) return new Map();
-    const linhas = this.db.prepare(`SELECT r.id, r.enviado_em,
+    const aceites = this.ultimosAceites();
+    const linhas = this.db.prepare(`SELECT r.id, r.fone, r.enviado_em,
         (SELECT MAX(c.criado_em) FROM cotacoes c WHERE c.usuario_id = r.usuario_id AND c.fone = r.fone) AS cotacao
       FROM resgates r
       WHERE r.usuario_id = ? AND r.status = 'enviado' AND r.enviado_em IS NOT NULL AND r.base_em IS NULL
@@ -1738,7 +1764,8 @@ export class Banco {
         AND NOT EXISTS (SELECT 1 FROM contratos k WHERE k.usuario_id = r.usuario_id AND k.fone = r.fone)
       ORDER BY r.enviado_em, r.id`).all(usuarioId);
     // Sem nenhuma cotação, ela foi excluída no Histórico: o cliente não vai para a base.
-    return new Map(linhas.filter((l) => l.cotacao)
+    // Quem aceitou a proposta depois da última cotação está em atendimento e também não vai.
+    return new Map(linhas.filter((l) => l.cotacao && (aceites.get(`${usuarioId}|${l.fone}`) ?? "") < l.cotacao)
       .map((l) => [l.id, new Date(new Date(l.cotacao > l.enviado_em ? l.cotacao : l.enviado_em).getTime() + baseDias * 86_400_000).toISOString()]));
   }
 

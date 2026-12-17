@@ -1026,7 +1026,7 @@ details.cli-regras{display:block}
 .cli-editar form{display:flex;flex-direction:column;min-height:0}
 .cli-importar{display:inline-flex;align-items:center;gap:8px}
 /* Lista em dois lados: na fila e quem já saiu dela. Sem largura para os dois, um fica abaixo do outro. */
-#cli-list{container-type:inline-size}
+:is(#cli-list,#res-list){container-type:inline-size}
 .cli-lados{display:grid;grid-template-columns:minmax(0,1fr);gap:22px 16px;align-items:start}
 .cli-lado{display:flex;flex-direction:column;gap:10px;min-width:0}
 .cli-lado-titulo{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0;font-size:15px;color:var(--ink)}
@@ -1055,6 +1055,31 @@ details.cli-regras{display:block}
 }
 @container (min-width:1030px) and (max-width:1220px){.cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fora] .grade-data{white-space:normal}}
 @container (min-width:1030px) and (max-width:1169px){.cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:332px minmax(0,1fr)}}
+/* Resgate: o plano tem coluna própria; em tela média, com os dois lados juntos, ele fica embaixo do nome. */
+.res-plano-junto{display:none}
+#res-list .grade-acoes{flex-wrap:nowrap;width:auto}
+@media (min-width:901px){
+  #res-list .grade-clientes tr>:first-child{width:55%}
+  #res-list .grade-clientes tr>:nth-child(3){width:45%;max-width:0}
+  #res-list .grade-clientes .pill{white-space:nowrap}
+  #res-list .grade-clientes .grade-plano{max-width:none;font-size:12.5px}
+}
+@container (min-width:1481px){
+  #res-list .cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:minmax(0,48fr) minmax(0,62fr)}
+  #res-list .cli-lados:has(>.cli-lado+.cli-lado) [data-lado=fora] .grade-clientes tr>:first-child{width:50%}
+}
+@container (min-width:1030px) and (max-width:1480px){
+  #res-list .cli-lados:has(>.cli-lado+.cli-lado){grid-template-columns:minmax(0,46fr) minmax(0,60fr)}
+  #res-list .cli-lados:has(>.cli-lado+.cli-lado) .grade-acoes{flex-wrap:nowrap;width:auto}
+  #res-list .cli-lados:has(>.cli-lado+.cli-lado) .grade-clientes :is(th,td):nth-child(3){display:none}
+  #res-list .cli-lados:has(>.cli-lado+.cli-lado) .grade-clientes tr>:first-child{width:100%}
+  .cli-lados:has(>.cli-lado+.cli-lado) .res-plano-junto{display:block;overflow:hidden;font-size:11.5px;color:var(--muted);white-space:nowrap;text-overflow:ellipsis}
+}
+/* Na largura de notebook, quem tem quatro ícones usa duas fileiras, e a sobra vai para o nome. */
+@container (min-width:1030px) and (max-width:1220px){
+  #res-list .cli-lados:has(>.cli-lado+.cli-lado) .grade-acoes{flex-wrap:wrap;width:66px}
+  #res-list .cli-lados:has(>.cli-lado+.cli-lado) th{white-space:normal}
+}
 @media (max-width:560px){.cli-form .field,.cli-form .cli-campo-fone{flex:1 1 100%;max-width:none}}
 /* Configurações > Mensalidades: cobrança mensal de cada corretor */
 .men-painel{max-width:none;gap:16px}
@@ -2070,3 +2095,11 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 @media (max-width:640px){.vc-filtros{grid-template-columns:minmax(0,1fr);padding:12px 16px}.vc-lista{padding:6px}.vc-selos{flex-direction:column;align-items:flex-end}}
 /* O que acompanha a rolagem para embaixo da barra, e não atrás dela. */
 @media (min-width:901px){body:has(>.vc-barra:not([hidden])) :is(.phone,.cat-detalhe){top:64px}body:has(>.vc-barra:not([hidden])) .cat-detalhe{max-height:calc(100vh - 76px)}}
+
+/* Resgate: os seis cards numa fileira só no computador, e três por fileira no tablet. */
+@media (min-width:1181px){#res-cards{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media (min-width:641px) and (max-width:1180px){#res-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1181px) and (max-width:1365px){#res-cards{gap:8px}#res-cards .grade-card{padding-left:12px;padding-right:8px}#res-cards .grade-card span{letter-spacing:0}}
+
+/* O mês atual cabe inteiro no seletor do topo ("Dezembro de 2026 (atual)"). */
+@media (min-width:1181px){.fin-mes-pag .fs{width:256px}}

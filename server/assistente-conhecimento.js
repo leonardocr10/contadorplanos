@@ -447,12 +447,14 @@ Você pode usar estas variáveis:
     fracos: [/whats|fila|mensagem/],
     resposta: `O **Resgate** chama de volta, sozinho, quem cotou e sumiu:
 
-- O cliente que está **sem cotar há mais de 90 dias** (você escolhe os dias), não fechou e não está como Negativa entra na fila.
+- O cliente que está **sem cotar há mais de 90 dias** (você escolhe os dias), não aceitou a proposta, não fechou e não está como Negativa entra na fila.
 - Ele recebe **uma única mensagem** no seu WhatsApp perguntando se ainda tem interesse. Você não precisa clicar em nada.
 - Se ele responder, a conversa segue no seu WhatsApp, como sempre.
 - Quem recebeu e não comprou sai do Resgate depois de **30 dias** e vai para a **Base de Clientes**, onde entra numa nova fila depois de 3 meses (para quem tem essa tela).
 
-Para começar, abra **Resgate** e clique em **Conectar meu WhatsApp**. Quem faz nova cotação, fecha a venda ou fica como Negativa sai da fila sozinho. Na linha, a lixeira tira o cliente da fila e a seta põe de volta.`,
+Para começar, abra **Resgate** e clique em **Conectar meu WhatsApp**. A lista tem dois lados: **Na fila** (o mesmo número do menu) e **Já saíram da fila**, com os envios mais recentes primeiro. O card **Enviada hoje** zera à meia-noite; **Enviada** mostra todas. O campo **Mês** começa em **Todos os meses**.
+
+Quem faz nova cotação, aceita a proposta, fecha a venda ou fica como Negativa sai da fila sozinho. Na linha, a lixeira tira o cliente da fila e a seta põe de volta.`,
   },
 
   {

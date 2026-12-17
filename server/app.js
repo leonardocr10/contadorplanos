@@ -572,7 +572,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const r = banco.obterResgate(req.params.id);
     if (!r || r.usuarioId !== precisaDeLogin(req)) return res.status(404).json({ erro: "Cliente não encontrado no resgate." });
     const acao = req.body?.acao;
-    if (!ACOES_DO_RESGATE[acao]) throw new ErroEntrada("Ação inválida.");
+    if (!Object.hasOwn(ACOES_DO_RESGATE, acao)) throw new ErroEntrada("Ação inválida.");
     if (!ACOES_DO_RESGATE[acao].includes(r.status)) throw new ErroEntrada(RECUSA_DO_RESGATE[acao]);
     const novo = { cancelar: { status: "cancelado" }, reenviar: { status: "pendente", tentativas: 0 }, confirmar: { status: "enviado", enviadoEm: r.enviadoEm } }[acao];
     res.json(resgateParaTela(banco.marcarResgate(r.id, novo)));

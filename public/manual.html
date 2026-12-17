@@ -249,7 +249,7 @@
   </ul>
 
   <h3 id="m-resgate" data-tela="resgate">Resgate</h3>
-  <p>O cliente que está sem cotar há mais dias que o escolhido por você (o padrão é <b>90 dias</b>), não fechou e não está como <b>Negativa</b> vai sozinho para a tela <b>Resgate</b>. Ele recebe, <b>uma vez só</b>, uma mensagem no seu WhatsApp perguntando se ainda tem interesse, sem você precisar clicar em nada.</p>
+  <p>O cliente que está sem cotar há mais dias que o escolhido por você (o padrão é <b>90 dias</b>), não aceitou a proposta, não fechou e não está como <b>Negativa</b> vai sozinho para a tela <b>Resgate</b>. Ele recebe, <b>uma vez só</b>, uma mensagem no seu WhatsApp perguntando se ainda tem interesse, sem você precisar clicar em nada.</p>
   <figure>
     <img src="img/manual/resgate.webp" alt="Tela Resgate com o WhatsApp conectado e o texto da mensagem automática" width="1366" height="768" loading="lazy">
     <figcaption>WhatsApp conectado e o texto da mensagem automática.</figcaption>
@@ -259,8 +259,9 @@
     <li>No celular, abra o WhatsApp, toque em <b>Aparelhos conectados</b> › <b>Conectar um aparelho</b> e leia o QR Code da tela.</li>
     <li>Confira o texto em <b>Mensagem automática</b>. Se quiser mudar, edite e clique em <b>Salvar</b>.</li>
   </ol>
-  <p>Pronto: as mensagens da fila começam a sair. Os cards do topo mostram quantos clientes estão <b>Na fila</b>, quantas mensagens foram <b>Enviadas</b>, quantas ficaram sem confirmação (<b>Conferir envio</b>), quantas deram erro (<b>Não enviada</b>) e quantas você <b>Cancelou</b>. Clique em um card para ver só aqueles clientes; clique de novo para ver todos. O campo <b>Mês</b>, no alto, mostra só os clientes cuja última cotação foi naquele mês. Começa no mês atual; a borracha ao lado volta para ele, e <b>Todos os meses</b> mostra tudo.</p>
+  <p>Pronto: as mensagens da fila começam a sair. Os cards do topo mostram quantos clientes estão <b>Na fila</b> (o mesmo número do menu), quantas mensagens foram <b>Enviadas hoje</b> (zera à meia-noite), quantas foram <b>Enviadas</b> ao todo, quantas ficaram sem confirmação (<b>Conferir envio</b>), quantas deram erro (<b>Não enviada</b>) e quantas você <b>Cancelou</b>. Clique em um card para ver só aqueles clientes; clique de novo para ver todos. O campo <b>Mês</b>, no alto, começa em <b>Todos os meses</b>. Escolha um mês para ver só quem recebeu a mensagem nele ou, para quem ainda não recebeu, quem cotou pela última vez nele; a borracha ao lado volta para todos.</p>
   <ul>
+    <li><b>Lista em dois lados</b>: à esquerda, quem está <b>Na fila</b>, na ordem em que as mensagens saem; à direita, quem <b>já saiu da fila</b> (enviada, cancelada e as outras situações), com os envios mais recentes primeiro. A lista mostra o primeiro e o segundo nome: passe o mouse nele para ver o nome completo. Cada lado tem a sua ordem e as suas páginas; em telas estreitas, um fica abaixo do outro. A busca e os filtros valem para os dois, e o lado sem ninguém some. Com a tela aberta, a lista se atualiza sozinha a cada minuto.</li>
     <li><b>Dias sem nova cotação</b>, no topo da tela: escolha depois de quantos dias o cliente entra no resgate (de 0 a 730; com 0, entra logo depois de cotar, bom para testar o envio) e clique em <b>Aplicar</b>. A fila é refeita na hora: com menos dias entram mais clientes, com mais dias sai da fila quem ainda não chegou no novo limite. Cada corretor usa os próprios dias.</li>
     <li><b>Mensagens por dia</b> e <b>Intervalo mínimo</b> e <b>máximo</b>, ao lado: quantas mensagens saem do seu WhatsApp por dia (de 1 a 200, padrão 30; a contagem zera à meia-noite) e quantos minutos esperar entre uma e outra (de 1 a 120, padrão de 2 a 5). Cada espera é sorteada entre o mínimo e o máximo, para o envio parecer natural. Clique em <b>Aplicar</b>: vale já para a próxima mensagem.</li>
     <li><b>Variáveis do texto</b>: <b>{nome}</b> vira o primeiro nome do cliente, <b>{plano}</b> o plano cotado, <b>{corretor}</b> o seu nome e <b>{empresa}</b> a sua corretora.</li>
@@ -268,7 +269,7 @@
     <li><b>Lixeira</b> na linha: o cliente não recebe a mensagem. A <b>seta</b> coloca de volta na fila quem foi cancelado ou deu erro.</li>
     <li><b>Data do envio</b>: dia e hora em que a mensagem saiu, guardados no envio.</li>
     <li><b>Olho</b>: mostra a mensagem que foi enviada.</li>
-    <li>Quem faz uma nova cotação, fecha a venda, ganha um contrato ou é marcado como <b>Negativa</b> no Histórico sai da fila sozinho.</li>
+    <li>Quem faz uma nova cotação, aceita a proposta, fecha a venda, ganha um contrato ou é marcado como <b>Negativa</b> no Histórico sai da fila sozinho.</li>
     <li><b>Recebeu e não comprou</b>: para quem tem a tela <b>Base de Clientes</b>, o cliente sai do Resgate e vai para lá 30 dias depois da mensagem ou, se for mais nova, da última cotação. Mude em <b>Ir para a Base (dias)</b>, no topo; com 0, ele fica no Resgate. Passe o mouse em <b>Enviada</b> para ver a data.</li>
   </ul>
   <div class="exemplo"><b>Exemplo:</b> o Carlos cotou o PLAMEDH em 28/07 e não respondeu mais. Em 26/10 ele entra na fila e, no próximo horário de envio, recebe: “Olá, Carlos! Tudo bem? Aqui é Ana Souza, especialista em planos de saúde. Há algum tempo fizemos uma cotação para você…”. Se ele responder, a conversa continua no seu WhatsApp, como sempre.</div>

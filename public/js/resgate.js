@@ -5,7 +5,7 @@ import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { MENSAGEM_RESGATE_PADRAO, linkConversaDireta, waHtml } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
 import { criarConexaoWhatsApp } from "./conexao-whatsapp.js";
-import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, guardarPorPagina, mesDeHoje, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
   { chave: "pendente", rotulo: "Na fila", classe: "st-neg" },
@@ -14,19 +14,24 @@ const SITUACOES = [
   { chave: "erro", rotulo: "Não enviada", classe: "st-off" },
   { chave: "cancelado", rotulo: "Cancelada", classe: "st-env" },
 ];
+// O filtro tem também "Enviada hoje", a mesma conta do card: só os envios do dia, no horário de Brasília, como o limite por dia.
+const OPCOES_SITUACAO = SITUACOES.flatMap((s) => (s.chave === "enviado" ? [{ chave: "enviado_hoje", rotulo: "Enviada hoje" }, s] : [s]));
+const diaEmBrasilia = (data) => new Date(data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+const naSituacao = (r, chave) => (chave === "enviado_hoje" ? r.status === "enviado" && !!r.enviadoEm && diaEmBrasilia(r.enviadoEm) === diaEmBrasilia(Date.now()) : r.status === chave);
 const situacao = (s) => SITUACOES.find((x) => x.chave === s) ?? SITUACOES[0];
 const dia = (iso) => { try { return new Date(iso).toLocaleDateString("pt-BR"); } catch { return ""; } };
 const diaHora = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
 
 let dados = null, erro = null;
 const CHAVE_POR_PAGINA = "cotador.resgate.porPagina";
-let filtro = "todos", mes = mesDeHoje(), pagina = 1, ordem = { campo: "cotacao", dir: "asc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
+// Começa em todos os meses: a fila costuma ter cotações de vários, e os cards precisam bater com o número do menu.
+let filtro = "todos", mes = "todos", porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 const abertos = new Set();
 
-export async function carregarResgate({ comWhatsApp = false } = {}) {
+export async function carregarResgate({ comWhatsApp = false, automatico = false } = {}) {
   if (!pode("resgate")) return;
   try {
-    dados = await api("/api/resgate");
+    dados = await api("/api/resgate", { automatico });
     erro = null;
   } catch (e) {
     erro = e.message;
@@ -95,21 +100,39 @@ async function salvarParametros() {
   $("#res-dias-salvar").disabled = false;
 }
 
+const quantosClientes = (n) => `${n} ${n === 1 ? "cliente" : "clientes"}`;
 const minutos = (n) => `${n} ${n === 1 ? "minuto" : "minutos"}`;
 const intervaloTexto = ({ intervaloMin: a, intervaloMax: b }) => (a === b ? minutos(a) : `${a} a ${minutos(b)}`);
 
 /* ---------- grade ---------- */
 const dataDoEnvio = (r) => (["enviado", "incerto"].includes(r.status) && r.enviadoEm) || "";
+// O mês de cada cliente: o do envio, para quem já recebeu; o da última cotação, para os outros.
+const mesDoItem = (r) => mesLocal(dataDoEnvio(r) || r.cotacaoEm);
 const COLUNAS = [
   { campo: "cliente", rotulo: "Cliente", valor: (r) => normalizar(r.cliente || "") },
   { campo: "fone", rotulo: "Telefone", valor: (r) => r.fone },
   { campo: "plano", rotulo: "Plano cotado", valor: (r) => normalizar(r.plano || "") },
-  { campo: "cotacao", rotulo: "Última cotação", valor: (r) => r.cotacaoEm },
-  { campo: "situacao", rotulo: "Situação", valor: (r) => SITUACOES.findIndex((s) => s.chave === r.status) },
-  { campo: "envio", rotulo: "Data do envio", valor: (r) => dataDoEnvio(r) },
 ];
+// A lista tem dois lados: quem espera a mensagem e quem já saiu da fila. Cada lado tem a sua ordem e a sua página.
+const LADOS = [
+  {
+    chave: "fila", titulo: "Na fila", vazio: "Ninguém na fila.", tem: (r) => r.status === "pendente",
+    colunas: [...COLUNAS, { campo: "cotacao", rotulo: "Última cotação", valor: (r) => r.cotacaoEm }],
+    ordem: { campo: "cotacao", dir: "asc" }, pagina: 1, // a ordem em que as mensagens saem
+  },
+  {
+    chave: "fora", titulo: "Já saíram da fila", vazio: "Nenhum cliente saiu da fila ainda.", tem: (r) => r.status !== "pendente",
+    colunas: [
+      ...COLUNAS,
+      { campo: "situacao", rotulo: "Situação", valor: (r) => SITUACOES.findIndex((s) => s.chave === r.status) },
+      { campo: "envio", rotulo: "Data do envio", valor: (r) => dataDoEnvio(r) },
+    ],
+    ordem: { campo: "envio", dir: "desc" }, pagina: 1, // quem recebeu por último aparece primeiro
+  },
+];
+const primeiraPagina = () => { for (const l of LADOS) l.pagina = 1; };
 
-function linha(r) {
+function linha(r, lado) {
   const s = situacao(r.status), aberto = abertos.has(r.id), editar = pode("resgate", "editar");
   const dica = r.status === "enviado" ? `Enviada em ${diaHora(r.enviadoEm)}${r.vaiParaBaseEm ? `\nSem venda, vai para a Base de Clientes em ${dia(r.vaiParaBaseEm)}` : ""}` : ["erro", "incerto"].includes(r.status) ? r.erro : r.status === "pendente" ? (r.erro ? `Vai tentar de novo. Última falha: ${r.erro}` : "Sai na próxima vez que houver envio") : "Não será enviada";
   const acoes = [
@@ -120,24 +143,28 @@ function linha(r) {
     editar && r.status === "incerto" ? botaoIcone("desfazer", "Não chegou: colocar na fila de novo", { atributos: "data-reenviar-incerto" }) : "",
     editar && ["erro", "cancelado"].includes(r.status) ? botaoIcone("desfazer", "Colocar na fila de novo", { atributos: "data-reenviar" }) : "",
   ].join("");
+  const cotou = `Última cotação em ${dia(r.cotacaoEm)}`;
+  const doLado = lado.chave === "fila"
+    ? `<td class="grade-data" title="${esc(dica)}">${esc(dia(r.cotacaoEm))}</td>`
+    : `<td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
+      <td class="grade-data" title="${esc(cotou)}">${dataDoEnvio(r) ? esc(diaHora(dataDoEnvio(r))) : "—"}</td>`;
+  // Em tela média, com os dois lados juntos, a coluna do plano dá lugar à linha pequena embaixo do nome.
   return `<tr class="grade-linha" data-id="${esc(r.id)}">
-      <td><div class="grade-nome" title="${esc(r.cliente)}">${esc(r.cliente || "Sem nome")}</div></td>
-      <td class="grade-fone">${esc(fmtFone(r.fone))}</td>
+      <td><div class="grade-nome" title="${esc(r.cliente)}">${esc(doisNomes(r.cliente || "") || "Sem nome")}</div><small class="res-plano-junto" title="${esc(r.plano)}">${esc(r.plano || "—")}</small></td>
+      <td class="grade-fone"${lado.chave === "fila" ? ` title="${esc(dica)}"` : ""}>${esc(fmtFone(r.fone))}${lado.chave === "fila" && r.erro ? `<br><span class="pill st-off" style="white-space:nowrap" title="${esc(dica)}">Nova tentativa</span>` : ""}</td>
       <td><div class="grade-plano grade-plano-uma" title="${esc(r.plano)}">${esc(r.plano || "—")}</div></td>
-      <td class="grade-data">${esc(dia(r.cotacaoEm))}</td>
-      <td><span class="pill ${s.classe}" title="${esc(dica)}">${s.rotulo}</span></td>
-      <td class="grade-data">${dataDoEnvio(r) ? esc(diaHora(dataDoEnvio(r))) : "—"}</td>
+      ${doLado}
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`res-${r.id}`, `Mensagem para ${r.cliente || "o cliente"}`, aberto ? `<div class="bubble res-previa">${waHtml(r.mensagem)}</div>` : "")}</td>
     </tr>`;
 }
 
 export function renderResgate() {
-  const box = $("#res-list"), nav = $("#res-paginacao");
+  const box = $("#res-list");
   const todosOsItens = dados?.itens ?? [];
   const naFila = todosOsItens.filter((r) => r.status === "pendente").length;
   $("#res-selo").hidden = !naFila;
   $("#res-selo").textContent = naFila;
-  if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando o resgate…"}</div>`; nav.innerHTML = ""; return; }
+  if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando o resgate…"}</div>`; return; }
   const { dias, limite } = dados, { horario } = dados.regras;
   // Com 0 dias entra qualquer cliente que cotou, logo depois da cotação.
   const prazo = dias === 0 ? "qualquer idade" : `mais de ${dias} ${dias === 1 ? "dia" : "dias"}`;
@@ -145,21 +172,29 @@ export function renderResgate() {
   const temBase = pode("clientes");
   $("#res-base-campo").hidden = !temBase;
   if (!editandoParametro()) for (const p of PARAMETROS) $(p.campo).value = String(dados[p.chave]);
-  $("#res-regras").textContent = `Clientes cuja última cotação tem ${prazo}, que não fecharam e não estão como Negativa. As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervaloTexto(dados)} entre uma e outra.${temBase && dados.baseDias ? ` Quem recebeu a mensagem e não comprou vai para a Base de Clientes ${dados.baseDias} ${dados.baseDias === 1 ? "dia" : "dias"} depois.` : ""} Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
-  $("#res-count").textContent = `${todosOsItens.length} ${todosOsItens.length === 1 ? "cliente" : "clientes"}`;
-  // O mês do topo é o da última cotação, como no Histórico; vale para os cards e a lista.
-  mes = desenharSeletorDeMes($("#res-mes"), todosOsItens.map((r) => mesLocal(r.cotacaoEm)), mes);
-  $("#res-limpar-mes").disabled = mes === mesDeHoje();
-  const itens = todosOsItens.filter((r) => mes === "todos" || mesLocal(r.cotacaoEm) === mes);
-  const quantos = (chave) => itens.filter((r) => r.status === chave).length;
+  $("#res-regras").textContent = `Clientes cuja última cotação tem ${prazo}, que não aceitaram a proposta, não fecharam e não estão como Negativa. As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervaloTexto(dados)} entre uma e outra.${temBase && dados.baseDias ? ` Quem recebeu a mensagem e não comprou vai para a Base de Clientes ${dados.baseDias} ${dados.baseDias === 1 ? "dia" : "dias"} depois.` : ""} Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
+  // O mês do topo vale para os cards e a lista.
+  mes = desenharSeletorDeMes($("#res-mes"), todosOsItens.map(mesDoItem), mes, "todos");
+  $("#res-limpar-mes").disabled = mes === "todos";
+  const itens = todosOsItens.filter((r) => mes === "todos" || mesDoItem(r) === mes);
+  $("#res-count").textContent = `${mes === "todos" ? "" : `${itens.length} de `}${quantosClientes(todosOsItens.length)}`;
+  const quantos = (chave) => itens.filter((r) => naSituacao(r, chave)).length;
   // O texto só é trocado quando a pessoa não está editando.
   if (document.activeElement !== $("#res-mensagem") && !$("#res-mensagem").dataset.alterado) $("#res-mensagem").value = dados.mensagem || dados.mensagemPadrao;
   $("#res-ativo").checked = dados.ativo;
   // Sem card de "todos": clicar de novo no card escolhido volta a mostrar todas as situações.
-  desenharCards($("#res-cards"), [...SITUACOES.map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave) }))], filtro,
-    (chave) => { filtro = chave; pagina = 1; renderResgate(); });
+  const EXPLICACOES = {
+    pendente: "Vão receber a mensagem, quando o envio automático estiver ligado. Com Todos os meses, é o mesmo número do menu.",
+    enviado_hoje: "Receberam a mensagem hoje. A contagem zera à meia-noite, como o limite por dia.",
+    enviado: `Todos os que já receberam a mensagem.${temBase && dados.baseDias ? ` Quem não compra sai daqui e vai para a Base de Clientes depois de ${dados.baseDias} ${dados.baseDias === 1 ? "dia" : "dias"}.` : ""}`,
+    incerto: "O WhatsApp não confirmou se a mensagem saiu. O sistema confere sozinho em alguns minutos.",
+    erro: "A mensagem não saiu: número sem WhatsApp ou falha depois de várias tentativas.",
+    cancelado: "Você tirou do envio. Não recebem mensagem, a não ser que volte com eles para a fila.",
+  };
+  desenharCards($("#res-cards"), OPCOES_SITUACAO.map((s) => ({ chave: s.chave, rotulo: s.rotulo, qtd: quantos(s.chave), explicacao: EXPLICACOES[s.chave] })), filtro,
+    (chave) => { filtro = chave; primeiraPagina(); renderResgate(); });
   const sel = $("#res-filtro");
-  const opcoes = `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${SITUACOES.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`;
+  const opcoes = `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${OPCOES_SITUACAO.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`;
   if (sel.dataset.opcoes !== opcoes) { sel.innerHTML = opcoes; sel.dataset.opcoes = opcoes; }
   sel.value = filtro;
   $("#res-por-pagina").value = String(porPagina);
@@ -167,19 +202,30 @@ export function renderResgate() {
   $("#res-limpar").disabled = filtro === "todos" && !q;
   if (!todosOsItens.length) {
     box.innerHTML = `<div class="status">Nenhum cliente para resgatar ainda. ${dias === 0 ? "Quem cotar" : `Quem fizer a última cotação há ${prazo}`}, não fechar e não estiver como Negativa aparece aqui sozinho.</div>`;
-    nav.innerHTML = "";
     return;
   }
-  const filtrados = itens.filter((r) => (filtro === "todos" || r.status === filtro) &&
+  const filtrados = itens.filter((r) => (filtro === "todos" || naSituacao(r, filtro)) &&
     (!q || (qd.length >= 3 && r.fone.includes(qd)) || normalizar(r.cliente || "").includes(qn) || normalizar(r.plano || "").includes(qn)));
-  const pag = paginar(ordenarPor(filtrados, COLUNAS, ordem, (a, b) => a.id.localeCompare(b.id)), pagina, porPagina);
-  pagina = pag.pagina;
-  box.innerHTML = pag.quantos
-    ? `<div class="grade-rolagem"><table class="grade-tabela grade-resgate">${cabecalho(COLUNAS, ordem)}<tbody>${pag.itens.map(linha).join("")}</tbody></table></div>`
+  // Com filtro ou busca, o lado sem ninguém some e o outro usa a largura toda.
+  const filtrando = filtro !== "todos" || !!q;
+  const lados = LADOS.map((lado) => {
+    const pag = paginar(ordenarPor(filtrados.filter(lado.tem), lado.colunas, lado.ordem, (a, b) => a.id.localeCompare(b.id)), lado.pagina, porPagina);
+    lado.pagina = pag.pagina;
+    return { lado, pag };
+  }).filter(({ pag }) => pag.quantos || !filtrando);
+  box.innerHTML = lados.length
+    ? `<div class="cli-lados">${lados.map(({ lado, pag }) => `<section class="cli-lado" data-lado="${lado.chave}" aria-labelledby="res-lado-${lado.chave}">
+        <h3 class="cli-lado-titulo" id="res-lado-${lado.chave}">${lado.titulo} <span class="note">${quantosClientes(pag.quantos)}</span></h3>
+        ${pag.quantos ? `<div class="grade-rolagem"><table class="grade-tabela grade-clientes grade-resgate">${cabecalho(lado.colunas, lado.ordem)}<tbody>${pag.itens.map((r) => linha(r, lado)).join("")}</tbody></table></div>` : `<div class="status">${lado.vazio}</div>`}
+        <nav class="grade-paginacao" aria-label="Páginas: ${lado.titulo}"></nav>
+      </section>`).join("")}</div>`
     : `<div class="status">Nenhum cliente encontrado com esses filtros.</div>`;
   abrirJanelaDaGrade(box, () => { abertos.clear(); renderResgate(); });
-  desenharPaginacao(nav, pag, ["cliente", "clientes"], (p) => { pagina = p; renderResgate(); box.scrollIntoView({ block: "nearest" }); });
-  box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordem = proximaOrdem(ordem, b.dataset.ordem, COLUNAS); pagina = 1; renderResgate(); }));
+  for (const { lado, pag } of lados) {
+    const secao = box.querySelector(`[data-lado="${lado.chave}"]`);
+    desenharPaginacao(secao.querySelector("nav"), pag, ["cliente", "clientes"], (p) => { lado.pagina = p; renderResgate(); box.querySelector(`[data-lado="${lado.chave}"]`)?.scrollIntoView({ block: "nearest" }); });
+    secao.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { lado.ordem = proximaOrdem(lado.ordem, b.dataset.ordem, lado.colunas); lado.pagina = 1; renderResgate(); }));
+  }
   const doItem = (el) => itens.find((r) => r.id === el.closest("[data-id]").dataset.id);
   box.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = () => {
     const { id } = doItem(b);
@@ -220,16 +266,21 @@ export function iniciarResgate() {
   $("#res-dias-salvar").onclick = salvarParametros;
   for (const p of PARAMETROS) $(p.campo).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); salvarParametros(); } });
   $("#res-ativo").onchange = () => salvarConfig({ ativo: $("#res-ativo").checked }, $("#res-ativo").checked ? "Envio automático ligado" : "Envio automático desligado");
-  $("#res-busca").addEventListener("input", () => { pagina = 1; renderResgate(); });
-  $("#res-filtro").onchange = () => { filtro = $("#res-filtro").value; pagina = 1; renderResgate(); };
-  $("#res-mes").onchange = () => { mes = $("#res-mes").value; pagina = 1; renderResgate(); };
+  $("#res-busca").addEventListener("input", () => { primeiraPagina(); renderResgate(); });
+  $("#res-filtro").onchange = () => { filtro = $("#res-filtro").value; primeiraPagina(); renderResgate(); };
+  $("#res-mes").onchange = () => { mes = $("#res-mes").value; primeiraPagina(); renderResgate(); };
   $("#res-por-pagina").onchange = () => {
     porPagina = Number($("#res-por-pagina").value) || 10;
     guardarPorPagina(CHAVE_POR_PAGINA, porPagina);
-    pagina = 1;
+    primeiraPagina();
     renderResgate();
   };
-  $("#res-limpar").onclick = () => { $("#res-busca").value = ""; filtro = "todos"; pagina = 1; renderResgate(); };
+  $("#res-limpar").onclick = () => { $("#res-busca").value = ""; filtro = "todos"; primeiraPagina(); renderResgate(); };
   // Aberta pelo endereço (#resgate) ou pelo menu, a tela confere a lista e a conexão do WhatsApp.
   addEventListener("hashchange", () => { if (location.hash === "#resgate") carregarResgate({ comWhatsApp: true }); });
+  // Com a tela aberta, os envios aparecem sozinhos, sem precisar sair e voltar. Espera se há uma janela ou um seletor aberto.
+  setInterval(() => {
+    const ocupado = document.hidden || document.querySelector("dialog[open]") || $("#v-resgate").querySelector("[aria-expanded=true]");
+    if (location.hash === "#resgate" && !ocupado) carregarResgate({ automatico: true });
+  }, 60_000);
 }
