@@ -8,6 +8,7 @@ import { normalizar } from "./filtro-select.js";
 import { travarFone } from "./fone.js";
 import { lerClientesDaPlanilha, planejarImportacao } from "./ler-planilha.js";
 import { criarConexaoWhatsApp } from "./conexao-whatsapp.js";
+import { atualizarSozinha, preencherParametros } from "./atualizacao.js";
 import { confirmar, botaoIcone, cabecalho, desenharCards, desenharPaginacao, doisNomes, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
@@ -54,10 +55,12 @@ const whatsapp = criarConexaoWhatsApp({
   desconectado: "Conecte o seu número para as mensagens da fila saírem sozinhas.",
 });
 
-export async function carregarBaseClientes({ comWhatsApp = false } = {}) {
+export async function carregarBaseClientes({ comWhatsApp = false, automatico = false, podeMostrar = () => true } = {}) {
   if (!pode("clientes")) return;
   try {
-    dados = await api("/api/clientes");
+    const novos = await api("/api/clientes", { automatico });
+    if (!podeMostrar()) return;
+    dados = novos;
     erro = null;
   } catch (e) {
     erro = e.message;
@@ -351,7 +354,7 @@ function render() {
   const receberam = itens.filter((c) => c.enviadoEm).length;
   const parte = (n) => (receberam ? ` (${Math.round((n / receberam) * 100)}%)` : "");
   // O que a pessoa está digitando não é trocado.
-  if (!PARAMETROS.some((p) => document.activeElement === $(p.campo))) for (const p of PARAMETROS) $(p.campo).value = String(dados[p.chave]);
+  preencherParametros(PARAMETROS, dados);
   if (document.activeElement !== $("#cli-mensagem") && !$("#cli-mensagem").dataset.alterado) $("#cli-mensagem").value = dados.mensagem;
   $("#cli-ativo").checked = dados.ativo;
   $("#cli-sair").checked = dados.avisarSair;
@@ -366,7 +369,7 @@ function render() {
     aguardando: `Vieram do Resgate sem comprar. ${resgateMeses ? `Depois de ${plural(resgateMeses, "mês", "meses")} aqui, entram na fila.` : "Entram na fila em seguida."}`,
     pendente: "Vão receber a próxima mensagem, quando o envio automático estiver ligado.",
     enviado_hoje: "Receberam a mensagem hoje. A contagem zera à meia-noite; para ver todas, escolha Enviada no filtro Situação.",
-    cancelado: "Você tirou do envio. Não recebem mensagem, a não ser que volte com eles para a fila.",
+    cancelado: "Você tirou do envio. Não recebem mais mensagens desta tela.",
     cotaram: `Cotaram com você em até ${plural(prazoDias, "dia", "dias")} depois da mensagem, contando quem comprou ou virou Negativa. A porcentagem é sobre quem já recebeu.`,
     vendido: "Cotaram depois da mensagem e fecharam a venda. A porcentagem é sobre quem já recebeu.",
   };
@@ -448,4 +451,6 @@ export function iniciarBaseClientes() {
   };
   $("#cli-limpar").onclick = () => { $("#cli-busca").value = ""; filtro = "todos"; filtroRes = "todos"; primeiraPagina(); render(); };
   addEventListener("hashchange", () => { if (location.hash === "#clientes") carregarBaseClientes({ comWhatsApp: true }); });
+  // Com a tela aberta, os envios e os resultados aparecem sozinhos.
+  atualizarSozinha({ tela: "clientes", carregar: (podeMostrar) => carregarBaseClientes({ automatico: true, podeMostrar }) });
 }

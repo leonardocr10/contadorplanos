@@ -5,6 +5,7 @@ import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { MENSAGEM_RESGATE_PADRAO, linkConversaDireta, waHtml } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
 import { criarConexaoWhatsApp } from "./conexao-whatsapp.js";
+import { atualizarSozinha, preencherParametros } from "./atualizacao.js";
 import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
@@ -28,10 +29,12 @@ const CHAVE_POR_PAGINA = "cotador.resgate.porPagina";
 let filtro = "todos", mes = "todos", porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 const abertos = new Set();
 
-export async function carregarResgate({ comWhatsApp = false, automatico = false } = {}) {
+export async function carregarResgate({ comWhatsApp = false, automatico = false, podeMostrar = () => true } = {}) {
   if (!pode("resgate")) return;
   try {
-    dados = await api("/api/resgate", { automatico });
+    const novos = await api("/api/resgate", { automatico });
+    if (!podeMostrar()) return;
+    dados = novos;
     erro = null;
   } catch (e) {
     erro = e.message;
@@ -68,7 +71,6 @@ const PARAMETROS = [
   { chave: "intervaloMax", campo: "#res-int-max", faixa: (r) => [r.intervaloMin, r.intervaloMax], nome: "o intervalo máximo" },
   { chave: "baseDias", campo: "#res-base", faixa: (r) => [0, r.baseMax], nome: "os dias para ir para a Base de Clientes" },
 ];
-const editandoParametro = () => PARAMETROS.some((p) => document.activeElement === $(p.campo));
 
 // Com outros dias, o servidor refaz a fila na hora; a lista é carregada de novo para mostrar quem entrou e quem saiu.
 async function salvarParametros() {
@@ -177,7 +179,7 @@ export function renderResgate() {
   // A passagem para a Base de Clientes é só de quem tem essa tela.
   const temBase = pode("clientes");
   $("#res-base-campo").hidden = !temBase;
-  if (!editandoParametro()) for (const p of PARAMETROS) $(p.campo).value = String(dados[p.chave]);
+  preencherParametros(PARAMETROS, dados);
   $("#res-regras").textContent = `Clientes cuja última cotação tem ${prazo}, que não aceitaram a proposta, não fecharam e não estão como Negativa. As mensagens saem de segunda a sexta (menos feriados nacionais e Carnaval), das ${horario.inicio}h às ${horario.fim}h (horário de Brasília), até ${limite} por dia e com ${intervaloTexto(dados)} entre uma e outra.${temBase && dados.baseDias ? ` Quem recebeu a mensagem e não comprou vai para a Base de Clientes ${dados.baseDias} ${dados.baseDias === 1 ? "dia" : "dias"} depois.` : ""} Muitas mensagens por dia ou intervalos curtos aumentam o risco de o WhatsApp bloquear o número.`;
   // O mês do topo vale para os cards e a lista.
   mes = desenharSeletorDeMes($("#res-mes"), todosOsItens.map(mesDoItem), mes, "todos");
@@ -292,9 +294,7 @@ export function iniciarResgate() {
   $("#res-limpar").onclick = () => { $("#res-busca").value = ""; filtro = "todos"; primeiraPagina(); renderResgate(); };
   // Aberta pelo endereço (#resgate) ou pelo menu, a tela confere a lista e a conexão do WhatsApp.
   addEventListener("hashchange", () => { if (location.hash === "#resgate") carregarResgate({ comWhatsApp: true }); });
-  // Com a tela aberta, os envios aparecem sozinhos, sem precisar sair e voltar. Espera se há uma janela ou um seletor aberto.
-  setInterval(() => {
-    const ocupado = document.hidden || document.querySelector("dialog[open]") || $("#v-resgate").querySelector("[aria-expanded=true]");
-    if (location.hash === "#resgate" && !ocupado) carregarResgate({ automatico: true });
-  }, 60_000);
+  // Com a tela aberta, os envios aparecem sozinhos, sem precisar sair e voltar. A conexão do WhatsApp fica de fora:
+  // a conferência dela pode trocar uma conexão travada, e isso não deve acontecer sem a pessoa.
+  atualizarSozinha({ tela: "resgate", carregar: (podeMostrar) => carregarResgate({ automatico: true, podeMostrar }) });
 }
