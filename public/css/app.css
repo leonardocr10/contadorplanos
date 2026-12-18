@@ -2136,3 +2136,48 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 
 /* O mês atual cabe inteiro no seletor do topo ("Dezembro de 2026 (atual)"). */
 @media (min-width:1181px){.fin-mes-pag .fs{width:256px}}
+/* Início: faixa de boas-vindas na cor do sistema, grupos com selo e linhas que respondem ao mouse. */
+#v-inicio .pn-topo{position:relative;overflow:hidden;padding:20px 24px;border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line));border-radius:20px;background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 17%,var(--surface)),color-mix(in srgb,var(--accent) 4%,var(--surface)) 70%)}
+#v-inicio .pn-topo::after{content:"";position:absolute;right:-70px;top:-130px;width:300px;height:300px;border-radius:50%;background:color-mix(in srgb,var(--accent) 9%,transparent);pointer-events:none}
+#v-inicio .pn-topo>*{position:relative;z-index:1}
+#v-inicio .tela-titulo::before{background:var(--pine);box-shadow:0 6px 16px color-mix(in srgb,var(--pine) 28%,transparent)}
+#v-inicio .tela-titulo::after{background:var(--pine-ink)}
+#v-inicio .tela-titulo h2{font-size:25px;font-weight:750}
+#v-inicio .tela-titulo p{font-size:14.5px;color:color-mix(in srgb,var(--ink) 78%,var(--surface))}
+#v-inicio .pn-nova{padding-inline:20px;border-radius:12px;box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 26%,transparent)}
+#v-inicio .pn-bloco{padding:22px;border-radius:20px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 28px rgba(15,23,42,.05)}
+#v-inicio .pn-titulo h3{font-size:18px}
+#v-inicio .pn-grupo{gap:8px}
+#v-inicio .pn-grupo+.pn-grupo{margin-top:14px}
+#v-inicio .pn-grupo h4{display:flex;align-items:center;gap:10px;color:var(--ink)}
+#v-inicio h4 .pn-ico{width:30px;height:30px;border-radius:9px}
+#v-inicio h4 .pn-ico svg{width:17px;height:17px}
+.pn-selo{display:inline-block;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--cor) 13%,var(--surface));font-size:12.5px;font-style:normal;font-weight:700;line-height:1.45;white-space:nowrap}
+#v-inicio .pn-selo{color:color-mix(in srgb,var(--cor) 62%,var(--ink))}
+#v-inicio .pn-grupo ul{display:grid;gap:8px}
+#v-inicio .pn-tarefa{padding:11px 14px;border:1px solid var(--line);border-radius:14px;transition:border-color .15s,background-color .15s,box-shadow .15s}
+#v-inicio .pn-tarefa:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 4%,var(--surface));box-shadow:0 4px 14px rgba(15,23,42,.06)}
+#v-inicio .pn-tarefa>.pn-ico{color:color-mix(in srgb,var(--cor) 62%,var(--ink));width:40px;height:40px;font-size:13.5px;font-weight:700}
+#v-inicio .pn-tarefa .pn-texto{gap:2px}
+#v-inicio .pn-tarefa .pn-selo{margin-left:4px}
+#v-inicio .pn-tarefa .btn{border-color:transparent;background:var(--accent-soft);color:var(--pine)}
+#v-inicio .pn-tarefa .btn:hover{background:var(--pine);color:var(--pine-ink)}
+#v-inicio .pn-em-dia{display:flex;align-items:center;gap:14px;padding:18px;border-radius:14px;background:var(--bg)}
+#v-inicio .pn-em-dia::before{content:"✓";flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--pine);font-size:19px;font-weight:700}
+#v-inicio .pn-barra{height:10px;border-radius:999px}
+#v-inicio .pn-barra i{border-radius:999px;background:linear-gradient(90deg,var(--pine),var(--accent))}
+#v-inicio .pn-dia{width:48px;padding:7px 0;border-radius:12px;background:var(--accent-soft);color:var(--pine);font-weight:600}
+#v-inicio .pn-dia b{color:var(--pine);font-size:18px}
+#v-inicio .pn-numeros{grid-template-columns:repeat(2,minmax(0,1fr))}
+#v-inicio .pn-numeros div{flex-direction:column;gap:2px;padding:13px 15px;border-radius:14px;background:var(--bg)}
+#v-inicio .pn-numeros div:is(.largo,:only-child){grid-column:1/-1}
+#v-inicio .pn-numeros .largo{background:var(--accent-soft)}
+#v-inicio .pn-numeros dt{font-size:13.5px}
+#v-inicio .pn-numeros dd{font-size:23px;line-height:1.2;letter-spacing:-.02em}
+#v-inicio .pn-numeros .largo :is(dt,dd){color:var(--pine)}
+@media (max-width:640px){
+  #v-inicio .pn-topo{padding:16px}
+  #v-inicio .tela-titulo h2{font-size:21px}
+  #v-inicio .pn-bloco{padding:16px;border-radius:18px}
+  #v-inicio .pn-tarefa .pn-selo{margin-left:0}
+}

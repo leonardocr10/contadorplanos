@@ -89,13 +89,14 @@ const linhaDeBarra = (nome, qtd, maior, classe = "") => `<div class="pn-faixa ${
 
 /* ---------- Início ---------- */
 const MAX_LINHAS = 5;
-function tarefa({ ico, cor, nome, porque, acao, abrir = "" }) {
-  return `<li class="pn-tarefa"><span class="pn-ico ${cor}">${icone(ico)}</span><div class="pn-texto">${abrir ? `<button type="button" class="pn-nome" ${abrir}>${esc(nome)}</button>` : `<span class="pn-nome">${esc(nome)}</span>`}<span>${esc(porque)}</span></div>${acao}</li>`;
+const iniciais = (nome) => { const p = String(nome).trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] ?? "?") + (p.length > 1 ? p.at(-1)[0] : "")).toUpperCase(); };
+function tarefa({ cor, nome, porque, selo = "", acao, abrir = "" }) {
+  return `<li class="pn-tarefa"><span class="pn-ico ${cor}" aria-hidden="true">${esc(iniciais(nome))}</span><div class="pn-texto">${abrir ? `<button type="button" class="pn-nome" ${abrir}>${esc(nome)}</button>` : `<span class="pn-nome">${esc(nome)}</span>`}<span>${esc(porque)}${selo ? ` <em class="pn-selo ${cor}">${esc(selo)}</em>` : ""}</span></div>${acao}</li>`;
 }
 function grupoDeTarefas(chave, titulo, itens) {
   if (!itens.length) return "";
   const todas = abertas.has(chave);
-  return `<div class="pn-grupo"><h4>${titulo} <b>${itens.length}</b></h4><ul>${(todas ? itens : itens.slice(0, MAX_LINHAS)).map(tarefa).join("")}</ul>${itens.length > MAX_LINHAS ? `<button type="button" class="pn-link" data-mais="${chave}" data-foco="mais-${chave}">${todas ? "Mostrar menos" : `Ver mais ${itens.length - MAX_LINHAS}`}</button>` : ""}</div>`;
+  return `<div class="pn-grupo"><h4><span class="pn-ico ${itens[0].cor}">${icone(itens[0].ico)}</span>${titulo} <b class="pn-selo ${itens[0].cor}">${itens.length}</b></h4><ul>${(todas ? itens : itens.slice(0, MAX_LINHAS)).map(tarefa).join("")}</ul>${itens.length > MAX_LINHAS ? `<button type="button" class="pn-link" data-mais="${chave}" data-foco="mais-${chave}">${todas ? "Mostrar menos" : `Ver mais ${itens.length - MAX_LINHAS}`}</button>` : ""}</div>`;
 }
 
 function desenharInicio({ ve, cotacoes, grupos: clientes, aceites, contratos, comissoes }, agora) {
@@ -110,7 +111,7 @@ function desenharInicio({ ve, cotacoes, grupos: clientes, aceites, contratos, co
   const tarefas = [
     grupoDeTarefas("contatos", "Plano ativado, falar com o cliente", contatos.map((c) => {
       const atraso = diasEntre(c.ativacao, agora), abrir = `data-contrato="${esc(c.id)}"`;
-      return { ico: "contato", cor: "vermelho", nome: c.nome, porque: `${c.plano} ativado ${atraso ? `em ${diaMes(c.ativacao)}. Contato atrasado ${plural(atraso, "dia", "dias")}.` : "hoje."}`, abrir: `${abrir} data-foco="cn-${esc(c.id)}"`,
+      return { ico: "contato", cor: "vermelho", nome: c.nome, porque: `${c.plano} ativado ${atraso ? `em ${diaMes(c.ativacao)}.` : "hoje."}`, selo: atraso ? `Contato atrasado ${plural(atraso, "dia", "dias")}` : "", abrir: `${abrir} data-foco="cn-${esc(c.id)}"`,
         acao: pode("contratos", "editar") ? botao("Preparar mensagem", `${abrir} data-mensagem data-foco="cm-${esc(c.id)}"`) : "" };
     })),
     grupoDeTarefas("aceites", "Aceites esperando você", esperando.map(({ a, passo }) => {
@@ -121,12 +122,12 @@ function desenharInicio({ ve, cotacoes, grupos: clientes, aceites, contratos, co
     })),
     grupoDeTarefas("paradas", `Em negociação, sem novidade há mais de ${DIAS_PARADA} dias`, paradas.map(({ chave, lista }) => {
       const h = lista[0], abrir = `data-cotacoes="${esc(chave)}"`;
-      return { ico: "whatsapp", cor: "amarelo", nome: nomeDoGrupo(lista), porque: `${planoDaCotacao(h) || "Cotação"}, de ${doDia(h.criadoEm)}. Parada há ${diasEntre(novidadeEm(h), agora)} dias.`, abrir: `${abrir} data-foco="qn-${esc(chave)}"`,
+      return { ico: "whatsapp", cor: "amarelo", nome: nomeDoGrupo(lista), porque: `${planoDaCotacao(h) || "Cotação"}, de ${doDia(h.criadoEm)}.`, selo: `Parada há ${diasEntre(novidadeEm(h), agora)} dias`, abrir: `${abrir} data-foco="qn-${esc(chave)}"`,
         acao: h.fone ? `<a class="btn" href="${esc(linkConversaDireta(h.fone, "", navigator.userAgent))}" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp" data-foco="qb-${esc(chave)}">Retomar</a>` : botao("Ver cotação", `${abrir} data-foco="qb-${esc(chave)}"`) };
     })),
   ].join("");
   const vazio = ve.cotacoes || ve.aceites || ve.contratos
-    ? `<p class="pn-vazio">Tudo em dia. Aqui aparecem os planos que ativaram, os aceites que esperam você e as negociações paradas.</p>` : `<p class="pn-vazio">Peça ao administrador acesso ao Histórico, aos Aceites ou aos Contratos para ver as suas pendências aqui.</p>`;
+    ? `<p class="pn-vazio pn-em-dia">Tudo em dia. Aqui aparecem os planos que ativaram, os aceites que esperam você e as negociações paradas.</p>` : `<p class="pn-vazio">Peça ao administrador acesso ao Histórico, aos Aceites ou aos Contratos para ver as suas pendências aqui.</p>`;
 
   const lado = [];
   if (mensagens?.resgate || mensagens?.clientes) {
@@ -141,7 +142,7 @@ function desenharInicio({ ve, cotacoes, grupos: clientes, aceites, contratos, co
   if (ve.contratos) lado.push(bloco("Próximas ativações", proximas.length ? `<ul class="pn-ativacoes">${proximas.slice(0, 4).map((c) => `<li><span class="pn-dia"><b>${c.ativacao.slice(8, 10)}</b>${mesCurto(c.ativacao)}</span><span class="pn-texto"><button type="button" class="pn-nome" data-contrato="${esc(c.id)}" data-foco="at-${esc(c.id)}">${esc(c.nome)}</button><span>${esc(c.plano)}</span></span></li>`).join("")}</ul>` : `<p class="pn-vazio">Nenhum plano para ativar.</p>`, { link: irPara("contratos", "Ver contratos") }));
   const mes = mesDe(agora), n = numerosDoMes({ cotacoes, grupos: clientes, contratos }, mes);
   const numeros = [ve.cotacoes && ["Cotações", n.cotacoes], ve.contratos && ["Vendas", n.vendas], ve.comissoes && ["Comissão a receber", real(comissaoDoMes(comissoes, mes).aReceber)]].filter(Boolean);
-  if (numeros.length) lado.push(bloco(`${nomeDoMes(mes).split(" ")[0]} até agora`, `<dl class="pn-numeros">${numeros.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`));
+  if (numeros.length) lado.push(bloco(`${nomeDoMes(mes).split(" ")[0]} até agora`, `<dl class="pn-numeros">${numeros.map(([t, v]) => `<div${t.startsWith("Comissão") ? ' class="largo"' : ""}><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`));
   pintar($("#inicio-corpo"), `<div class="pn-dia-grade">${bloco("Para fazer hoje", tarefas || vazio)}${lado.length ? `<div class="pn-lado">${lado.join("")}</div>` : ""}</div>`);
 }
 
