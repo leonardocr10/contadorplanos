@@ -1,5 +1,5 @@
 // Página do site em que o cliente pede a cotação: datas de nascimento, conferência dos campos e envio do pedido.
-// Serve os três modelos: em "passos" aparece uma parte por vez; em "nota" o pedido se preenche ao lado.
+// Serve todos os modelos: em "passos" aparece uma parte por vez; em "nota" o pedido se preenche ao lado.
 import { fmtFone, normFone, problemaNoFone } from "./calculo.js";
 import { travarFone } from "./fone.js";
 import { lerNascimento, mascaraDeData, textoDaIdade } from "./nascimento.js";
@@ -9,6 +9,8 @@ const $ = (s) => document.querySelector(s);
 const form = $("#pedido"), partes = [...form.querySelectorAll(".parte")];
 const previa = document.body.dataset.previa === "1", emPassos = form.dataset.modo === "passos";
 const enviar = $(".enviar[type=submit]");
+// No modelo Essencial o botão final tem outro nome e o formulário fica num cartão.
+const TEXTO_ENVIAR = form.dataset.enviar ?? "Enviar pedido", cartao = $(".quote-card");
 const marcado = (nome) => form.querySelector(`[name=${nome}]:checked`)?.value ?? "";
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 let passo = 0;
@@ -86,10 +88,14 @@ function irPara(n, focar = true) {
   passo = n;
   partes.forEach((p, i) => (p.hidden = i !== n));
   $("#voltar").hidden = n === 0;
-  enviar.textContent = n === partes.length - 1 ? "Enviar pedido" : "Continuar";
+  enviar.textContent = n === partes.length - 1 ? TEXTO_ENVIAR : "Continuar";
   $("#passo").innerHTML = `<b>${n + 1}</b> de ${partes.length}`;
   document.querySelectorAll("[data-arco]").forEach((a) => a.classList.toggle("feito", Number(a.dataset.arco) <= n));
-  if (focar) { scrollTo(0, 0); partes[n].querySelector(".pergunta").focus({ preventScroll: true }); }
+  if (focar) {
+    if (!cartao) scrollTo(0, 0);
+    else if (innerWidth <= 760 || cartao.getBoundingClientRect().top < 0) cartao.scrollIntoView({ block: "start" });
+    partes[n].querySelector(".pergunta").focus({ preventScroll: true });
+  }
 }
 
 /* ---------- o que depende das respostas: campos de empresa ou de pessoa e, no modelo 3, o pedido ao lado ---------- */
@@ -139,7 +145,7 @@ form.addEventListener("submit", async (e) => {
   enviar.textContent = "Enviando…";
   const pedido = dados(), problema = await mandar(pedido);
   enviar.disabled = false;
-  enviar.textContent = "Enviar pedido";
+  enviar.textContent = TEXTO_ENVIAR;
   if (problema) return mostrarErro(problema);
   $("#pronto-nome").textContent = `, ${pedido.nome.trim().split(/\s+/)[0]}`;
   $("#pronto-fone").textContent = fmtFone(normFone(pedido.fone));

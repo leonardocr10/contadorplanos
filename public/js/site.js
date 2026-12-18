@@ -20,6 +20,7 @@ const MODELOS = [
   { n: 1, nome: "Passo a passo", texto: "Uma pergunta por tela" },
   { n: 2, nome: "Página completa", texto: "Apresentação, operadoras e dúvidas" },
   { n: 3, nome: "Pedido ao lado", texto: "O pedido se preenche enquanto o cliente responde" },
+  { n: 4, nome: "Essencial", texto: "Uma pergunta por vez num cartão, com a apresentação ao lado" },
 ];
 const situacao = (p) => SITUACOES.find((s) => s.chave === p.situacao);
 const cidade = (p) => (p.uf ? `${p.municipio} - ${p.uf}` : p.municipio);
@@ -111,7 +112,7 @@ function desenharPagina() {
   const { modelo, link } = dados, caixa = $("#site-pagina");
   caixa.hidden = !eAdmin();
   if (caixa.hidden) return;
-  $("#site-resumo").textContent = modelo ? `No ar: modelo ${modelo}, ${MODELOS[modelo - 1].nome}` : "Fora do ar: escolha um modelo para começar a receber pedidos";
+  $("#site-resumo").textContent = modelo ? `No ar: modelo ${modelo}, ${MODELOS.find((m) => m.n === modelo).nome}` : "Fora do ar: escolha um modelo para começar a receber pedidos";
   $("#site-modelos").innerHTML = MODELOS.map((m) => `<div class="site-modelo"${m.n === modelo ? " data-ativo" : ""}><div><b>${m.n}. ${m.nome}</b><span class="note">${m.texto}</span></div>
     <div class="actions">${link ? `<a class="btn" href="${esc(`${link}/modelo/${m.n}`)}" target="_blank" rel="noopener">Ver</a>` : ""}${m.n === modelo ? '<span class="pill st-ok">No ar</span>' : `<button type="button" class="btn primary" data-modelo="${m.n}">Usar este</button>`}</div></div>`).join("");
   $("#site-modelos").querySelectorAll("[data-modelo]").forEach((b) => (b.onclick = () => trocarModelo(Number(b.dataset.modelo))));

@@ -58,7 +58,7 @@ test("a página só abre com um modelo escolhido, e só o administrador escolhe"
 test("nenhum modelo mostra preço nem nome de plano, e as prévias ficam fora dos buscadores", async (t) => {
   const { banco, pedir } = await subir(t);
   const planos = banco.listarPlanos();
-  for (const n of [1, 2, 3]) {
+  for (const n of [1, 2, 3, 4]) {
     const r = await pedir(`/cotacao/modelo/${n}`), html = await r.text();
     assert.equal(r.status, 200);
     assert.match(r.headers.get("x-robots-tag"), /noindex/);
@@ -67,7 +67,7 @@ test("nenhum modelo mostra preço nem nome de plano, e as prévias ficam fora do
     assert.ok(!planos.some((p) => p.nome.length > 8 && html.includes(p.nome)), `modelo ${n} mostra um plano`);
     for (const campo of ["tipo", "empresa", "cidade", "acomodacao", "profissao", "preferencia", "nome", "fone", "aceito"]) assert.ok(html.includes(`name="${campo}"`), `modelo ${n} sem ${campo}`);
   }
-  assert.equal((await pedir("/cotacao/modelo/4")).status, 404);
+  assert.equal((await pedir("/cotacao/modelo/5")).status, 404);
 });
 
 test("dados da empresa: só o administrador muda, e a página mostra só o que foi preenchido", async (t) => {
@@ -80,7 +80,7 @@ test("dados da empresa: só o administrador muda, e a página mostra só o que f
   assert.equal((await gravar(chefe, { fone: "123" })).status, 400);
   assert.equal((await gravar(chefe, { email: "sem-arroba" })).status, 400);
   assert.equal((await gravar(chefe, { sobre: "Primeiro <b>texto</b>\n\nSegundo", fone: "(34) 99999-0011", instagram: "https://www.instagram.com/hub.teste/" })).status, 200);
-  for (const n of [1, 2, 3]) {
+  for (const n of [1, 2, 3, 4]) {
     const html = await (await pedir(`/cotacao/modelo/${n}`)).text();
     for (const trecho of ["<p>Primeiro &lt;b&gt;texto&lt;/b&gt;</p><p>Segundo</p>", "https://wa.me/5534999990011", "instagram.com/hub.teste", 'id="formulario"']) assert.ok(html.includes(trecho), `modelo ${n}: ${trecho}`);
   }

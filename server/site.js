@@ -3,7 +3,7 @@
 import { locaisDosPlanos, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { dataBR, lerNascimento } from "../public/js/nascimento.js";
 
-export const MODELOS_DO_SITE = [1, 2, 3];
+export const MODELOS_DO_SITE = [1, 2, 3, 4];
 export const MAX_PESSOAS = 30;
 export const ACOMODACOES = { enfermaria: "Enfermaria", apartamento: "Apartamento", tanto: "Tanto faz" };
 export const EMPRESAS = { mei: "MEI", empresa: "Empresa (LTDA, SA e outras)" };
