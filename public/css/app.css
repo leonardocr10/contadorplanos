@@ -2086,19 +2086,19 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .onl-pe{flex:none;padding:10px 16px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--bg) 55%,var(--surface));font-size:12px;color:var(--muted)}
 
 /* Ver como outro usuário (só o administrador): item do menu, janela de escolha, confirmação e a barra do topo. */
-.vc-barra{position:sticky;top:0;z-index:9;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 20px;padding-top:max(8px,env(safe-area-inset-top,0px));background:#86530b;color:#fff;font-size:14px;line-height:1.35}
-.vc-barra.liberado{background:#b42318}
+.vc-barra{position:sticky;top:0;z-index:9;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 20px;padding-top:max(8px,env(safe-area-inset-top,0px));background:var(--wa-bar);color:var(--wa-bar-ink);font-size:14px;line-height:1.35}
 .vc-barra-quem{display:flex;align-items:center;gap:9px;min-width:0}
 .vc-barra-quem>span{min-width:0;overflow-wrap:anywhere}
 .vc-barra svg{flex:none}
-.vc-barra-modo{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border:1px solid rgba(255,255,255,.35);border-radius:999px;background:rgba(0,0,0,.28);font-size:12.5px;font-weight:700;white-space:nowrap}
+.vc-barra-modo{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent);font-size:12.5px;font-weight:700;white-space:nowrap}
+/* A barra segue a cor do sistema; com as alterações liberadas, o aviso vermelho fica só no selo. */
+.vc-barra.liberado .vc-barra-modo{border-color:#fff;background:#b42318;color:#fff}
 .vc-barra-botoes{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
-.vc-barra button{min-height:34px;padding:6px 13px;border:1px solid rgba(255,255,255,.5);border-radius:9px;background:rgba(255,255,255,.14);color:#fff;font:700 13px/1.2 var(--body);white-space:nowrap;cursor:pointer}
-.vc-barra button:hover{background:rgba(255,255,255,.26)}
-.vc-barra button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.vc-barra .vc-voltar{border-color:#fff;background:#fff;color:#5c3805}
-.vc-barra.liberado .vc-voltar{color:#8a1a11}
-.vc-barra .vc-voltar:hover{background:#fdf3e3}
+.vc-barra button{min-height:34px;padding:6px 13px;border:1px solid color-mix(in srgb,currentColor 50%,transparent);border-radius:9px;background:color-mix(in srgb,currentColor 14%,transparent);color:inherit;font:700 13px/1.2 var(--body);white-space:nowrap;cursor:pointer}
+.vc-barra button:hover{background:color-mix(in srgb,currentColor 26%,transparent)}
+.vc-barra button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.vc-barra .vc-voltar{border-color:var(--wa-bar-ink);background:var(--wa-bar-ink);color:var(--wa-bar)}
+.vc-barra .vc-voltar:hover{background:color-mix(in srgb,var(--wa-bar-ink) 88%,var(--wa-bar))}
 @media (max-width:640px){.vc-barra{padding-inline:12px}.vc-barra-botoes{width:100%;margin:0}.vc-barra-botoes button{flex:1 1 auto}}
 @media (min-width:901px){#menu-ver-como{margin-top:auto}#menu-ver-como:not([hidden])+form button{margin-top:0}}
 .vc-escolha{width:min(660px,96vw)}
