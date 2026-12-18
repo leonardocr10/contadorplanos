@@ -165,21 +165,25 @@ test("os planos PME da Unimed seguem a tabela: valores, área, coparticipação 
   const pme = ids.map((id) => planos.find((p) => p.id === id));
   // Total do PDF com uma pessoa em cada faixa.
   const soma = (v) => Math.round(v.reduce((a, b) => a + b, 0) * 100) / 100;
-  assert.deepEqual(pme.map((p) => [soma(p.faixasEnf), soma(p.faixasApto)]), [[4454.1, 5690.99], [5530.65, 7160.18], [6626.61, 8587.55], [7155.24, 9251.24]]);
+  assert.deepEqual(pme.map((p) => [soma(p.faixasEnf), soma(p.faixasApto)]), [[4317.56, 5574.13], [5155.74, 6663.75], [6161.14, 7971.04], [7166.42, 9277.28]]);
   for (const p of pme) {
     assert.equal(p.categoria, "CNPJ");
     // Contratação a partir de 2 vidas.
     assert.equal(p.vidasMinimas, 2);
     assert.ok(p.subtitulo.includes("(2 a 99 vidas)"));
     assert.equal(planPrices(p, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0]).minimo, 2);
-    assert.equal(planPrices(p, [2, 0, 0, 0, 0, 0, 0, 0, 0, 0]).tabelaVidas, "");
+    // Tabela 2027: o preço depende do número de vidas.
+    const grupo = (n) => planPrices(p, [n, 0, 0, 0, 0, 0, 0, 0, 0, 0]).tabelaVidas;
+    assert.deepEqual([2, 10, 11, 29, 30, 79, 80, 99].map(grupo), ["2 a 10 vidas", "2 a 10 vidas", "11 a 29 vidas", "11 a 29 vidas", "30 a 79 vidas", "30 a 79 vidas", "80 a 99 vidas", "80 a 99 vidas"]);
+    assert.equal(planPrices(p, [100, 0, 0, 0, 0, 0, 0, 0, 0, 0]).maximo, 99);
+    assert.ok(p.descricao.includes("filhos até 30 anos incompletos. Agregados"));
     assert.ok(vendidoEm(p, "MG", "Uberlândia") && vendidoEm(p, "MG", "Centralina") && !vendidoEm(p, "MG", "Uberaba"));
   }
   const pedido = { vidas: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, cliente: "", opts: { copart: true, rede: true, acom: true }, municipio: "Uberlândia" };
   const corretor = { nome: "C", fone: "34999990000", empresa: "E" };
   const html = renderizarComparativo(pme.map((p) => montarSnapshot(p, pedido, corretor)));
   assert.ok(html.includes("/img/logo-unimed.png"));
-  assert.ok(html.includes("R$ 364,82") && html.includes("R$ 740,82"));
+  assert.ok(html.includes("R$ 391,56") && html.includes("R$ 824,68"));
   const linha = (titulo) => [...html.matchAll(new RegExp(`<th scope="row">${titulo}</th>((?:<td[^>]*>.*?</td>)+)`, "g"))][0]?.[1].match(/<td[^>]*>(.*?)<\/td>/g).map((c) => c.replace(/<[^>]+>/g, ""));
   assert.deepEqual(linha("Consulta"), Array(4).fill("R$ 40,00"));
   assert.deepEqual(linha("Pronto-socorro"), Array(4).fill("R$ 55,00"));
@@ -806,6 +810,34 @@ test("o Hapvida individual (PF) de Uberlândia e Uberaba segue as tabelas: valor
   try {
     assert.equal(novo.listarPlanos().filter((x) => x.id.startsWith("hapvida-pf-")).length, 4);
     assert.equal(novo.obterPlano("hapvida-pf-uberlandia-parcial").faixasEnf[0], 340.57);
+  } finally {
+    novo.fechar();
+  }
+});
+
+test("Unimed PME: a tabela 2027 entra no banco que tem a anterior; preço e texto editados à mão ficam", (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-unimed-2027-"));
+  t.after(() => rmSync(pasta, { recursive: true, force: true }));
+  const caminho = join(pasta, "c.db");
+  const de = (id) => planos.find((p) => p.id === id);
+  const antigo = new Banco(caminho, seed);
+  const por = antigo.db.prepare("UPDATE planos SET faixas_enf = ?, faixas_apto = ?, tabelas_por_vidas = NULL, descricao = ? WHERE id = ?");
+  por.run("[182.41,217.92,249.92,286.92,329.7,379.15,436.32,578.8,769.23,1023.73]", "[230.88,276.55,317.71,365.29,420.29,483.89,557.41,740.64,985.52,1312.81]", "Minha nota.", "unimed-pleno-on-pme");
+  por.run("[224.61,268.95,308.92,355.13,408.55,470.31,541.71,719.66,957.48,1275.33]", "[288.46,346.2,398.22,458.37,527.91,608.3,701.24,932.87,1242.44,1656.17]", "A. Dependentes: cônjuge ou companheiro(a) até 69 anos; filhos, enteados e netos até 30 anos. B.", "unimed-udiplan-on-pme");
+  const meu = JSON.stringify(Array(10).fill(500));
+  por.run(meu, meu, "", "unimed-pontual-on-pme");
+  antigo.db.exec("PRAGMA user_version = 104");
+  antigo.fechar();
+  const novo = new Banco(caminho, seed);
+  try {
+    for (const id of ["unimed-pleno-on-pme", "unimed-udiplan-on-pme"]) {
+      const p = novo.obterPlano(id);
+      assert.deepEqual([p.faixasEnf, p.faixasApto, p.tabelasPorVidas], [de(id).faixasEnf, de(id).faixasApto, de(id).tabelasPorVidas]);
+    }
+    assert.match(novo.obterPlano("unimed-pleno-on-pme").descricao, /^Minha nota\.\n\nDependentes: cônjuge e filhos até 30 anos incompletos\. Agregados/);
+    assert.match(novo.obterPlano("unimed-udiplan-on-pme").descricao, /^A\. Dependentes: cônjuge e filhos .* 29 dias\. B\.$/);
+    const pontual = novo.obterPlano("unimed-pontual-on-pme");
+    assert.deepEqual([JSON.stringify(pontual.faixasEnf), pontual.tabelasPorVidas], [meu, null]);
   } finally {
     novo.fechar();
   }
