@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import http from "node:http";
 import { Banco } from "../server/db.js";
-import { filtrarPessoas, iniciais } from "../public/js/ver-como.js";
 import { criarApp } from "../server/app.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -233,11 +232,3 @@ test("ver como outro usuário: só o administrador, em somente leitura, com regi
   assert.equal((await pedir(admin, "/api/ver-como", "POST", { usuarioId: daAna })).status, 403);
 });
 
-test("ver como: a lista não traz o próprio login e busca por nome, login ou e-mail", () => {
-  const todos = [{ id: "1", nome: "Rui Admin", login: "rui", email: "r@x.com", perfil: "admin" }, { id: "2", nome: "Zélia Souza", login: "ze", email: "zelia@x.com", perfil: "usuario" }, { id: "3", nome: "", login: "bruno", email: null, perfil: "usuario" }];
-  const ids = (f) => filtrarPessoas(todos, { eu: "1", ...f }).map((u) => u.id);
-  assert.deepEqual(ids({}), ["3", "2"]);
-  assert.deepEqual(ids({ busca: "ZELIA@" }), ["2"]);
-  assert.deepEqual(ids({ perfil: "admin" }), []);
-  assert.deepEqual([iniciais(todos[1]), iniciais(todos[2])], ["ZS", "B"]);
-});

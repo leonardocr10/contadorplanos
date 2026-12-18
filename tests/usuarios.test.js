@@ -1,4 +1,4 @@
-import { filtrarOnline } from "../public/js/usuarios-online.js";
+import { filtrarOnline, foraDoSistema } from "../public/js/usuarios-online.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -871,6 +871,10 @@ test("usuários online: só o administrador vê, só quem usou o sistema e sem d
   assert.deepEqual(filtrarOnline(todos, "todos", "JOSE").map((u) => u.login), ["jl"]);
   assert.deepEqual(filtrarOnline(todos, "admin", "jose"), []);
   assert.deepEqual(filtrarOnline(todos, "admin", "").map((u) => u.login), ["chefe"]);
+  // Abaixo dos online ficam os outros, em ordem de nome, e a busca também acha pelo e-mail: é ali que se escolhe o Ver como.
+  const cadastro = [{ id: "3", nome: "Zeca", login: "z", email: "zeca@x.com", perfil: "usuario" }, { id: "1", nome: "Ana", login: "a", perfil: "admin" }, { id: "2", nome: "Élio", login: "e", perfil: "usuario" }];
+  assert.deepEqual(foraDoSistema(cadastro, [{ id: "1" }]).map((u) => u.id), ["2", "3"]);
+  assert.deepEqual(filtrarOnline(cadastro, "todos", "zeca@x").map((u) => u.id), ["3"]);
 });
 
 test("o administrador vê quem está online e quando cada um foi visto por último", async (t) => {
