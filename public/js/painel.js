@@ -11,7 +11,7 @@ import { icone, mesDeHoje, nomeDoMes } from "./grade.js";
 import { linkConversaDireta } from "./mensagem.js";
 import {
   DIAS_PARADA, ETAPAS, aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, mesDe, negociacoesParadas, nomeDoGrupo,
-  novidadeEm, numerosDoMes, operadorasDoMes, paraContatar, planoDaCotacao, proximasAtivacoes, retornoDoMes,
+  novidadeEm, numerosDoMes, operadorasDoMes, paraContatar, planoDaCotacao, proximasAtivacoes,
 } from "./painel-dados.js";
 
 const TELAS = ["inicio", "kanban"];
@@ -191,15 +191,9 @@ function desenharResultados({ ve, cotacoes, grupos: clientes, contratos, comisso
   ].filter(Boolean).join("");
 
   const maior = Math.max(...n.situacoes.map((s) => s.qtd), 0), ops = operadorasDoMes(contratos, mesRel);
-  const retorno = (nome, x) => {
-    if (!x) return "";
-    const r = retornoDoMes(x.envios, mesRel);
-    return `<div class="pn-retorno"><h4>${nome}</h4><dl><div><dd>${r.enviadas}</dd><dt>${r.enviadas === 1 ? "enviada" : "enviadas"}</dt></div><div><dd>${r.cotaram}</dd><dt>${r.cotaram === 1 ? "cotou" : "cotaram"}</dt></div><div><dd>${r.venderam}</dd><dt>${r.venderam === 1 ? "vendeu" : "venderam"}</dt></div></dl></div>`;
-  };
   const blocos = [
     ve.comissoes && bloco("Comissões por mês", graficoDeComissoes(comissoesPorMes(comissoes, mesRel), mesRel) + (com.semRegra ? `<p class="pn-nota">${plural(com.semRegra, "contrato sem regra não entra", "contratos sem regra não entram")} nesta conta.</p>` : ""), { link: irPara("comissoes", "Ver comissões"), classe: "largo" }),
-    ve.cotacoes && bloco(n.clientes ? `Situação ${n.clientes === 1 ? "do cliente que cotou" : `dos ${n.clientes} clientes que cotaram`}` : "Situação das cotações", n.clientes ? `<div class="pn-faixas">${n.situacoes.map((s) => linhaDeBarra(s.nome, s.qtd, maior, CLASSE_DA_SITUACAO[s.nome])).join("")}</div>` : `<p class="pn-vazio">Nenhuma cotação neste mês.</p>`, { link: irPara("historico", "Ver histórico") }),
-    (mensagens?.resgate || mensagens?.clientes) && bloco("Retorno das mensagens automáticas", `<div class="pn-retornos">${retorno("Resgate", mensagens.resgate)}${retorno("Base de Clientes", mensagens.clientes)}</div>`, { classe: "largo" }),
+    ve.cotacoes && bloco(n.clientes ? `Situação ${n.clientes === 1 ? "do cliente" : `dos ${n.clientes} clientes`}` : "Situação das cotações", n.clientes ? `<div class="pn-faixas">${n.situacoes.map((s) => linhaDeBarra(s.nome, s.qtd, maior, CLASSE_DA_SITUACAO[s.nome])).join("")}</div>` : `<p class="pn-vazio">Nenhuma cotação neste mês.</p>`, { link: irPara("historico", "Ver histórico") }),
     ve.contratos && bloco("Operadoras mais vendidas", ops.length ? `<div class="pn-faixas">${ops.map((o) => linhaDeBarra(o.nome, o.qtd, Math.max(...ops.map((x) => x.qtd)))).join("")}</div>` : `<p class="pn-vazio">Nenhuma venda neste mês.</p>`),
   ].filter(Boolean).join("");
   pintar($("#relatorios-corpo"), numeros || blocos ? `${numeros ? `<div class="pn-numeros-grandes">${numeros}</div>` : ""}<div class="pn-blocos">${blocos}</div>`
@@ -305,7 +299,9 @@ function ligarDica(caixa) {
     dica.hidden = false;
     const r = col.getBoundingClientRect(), l = dica.offsetWidth;
     dica.style.left = `${Math.max(8, Math.min(innerWidth - l - 8, r.left + r.width / 2 - l / 2))}px`;
-    dica.style.top = `${Math.max(8, r.top - dica.offsetHeight + 8)}px`;
+    // Logo acima da coluna, e não do espaço vazio dela: num mês sem comissão, a dica cobriria a legenda.
+    const topo = (col.querySelector(".pn-pilha b") ?? col).getBoundingClientRect().top;
+    dica.style.top = `${Math.max(8, topo - dica.offsetHeight - 4)}px`;
   };
   for (const ev of ["mouseover", "focusin"]) caixa.addEventListener(ev, mostrar);
   for (const ev of ["mouseleave", "focusout"]) caixa.addEventListener(ev, () => (dica.hidden = true));

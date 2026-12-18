@@ -1952,9 +1952,10 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .pn-numeros-grandes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
 .panel.pn-numero{gap:5px;padding:16px;font-size:14px;color:var(--muted)}
 .pn-numero b{font-size:26px;line-height:1.15;font-weight:750;letter-spacing:-.03em;color:var(--ink);white-space:nowrap}
-.pn-blocos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:16px}
-.pn-blocos>*{grid-column:span 2}.pn-blocos>.largo{grid-column:span 3}
-.pn-blocos>:only-child{grid-column:1/-1}
+/* Comissões, situação e operadoras na mesma linha; sem espaço, a última desce e ocupa a linha dela. */
+.pn-blocos{display:flex;flex-wrap:wrap;gap:16px}
+.pn-blocos>*{flex:1 1 260px;min-width:0}
+.pn-blocos>.largo{flex:1.25 1 340px}
 .pn-legenda{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--muted)}
 .pn-legenda span{display:inline-flex;align-items:center;gap:7px}
 .pn-legenda span::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--pine)}
@@ -1962,7 +1963,7 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .pn-colunas{display:flex;align-items:flex-end;gap:8px}
 .pn-coluna{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .pn-coluna.atual>span{font-weight:700;color:var(--ink)}
-.pn-pilha{width:100%;height:200px;padding-top:24px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;box-sizing:border-box;border-bottom:1px solid var(--line)}
+.pn-pilha{width:100%;height:160px;padding-top:24px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;box-sizing:border-box;border-bottom:1px solid var(--line)}
 .pn-pilha b{margin-bottom:2px;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap}
 .pn-pilha i{flex:0 1 auto;width:60%;max-width:46px;min-height:2px;background:var(--pine)}
 .pn-pilha b+i{border-radius:4px 4px 0 0}
@@ -1973,12 +1974,6 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .pn-faixa>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pn-faixa .pn-barra{height:16px}
 .pn-faixa b{text-align:right}
-.pn-retornos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:20px}
-.pn-retorno{display:flex;flex-direction:column;gap:10px}
-.pn-retorno h4{font-size:15px;font-weight:650}
-.pn-retorno dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.pn-retorno dd{font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.25}
-.pn-retorno dt{font-size:14px;color:var(--muted)}
 /* Kanban */
 #kanban-corpo{display:flex;flex-direction:column;gap:16px;min-width:0}
 .panel.kb-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 16px;padding:14px 20px}
@@ -2008,7 +2003,6 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 @media (max-width:1180px){
   .pn-dia-grade{grid-template-columns:minmax(0,1fr)}
   .pn-lado{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:start}
-  .pn-blocos>*,.pn-blocos>.largo{grid-column:1/-1}
 }
 @media (max-width:640px){
   .pn-topo>.pn-nova{width:100%;justify-content:center}

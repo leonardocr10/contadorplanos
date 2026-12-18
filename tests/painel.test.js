@@ -10,7 +10,7 @@ import { criarApp } from "../server/app.js";
 import { permissoesDoUsuario } from "../server/permissoes.js";
 import { S, VIEWS, abreView } from "../public/js/estado.js";
 import {
-  aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, negociacoesParadas, numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, retornoDoMes, somarMes,
+  aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, negociacoesParadas, numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, somarMes,
 } from "../public/js/painel-dados.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -41,7 +41,7 @@ test("Início: contato do plano ativado, aceites esperando e negociações sem n
   assert.deepEqual(negociacoesParadas(grupos, { aceites, contratos }, agora).map((g) => g.lista[0].id), ["parada"]);
 });
 
-test("Relatórios: números do mês, mês anterior até o mesmo dia, comissões, operadoras e retorno das mensagens", () => {
+test("Relatórios: números do mês, mês anterior até o mesmo dia, comissões e operadoras", () => {
   const cotacoes = [cot("1", "1", em(3), "Vendida"), cot("2", "2", em(4), "Enviada"), cot("3", "2", em(2), "Negativa"), cot("4", "3", em(10, 11), "Enviada"), cot("5", "4", em(25, 11), "Enviada")];
   const contratos = [contrato("a", "1", "2027-01-05", em(5)), contrato("b", "9", "2026-12-01", em(20, 11), { plano: "AMIL OURO" })];
   const n = numerosDoMes({ cotacoes, grupos: agrupar(cotacoes), contratos }, "2026-12");
@@ -56,8 +56,6 @@ test("Relatórios: números do mês, mês anterior até o mesmo dia, comissões,
   assert.deepEqual(operadorasDoMes(contratos, "2026-12"), [{ nome: "UNIMED", qtd: 1 }]);
   const muitas = ["A", "B", "C", "D", "E", "F"].map((p, i) => contrato(p, p, "2026-12-01", em(2), { plano: `${p} PLANO` }));
   assert.deepEqual(operadorasDoMes(muitas, "2026-12").at(-1), { nome: "Outras", qtd: 2 });
-  const envios = [["vendido", 2], ["negativa", 3], ["sem_retorno", 4], ["atendimento", 5], ["cotou", 28]].map(([resultado, d], i) => ({ resultado, enviadoEm: em(d, i === 4 ? 11 : 12) }));
-  assert.deepEqual(retornoDoMes(envios, "2026-12"), { enviadas: 4, cotaram: 2, venderam: 1 });
 });
 
 test("Kanban: cada cliente uma vez, na etapa mais adiantada, com o mais parado primeiro", () => {
