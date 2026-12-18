@@ -1,5 +1,7 @@
 // Avisos de cada login: aparecem no sino do alto do menu e, com o e-mail do servidor configurado, vão também por e-mail.
 // Um aviso nunca atrapalha o que o gerou: se falhar, só fica no log.
+import { atende } from "./permissoes.js";
+
 const primeiro = (nome) => String(nome ?? "").trim().split(/\s+/)[0] || "O cliente";
 
 export function criarAvisos({ banco, enviarEmail = null }) {
@@ -25,6 +27,10 @@ export function criarAvisos({ banco, enviarEmail = null }) {
     admins,
     abriu: (p) => aoCorretor(p, { tipo: "abriu", alvo: p.fone, soNoSino: true, texto: `${primeiro(p.dados.cliente)} abriu a proposta do plano ${p.dados.plano.nome}.` }),
     respondeu: (usuarioId, { cliente, fone, tela }) => mandar(usuarioId, { tipo: tela === "resgate" ? "respondeu" : "respondeu-base", alvo: fone, soNoSino: true, texto: `${primeiro(cliente)} respondeu a mensagem ${tela === "resgate" ? "do Resgate" : "da Base de Clientes"}. Veja a conversa no seu WhatsApp.` }),
+    // Pedido de cotação do site: avisa todos que têm a tela, porque a fila é da equipe.
+    pediu: (p) => {
+      for (const u of banco.listarUsuarios()) if (atende(u.permissoes.site, "ver")) mandar(u.id, { tipo: "site", alvo: p.id, soNoSino: true, texto: `${primeiro(p.cliente)} pediu uma cotação pelo site.` });
+    },
     aceitou: (p) => aoCorretor(p, { tipo: "aceite", alvo: p.token, assunto: "Proposta aceita", texto: `${primeiro(p.dados.cliente)} aceitou a proposta do plano ${p.dados.plano.nome}.` }),
     concluiu: (p) => aoCorretor(p, { tipo: "documentos", alvo: p.token, assunto: "Documentos enviados", texto: `${primeiro(p.docsNome || p.dados.cliente)} concluiu o envio dos documentos do plano ${p.dados.plano.nome}.` }),
   };

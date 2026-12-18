@@ -859,6 +859,13 @@ const MIGRACOES = [
       if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
     }
   },
+  // Cotações pedidas pelo cliente na página do site: uma fila só, da equipe.
+  `CREATE TABLE IF NOT EXISTS pedidos_site (
+     id TEXT PRIMARY KEY, criado_em TEXT NOT NULL, cliente TEXT NOT NULL, fone TEXT NOT NULL, tipo TEXT NOT NULL, empresa TEXT NOT NULL DEFAULT '',
+     uf TEXT NOT NULL DEFAULT '', municipio TEXT NOT NULL DEFAULT '', nascimentos TEXT NOT NULL, acomodacao TEXT NOT NULL DEFAULT '',
+     profissao TEXT NOT NULL DEFAULT '', preferencia TEXT NOT NULL DEFAULT '', atendido_por TEXT NOT NULL DEFAULT '', atendido_em TEXT
+   );
+   CREATE INDEX IF NOT EXISTS idx_pedidos_site ON pedidos_site (criado_em);`,
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -2763,6 +2770,70 @@ export class Banco {
     this.db.prepare("INSERT INTO config (chave, valor) VALUES ('prazoDosBackups', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(String(dias));
   }
 
+  // Página do site em que o cliente pede a cotação: 1, 2 ou 3 é o modelo no ar; 0 = fora do ar.
+  lerModeloDoSite() {
+    return Number(this.db.prepare("SELECT valor FROM config WHERE chave = 'modeloDoSite'").get()?.valor) || 0;
+  }
+
+  gravarModeloDoSite(modelo) {
+    this.db.prepare("INSERT INTO config (chave, valor) VALUES ('modeloDoSite', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(String(modelo));
+  }
+
+  // O que a página conta da empresa (ver CAMPOS_DA_EMPRESA em site.js).
+  lerEmpresaDoSite() {
+    try {
+      return JSON.parse(this.db.prepare("SELECT valor FROM config WHERE chave = 'empresaDoSite'").get()?.valor ?? "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  gravarEmpresaDoSite(empresa) {
+    this.db.prepare("INSERT INTO config (chave, valor) VALUES ('empresaDoSite', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(JSON.stringify(empresa));
+  }
+
+  /* ---------- cotações do site ---------- */
+  // Clicar duas vezes em enviar não cria dois pedidos: o mesmo pedido em 10 minutos é um só (devolve null).
+  criarPedidoDoSite(p, agora = new Date()) {
+    const c = [p.cliente, p.fone, p.tipo, p.empresa, p.uf, p.municipio, JSON.stringify(p.nascimentos), p.acomodacao, p.profissao, p.preferencia];
+    const campos = ["cliente", "fone", "tipo", "empresa", "uf", "municipio", "nascimentos", "acomodacao", "profissao", "preferencia"];
+    const antes = new Date(agora.getTime() - 10 * 60_000).toISOString();
+    if (this.db.prepare(`SELECT 1 FROM pedidos_site WHERE criado_em >= ? AND ${campos.map((x) => `${x} = ?`).join(" AND ")}`).get(antes, ...c)) return null;
+    const id = "s" + randomUUID();
+    this.db.prepare(`INSERT INTO pedidos_site (id, criado_em, ${campos.join(", ")}) VALUES (?, ?, ${campos.map(() => "?").join(", ")})`).run(id, agora.toISOString(), ...c);
+    return this.obterPedidoDoSite(id);
+  }
+
+  contarPedidosDoSite(desde) {
+    return this.db.prepare("SELECT COUNT(*) AS n FROM pedidos_site WHERE criado_em >= ?").get(desde).n;
+  }
+
+  // Cotado: quem atende salvou uma cotação para este telefone depois que o pedido chegou.
+  listarPedidosDoSite(id = null) {
+    return this.db.prepare(`SELECT p.*, COALESCE(NULLIF(u.nome, ''), u.login, '') AS atendente,
+        EXISTS (SELECT 1 FROM cotacoes c WHERE c.fone = p.fone AND c.usuario_id = p.atendido_por AND c.criado_em >= p.criado_em) AS cotado
+      FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.atendido_por ${id ? "WHERE p.id = ?" : ""} ORDER BY p.criado_em DESC, p.rowid DESC`).all(...(id ? [id] : [])).map((l) => ({
+      id: l.id, criadoEm: l.criado_em, cliente: l.cliente, fone: l.fone, tipo: l.tipo, empresa: l.empresa, uf: l.uf, municipio: l.municipio,
+      nascimentos: JSON.parse(l.nascimentos), acomodacao: l.acomodacao, profissao: l.profissao, preferencia: l.preferencia,
+      atendidoPor: l.atendido_por, atendente: l.atendente, atendidoEm: l.atendido_em,
+      situacao: !l.atendido_em ? "novo" : l.cotado ? "cotado" : "atendimento",
+    }));
+  }
+
+  obterPedidoDoSite(id) {
+    return this.listarPedidosDoSite(id)[0] ?? null;
+  }
+
+  // Quem gera a cotação fica com o pedido. Se outra pessoa já ficou, só troca com assumir. Devolve false se não trocou.
+  atenderPedidoDoSite(id, usuarioId, assumir = false) {
+    return this.db.prepare(`UPDATE pedidos_site SET atendido_por = ?, atendido_em = ? WHERE id = ? AND (atendido_em IS NULL OR atendido_por = ? ${assumir ? "OR 1" : ""})`)
+      .run(usuarioId, new Date().toISOString(), id, usuarioId).changes > 0;
+  }
+
+  excluirPedidoDoSite(id) {
+    return this.db.prepare("DELETE FROM pedidos_site WHERE id = ?").run(id).changes > 0;
+  }
+
   gravarConfig(cfg) {
     const st = this.db.prepare("INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor");
     for (const k of ["nome", "fone", "empresa"]) if (cfg[k] !== undefined) st.run(k, cfg[k]);
@@ -2881,6 +2952,8 @@ export class Banco {
       }
       // Se ele era quem envia os lembretes das mensalidades pelo WhatsApp, a régua fica sem remetente.
       this.db.prepare("UPDATE mensalidade_config SET whatsapp_de = '' WHERE whatsapp_de = ?").run(id);
+      // Os pedidos do site que ele atendia voltam para a fila da equipe.
+      this.db.prepare("UPDATE pedidos_site SET atendido_por = '', atendido_em = NULL WHERE atendido_por = ?").run(id);
       this.db.prepare("DELETE FROM usuarios WHERE id = ?").run(id);
       this.db.exec("COMMIT");
     } catch (e) {

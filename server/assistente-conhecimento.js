@@ -370,6 +370,18 @@ Os valores salvos valem para as próximas cotações. **Excluir plano** fica no 
 A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se tirar de Vendida depois, o contrato gerado sai junto.`,
   },
   {
+    id: "site",
+    fortes: [/(cotac\w*|pedidos?|clientes?|pagina) (do|no|pelo|de|vindos? do) (meu )?site|landing ?page|pedidos? (novos? )?do site/],
+    fracos: [/\bsite\b|pagina/],
+    resposta: `**Cotações do Site** traz os pedidos que os clientes fazem na página do site. O cliente só informa os dados e não vê preço: você gera os valores e faz o contato.
+
+1. Abra **Cotações do Site** no menu. O sino avisa quando chega um pedido.
+2. Clique em **Gerar cotação**: a Nova Cotação abre com nome, WhatsApp, cidade e datas de nascimento preenchidos.
+3. Escolha os planos e envie pelo WhatsApp.
+
+A lista é da equipe. **Em atendimento** mostra quem abriu o pedido, e **Cotado** aparece sozinho quando a cotação é salva. Se o menu não aparecer, o seu login não tem essa tela.`,
+  },
+  {
     id: "kanban",
     fortes: [/kanban|funil|(arrast|mov)\w* (o |os |um )?(cart(ao|oes)|card|cliente)|etapas? da venda|negociac(ao|oes) parad|colunas? (aceitou|vendida|documentos)/],
     fracos: [/etapa|cartao|coluna|cotac/],

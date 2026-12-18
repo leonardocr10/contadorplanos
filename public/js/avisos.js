@@ -1,5 +1,5 @@
-// Sino no alto do menu: o cliente abriu a proposta, respondeu, aceitou ou concluiu os documentos, alguém pediu para não receber mensagens e, para o
-// administrador, backup com falha, disco enchendo e WhatsApp que caiu. Abrir a lista marca os avisos como vistos.
+// Sino no alto do menu: o cliente pediu uma cotação pelo site, abriu a proposta, respondeu, aceitou ou concluiu os
+// documentos, alguém pediu para não receber mensagens e, para o administrador, backup com falha, disco enchendo e WhatsApp que caiu. Abrir a lista marca os avisos como vistos.
 import { $, api, esc, pode, show, toast } from "./estado.js";
 import { abrirNosAceites, carregarAceites } from "./aceites.js";
 import { abrirNaBase } from "./base-clientes.js";
@@ -10,6 +10,7 @@ const ICONES = {
   documentos: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
   abriu: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/>',
   respondeu: '<path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.8A8.4 8.4 0 1 1 21 11.5Z"/><path d="M8.5 10h7M8.5 13.5h4.5"/>',
+  site: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.500 2.600 3.800 5.600 3.800 9s-1.300 6.400-3.800 9c-2.500-2.600-3.800-5.600-3.800-9S9.500 5.600 12 3z"/>',
   saiu: '<circle cx="12" cy="12" r="9"/><path d="m5.8 5.8 12.4 12.4"/>',
   alerta: '<path d="M12 4 2.8 20h18.4Z"/><path d="M12 10v4.5M12 17.3h.01"/>',
 };
@@ -22,7 +23,7 @@ const quando = (iso) => {
 };
 // O que abre ao clicar; null quando o aviso é só informativo.
 const destino = (a) => (["aceite", "documentos"].includes(a.tipo) && pode("aceites") ? "aceites"
-  : a.alvo && ["abriu", "respondeu"].includes(a.tipo) && pode("historico") ? "historico" : a.alvo && a.tipo === "respondeu-base" && pode("clientes") ? "clientes" : a.tipo === "backup" ? "backup" : a.tipo === "whatsapp" && pode("resgate") ? "resgate" : null);
+  : a.alvo && ["abriu", "respondeu"].includes(a.tipo) && pode("historico") ? "historico" : a.alvo && a.tipo === "respondeu-base" && pode("clientes") ? "clientes" : a.tipo === "site" && pode("site") ? "site" : a.tipo === "backup" ? "backup" : a.tipo === "whatsapp" && pode("resgate") ? "resgate" : null);
 const linha = (a) => {
   const miolo = `<span class="onl-ico ${DO_SERVIDOR.includes(a.tipo) ? "avi-alerta" : a.tipo === "saiu" ? "" : "admin"}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[a.tipo.replace("-base", "")] ?? ICONES.alerta}</svg></span>
     <span class="avi-texto"><span>${esc(a.texto)}</span><small>${esc(quando(a.em))}</small></span>${a.lido ? "" : '<i class="avi-novo" title="Novo"></i>'}`;
@@ -65,6 +66,7 @@ async function abrir(a) {
   $("#painel-avisos").hidePopover();
   const onde = destino(a);
   if (onde === "backup") { show("configuracoes"); document.querySelector('#cfg-menu [data-abre="backup"]').click(); return; }
+  if (onde === "site") { location.hash = "#site"; return; }
   if (onde === "resgate") { show("resgate"); return; }
   if (onde === "historico") { abrirNoHistorico(a.alvo); return; }
   if (onde === "clientes") { abrirNaBase(a.alvo); return; }

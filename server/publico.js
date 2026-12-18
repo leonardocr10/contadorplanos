@@ -16,6 +16,9 @@ import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
 import { cabecalhosDeSeguranca, limitarPedidos } from "./protecao.js";
+import { ErroPedido, MODELOS_DO_SITE, cidadesDoSite, validarPedido } from "./site.js";
+import { paginaDoSite, paginaForaDoAr } from "./site-html.js";
+import { hojeLocal } from "../public/js/mensalidade.js";
 
 // Envio de documentos pelo cliente: o acesso dura 30 dias em cada aparelho e vale só para a proposta dele.
 const COOKIE_DOCS = "cotador_docs";
@@ -23,6 +26,10 @@ const DURACAO_DOCS = 30 * 24 * 60 * 60;
 const MAX_ARQUIVOS_POR_PROPOSTA = 60;
 // Todos os documentos de uma proposta juntos: dá com folga uma família inteira e não deixa um link encher o disco.
 const MAX_TOTAL_POR_PROPOSTA = 200 * 1024 * 1024;
+
+// Pedidos de cotação pelo site: por endereço, numa hora (um escritório ou uma família cabem), e no dia inteiro.
+const MAX_PEDIDOS_POR_HORA = 10;
+const MAX_PEDIDOS_POR_DIA = 300;
 
 const paginaErro = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposta não encontrada</title><body style="font-family:system-ui,sans-serif;padding:32px"><h1>Proposta não encontrada</h1><p>Confira o link ou peça um novo ao seu corretor. Os links de proposta valem 30 dias.</p></body></html>`;
 
@@ -42,7 +49,7 @@ export function criarAppExterna({ publica, cotador }) {
   // Abrir a tela faz uns 70 pedidos: cabem 40 pessoas do mesmo escritório recarregando juntas, depois de uma atualização.
   app.use(limitarPedidos({ max: 3000 }));
   app.use(limitarPedidos({ max: 240, so: (req) => req.method !== "GET" && req.method !== "HEAD" }));
-  const daProposta = /^\/(p\/|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
+  const daProposta = /^\/(p\/|cotacao(?:\/|$)|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
   app.use((req, res, next) => {
     if (daProposta.test(req.path)) return publica(req, res, next);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -56,7 +63,7 @@ export function criarAppExterna({ publica, cotador }) {
 
 // endereco: devolve o endereço público dos links (PUBLIC_URL), usado na imagem do cartão do WhatsApp.
 // espacoLivre: quantos bytes sobram no disco dos documentos (trocado nos testes).
-export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA, avisos = criarAvisos({ banco }) }) {
+export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA, maxPedidosPorDia = MAX_PEDIDOS_POR_DIA, avisos = criarAvisos({ banco }) }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(comprimir());
@@ -250,11 +257,49 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     res.json(estado(concluida));
   });
 
+  /* ---------- página do site: o cliente pede a cotação ---------- */
+  const mostrarSite = (res, modelo, previa) => {
+    const planos = banco.listarPlanos();
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(paginaDoSite(modelo, { previa, cidades: cidadesDoSite(planos), planos, empresa: banco.lerEmpresaDoSite(), endereco: endereco() }));
+  };
+  // Só a página no ar aparece nos buscadores; as prévias e as propostas, não.
+  app.get("/cotacao", (_req, res) => {
+    const modelo = banco.lerModeloDoSite();
+    if (!modelo) return res.status(404).type("html").send(paginaForaDoAr);
+    res.removeHeader("X-Robots-Tag");
+    mostrarSite(res, modelo, false);
+  });
+  app.get("/cotacao/modelo/:n", (req, res) => {
+    const n = Number(req.params.n);
+    if (!MODELOS_DO_SITE.includes(n)) return res.status(404).type("html").send(paginaForaDoAr);
+    mostrarSite(res, n, true);
+  });
+  const limitePorHora = limitarPedidos({ max: MAX_PEDIDOS_POR_HORA, janela: 60 * 60 * 1000 });
+  app.post("/cotacao/pedir", limitePorHora, express.json({ limit: "8kb" }), (req, res) => {
+    if (!banco.lerModeloDoSite()) return res.status(404).json({ erro: "Os pedidos pelo site estão fechados no momento." });
+    let pedido;
+    try {
+      pedido = validarPedido(req.body, { cidades: cidadesDoSite(banco.listarPlanos()), hoje: hojeLocal() });
+    } catch (e) {
+      if (!(e instanceof ErroPedido)) throw e;
+      return res.status(400).json({ erro: e.message, campo: e.campo });
+    }
+    // Campo escondido da página: pessoa não preenche. O robô recebe a resposta de sempre, e nada é gravado.
+    if (req.body.site) return res.status(201).json({ ok: true });
+    if (banco.contarPedidosDoSite(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) >= maxPedidosPorDia) return res.status(429).json({ erro: "Recebemos muitos pedidos hoje. Tente de novo amanhã." });
+    const novo = banco.criarPedidoDoSite(pedido);
+    if (novo) avisos.pediu(novo);
+    res.status(201).json({ ok: true });
+  });
+
   // Minificados como os da tela do cotador (ver minificar.js); o ETag faz o navegador reaproveitar o que já tem.
   const enviar = (arquivo) => (_req, res) => {
     res.setHeader("Cache-Control", "public, no-cache");
     res.type("text/javascript").send(scriptMinificado(arquivo, "js"));
   };
+  app.get("/cotacao/pagina.js", enviar(join(pastaPublica, "site-pagina.js")));
+  for (const modulo of ["calculo", "fone", "nascimento"]) app.get(`/cotacao/${modulo}.js`, enviar(join(pastaPublica, "js", `${modulo}.js`)));
   app.get("/proposta-pagina.js", enviar(join(pastaPublica, "proposta-pagina.js")));
   app.get("/filtro-select.js", enviar(join(pastaPublica, "js", "filtro-select.js")));
   app.get("/documentos-pagina.js", enviar(join(pastaPublica, "documentos-pagina.js")));
@@ -282,6 +327,10 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
       if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ erro: "O envio não chegou inteiro. Tente de novo." });
       console.error(err);
       return res.status(500).json({ erro: "Não deu para concluir agora. Tente de novo em instantes." });
+    }
+    if (req.path === "/cotacao/pedir") {
+      if (!(err.status >= 400 && err.status < 500)) console.error(err);
+      return res.status(err.status >= 400 && err.status < 500 ? err.status : 500).json({ erro: "Não deu para enviar agora. Tente de novo em instantes." });
     }
     if (err.status >= 400 && err.status < 500) return res.status(err.status).type("html").send(paginaErro);
     console.error(err);

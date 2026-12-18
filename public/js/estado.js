@@ -85,7 +85,7 @@ export const confirmar = ({ titulo, texto, botao }) => new Promise((responder) =
 export const eAdmin = () => S.eu?.perfil === "admin";
 const ORDEM_NIVEIS = ["nenhum", "ver", "editar"];
 export const pode = (tela, minimo = "ver") => ORDEM_NIVEIS.indexOf(S.eu?.permissoes?.[tela] ?? "nenhum") >= ORDEM_NIVEIS.indexOf(minimo);
-export const VIEWS = ["inicio", "cotacao", "historico", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "clientes", "mensagens", "kanban", "configuracoes", "manual"];
+export const VIEWS = ["inicio", "cotacao", "site", "historico", "aceites", "planos", "documentos", "contratos", "regras", "comissoes", "resgate", "clientes", "mensagens", "kanban", "configuracoes", "manual"];
 // Telas que são parte de outra na permissão (os submenus do Financeiro).
 export const telaDaView = (v) => VIEW_PARA_TELA[v] ?? v;
 // O login abre esta tela? Configurações e o manual são de todos.

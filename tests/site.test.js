@@ -1,0 +1,156 @@
+// Cotações do Site: a página em que o cliente pede a cotação e a fila da equipe.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Banco } from "../server/db.js";
+import { criarApp } from "../server/app.js";
+import { criarAppExterna, criarAppPublica } from "../server/publico.js";
+import { gerarHash } from "../server/senhas.js";
+import { cidadesDoSite, validarPedido } from "../server/site.js";
+
+const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+const PEDIDO = {
+  tipo: "PF", empresa: "", nascimentos: ["03/05/1990", "12/07/2018"], cidade: "uberlandia - mg", acomodacao: "apartamento",
+  profissao: "Professora", preferencia: "Hospital perto", nome: "  Maria   da Silva ", fone: "(34) 99999-0011", aceito: true, site: "",
+};
+
+async function subir(t, opcoes = {}) {
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-site-"));
+  const banco = new Banco(join(pasta, "c.db"), join(raiz, "dados", "planos.json"));
+  const criar = (login, perfil, permissoes) => banco.criarUsuario({ login, senhaHash: gerarHash("senha-de-teste"), perfil, nome: login, permissoes });
+  criar("chefe", "admin");
+  criar("equipe", "usuario", { site: "editar" });
+  criar("outro", "usuario", { site: "editar" });
+  criar("fora", "usuario");
+  const pastaPublica = join(raiz, "public"), pastaUploads = join(pasta, "uploads");
+  const cotador = criarApp({ banco, pastaPublica, pastaUploads, pastaBackups: join(pasta, "b"), env: {}, exigirLogin: true, linkPublico: () => ({ estado: "ativo", url: "https://exemplo.test" }) });
+  const s = criarAppExterna({ publica: criarAppPublica({ banco, pastaPublica, pastaUploads, ...opcoes }), cotador }).listen(0, "127.0.0.1");
+  await new Promise((r) => s.once("listening", r));
+  t.after(() => new Promise((fim) => { s.closeAllConnections(); s.close(() => { banco.fechar(); rmSync(pasta, { recursive: true, force: true }); fim(); }); }));
+  const base = `http://127.0.0.1:${s.address().port}`;
+  const entrar = async (login) => {
+    const r = await fetch(`${base}/login`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ usuario: login, login, senha: "senha-de-teste" }) });
+    return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  };
+  const pedir = (caminho, { cookie = "", metodo = "GET", json } = {}) => fetch(base + caminho, { method: metodo, headers: { ...(cookie ? { cookie } : {}), ...(json ? { "Content-Type": "application/json" } : {}) }, body: json ? JSON.stringify(json) : undefined });
+  const enviar = (mudar = {}) => pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, ...mudar } });
+  return { banco, entrar, pedir, enviar, id: (login) => banco.listarUsuarios().find((u) => u.login === login).id };
+}
+
+test("a página só abre com um modelo escolhido, e só o administrador escolhe", async (t) => {
+  const { banco, entrar, pedir, enviar } = await subir(t);
+  assert.equal((await pedir("/cotacao")).status, 404);
+  assert.equal((await enviar()).status, 404);
+  const equipe = await entrar("equipe"), chefe = await entrar("chefe");
+  assert.equal((await pedir("/api/site/config", { cookie: equipe, metodo: "PUT", json: { modelo: 2 } })).status, 403);
+  assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { modelo: 9 } })).status, 400);
+  assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { modelo: 2 } })).status, 200);
+  assert.equal(banco.lerModeloDoSite(), 2);
+  const r = await pedir("/cotacao");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("x-robots-tag"), null);
+  assert.match(await r.text(), /data-modelo="2"/);
+  for (const m of ["pagina", "calculo", "fone", "nascimento"]) assert.equal((await pedir(`/cotacao/${m}.js`)).status, 200, m);
+});
+
+test("nenhum modelo mostra preço nem nome de plano, e as prévias ficam fora dos buscadores", async (t) => {
+  const { banco, pedir } = await subir(t);
+  const planos = banco.listarPlanos();
+  for (const n of [1, 2, 3]) {
+    const r = await pedir(`/cotacao/modelo/${n}`), html = await r.text();
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("x-robots-tag"), /noindex/);
+    assert.ok(html.includes('data-previa="1"'));
+    assert.ok(!/R\$/.test(html), `modelo ${n} mostra valor`);
+    assert.ok(!planos.some((p) => p.nome.length > 8 && html.includes(p.nome)), `modelo ${n} mostra um plano`);
+    for (const campo of ["tipo", "empresa", "cidade", "acomodacao", "profissao", "preferencia", "nome", "fone", "aceito"]) assert.ok(html.includes(`name="${campo}"`), `modelo ${n} sem ${campo}`);
+  }
+  assert.equal((await pedir("/cotacao/modelo/4")).status, 404);
+});
+
+test("dados da empresa: só o administrador muda, e a página mostra só o que foi preenchido", async (t) => {
+  const { entrar, pedir } = await subir(t);
+  const vazia = await (await pedir("/cotacao/modelo/1")).text();
+  assert.ok(vazia.includes("Quem somos") && !vazia.includes("wa.me") && !vazia.includes("instagram.com"));
+  const gravar = (cookie, json) => pedir("/api/site/empresa", { cookie, metodo: "PUT", json });
+  const chefe = await entrar("chefe");
+  assert.equal((await gravar(await entrar("equipe"), { sobre: "x" })).status, 403);
+  assert.equal((await gravar(chefe, { fone: "123" })).status, 400);
+  assert.equal((await gravar(chefe, { email: "sem-arroba" })).status, 400);
+  assert.equal((await gravar(chefe, { sobre: "Primeiro <b>texto</b>\n\nSegundo", fone: "(34) 99999-0011", instagram: "https://www.instagram.com/hub.teste/" })).status, 200);
+  for (const n of [1, 2, 3]) {
+    const html = await (await pedir(`/cotacao/modelo/${n}`)).text();
+    for (const trecho of ["<p>Primeiro &lt;b&gt;texto&lt;/b&gt;</p><p>Segundo</p>", "https://wa.me/5534999990011", "instagram.com/hub.teste", 'id="formulario"']) assert.ok(html.includes(trecho), `modelo ${n}: ${trecho}`);
+  }
+});
+
+test("o pedido entra na fila conferido, uma vez só, e avisa quem tem a tela", async (t) => {
+  const { banco, enviar, id } = await subir(t);
+  banco.gravarModeloDoSite(1);
+  assert.equal((await enviar()).status, 201);
+  assert.equal((await enviar()).status, 201); // clicou duas vezes
+  const [p, ...resto] = banco.listarPedidosDoSite();
+  assert.equal(resto.length, 0);
+  assert.deepEqual([p.cliente, p.fone, p.uf, p.municipio, p.nascimentos, p.situacao], ["Maria da Silva", "34999990011", "MG", "Uberlândia", ["1990-05-03", "2018-07-12"], "novo"]);
+  const avisos = (login) => banco.listarAvisos(id(login)).itens.map((a) => a.texto);
+  assert.deepEqual(avisos("chefe"), ["Maria pediu uma cotação pelo site."]);
+  assert.equal(avisos("equipe").length, 1);
+  assert.equal(avisos("fora").length, 0);
+  // Robô que preenche o campo escondido recebe a mesma resposta, e nada é gravado.
+  assert.equal((await enviar({ nome: "Robô", site: "http://x" })).status, 201);
+  assert.equal(banco.listarPedidosDoSite().length, 1);
+});
+
+test("pedido incompleto volta com o campo que falta", async (t) => {
+  const { banco, enviar } = await subir(t);
+  banco.gravarModeloDoSite(1);
+  const casos = { tipo: "X", nascimentos: ["31/02/2000"], cidade: "", acomodacao: "toString", nome: "A", fone: "(34) 1234", aceito: "sim" };
+  for (const [campo, valor] of Object.entries(casos)) {
+    const r = await enviar({ [campo]: valor });
+    assert.equal(r.status, 400, campo);
+    assert.equal((await r.json()).campo, campo);
+  }
+  assert.equal((await (await enviar({ tipo: "CNPJ" })).json()).campo, "empresa");
+  assert.equal((await enviar({ nascimentos: Array(31).fill("03/05/1990") })).status, 400);
+  assert.equal(banco.listarPedidosDoSite().length, 0);
+});
+
+test("limite de pedidos por dia", async (t) => {
+  const { banco, enviar } = await subir(t, { maxPedidosPorDia: 1 });
+  banco.gravarModeloDoSite(1);
+  assert.equal((await enviar()).status, 201);
+  assert.equal((await enviar({ nome: "João" })).status, 429);
+});
+
+test("cidade fora da lista fica como o cliente escreveu, sem estado", () => {
+  const cidades = cidadesDoSite([{ id: "a", ativo: true, areaComercializacao: "MG: Uberlândia" }]);
+  const ler = (cidade) => validarPedido({ ...PEDIDO, cidade }, { cidades, hoje: "2026-12-18" });
+  assert.deepEqual([ler("UBERLANDIA").uf, ler("UBERLANDIA").municipio], ["MG", "Uberlândia"]);
+  assert.deepEqual([ler("Paris").uf, ler("Paris").municipio], ["", "Paris"]);
+});
+
+test("a fila é da equipe: sem a tela não vê; quem gera fica com o pedido; cotado quando salva a cotação", async (t) => {
+  const { banco, entrar, pedir, enviar, id } = await subir(t);
+  banco.gravarModeloDoSite(1);
+  await enviar();
+  const [fora, equipe, outro] = [await entrar("fora"), await entrar("equipe"), await entrar("outro")];
+  assert.equal((await pedir("/api/site", { cookie: fora })).status, 403);
+  const lista = await (await pedir("/api/site", { cookie: equipe })).json(), p = lista.itens[0];
+  assert.equal(lista.link, "https://exemplo.test/cotacao");
+  assert.deepEqual([p.nascimentos[0], p.acomodacao], ["03/05/1990", "Apartamento"]);
+  const atender = (cookie, json = {}) => pedir(`/api/site/${p.id}/atender`, { cookie, metodo: "POST", json });
+  assert.equal((await (await atender(equipe)).json()).situacao, "atendimento");
+  const recusa = await atender(outro);
+  assert.equal(recusa.status, 409);
+  assert.equal((await recusa.json()).codigo, "em_atendimento");
+  assert.equal((await (await atender(outro, { assumir: true })).json()).atendente, "outro");
+  banco.salvarCotacao({ usuarioId: id("outro"), fone: p.fone, cliente: p.cliente, tipo: "PF", municipio: "Uberlândia", idades: "", vidas: [1, 0, 0, 1, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "x", nome: "X", enf: 1, apto: 2 }], mensagem: "", status: "Enviada" });
+  assert.equal(banco.obterPedidoDoSite(p.id).situacao, "cotado");
+  // Quem atendia saiu do sistema: o pedido volta para a fila.
+  banco.excluirUsuario(id("outro"));
+  assert.equal(banco.obterPedidoDoSite(p.id).situacao, "novo");
+  assert.equal((await pedir(`/api/site/${p.id}`, { cookie: equipe, metodo: "DELETE" })).status, 204);
+  assert.equal(banco.listarPedidosDoSite().length, 0);
+});

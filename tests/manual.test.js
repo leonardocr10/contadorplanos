@@ -14,7 +14,7 @@ test("manual: as partes marcadas por tela usam telas que existem", () => {
   const marcadas = [...html.matchAll(/<h[23][^>]*\sdata-tela="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/));
   assert.ok(marcadas.length >= 10);
   for (const t of marcadas) assert.ok(telas.has(t), `tela desconhecida no manual: ${t}`);
-  for (const t of ["inicio", "kanban", "cotacao", "historico", "aceites", "planos", "documentos", "contratos", "financeiro", "resgate", "clientes", "mensagens", "assistente"]) {
+  for (const t of ["inicio", "kanban", "cotacao", "historico", "aceites", "planos", "documentos", "contratos", "financeiro", "resgate", "clientes", "mensagens", "assistente", "site"]) {
     assert.ok(marcadas.includes(t), `o manual não marca a parte da tela ${t}`);
   }
 });

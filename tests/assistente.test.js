@@ -203,6 +203,8 @@ test("cada dúvida comum cai no tema certo", () => {
     "como mudo a cor do sistema": "cor-tema",
     "esqueci minha senha": "esqueci-senha",
     "como funciona o kanban": "kanban",
+    "como vejo as cotacoes do site": "site",
+    "onde ficam os pedidos do site": "site",
     "como uso o funil": "kanban",
     "o que aparece na tela inicial": "inicio",
     "para que serve a tela relatorios": "relatorios",

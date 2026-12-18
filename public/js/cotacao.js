@@ -1,6 +1,6 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
-import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
-import { $, S, api, comNovaTentativa, esc, pode, render, toast } from "./estado.js";
+import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, fmtFone, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
+import { $, S, api, comNovaTentativa, esc, pode, render, show, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
 import { paginaParaPng } from "./imagem-proposta.js";
 import { imagemParaPdf } from "./pdf-imagem.js";
@@ -599,6 +599,7 @@ export async function novaCotacao() {
   S.over = {};
   S.vidas = Array(10).fill(0);
   S.nascimentos = [];
+  pedidoDoSite = null;
   $("#cliente").value = "";
   $("#fone").value = "";
   auto.id = null;
@@ -608,6 +609,40 @@ export async function novaCotacao() {
   renderHistCli();
   scrollTo(0, 0);
   $("#cliente").focus();
+}
+
+// Pedido feito na página do site: começa uma cotação nova com os dados que o cliente informou; faltam só os planos.
+let pedidoDoSite = null;
+export async function abrirPedidoDoSite(p) {
+  await novaCotacao();
+  S.tipo = p.tipo;
+  for (const b of $("#tipo").children) b.setAttribute("aria-pressed", b.dataset.t === S.tipo);
+  $("#cliente").value = p.cliente;
+  $("#fone").value = fmtFone(p.fone);
+  for (const data of p.nascimentos) {
+    const lido = lerNascimento(data, hojeLocal());
+    if (lido.erro) continue;
+    S.nascimentos.push({ iso: lido.iso, faixa: lido.faixa });
+    S.vidas[lido.faixa]++;
+  }
+  // Cidade que não está na lista dos planos: mostra todas, e o recado diz qual foi pedida.
+  S.uf = p.uf;
+  S.municipio = p.uf ? p.municipio : "";
+  pedidoDoSite = p;
+  S.recomecarHistorico = true;
+  show("cotacao");
+  render();
+  renderHistCli();
+  scrollTo({ top: 0, behavior: "auto" });
+  document.activeElement?.blur();
+}
+// O que o cliente pediu e não tem campo na cotação. Some quando o telefone muda: já é outro cliente.
+function renderPedidoDoSite() {
+  const box = $("#cot-site"), p = pedidoDoSite && normFone($("#fone").value) === pedidoDoSite.fone ? pedidoDoSite : null;
+  box.hidden = !p;
+  if (!p) return;
+  const itens = [["Cidade", p.uf ? "" : `${p.municipio} (fora da lista)`], ["Empresa", p.empresa], ["Quarto", p.acomodacao], ["Profissão", p.profissao], ["Hospital ou operadora", p.preferencia]].filter(([, v]) => v);
+  box.innerHTML = `<b>Pedido do site</b>${itens.map(([n, v]) => `<span>${n}: <b>${esc(v)}</b></span>`).join("")}`;
 }
 
 // O que está na tela vira o ponto de partida: só uma alteração a partir daqui cria outra cotação.
@@ -854,6 +889,7 @@ export function renderCotacao() {
     toast("Planos desmarcados: informe a faixa etária dos beneficiários");
   }
   renderLocal();
+  renderPedidoDoSite();
   renderFaixas();
   renderPlans();
   renderSel();

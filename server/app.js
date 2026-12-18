@@ -1,4 +1,6 @@
 // Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o cotador.js.
+import { ErroPedido, MODELOS_DO_SITE, pedidoParaTela, validarEmpresa } from "./site.js";
+import { SOBRE_PADRAO } from "./site-html.js";
 import express from "express";
 import { createHash, randomUUID } from "node:crypto";
 import { createWriteStream, mkdirSync, rmSync, statfsSync, writeFileSync } from "node:fs";
@@ -842,6 +844,53 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const c = meuCliente(req);
     banco.excluirBaseCliente(c.id);
     registrar(req, "Excluiu", `Base de Clientes: ${semExpor(c.cliente, c.fone)}`);
+    res.status(204).end();
+  });
+
+  /* ---------- cotações do site ---------- */
+  // Pedidos que o cliente fez na página do site. A fila é da equipe: quem tem a tela vê todos.
+  app.get("/api/site", exige("site", "ver"), (_req, res) => {
+    const { estado, url } = linkPublico();
+    res.json({ modelo: banco.lerModeloDoSite(), link: estado === "ativo" ? `${url}/cotacao` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() }, itens: banco.listarPedidosDoSite().map(pedidoParaTela) });
+  });
+
+  app.put("/api/site/config", soAdmin, (req, res) => {
+    const modelo = req.body?.modelo;
+    if (modelo !== 0 && !MODELOS_DO_SITE.includes(modelo)) throw new ErroEntrada("Escolha um dos modelos da página.");
+    banco.gravarModeloDoSite(modelo);
+    registrar(req, "Alterou", "Página do site", modelo ? `modelo ${modelo} no ar` : "fora do ar");
+    res.json({ modelo });
+  });
+
+  app.put("/api/site/empresa", soAdmin, (req, res) => {
+    let empresa;
+    try {
+      empresa = validarEmpresa(req.body);
+    } catch (e) {
+      throw e instanceof ErroPedido ? new ErroEntrada(e.message) : e;
+    }
+    // Sem texto próprio, vale o padrão: assim a página nunca fica com "Quem somos" vazio.
+    if (!empresa.sobre) empresa.sobre = SOBRE_PADRAO;
+    banco.gravarEmpresaDoSite(empresa);
+    registrar(req, "Alterou", "Página do site", "dados da empresa");
+    res.json(empresa);
+  });
+
+  const PEDIDO_SUMIU = { erro: "Este pedido não está mais na lista." };
+  app.post("/api/site/:id/atender", exige("site", "editar"), exige("cotacao", "editar"), (req, res) => {
+    const atual = banco.obterPedidoDoSite(req.params.id);
+    if (!atual) return res.status(404).json(PEDIDO_SUMIU);
+    if (!banco.atenderPedidoDoSite(atual.id, req.usuario?.id ?? "", req.body?.assumir === true)) {
+      return res.status(409).json({ erro: `${atual.atendente || "Outra pessoa"} já está com este pedido.`, codigo: "em_atendimento" });
+    }
+    res.json(pedidoParaTela(banco.obterPedidoDoSite(atual.id)));
+  });
+
+  app.delete("/api/site/:id", exige("site", "editar"), (req, res) => {
+    const p = banco.obterPedidoDoSite(req.params.id);
+    if (!p) return res.status(404).json(PEDIDO_SUMIU);
+    banco.excluirPedidoDoSite(p.id);
+    registrar(req, "Excluiu", `Cotações do Site: ${semExpor(p.cliente, p.fone)}`);
     res.status(204).end();
   });
 
