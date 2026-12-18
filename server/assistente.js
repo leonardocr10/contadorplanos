@@ -232,7 +232,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     return corretor(t, { conhecidas: [...nomes, ...planos.flatMap((p) => palavras(p.nome))], chavesExtras: operadoras });
   }
 
-  const semAcesso = (tela) => `O seu login não tem acesso à tela **${tela}**. O administrador pode liberar em Configurações > Usuários.`;
+  const semAcesso = (tela) => `O seu login não tem acesso à tela **${tela}**.`;
 
   /* ----- consultas (as mesmas regras das telas) ----- */
   const consultas = {
@@ -759,7 +759,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
     banco.registrarAssistente({ usuarioId, conversaId: conversa.id, tipo: "acao_proposta", detalhe: { acao: acao.id, tipo: p.tipo, resumo: p.resumo } });
     return acao;
   }
-  const naoPodeAgir = "O seu login não tem permissão para o assistente fazer alterações (Configurações > Usuários > Assistente: Alterar).";
+  const naoPodeAgir = "O seu login não tem permissão para o assistente fazer alterações.";
 
   // Um só registro citado segue; vários viram uma lista numerada para o usuário escolher na próxima mensagem.
   function escolherUm(candidatos, rotulo, pedido, oQue, qual = "deles") {
@@ -1134,7 +1134,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
 
     // Dúvidas de uso: perguntas com "como", "onde", "o que é", "para que serve".
     if (tem(t, /^(como|onde|o que e|o que sao|o que significa|o que quer dizer|o que acontece|o que faz|o que fazer|para que serve|pra que serve|quando|por que|porque|explica|me explica|qual a diferenca)\b/)) {
-      return ajuda(t) ?? resposta("Ainda não sei responder isso, e já registrei a pergunta para o administrador melhorar as minhas respostas. Escolha uma opção ou pergunte de outro jeito.", { semResposta: true });
+      return ajuda(t) ?? resposta("Ainda não sei responder isso, e já registrei a pergunta para melhorar as minhas respostas. Escolha uma opção ou pergunte de outro jeito.", { semResposta: true });
     }
     // "quero cadastrar um contrato", "preciso conectar o WhatsApp": pedido de como fazer, não de lista.
     const comoFazer = /\b(cadastrar|cadastro|criar|crio|configurar|conectar|conecto|fazer|faco|incluir|incluo|adicionar|enviar|envio|mandar|mando|pedir|peco|gerar|gero|recuperar|esqueci|registrar|lancar)\b/;
@@ -1173,7 +1173,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
       ? "Não entendi esse pedido. Escolha uma das opções abaixo, ou escreva de outro jeito."
       : vezes === 1
         ? 'Ainda não entendi. Diga **o que** você quer e **de quem ou de quando** (por exemplo: "contratos da Maria", "cotações vendidas em outubro"), ou escolha uma opção.'
-        : "Não consegui entender esse pedido, e já registrei a pergunta para o administrador melhorar as minhas respostas. Escolha uma opção para continuar.";
+        : "Não consegui entender esse pedido, e já registrei a pergunta para melhorar as minhas respostas. Escolha uma opção para continuar.";
     return resposta(texto, { semResposta: true });
   }
 
@@ -1192,7 +1192,7 @@ export function criarAssistente({ banco, fontes, manual = "", hoje }) {
   function quemSou(req) {
     const u = req.usuario ?? {};
     const lista = acessos(req);
-    return `Você está como **${u.nome || u.login || "usuário"}**${u.perfil === "admin" ? " (administrador)" : ""}. Comigo, você consulta ${lista.length ? lista.join(", ").replace(/, ([^,]*)$/, " e $1") : "só as dúvidas de uso"}${podeAgir(req) ? ", e eu deixo alterações prontas para você confirmar" : ""}. Eu vejo só o que o seu login vê.`;
+    return `Você está como **${u.nome || u.login || "usuário"}**. Comigo, você consulta ${lista.length ? lista.join(", ").replace(/, ([^,]*)$/, " e $1") : "só as dúvidas de uso"}${podeAgir(req) ? ", e eu deixo alterações prontas para você confirmar" : ""}. Eu vejo só o que o seu login vê.`;
   }
   const podeAgir = (req) => pode(req, "assistente", "editar");
 

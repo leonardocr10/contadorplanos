@@ -63,7 +63,7 @@ Enquanto ele não clicar em Concluir envio na página dele, o botão fica apagad
     fracos: [/login|sistema/],
     resposta: `Isso acontece quando **o mesmo login entra em outro aparelho**: o acesso anterior é encerrado.
 
-Cada login é de uso individual. Se mais de uma pessoa usa o seu, peça ao administrador um login para cada uma.`,
+Cada login é de uso individual. Não divida o seu com outra pessoa.`,
   },
   {
     id: "tela-nao-aparece",
@@ -71,16 +71,13 @@ Cada login é de uso individual. Se mais de uma pessoa usa o seu, peça ao admin
     fracos: [/acesso|permiss/],
     resposta: `Se uma tela não aparece no menu, o seu login está **sem acesso** a ela.
 
-O administrador libera em **Configurações > Usuários**: é só clicar na tela, no seu usuário, até ficar com o acesso desejado.`,
+Cada login vê só as telas liberadas para ele.`,
   },
   {
     id: "mudanca-nao-apareceu",
     fortes: [/(mudanca|novidade|atualizacao|versao).*(nao apareceu|nao aparece|nao chegou)/],
     fracos: [/sistema/],
-    resposta: `Para uma mudança nova aparecer:
-
-1. O administrador roda **Configurações > Atualizar sistema**.
-2. Depois, recarregue a página com **Ctrl+Shift+R**.`,
+    resposta: `Para uma mudança nova aparecer, recarregue a página com **Ctrl+Shift+R**.`,
   },
   {
     id: "comissao-diferente",
@@ -121,14 +118,14 @@ Enquanto isso, o contrato aparece no topo, em vermelho.`,
   {
     id: "avisos",
     fortes: [/\bsino\b|\bavisos?\b|notificac|(fico|ficar) sabendo|sou avisad|me avisa/],
-    fracos: [/aceit|document|backup|whats/],
+    fracos: [/aceit|document|whats/],
     resposta: `O **sino**, no alto do menu, mostra os seus avisos:
 
 - o cliente **aceitou** a proposta ou **concluiu os documentos**;
 - um cliente **pediu para não receber** mensagens;
 - o seu **WhatsApp desconectou**.
 
-Clique no aviso para abrir a tela dele. O administrador também é avisado se o **backup falhar** ou o **disco encher**. Se o e-mail do servidor estiver configurado, o aviso vai também por e-mail.`,
+Clique no aviso para abrir a tela dele. O aviso também pode chegar no seu e-mail.`,
   },
   {
     id: "sair-mensagens",
@@ -140,14 +137,6 @@ Clique no aviso para abrir a tela dele. O administrador também é avisado se o 
 - Se ele pediu de outro jeito, no Resgate abra o **olho** da linha e clique em **O cliente pediu para não receber mais**; na Base de Clientes, use **Não enviar mais** na linha dele.
 - A seta **Voltar a receber** libera de novo. Use só se o próprio cliente pedir.`,
   },
-  {
-    id: "registro-alteracoes",
-    fortes: [/quem (excluiu|apagou|alterou|mudou|mexeu)|registro de (alterac|quem)|historico de alterac/],
-    fracos: [/registro|usuario/],
-    resposta: `Em **Configurações > Registro**, só para o administrador, fica quem cadastrou, alterou, excluiu ou restaurou cada coisa, com data e hora.
-
-Do cliente só aparecem o primeiro nome e o final do telefone. Cada registro fica guardado por **1 ano**.`,
-  },
 
   /* ----- acesso, conta e aparência ----- */
   {
@@ -156,7 +145,7 @@ Do cliente só aparecem o primeiro nome e o final do telefone. Cada registro fic
     fracos: [],
     resposta: `Na tela de entrada, clique em **Esqueci minha senha**.
 
-O link chega no e-mail do seu cadastro e só funciona uma vez. Se o e-mail estiver errado, peça ao administrador para corrigir.`,
+O link chega no e-mail do seu cadastro e só funciona uma vez. Com o sistema aberto, confira o seu e-mail em **Configurações > Meus dados**.`,
   },
   {
     id: "alterar-senha",
@@ -201,38 +190,12 @@ A escolha fica guardada no seu navegador.`,
 - O **cadeado**, no topo, fixa o menu aberto ou o recolhe numa faixa de ícones (que abre ao passar o mouse).`,
   },
   {
-    id: "ver-como",
-    fortes: [/(ver|vejo) (o sistema )?como (um |o |a )?(outr[oa]|usuario|corretor|pessoa)|(entr|acess|abr)\w*( \w+){0,3} (conta|visao|telas?) (de|do|da) (um |uma )?(outr[oa]|usuario|corretor|pessoa)|liber\w* (as )?alterac|voltar para (a )?minha conta/],
-    fracos: [/visao|outro usuario|somente leitura/, /registro|historico|quem/],
-    resposta: `Só o **administrador** pode: no fim do menu, clique em **Ver como outro usuário**, escolha a pessoa e confirme.
-
-- O sistema abre com os menus, as telas e os dados dela, em **somente leitura**.
-- Para alterar no lugar dela, clique em **Liberar alterações** na barra do topo. O que você fizer vale de verdade na conta dela.
-- **Voltar para minha conta**, na mesma barra, sai da visão.
-- Quem viu a conta de quem, quando e se liberou alterações fica em **Configurações > Ver como**.
-
-Senha, logins e backup só mudam na sua própria conta.`,
-  },
-  {
-    id: "usuarios-online",
-    fortes: [/^(?!.*(whats|zap)).*(quem|quantos|usuarios?|pessoas|corretor(es)?)( \w+){0,3} (online|conectad|logad|usando o sistema)/],
-    fracos: [/online|contador/],
-    resposta: `Só o **administrador** vê quem está online, pelo ícone das **pessoas** no topo do menu.
-
-- O número é de quem está usando o sistema **agora**.
-- Clique no ícone para ver quem usou nos últimos **30 minutos**, com busca e filtro por perfil.
-- Quem clica em **Sair** some na hora; quem só fecha a página aparece com "há X min".`,
-  },
-  {
     id: "permissoes",
     fortes: [/permiss|(restring|bloque|limit|liber)\w* (o )?acesso|acesso (de|do) (um )?usuario|liberar (uma |a )?tela|(dar|tirar) acesso|perfil de acesso|so visualiza/],
     fracos: [/usuario|login|tela/],
-    resposta: `Quem libera o acesso é o **administrador**, em **Configurações > Usuários**.
+    resposta: `Cada login vê só as telas liberadas para ele. Uma tela pode ser de **edição** (você altera) ou só de **visualização** (você consulta).
 
-- Clique na tela, na linha do usuário, para trocar: **edição → só visualização → sem acesso**. Salva na hora.
-- Verde-escuro é edição, verde-claro é só visualização e riscado é sem acesso.
-
-Cotações, aceites, contratos e comissões são de cada login: cada um vê só os seus, inclusive o administrador.`,
+Cotações, aceites, contratos e comissões são de cada login: cada um vê só os seus.`,
   },
 
   /* ----- cotação ----- */
@@ -419,7 +382,7 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
     id: "relatorios",
     fortes: [/relatorios?|resultados? do mes|operadoras? mais vendid|retorno das mensagens|grafico/],
     fracos: [/mes|comiss|venda|numeros/],
-    resposta: `Os **Resultados do mês** (o antigo menu Relatórios) ficam no **Início**, abaixo de **Para fazer hoje**, com os dados do seu login. Para um usuário, só aparecem se o administrador liberar **Resultados do mês** em **Configurações > Usuários**.
+    resposta: `Os **Resultados do mês** (o antigo menu Relatórios) ficam no **Início**, abaixo de **Para fazer hoje**, com os dados do seu login. Se não aparecer, o seu login está sem acesso.
 
 - **Cotações, vendas, mensalidades vendidas e comissão a receber** do mês escolhido ao lado do título.
 - **Comissões por mês**: recebidas e a receber nos últimos seis meses.
@@ -597,7 +560,7 @@ Para repetir antes do prazo, use **Enviar de novo para todos**: volta para a fil
 
 Na lista, quem está **Na fila** fica à esquerda, e quem **já saiu da fila** (enviada, cancelada e outras situações) ou está **Aguardando**, à direita.
 
-Cada login vê só a própria base. Se o menu não aparece, peça ao administrador para liberar em **Configurações > Usuários**.`,
+Cada login vê só a própria base. Se o menu não aparece, o seu login está sem acesso a ele.`,
   },
 
   {
@@ -610,7 +573,7 @@ Cada login vê só a própria base. Se o menu não aparece, peça ao administrad
 2. Escreva a mensagem (ou clique em **Usar o texto padrão como base**) e clique em **Salvar**. Abaixo aparece como o cliente vai receber.
 3. Em **Contratos Vendidos**, o **balão do WhatsApp** do contrato já abre essa mensagem.
 
-Cada usuário tem as suas; as do administrador valem como padrão para quem ainda não escreveu a sua. Você pode usar **{nome}** (primeiro nome do cliente), **{plano}**, **{corretor}**, **{empresa}** e **{telefone}**. Sem nenhuma mensagem, vale o aviso de plano ativo.`,
+Cada usuário tem as suas. Enquanto você não escreve a sua, pode valer a mensagem padrão do sistema. Você pode usar **{nome}** (primeiro nome do cliente), **{plano}**, **{corretor}**, **{empresa}** e **{telefone}**. Sem nenhuma mensagem, vale o aviso de plano ativo.`,
   },
 
   /* ----- aceites ----- */
@@ -731,59 +694,6 @@ O valor sai de **Comissão prevista** e passa para **Comissões recebidas** e fi
 Exemplo: R$ 640,75 com angariação 100%, 1ª 100%, 2ª 50% e 3ª 30% dá **R$ 1.794,11** no total.
 
 A **calculadora** da linha mostra cada pagamento e deixa mudar o percentual só daquele contrato. Para ver os números, peça: "resumo dos contratos deste mês".`,
-  },
-
-  /* ----- administrador ----- */
-  {
-    id: "usuarios",
-    fortes: [/(cri|cadastr|nov|adicion|inclu)\w* (um |o )?(usuario|login|corretor)|desativ\w* (o |um )?(usuario|login)|novo usuario/],
-    fracos: [/usuario|login/],
-    resposta: `Usuários ficam em **Configurações > Usuários** (só o administrador):
-
-1. **Novo usuário** cria o login com nome completo (nome e sobrenome, obrigatório), e-mail, senha inicial e perfil.
-2. Clique em cada tela, na linha dele, para dar **edição**, **só visualização** ou **sem acesso**. O botão **+5** mostra as telas que não cabem na linha.
-3. No botão **…** da linha, **Desativar usuário** bloqueia o login, mas guarda as cotações, os contratos e os documentos. **Ativar usuário** libera de novo.`,
-  },
-  {
-    id: "mensalidades",
-    fortes: [/mensalidades? (do sistema|dos corretores|de uso)|(funciona|cobrar|programar|tela de|tela das?) (a |as )?mensalidades?|cobranc|regua/],
-    fracos: [/corretor|atras|pag/],
-    resposta: `Em **Configurações > Mensalidades** (só o administrador) você cobra o uso do sistema de cada corretor:
-
-1. Ícone da **calculadora**: programe valor, dia do vencimento e o primeiro mês (até 12 meses antes ou depois de hoje). A janela mostra a prévia antes de salvar.
-2. Ícone do **olho**: marque o mês como pago, dispense ou desfaça.
-3. Ícone do **WhatsApp**: abre a mensagem de cobrança pronta.
-4. **Régua de cobrança**: lembretes automáticos (antes, no dia e depois do vencimento) e o bloqueio do login com atraso.`,
-  },
-  {
-    id: "bloqueio-atraso",
-    fortes: [/bloque\w* (automatic|por atraso|do login|dos corretores)|(deslig|desativ|tir)\w* (o )?bloqueio|login bloqueado/],
-    fracos: [/corretor|atras|mensalidade/],
-    resposta: `O bloqueio por atraso fica em **Configurações > Mensalidades > Régua de cobrança**, no campo **Bloquear o login com atraso de** (dias):
-
-- **0** desliga o bloqueio.
-- O login volta sozinho quando o atraso é pago ou a cobrança é pausada.
-- Quem você desativou à mão em Usuários continua desativado.`,
-  },
-  {
-    id: "backup",
-    fortes: [/backup|restaur/],
-    fracos: [/dados|copia/],
-    resposta: `Em **Configurações > Backup** (só o administrador):
-
-- **Fazer backup** baixa um arquivo com planos, usuários, histórico e contratos com documentos.
-- **Restaurar backup** troca todos os dados pelos do arquivo. Antes, uma cópia dos dados atuais fica guardada na pasta backups.
-- **Automático**: o cotador guarda sozinho uma cópia por dia (depois das 3h, ou ao abrir) e outra antes de cada atualização. A tela mostra quando foi a última.
-
-Dica: faça um por semana e guarde fora do computador do cotador (pen drive ou nuvem).`,
-  },
-  {
-    id: "atualizar-sistema",
-    fortes: [/atualiz\w* (o )?sistema|versao (nova|mais recente)|atualizar o cotador/],
-    fracos: [/sistema/],
-    resposta: `Em **Configurações > Atualizar sistema** (só o administrador). Ele baixa a versão mais recente e reinicia o cotador.
-
-Os dados não mudam; os links dos clientes ficam fora do ar por alguns instantes. Depois, recarregue a página com **Ctrl+Shift+R**.`,
   },
 
   /* ----- termos ----- */

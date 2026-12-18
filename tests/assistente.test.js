@@ -198,17 +198,11 @@ test("cada dúvida comum cai no tema certo", () => {
     "o cliente aceitou mas nao aparece em aceites": "aceite-nao-aparece",
     "como marco uma venda": "vender",
     "como cadastro uma regra de pagamento": "regras-pagamento",
-    "como funciona a mensalidade": "mensalidades",
     "como restringir o acesso de um usuario": "permissoes",
     "o que acontece ao excluir um aceite": "excluir",
     "como mudo a cor do sistema": "cor-tema",
     "esqueci minha senha": "esqueci-senha",
     "como funciona o kanban": "kanban",
-    "como vejo quem esta online": "usuarios-online",
-    "como vejo o sistema como outro usuario": "ver-como",
-    "como entro na conta de um corretor": "ver-como",
-    "como faco para ver como outro usuario": "ver-como",
-    "quantos usuarios estao online": "usuarios-online",
     "como uso o funil": "kanban",
     "o que aparece na tela inicial": "inicio",
     "para que serve a tela relatorios": "relatorios",
@@ -217,7 +211,9 @@ test("cada dúvida comum cai no tema certo", () => {
   };
   for (const [pedido, id] of Object.entries(casos)) assert.equal(temaDoPedido(pedido)?.id, id, pedido);
   assert.equal(temaDoPedido("como faco um bolo de cenoura"), null);
-  assert.notEqual(temaDoPedido("o usuario nao consegue ficar conectado ao whatsapp")?.id, "usuarios-online");
+  // O que é só do administrador não é assunto do assistente.
+  for (const p of ["como faco backup", "como restauro um backup", "como crio um usuario", "como desativo um usuario", "como cobro a mensalidade dos corretores", "como desligo o bloqueio por atraso", "como atualizo o sistema", "quem esta online", "como vejo o sistema como outro usuario", "quem alterou o contrato"]) assert.equal(temaDoPedido(p), null, p);
+  for (const tema of TEMAS) assert.ok(!/administrador(?!a)|backup|Configurações > (Usuários|Mensalidades|Registro|Ver como|Assistente|Atualizar)/i.test(tema.resposta), `${tema.id}: fala do administrador`);
   for (const tema of TEMAS) assert.ok(tema.resposta.length < 1100, `${tema.id}: resposta curta`);
   assert.equal(new Set(TEMAS.map((x) => x.id)).size, TEMAS.length, "ids únicos");
 });
@@ -391,14 +387,14 @@ test("perguntas de volta, limites claros e saudação pelo nome", async (t) => {
   assert.match((await perguntar(admin, "mostra")).resposta, /^O que você quer ver\?/);
   assert.match((await perguntar(admin, "envia a proposta para a Maria no whatsapp")).resposta, /^Eu não envio mensagens nem propostas/);
   assert.match((await perguntar(admin, "cria um contrato para o João")).resposta, /^Eu não crio registros[\s\S]*Contratos Vendidos/);
-  assert.match((await perguntar(admin, "quem sou eu?")).resposta, /Você está como \*\*chefe\*\* \(administrador\)/);
+  assert.match((await perguntar(admin, "quem sou eu?")).resposta, /Você está como \*\*chefe\*\*\. Comigo/);
   // "Não entendi" não repete a mesma lista: na segunda vez é curto, na terceira avisa que registrou.
   const a = await perguntar(admin, "xpto zzz");
   assert.match(a.resposta, /^Não entendi esse pedido\. Escolha uma das opções abaixo/);
   const b = await perguntar(admin, "blablabla qwerty", a.dados.conversaId);
   assert.match(b.resposta, /^Ainda não entendi/);
   const c = await perguntar(admin, "asdf ghjk", a.dados.conversaId);
-  assert.match(c.resposta, /registrei a pergunta para o administrador/);
+  assert.match(c.resposta, /registrei a pergunta para melhorar/);
 });
 
 test("aprendizado: lacunas e avaliações vão para o painel; só a resposta aprovada é usada", async (t) => {
@@ -546,7 +542,7 @@ test("o assistente explica a Base de Clientes, sem tomar as dúvidas do Resgate"
     ["como uso a base de clientes", /você cadastra seus clientes e o sistema manda/],
     ["como cadastro um cliente na base?", /você cadastra seus clientes e o sistema manda/],
     ["como mando mensagem automática para meus clientes?", /você cadastra seus clientes e o sistema manda/],
-    ["não aparece a base de clientes", /liberar em \*\*Configurações > Usuários/],
+    ["não aparece a base de clientes", /o seu login está sem acesso a ele/],
     ["como importo uma planilha de clientes?", /^Para importar uma planilha/],
     ["importar planilha", /^Para importar uma planilha/],
     ["posso subir um excel com meus clientes?", /^Para importar uma planilha/],
