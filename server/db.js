@@ -838,18 +838,18 @@ const MIGRACOES = [
   },
   // Unimed PME (tabela de venda 2027): o preço passa a depender do número de vidas (2 a 10, 11 a 29, 30 a 79 e 80 a 99) e
   // muda a regra de dependentes e agregados. Só troca o preço que ainda é o da tabela anterior; texto editado à mão fica,
-  // com a regra nova no fim.
+  // com a regra nova no fim. A regra não vai na proposta: plano com a observação ligada fica sem ela.
   (db) => {
     const igual = (texto, lista) => { try { return JSON.stringify(JSON.parse(texto)) === JSON.stringify(lista); } catch { return false; } };
     const precos = db.prepare("UPDATE planos SET faixas_enf = ?, faixas_apto = ?, tabelas_por_vidas = ?, atualizado_em = ? WHERE id = ?");
     const texto = db.prepare("UPDATE planos SET descricao = ? WHERE id = ?");
     for (const [id, t] of Object.entries(UNIMED_PME_2027)) {
-      const p = db.prepare("SELECT faixas_enf, faixas_apto, tabelas_por_vidas, descricao FROM planos WHERE id = ?").get(id);
+      const p = db.prepare("SELECT faixas_enf, faixas_apto, tabelas_por_vidas, descricao, mostrar_observacao FROM planos WHERE id = ?").get(id);
       if (!p) continue;
       if (igual(p.faixas_enf, t.antes[0]) && igual(p.faixas_apto, t.antes[1]) && !p.tabelas_por_vidas) {
         precos.run(JSON.stringify(t.faixasEnf), JSON.stringify(t.faixasApto), JSON.stringify(t.tabelasPorVidas), new Date().toISOString(), id);
       }
-      if (p.descricao.includes(DEPENDENTES_UNIMED_PME)) continue;
+      if (p.mostrar_observacao || p.descricao.includes(DEPENDENTES_UNIMED_PME)) continue;
       texto.run(p.descricao.includes(DEPENDENTES_ANTIGOS_UNIMED_PME) ? p.descricao.replace(DEPENDENTES_ANTIGOS_UNIMED_PME, DEPENDENTES_UNIMED_PME) : [p.descricao.trim(), DEPENDENTES_UNIMED_PME].filter(Boolean).join("\n\n"), id);
     }
   },

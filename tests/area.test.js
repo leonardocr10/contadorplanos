@@ -826,6 +826,8 @@ test("Unimed PME: a tabela 2027 entra no banco que tem a anterior; preço e text
   por.run("[224.61,268.95,308.92,355.13,408.55,470.31,541.71,719.66,957.48,1275.33]", "[288.46,346.2,398.22,458.37,527.91,608.3,701.24,932.87,1242.44,1656.17]", "A. Dependentes: cônjuge ou companheiro(a) até 69 anos; filhos, enteados e netos até 30 anos. B.", "unimed-udiplan-on-pme");
   const meu = JSON.stringify(Array(10).fill(500));
   por.run(meu, meu, "", "unimed-pontual-on-pme");
+  // Com a observação na proposta, a regra de dependentes não entra no texto.
+  antigo.db.exec("UPDATE planos SET descricao = 'Nota do cliente.', mostrar_observacao = 1 WHERE id = 'unimed-uniplan-on-pme'");
   antigo.db.exec("PRAGMA user_version = 104");
   antigo.fechar();
   const novo = new Banco(caminho, seed);
@@ -836,6 +838,7 @@ test("Unimed PME: a tabela 2027 entra no banco que tem a anterior; preço e text
     }
     assert.match(novo.obterPlano("unimed-pleno-on-pme").descricao, /^Minha nota\.\n\nDependentes: cônjuge e filhos até 30 anos incompletos\. Agregados/);
     assert.match(novo.obterPlano("unimed-udiplan-on-pme").descricao, /^A\. Dependentes: cônjuge e filhos .* 29 dias\. B\.$/);
+    assert.equal(novo.obterPlano("unimed-uniplan-on-pme").descricao, "Nota do cliente.");
     const pontual = novo.obterPlano("unimed-pontual-on-pme");
     assert.deepEqual([JSON.stringify(pontual.faixasEnf), pontual.tabelasPorVidas], [meu, null]);
   } finally {
