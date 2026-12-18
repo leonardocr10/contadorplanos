@@ -853,6 +853,12 @@ const MIGRACOES = [
       texto.run(p.descricao.includes(DEPENDENTES_ANTIGOS_UNIMED_PME) ? p.descricao.replace(DEPENDENTES_ANTIGOS_UNIMED_PME, DEPENDENTES_UNIMED_PME) : [p.descricao.trim(), DEPENDENTES_UNIMED_PME].filter(Boolean).join("\n\n"), id);
     }
   },
+  // Avisos de que o cliente abriu a proposta (última vez em que ela foi vista) e de que respondeu uma mensagem automática.
+  (db) => {
+    for (const [tabela, coluna] of [["propostas", "vista_em"], ["resgates", "respondeu_em"], ["base_clientes", "respondeu_em"]]) {
+      if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} TEXT`);
+    }
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -1096,6 +1102,9 @@ function codigoCurto(tamanho = 8) {
 // O link da proposta vale 30 dias. Depois disso, a proposta que o cliente não aceitou é excluída: ninguém aceita
 // uma cotação velha, com preços que podem ter mudado. As aceitas ficam (estão em Aceites e nos contratos).
 export const VALIDADE_DA_PROPOSTA_DIAS = 30;
+const HORAS_DA_VISITA = 12;
+// Conversa que começa muito depois da mensagem automática já não é resposta a ela.
+const DIAS_DA_RESPOSTA = 15;
 const limiteDaValidade = (agora = new Date()) => new Date(agora.getTime() - VALIDADE_DA_PROPOSTA_DIAS * 86_400_000).toISOString();
 
 function linhaParaUsuario(l) {
@@ -1956,6 +1965,18 @@ export class Banco {
     return null;
   }
 
+  // A primeira resposta depois de cada mensagem automática, em até DIAS_DA_RESPOSTA dias: devolve o cliente e a tela de onde a
+  // mensagem saiu, e anota, para o resto da conversa não contar de novo. Fora disso, null.
+  anotarResposta(usuarioId, fone, em) {
+    const desde = new Date(new Date(em).getTime() - DIAS_DA_RESPOSTA * 86_400_000).toISOString();
+    const ultimo = (t) => this.db.prepare(`SELECT id, ${t === "resgates" ? "cliente" : "nome"} AS cliente, fone, enviado_em, respondeu_em FROM ${t}
+      WHERE usuario_id = ? AND ${CHAVE_DO_FONE} = ? AND enviado_em BETWEEN ? AND ? ORDER BY enviado_em DESC LIMIT 1`).get(usuarioId, chaveDoFone(fone), desde, em);
+    const [l] = ["base_clientes", "resgates"].map((tabela) => ({ tabela, ...ultimo(tabela) })).filter((x) => x.id).sort((a, b) => b.enviado_em.localeCompare(a.enviado_em));
+    if (!l || (l.respondeu_em && l.respondeu_em >= l.enviado_em)) return null;
+    this.db.prepare(`UPDATE ${l.tabela} SET respondeu_em = ? WHERE id = ?`).run(em, l.id);
+    return { cliente: l.cliente, fone: l.fone, tela: l.tabela === "resgates" ? "resgate" : "clientes" };
+  }
+
   enviouAutomaticas(usuarioId) {
     return ["resgates", "base_clientes"].some((t) => !!this.db.prepare(`SELECT 1 FROM ${t} WHERE usuario_id = ? AND enviado_em IS NOT NULL LIMIT 1`).get(usuarioId));
   }
@@ -2576,6 +2597,17 @@ export class Banco {
     const l = this.db.prepare("SELECT * FROM propostas WHERE token = ?").get(token);
     if (l && !l.aceito_em && !l.contrato_id && l.criado_em < limiteDaValidade()) return null;
     return l ? linhaParaProposta(l) : null;
+  }
+
+  // O cliente está com a proposta aberta. Devolve true quando é caso de avisar o corretor: um aviso por visita do cliente,
+  // mesmo que ele abra os links de vários planos ou recarregue a página. A visita acaba depois de HORAS_DA_VISITA sem abrir nada.
+  verProposta(token, agora = new Date()) {
+    const p = this.obterProposta(token);
+    if (!p || p.aceitoEm) return false;
+    const dono = p.dados.corretor?.usuarioId ?? "";
+    const ultima = this.db.prepare(`SELECT MAX(vista_em) AS em FROM propostas WHERE token = ? OR (fone <> '' AND fone = ? AND COALESCE(json_extract(dados, '$.corretor.usuarioId'), '') = ?)`).get(token, p.fone, dono).em;
+    this.db.prepare("UPDATE propostas SET vista_em = ? WHERE token = ?").run(agora.toISOString(), token);
+    return !ultima || agora.getTime() - new Date(ultima).getTime() >= HORAS_DA_VISITA * 3_600_000;
   }
 
   // Só o primeiro aceite vale: repetir o envio do formulário não muda a escolha já registrada.

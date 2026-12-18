@@ -83,6 +83,8 @@ const NAO_CONECTOU = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUN
 const PEDIDOS_PARA_SAIR = new Set(["sair", "quero sair", "parar", "pare", "stop", "descadastrar", "nao quero receber", "nao quero receber mais", "nao quero receber mensagens", "nao quero receber mais mensagens", "nao quero mais receber mensagens"]);
 export const pediuParaSair = (texto) => PEDIDOS_PARA_SAIR.has(String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim());
 // Frase do fim da mensagem, quando o corretor liga a opção. Não repete o que ele já escreveu.
+const SEM_CONTEUDO = new Set(["protocolMessage", "senderKeyDistributionMessage", "messageContextInfo"]);
+
 export const FRASE_SAIR = "Para não receber mais mensagens, responda SAIR.";
 export const comAvisoDeSaida = (texto, avisar) => (avisar && !/\bSAIR\b/.test(texto) ? `${texto}\n\n${FRASE_SAIR}` : texto);
 
@@ -236,7 +238,8 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
       return (await registradas(hora - 7 * DIA, hora - MINUTO, 1)).length ? false : null;
     },
     // Mensagens recebidas entre as duas datas, fora as de grupo: { id, em, texto, fones }. Em fones, o número do cliente
-    // com DDD; fica vazio quando o WhatsApp só informa um código (@lid).
+    // com DDD; fica vazio quando o WhatsApp só informa um código (@lid). conteudo: false nos registros internos do WhatsApp
+    // (mensagem apagada, troca de chaves), que não são uma resposta; áudio, foto e figurinha são.
     async recebidas(instancia, de, ate) {
       const saida = [];
       for (let page = 1; page <= 20; page++) {
@@ -250,7 +253,7 @@ export function criarEvolution(env, buscar = fetch, esperar = (ms) => new Promis
           // O filtro acima pode ser ignorado pela Evolution: as enviadas saem aqui.
           if (!m.key || m.key.fromMe || jids.some((j) => /@(g\.us|broadcast|newsletter)$/.test(j))) continue;
           const fones = jids.filter((j) => /@(s\.whatsapp\.net|c\.us)$/.test(j)).map((j) => j.split("@")[0].split(":")[0]).filter((n) => /^55\d{10,11}$/.test(n)).map((n) => n.slice(2));
-          saida.push({ id: String(m.key.id ?? m.id ?? ""), em: new Date(Number(m.messageTimestamp) * 1000 || ate).toISOString(), texto: String(m.message?.conversation ?? m.message?.extendedTextMessage?.text ?? ""), fones });
+          saida.push({ id: String(m.key.id ?? m.id ?? ""), em: new Date(Number(m.messageTimestamp) * 1000 || ate).toISOString(), texto: String(m.message?.conversation ?? m.message?.extendedTextMessage?.text ?? ""), fones, conteudo: Object.keys(m.message ?? {}).some((k) => !SEM_CONTEUDO.has(k)) });
         }
         if (lidas.length < 200) break;
       }
@@ -356,10 +359,10 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     }
   }
 
-  // Quem respondeu SAIR a uma mensagem automática não recebe mais nenhuma deste login. Só as respostas de quem já
-  // recebeu contam; a conversa em si não é guardada.
+  // Quem respondeu SAIR a uma mensagem automática não recebe mais nenhuma deste login. Qualquer outra resposta vira um
+  // aviso, um por mensagem enviada. Só as respostas de quem já recebeu contam; a conversa em si não é guardada.
   const respostasVistas = new Set();
-  async function lerSaidas(agora) {
+  async function lerRespostas(agora) {
     if (!evolution?.recebidas) return;
     for (const u of banco.listarUsuarios()) {
       if (!u.ativo || !banco.enviouAutomaticas(u.id)) continue;
@@ -372,7 +375,15 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
       }
       for (const m of lidas) {
         const chave = `${u.id} ${m.id}`;
-        if (!pediuParaSair(m.texto) || (m.id && respostasVistas.has(chave))) continue;
+        if (!pediuParaSair(m.texto)) {
+          if (m.conteudo === false) continue;
+          for (const fone of m.fones) {
+            const quem = banco.anotarResposta(u.id, fone, m.em);
+            if (quem) avisos?.respondeu(u.id, quem);
+          }
+          continue;
+        }
+        if (m.id && respostasVistas.has(chave)) continue;
         respostasVistas.add(chave);
         if (!m.fones.length) {
           avisos?.mandar(u.id, { tipo: "saiu", assunto: "Pedido para não receber mensagens", texto: "Um cliente respondeu SAIR, mas o WhatsApp não informou o número. Veja a conversa no celular e tire o cliente da fila." });
@@ -389,7 +400,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     }
   }
 
-  // Uma volta: confere os envios sem confirmação, lê quem pediu para sair, atualiza a lista e, no horário, envia no máximo uma mensagem por vendedor.
+  // Uma volta: confere os envios sem confirmação, lê as respostas dos clientes, atualiza a lista e, no horário, envia no máximo uma mensagem por vendedor.
   async function rodada() {
     if (rodando) return;
     rodando = true;
@@ -397,7 +408,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
       coletar();
       const agora = relogio();
       await conferirIncertos(agora);
-      await lerSaidas(agora);
+      await lerRespostas(agora);
       if (!evolution || !horaDeEnviar(agora)) return;
       for (const u of banco.listarUsuarios()) {
         if (!u.ativo) continue;

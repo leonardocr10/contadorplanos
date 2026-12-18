@@ -3,6 +3,16 @@ import { iniciarFiltroSelects } from "/filtro-select.js";
 
 iniciarFiltroSelects();
 
+// Avisa o corretor de que a proposta foi aberta. Só conta com a página à vista: a aba carregada por trás espera.
+const avisarAberta = () => {
+  if (document.visibilityState !== "visible") return;
+  document.removeEventListener("visibilitychange", avisarAberta);
+  const token = location.pathname.match(/^\/p\/([^/]+)\/?$/)?.[1];
+  if (token) fetch(`/p/${token}/aberta`, { method: "POST", keepalive: true }).catch(() => {});
+};
+document.addEventListener("visibilitychange", avisarAberta);
+avisarAberta();
+
 const seletor = document.getElementById("situacao");
 if (seletor) {
   seletor.addEventListener("change", () => {

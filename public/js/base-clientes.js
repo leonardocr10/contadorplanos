@@ -424,6 +424,14 @@ function render() {
   cada("[data-acao]", (c, b) => mudar(c, b.dataset.acao));
 }
 
+// Mostra só o cliente deste telefone, como no Histórico.
+export function abrirNaBase(fone) {
+  $("#cli-busca").value = fone;
+  filtro = "todos"; filtroRes = "todos";
+  primeiraPagina();
+  if (location.hash === "#clientes") carregarBaseClientes(); else location.hash = "#clientes";
+}
+
 export function iniciarBaseClientes() {
   whatsapp.iniciar();
   travarFone($("#cli-fone"));

@@ -40,6 +40,8 @@ export const AVISO_INATIVIDADE = AVISOS_DO_FIM.inatividade;
 const MAX_FALHAS = 5, ESPERA_FALHAS = 60 * 1000;
 const DURACAO_RECUPERACAO = 60 * 60 * 1000, INTERVALO_RECUPERACAO = 60 * 1000;
 const COOKIE = "cotador_sessao";
+// O pedido veio de um navegador com o sistema aberto? Só para a página da proposta não contar o corretor como cliente: não dá acesso a nada.
+export const estaNoSistema = (req) => new RegExp(`(?:^|;\\s*)${COOKIE}=[\\w-]+`).test(String(req.headers.cookie || ""));
 // O ícone vai dentro da própria página: antes do login só as fontes ficam livres.
 const ICONE = `data:image/png;base64,${readFileSync(new URL("../public/img/icone-cotador.png", import.meta.url)).toString("base64")}`;
 // O logo do HubSaúde, com o nome do sistema, no alto da tela de entrada.

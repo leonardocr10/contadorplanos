@@ -117,15 +117,17 @@ Enquanto isso, o contrato aparece no topo, em vermelho.`,
 
   {
     id: "avisos",
-    fortes: [/\bsino\b|\bavisos?\b|notificac|(fico|ficar) sabendo|sou avisad|me avisa/],
+    fortes: [/\bsino\b|\bavisos?\b|notificac|(fico|ficar) sabendo|sou avisad|me avisa|client\w* (abriu|viu|visualizou|respondeu)\b|(abriu|viu|visualizou) (a |minha )?proposta/],
     fracos: [/aceit|document|whats/],
     resposta: `O **sino**, no alto do menu, mostra os seus avisos:
 
+- o cliente **abriu a proposta**: um aviso por visita, mesmo que ele abra vários planos;
+- o cliente **respondeu** uma mensagem do Resgate ou da Base de Clientes (a primeira resposta, em até 15 dias);
 - o cliente **aceitou** a proposta ou **concluiu os documentos**;
 - um cliente **pediu para não receber** mensagens;
 - o seu **WhatsApp desconectou**.
 
-Clique no aviso para abrir a tela dele. O aviso também pode chegar no seu e-mail.`,
+Clique no aviso para abrir a tela dele. Alguns também podem chegar no seu e-mail; os de proposta aberta e de resposta ficam só no sino.`,
   },
   {
     id: "sair-mensagens",

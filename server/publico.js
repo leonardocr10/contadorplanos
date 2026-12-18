@@ -10,7 +10,7 @@ import { mesmoFone, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { linkConversaDireta } from "../public/js/mensagem.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { OUTROS, paginaEntrada, paginaEnvio } from "./documentos-html.js";
-import { contadorDeFalhas, enderecoDoPedido } from "./login.js";
+import { contadorDeFalhas, enderecoDoPedido, estaNoSistema } from "./login.js";
 import { criarAvisos } from "./avisos.js";
 import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
@@ -88,6 +88,15 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     if (soMontaCartao(req.get("user-agent"))) return res.type("html").send(renderizarCartao(proposta.dados, endereco()));
     const foneCorretor = foneDoCorretor(proposta);
     res.type("html").send(renderizarProposta(proposta.dados, { token: proposta.token, aceite: proposta, foneCorretor, agente: req.get("user-agent"), desatualizada: desatualizada(proposta) }, { endereco: endereco() }));
+  });
+
+  // A página avisa que está aberta no navegador: robôs e a prévia do WhatsApp só leem o endereço e não contam. Quem está com
+  // o sistema aberto no mesmo navegador é o corretor conferindo o link.
+  app.post("/p/:token/aberta", (req, res) => {
+    res.status(204).end();
+    if (estaNoSistema(req)) return;
+    const proposta = buscar(req.params.token);
+    if (proposta && banco.verProposta(proposta.token)) avisos.abriu(proposta);
   });
 
   // O aceite só acontece por POST: quem apenas abre o link, como a prévia do WhatsApp, não aceita nada.

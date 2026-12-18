@@ -3,12 +3,13 @@
 const primeiro = (nome) => String(nome ?? "").trim().split(/\s+/)[0] || "O cliente";
 
 export function criarAvisos({ banco, enviarEmail = null }) {
-  function mandar(usuarioId, { tipo, assunto, texto, alvo = "" }) {
+  // soNoSino: avisos do dia a dia, que chegam muitos; por e-mail, encheriam a caixa.
+  function mandar(usuarioId, { tipo, assunto, texto, alvo = "", soNoSino = false }) {
     try {
       const u = banco.obterUsuario(usuarioId);
       if (!u?.ativo) return;
       banco.criarAviso({ usuarioId, tipo, texto, alvo });
-      if (enviarEmail && u.email) {
+      if (enviarEmail && u.email && !soNoSino) {
         Promise.resolve(enviarEmail({ para: u.email, assunto, texto: `${texto}\n\nAbra o HubSaúde para ver os detalhes.` }))
           .catch((e) => console.error("Avisos: o e-mail não saiu.", e.message));
       }
@@ -22,6 +23,8 @@ export function criarAvisos({ banco, enviarEmail = null }) {
   return {
     mandar,
     admins,
+    abriu: (p) => aoCorretor(p, { tipo: "abriu", alvo: p.fone, soNoSino: true, texto: `${primeiro(p.dados.cliente)} abriu a proposta do plano ${p.dados.plano.nome}.` }),
+    respondeu: (usuarioId, { cliente, fone, tela }) => mandar(usuarioId, { tipo: tela === "resgate" ? "respondeu" : "respondeu-base", alvo: fone, soNoSino: true, texto: `${primeiro(cliente)} respondeu a mensagem ${tela === "resgate" ? "do Resgate" : "da Base de Clientes"}. Veja a conversa no seu WhatsApp.` }),
     aceitou: (p) => aoCorretor(p, { tipo: "aceite", alvo: p.token, assunto: "Proposta aceita", texto: `${primeiro(p.dados.cliente)} aceitou a proposta do plano ${p.dados.plano.nome}.` }),
     concluiu: (p) => aoCorretor(p, { tipo: "documentos", alvo: p.token, assunto: "Documentos enviados", texto: `${primeiro(p.docsNome || p.dados.cliente)} concluiu o envio dos documentos do plano ${p.dados.plano.nome}.` }),
   };
