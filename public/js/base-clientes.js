@@ -292,10 +292,8 @@ function linha(c, lado) {
     r.marcado ? botaoIcone("ocultar", "Desmarcar o Cotou marcado à mão", { atributos: 'data-acao="desmarcar"' }) : "",
     c.saiuEm ? botaoIcone("desfazer", "Voltar a receber", { atributos: 'data-acao="liberar"' }) : "",
     ["enviado", "aguardando"].includes(c.status) && !c.naoRecebe ? botaoIcone("bloquear", "Não enviar mais para este cliente", { atributos: 'data-acao="cancelar"' }) : "",
-    // Quem já recebeu volta para a fila pelo prazo de repetir ou por "Enviar de novo para todos", não pela linha.
-    c.saiuEm || c.status === "enviado" || (s.chave !== "pendente" && c.naoRecebe) ? "" : c.status === "pendente"
-      ? botaoIcone("bloquear", "Não enviar para este cliente", { atributos: 'data-acao="cancelar"' })
-      : botaoIcone("desfazer", c.status === "aguardando" ? "Colocar na fila agora" : "Colocar na fila de novo", { atributos: 'data-acao="reenviar"' }),
+    // Ninguém volta para a fila pela linha: só pelos prazos das Regras de envio ou por "Enviar de novo para todos".
+    c.status === "pendente" && !c.saiuEm && (s.chave === "pendente" || !c.naoRecebe) ? botaoIcone("bloquear", "Não enviar para este cliente", { atributos: 'data-acao="cancelar"' }) : "",
     botaoIcone("editar", "Editar cliente", { atributos: "data-editar" }),
     botaoIcone("excluir", "Excluir da base", { atributos: "data-excluir" }),
     ]),
@@ -318,15 +316,11 @@ function linha(c, lado) {
     </tr>`;
 }
 
-const PERGUNTAS = {
-  incerto: { titulo: "Enviar de novo?", texto: "Confira antes na conversa do WhatsApp: se a primeira mensagem chegou, o cliente vai receber outra.", botao: "Colocar na fila" },
-};
 const VOLTAR_A_RECEBER = { titulo: "Voltar a receber?", texto: "Este cliente pediu para não receber mensagens. Só continue se ele mesmo pediu para voltar.", botao: "Voltar a receber" };
-const AVISOS = { liberar: "O cliente pode receber mensagens de novo", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai mais receber mensagens", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
+const AVISOS = { liberar: "O cliente pode receber mensagens de novo", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai mais receber mensagens", confirmar: "Mensagem marcada como enviada" };
 
 async function mudar(c, acao) {
   if (acao === "liberar" && !(await confirmar(VOLTAR_A_RECEBER))) return;
-  if (acao === "reenviar" && PERGUNTAS[c.status] && !(await confirmar(PERGUNTAS[c.status]))) return;
   try {
     Object.assign(c, await api(`/api/clientes/${encodeURIComponent(c.id)}`, { metodo: "PATCH", json: { acao } }));
     render();

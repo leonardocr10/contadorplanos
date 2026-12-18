@@ -484,7 +484,7 @@ O sistema confere sozinho em alguns minutos:
 - Se a mensagem saiu, o cliente vira **Enviada**.
 - Se não saiu, ele volta para a fila, uma vez só.
 
-Se depois de 10 minutos continuar em **Conferir envio**, abra a conversa pelo ícone do WhatsApp na linha: se chegou, clique no **✓**; se não chegou, clique na **seta** para voltar à fila.`,
+Se depois de 10 minutos continuar em **Conferir envio**, abra a conversa pelo ícone do WhatsApp na linha: se chegou, clique no **✓**; se não chegou, no **Resgate** clique na **seta** para voltar à fila; na **Base de Clientes**, exclua o cliente e cadastre de novo.`,
   },
 
   /* ----- base de clientes (depois do resgate: sem citar a base, a dúvida comum às duas telas é do resgate) ----- */
@@ -498,7 +498,7 @@ Se depois de 10 minutos continuar em **Conferir envio**, abra a conversa pelo í
 - Depois de **3 meses** na base, entra na fila e recebe a mensagem salva lá.
 - Se cotar de novo ou comprar durante a espera, a mensagem não sai. Quem está **Cancelada** na base continua sem receber.
 
-Os prazos mudam em **Resgate > Ir para a Base (dias)** e em **Base de Clientes > Regras de envio > Espera do Resgate (meses)**. Para não esperar, clique na **seta** da linha, na base.
+Os prazos mudam em **Resgate > Ir para a Base (dias)** e em **Base de Clientes > Regras de envio > Espera do Resgate (meses)**.
 
 Vale para quem tem a tela **Base de Clientes** liberada.`,
   },
