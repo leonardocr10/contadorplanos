@@ -393,10 +393,10 @@ test("as rotas começam só do administrador, seguem a permissão da tela, e cad
   assert.equal((await acao("reenviar")).status, 400);
   assert.equal((await acao("cancelar")).dados.status, "cancelado");
   assert.equal((await acao("reenviar")).dados.status, "pendente");
-  // Marcar Cotou à mão: só depois da mensagem, e quem cotou não volta para a fila.
-  assert.equal((await acao("cotou")).status, 400);
+  // Cotou não se marca mais à mão; o que foi marcado antes continua valendo e pode ser desmarcado.
   banco.marcarBaseCliente(c.dados.id, { status: "enviado", enviadoEm: new Date(Date.now() - 1000).toISOString() });
-  assert.deepEqual((({ tipo, marcado }) => [tipo, marcado])((await acao("cotou")).dados.resultado), ["cotou", true]);
+  assert.equal((await acao("cotou")).status, 400);
+  banco.marcarCotou(c.dados.id, new Date().toISOString());
   assert.match((await acao("reenviar")).dados.erro, /em negociação ou comprou/);
   assert.equal((await acao("desmarcar")).dados.resultado.tipo, "sem_retorno");
   assert.equal((await acao("desmarcar")).status, 400);

@@ -3,12 +3,12 @@
 import { fmtFone, normFone, problemaNoFone } from "./calculo.js";
 import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { abrirNoHistorico } from "./historico.js";
-import { linkConversaDireta, waHtml } from "./mensagem.js";
+import { linkConversaDireta } from "./mensagem.js";
 import { normalizar } from "./filtro-select.js";
 import { travarFone } from "./fone.js";
 import { lerClientesDaPlanilha, planejarImportacao } from "./ler-planilha.js";
 import { criarConexaoWhatsApp } from "./conexao-whatsapp.js";
-import { confirmar, abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, doisNomes, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { confirmar, botaoIcone, cabecalho, desenharCards, desenharPaginacao, doisNomes, guardarPorPagina, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
   { chave: "pendente", rotulo: "Na fila", classe: "st-neg" },
@@ -43,7 +43,7 @@ const noResultado = (c, chave) => (chave === "cotaram" ? COTARAM.includes(c.resu
 const diaHora = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch { return ""; } };
 const quantosClientes = (n) => `${n} ${n === 1 ? "cliente" : "clientes"}`;
 
-let dados = null, erro = null, aberto = "";
+let dados = null, erro = null;
 const CHAVE_POR_PAGINA = "cotador.clientes.porPagina";
 let filtro = "todos", filtroRes = "todos", porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
@@ -285,16 +285,15 @@ function linha(c, lado) {
     : c.status === "pendente" ? (c.erro ? `Vai tentar de novo. Última falha: ${c.erro}` : "Sai na próxima vez que houver envio")
     : c.status === "aguardando" ? `Entra na fila em ${new Date(c.proximaEm).toLocaleDateString("pt-BR")}` : "Não será enviada";
   const acoes = [
-    c.mensagem ? botaoIcone("ver", "Ver a última mensagem", { atributos: "data-ver" }) : "",
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(c.fone, "", navigator.userAgent) }),
     r.temCotacao && r.em && pode("historico") ? botaoIcone("documentos", "Ver a cotação no Histórico", { atributos: "data-historico" }) : "",
     ...(!altera ? [] : [
     c.status === "incerto" ? botaoIcone("contato", "Chegou: marcar como enviada", { atributos: 'data-acao="confirmar"' }) : "",
-    r.tipo === "sem_retorno" ? botaoIcone("calculadora", "Cotou com outro telefone: marcar como Cotou", { atributos: 'data-acao="cotou"' }) : "",
     r.marcado ? botaoIcone("ocultar", "Desmarcar o Cotou marcado à mão", { atributos: 'data-acao="desmarcar"' }) : "",
     c.saiuEm ? botaoIcone("desfazer", "Voltar a receber", { atributos: 'data-acao="liberar"' }) : "",
     ["enviado", "aguardando"].includes(c.status) && !c.naoRecebe ? botaoIcone("bloquear", "Não enviar mais para este cliente", { atributos: 'data-acao="cancelar"' }) : "",
-    c.saiuEm || (s.chave !== "pendente" && c.naoRecebe) ? "" : c.status === "pendente"
+    // Quem já recebeu volta para a fila pelo prazo de repetir ou por "Enviar de novo para todos", não pela linha.
+    c.saiuEm || c.status === "enviado" || (s.chave !== "pendente" && c.naoRecebe) ? "" : c.status === "pendente"
       ? botaoIcone("bloquear", "Não enviar para este cliente", { atributos: 'data-acao="cancelar"' })
       : botaoIcone("desfazer", c.status === "aguardando" ? "Colocar na fila agora" : "Colocar na fila de novo", { atributos: 'data-acao="reenviar"' }),
     botaoIcone("editar", "Editar cliente", { atributos: "data-editar" }),
@@ -315,16 +314,15 @@ function linha(c, lado) {
       <td><div class="grade-nome" title="${esc(c.cliente)}">${esc(doisNomes(c.cliente) || "Sem nome")}</div></td>
       <td class="grade-fone"${lado.chave === "fila" ? ` title="${dicaFila}"` : ""}>${esc(fmtFone(c.fone))}${lado.chave === "fila" && c.erro ? `<br><span class="pill st-off" style="white-space:nowrap" title="${esc(dica)}">Nova tentativa</span>` : ""}</td>
       ${doLado}
-      <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`cli-${c.id}`, `Mensagem para ${c.cliente}`, aberto === c.id ? `<div class="bubble res-previa">${waHtml(c.mensagem)}</div>` : "")}</td>
+      <td><div class="grade-acoes">${acoes}</div></td>
     </tr>`;
 }
 
 const PERGUNTAS = {
-  enviado: { titulo: "Enviar de novo?", texto: "Este cliente já recebeu uma mensagem. Ele volta para a fila e recebe o texto salvo agora.", botao: "Colocar na fila" },
   incerto: { titulo: "Enviar de novo?", texto: "Confira antes na conversa do WhatsApp: se a primeira mensagem chegou, o cliente vai receber outra.", botao: "Colocar na fila" },
 };
 const VOLTAR_A_RECEBER = { titulo: "Voltar a receber?", texto: "Este cliente pediu para não receber mensagens. Só continue se ele mesmo pediu para voltar.", botao: "Voltar a receber" };
-const AVISOS = { liberar: "O cliente pode receber mensagens de novo", cotou: "Cliente marcado como Cotou", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai mais receber mensagens", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
+const AVISOS = { liberar: "O cliente pode receber mensagens de novo", desmarcar: "Marcação desfeita", cancelar: "Este cliente não vai mais receber mensagens", confirmar: "Mensagem marcada como enviada", reenviar: "Cliente de volta na fila" };
 
 async function mudar(c, acao) {
   if (acao === "liberar" && !(await confirmar(VOLTAR_A_RECEBER))) return;
@@ -417,14 +415,12 @@ function render() {
         <nav class="grade-paginacao" aria-label="Páginas: ${lado.titulo}"></nav>
       </section>`).join("")}</div>`
     : `<div class="status">Nenhum cliente encontrado com esses filtros.</div>`;
-  abrirJanelaDaGrade(box, () => { aberto = ""; render(); });
   for (const { lado, pag } of lados) {
     const secao = box.querySelector(`[data-lado="${lado.chave}"]`);
     desenharPaginacao(secao.querySelector("nav"), pag, ["cliente", "clientes"], (p) => { lado.pagina = p; render(); box.querySelector(`[data-lado="${lado.chave}"]`)?.scrollIntoView({ block: "nearest" }); });
     secao.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { lado.ordem = proximaOrdem(lado.ordem, b.dataset.ordem, lado.colunas); lado.pagina = 1; render(); }));
   }
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((c) => c.id === b.closest("[data-id]").dataset.id), b)));
-  cada("[data-ver]", (c) => { aberto = c.id; render(); });
   cada("[data-historico]", (c) => abrirNoHistorico(c.fone));
   cada("[data-editar]", editar);
   cada("[data-excluir]", excluir);

@@ -526,7 +526,7 @@ Quem já está na base **não é cadastrado de novo**: só o nome ou o telefone 
 - **Em atendimento**: já tinha cotação aberta ou comprou há pouco, sem ser pela mensagem.
 - **Sem retorno**: recebeu e não cotou. Pode receber de novo depois de alguns meses.
 
-O prazo muda em **Regras de envio > Prazo do resultado**. Se a cotação saiu com outro telefone, clique no ícone **Marcar como Cotou** na linha. Por causa da LGPD, o que outros vendedores cotaram não entra.`,
+O prazo muda em **Regras de envio > Prazo do resultado**. Por causa da LGPD, o que outros vendedores cotaram não entra.`,
   },
   {
     id: "base-clientes-regras",

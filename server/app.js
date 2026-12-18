@@ -826,11 +826,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     }
     recusarQuemSaiu(c, acao);
     const { resultado, naoRecebe } = banco.comResultado(c.usuarioId, [c])[0];
-    // Cotação feita com outro telefone: o administrador marca (e desmarca) à mão.
-    if (acao === "cotou") {
-      if (resultado.tipo !== "sem_retorno") throw new ErroEntrada("Só dá para marcar como Cotou quem recebeu a mensagem e está sem retorno.");
-      return res.json(clienteParaTela(banco.marcarCotou(c.id, new Date().toISOString())));
-    }
+    // A tela não marca mais Cotou à mão; quem foi marcado antes ainda pode ser desmarcado.
     if (acao === "desmarcar") {
       if (!resultado.marcado) throw new ErroEntrada("Este resultado não foi marcado à mão.");
       return res.json(clienteParaTela(banco.marcarCotou(c.id, null)));
