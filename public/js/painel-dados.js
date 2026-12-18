@@ -1,4 +1,4 @@
-// Contas das telas Início, Relatórios e Kanban. Funções puras: recebem o que as outras telas já carregaram (só os dados
+// Contas das telas Início e Kanban. Funções puras: recebem o que as outras telas já carregaram (só os dados
 // do próprio login) e a hora atual, e devolvem o que aparece. Usadas na tela e nos testes.
 import { operadoraDoPlano } from "./mensagem.js";
 
@@ -34,7 +34,7 @@ export function valorDaCotacao(h) {
   return valores.length ? { valor: Math.min(...valores), aPartir: new Set(valores).size > 1 } : null;
 }
 
-/* ---------- o que espera por quem vende (Início e os avisos dos Relatórios) ---------- */
+/* ---------- o que espera por quem vende (Início) ---------- */
 // Contratos com o plano ativo e sem contato feito; o mais atrasado primeiro.
 export const paraContatar = (contratos, agora) => contratos.filter((c) => !c.contatoEm && c.ativacao <= diaDe(agora)).sort((a, b) => a.ativacao.localeCompare(b.ativacao));
 export const proximasAtivacoes = (contratos, agora) => contratos.filter((c) => !c.contatoEm && c.ativacao > diaDe(agora)).sort((a, b) => a.ativacao.localeCompare(b.ativacao));

@@ -1,4 +1,4 @@
-// Telas que juntam as outras: "Início" (o que fazer hoje, do perfil Usuário), "Relatórios" (os números do mês) e "Kanban"
+// Telas que juntam as outras: "Início" (o que fazer hoje e, para quem tem a permissão, os resultados do mês) e "Kanban"
 // (os clientes por etapa da venda). Usam o que o Histórico, os Aceites, os Contratos e o Financeiro já carregaram, sempre só
 // do próprio login; a parte de uma tela que o login não vê não aparece.
 import { brl } from "./calculo.js";
@@ -14,7 +14,7 @@ import {
   novidadeEm, numerosDoMes, operadorasDoMes, paraContatar, planoDaCotacao, proximasAtivacoes, retornoDoMes,
 } from "./painel-dados.js";
 
-const TELAS = ["inicio", "relatorios", "kanban"];
+const TELAS = ["inicio", "kanban"];
 const telaAberta = () => TELAS.find((v) => !$("#v-" + v).hidden);
 const real = (n) => `R$ ${brl(n)}`;
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
@@ -78,7 +78,12 @@ function desenhar() {
   const tela = telaAberta();
   if (!tela || !S.eu || arrastando) return;
   if (!carregada) { $(`#${tela}-corpo`).innerHTML = `<div class="status">Carregando…</div>`; delete $(`#${tela}-corpo`).dataset.html; return; }
-  ({ inicio: desenharInicio, relatorios: desenharRelatorios, kanban: desenharKanban })[tela](dadosDaTela(), new Date());
+  const dados = dadosDaTela(), agora = new Date();
+  if (tela === "kanban") return desenharKanban(dados, agora);
+  desenharInicio(dados, agora);
+  const comResultados = pode("relatorios");
+  $("#inicio-resultados").hidden = !comResultados;
+  if (comResultados) desenharResultados(dados, agora);
 }
 
 /* ---------- peças ---------- */
@@ -142,11 +147,12 @@ function desenharInicio({ ve, cotacoes, grupos: clientes, aceites, contratos, co
   if (ve.contratos) lado.push(bloco("Próximas ativações", proximas.length ? `<ul class="pn-ativacoes">${proximas.slice(0, 4).map((c) => `<li><span class="pn-dia"><b>${c.ativacao.slice(8, 10)}</b>${mesCurto(c.ativacao)}</span><span class="pn-texto"><button type="button" class="pn-nome" data-contrato="${esc(c.id)}" data-foco="at-${esc(c.id)}">${esc(c.nome)}</button><span>${esc(c.plano)}</span></span></li>`).join("")}</ul>` : `<p class="pn-vazio">Nenhum plano para ativar.</p>`, { link: irPara("contratos", "Ver contratos") }));
   const mes = mesDe(agora), n = numerosDoMes({ cotacoes, grupos: clientes, contratos }, mes);
   const numeros = [ve.cotacoes && ["Cotações", n.cotacoes], ve.contratos && ["Vendas", n.vendas], ve.comissoes && ["Comissão a receber", real(comissaoDoMes(comissoes, mes).aReceber)]].filter(Boolean);
-  if (numeros.length) lado.push(bloco(`${nomeDoMes(mes).split(" ")[0]} até agora`, `<dl class="pn-numeros">${numeros.map(([t, v]) => `<div${t.startsWith("Comissão") ? ' class="largo"' : ""}><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`));
+  // Quem vê os resultados do mês, logo abaixo, já tem estes números lá.
+  if (numeros.length && !pode("relatorios")) lado.push(bloco(`${nomeDoMes(mes).split(" ")[0]} até agora`, `<dl class="pn-numeros">${numeros.map(([t, v]) => `<div${t.startsWith("Comissão") ? ' class="largo"' : ""}><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`));
   pintar($("#inicio-corpo"), `<div class="pn-dia-grade">${bloco("Para fazer hoje", tarefas || vazio)}${lado.length ? `<div class="pn-lado">${lado.join("")}</div>` : ""}</div>`);
 }
 
-/* ---------- Relatórios ---------- */
+/* ---------- Início: resultados do mês ---------- */
 const CLASSE_DA_SITUACAO = { Enviada: "azul", "Em Negociação": "amarelo", Vendida: "verde", Negativa: "vermelho" };
 const emMil = (v) => (v >= 1000 ? `${(v / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mil` : Math.round(v).toLocaleString("pt-BR"));
 
@@ -161,7 +167,7 @@ function graficoDeComissoes(meses, escolhido) {
     }).join("")}</div>`;
 }
 
-function desenharRelatorios({ ve, cotacoes, grupos: clientes, aceites, contratos, comissoes }, agora) {
+function desenharResultados({ ve, cotacoes, grupos: clientes, contratos, comissoes }, agora) {
   // Os números são sempre de um mês: o atual e os que têm cotação ou venda (sem "Todos os meses").
   const hoje = mesDe(agora), meses = [...new Set([hoje, ...cotacoes.map((h) => mesDe(h.criadoEm)), ...contratos.map((c) => mesDe(c.criadoEm))])].filter(Boolean).sort().reverse();
   if (!meses.includes(mesRel)) mesRel = hoje;
@@ -172,14 +178,6 @@ function desenharRelatorios({ ve, cotacoes, grupos: clientes, aceites, contratos
   limpar.dataset.padrao = hoje;
   limpar.disabled = atual;
   $("#rel-sub").textContent = atual ? `De 1 a ${agora.getDate()} de ${nomeDoMes(mesRel).split(" ")[0].toLowerCase()}` : nomeDoMes(mesRel);
-
-  const contatos = paraContatar(contratos, agora).length, esperando = aceitesEsperando(aceites).length, paradas = negociacoesParadas(clientes, { aceites, contratos }, agora).length;
-  const aviso = (qtd, um, varios, cor, view) => `<button type="button" class="pn-aviso ${qtd ? cor : ""}" data-ir="${view}" data-foco="av-${view}"><b>${qtd}</b><span>${qtd === 1 ? um : varios}</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>`;
-  const avisos = [
-    ve.contratos && aviso(contatos, "cliente para contatar", "clientes para contatar", "vermelho", "contratos"),
-    ve.aceites && aviso(esperando, "aceite esperando você", "aceites esperando você", "azul", "aceites"),
-    ve.cotacoes && aviso(paradas, "negociação parada", "negociações paradas", "amarelo", pode("kanban") ? "kanban" : "historico"),
-  ].filter(Boolean).join("");
 
   const n = numerosDoMes({ cotacoes, grupos: clientes, contratos }, mesRel), antes = cotacoesDoMesAnterior(cotacoes, mesRel, agora), com = comissaoDoMes(comissoes, mesRel);
   const nomeAntes = nomeDoMes(antes.mes).split(" ")[0].toLowerCase();
@@ -203,7 +201,7 @@ function desenharRelatorios({ ve, cotacoes, grupos: clientes, aceites, contratos
     (mensagens?.resgate || mensagens?.clientes) && bloco("Retorno das mensagens automáticas", `<div class="pn-retornos">${retorno("Resgate", mensagens.resgate)}${retorno("Base de Clientes", mensagens.clientes)}</div>`, { classe: "largo" }),
     ve.contratos && bloco("Operadoras mais vendidas", ops.length ? `<div class="pn-faixas">${ops.map((o) => linhaDeBarra(o.nome, o.qtd, Math.max(...ops.map((x) => x.qtd)))).join("")}</div>` : `<p class="pn-vazio">Nenhuma venda neste mês.</p>`),
   ].filter(Boolean).join("");
-  pintar($("#relatorios-corpo"), avisos || blocos ? `${avisos ? `<div class="pn-avisos">${avisos}</div>` : ""}${numeros ? `<div class="pn-numeros-grandes">${numeros}</div>` : ""}<div class="pn-blocos">${blocos}</div>`
+  pintar($("#relatorios-corpo"), numeros || blocos ? `${numeros ? `<div class="pn-numeros-grandes">${numeros}</div>` : ""}<div class="pn-blocos">${blocos}</div>`
     : `<div class="status">Peça ao administrador acesso ao Histórico, aos Contratos e ao Financeiro para ver os números aqui.</div>`);
 }
 

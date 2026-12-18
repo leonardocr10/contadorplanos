@@ -419,9 +419,9 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
     id: "relatorios",
     fortes: [/relatorios?|resultados? do mes|operadoras? mais vendid|retorno das mensagens|grafico/],
     fracos: [/mes|comiss|venda|numeros/],
-    resposta: `**Relatórios** mostra os resultados do mês, com os dados do seu login. No menu, fica abaixo de **Mensagens Prontas**. Para um usuário, só aparece se o administrador liberar em **Configurações > Usuários**.
+    resposta: `Os **Resultados do mês** (o antigo menu Relatórios) ficam no **Início**, abaixo de **Para fazer hoje**, com os dados do seu login. Para um usuário, só aparecem se o administrador liberar **Resultados do mês** em **Configurações > Usuários**.
 
-- **Cotações, vendas, mensalidades vendidas e comissão a receber** do mês escolhido no topo.
+- **Cotações, vendas, mensalidades vendidas e comissão a receber** do mês escolhido ao lado do título.
 - **Comissões por mês**: recebidas e a receber nos últimos seis meses.
 - **Situação dos clientes que cotaram**, como nos cards do Histórico.
 - **Retorno das mensagens automáticas**: quantas saíram, quantos cotaram e quantos compraram.
@@ -439,7 +439,7 @@ As vendas contam pela data em que o contrato foi cadastrado, e não pela ativaç
 - **Aceites** em que falta pedir os documentos ou enviar a proposta.
 - **Negociações** sem novidade há mais de 5 dias.
 
-Ao lado ficam as mensagens automáticas de hoje, as próximas ativações e os números do mês.`,
+Ao lado ficam as mensagens automáticas de hoje e as próximas ativações. Os números e os gráficos do mês também ficam no Início.`,
   },
   {
     id: "situacao",

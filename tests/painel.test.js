@@ -91,7 +91,9 @@ test("permissões: Início para todos, Relatórios só se o administrador libera
   S.eu = { perfil: "admin", permissoes: permissoesDoUsuario("admin", "") };
   assert.equal(VIEWS.find(abreView), "inicio");
   S.eu = { perfil: "usuario", permissoes: p };
-  assert.deepEqual([abreView("inicio"), abreView("relatorios"), abreView("kanban")], [true, false, true]);
+  assert.deepEqual([abreView("inicio"), abreView("kanban")], [true, true]);
+  // Os Relatórios ficam dentro do Início: não são mais uma tela, só uma permissão.
+  assert.ok(!VIEWS.includes("relatorios"));
   S.eu = null;
 });
 

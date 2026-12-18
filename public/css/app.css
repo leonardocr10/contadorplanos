@@ -1896,10 +1896,9 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 }
 
 /* ============================================================================================
-   Início, Relatórios e Kanban (js/painel.js): cores do sistema e as de situação, nos dois temas.
+   Início e Kanban (js/painel.js): cores do sistema e as de situação, nos dois temas.
    ============================================================================================ */
 .tela-titulo[data-tela="inicio"]{--icone:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11 12 4l9 7'/%3E%3Cpath d='M5 10v10h14V10M10 20v-6h4v6'/%3E%3C/svg%3E")}
-.tela-titulo[data-tela="relatorios"]{--icone:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20V4M4 20h16'/%3E%3Cpath d='M8.5 16v-4M13 16V8M17.5 16v-6'/%3E%3C/svg%3E")}
 .tela-titulo[data-tela="kanban"]{--icone:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='5' height='16' rx='1.5'/%3E%3Crect x='9.5' y='4' width='5' height='10' rx='1.5'/%3E%3Crect x='16' y='4' width='5' height='13' rx='1.5'/%3E%3C/svg%3E")}
 .pn-tela:not([hidden]){display:flex;flex-direction:column;gap:16px;min-width:0;font-variant-numeric:tabular-nums}
 .pn-topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
@@ -1912,7 +1911,7 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 .pn-titulo h3{font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.3}
 .pn-link{padding:4px 0;border:0;background:none;color:var(--pine);font:600 14px var(--body);white-space:nowrap;cursor:pointer}
 .pn-link:hover{text-decoration:underline;text-underline-offset:3px}
-.pn-link:focus-visible,.pn-nome:focus-visible,.pn-aviso:focus-visible,.kb-cartao:focus-visible,.pn-coluna:focus-visible{outline:none;box-shadow:var(--ring);border-radius:8px}
+.pn-link:focus-visible,.pn-nome:focus-visible,.kb-cartao:focus-visible,.pn-coluna:focus-visible{outline:none;box-shadow:var(--ring);border-radius:8px}
 .pn-vazio,.pn-nota{font-size:14px;line-height:1.45;color:var(--muted)}
 .pn-barra{display:block;height:8px;border-radius:4px;background:color-mix(in srgb,var(--ink) 8%,var(--surface));overflow:hidden}
 .pn-barra i{display:block;height:100%;border-radius:4px;background:var(--cor,var(--accent))}
@@ -1948,14 +1947,8 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .pn-numeros{display:grid;gap:10px}
 .pn-numeros div{display:flex;justify-content:space-between;gap:12px}
 .pn-numeros dt{color:var(--muted)}.pn-numeros dd{font-weight:700}
-/* Relatórios */
+/* Resultados do mês, no Início */
 #relatorios-corpo{display:flex;flex-direction:column;gap:16px}
-.pn-avisos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
-.pn-aviso{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 14px;border:1px solid transparent;border-radius:12px;background:color-mix(in srgb,var(--cor,var(--muted)) 12%,var(--surface));color:var(--ink);font:600 14px var(--body);text-align:left;cursor:pointer}
-.pn-aviso:hover{border-color:color-mix(in srgb,var(--cor,var(--muted)) 45%,transparent)}
-.pn-aviso b{font-size:20px;color:color-mix(in srgb,var(--cor,var(--muted)) 80%,var(--ink))}
-.pn-aviso span{flex:1}
-.pn-aviso svg{flex:none;color:var(--muted)}
 .pn-numeros-grandes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
 .panel.pn-numero{gap:5px;padding:16px;font-size:14px;color:var(--muted)}
 .pn-numero b{font-size:26px;line-height:1.15;font-weight:750;letter-spacing:-.03em;color:var(--ink);white-space:nowrap}
@@ -2164,8 +2157,8 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 #v-inicio .pn-tarefa .btn:hover{background:var(--pine);color:var(--pine-ink)}
 #v-inicio .pn-em-dia{display:flex;align-items:center;gap:14px;padding:18px;border-radius:14px;background:var(--bg)}
 #v-inicio .pn-em-dia::before{content:"✓";flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--pine);font-size:19px;font-weight:700}
-#v-inicio .pn-barra{height:10px;border-radius:999px}
-#v-inicio .pn-barra i{border-radius:999px;background:linear-gradient(90deg,var(--pine),var(--accent))}
+#v-inicio .pn-envio .pn-barra{height:10px;border-radius:999px}
+#v-inicio .pn-envio .pn-barra i{border-radius:999px;background:linear-gradient(90deg,var(--pine),var(--accent))}
 #v-inicio .pn-dia{width:48px;padding:7px 0;border-radius:12px;background:var(--accent-soft);color:var(--pine);font-weight:600}
 #v-inicio .pn-dia b{color:var(--pine);font-size:18px}
 #v-inicio .pn-numeros{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -2180,4 +2173,15 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
   #v-inicio .tela-titulo h2{font-size:21px}
   #v-inicio .pn-bloco{padding:16px;border-radius:18px}
   #v-inicio .pn-tarefa .pn-selo{margin-left:0}
+}
+/* Resultados do mês: mesma tela, com o próprio título e o mês escolhido. */
+.pn-resultados:not([hidden]){display:flex;flex-direction:column;gap:16px;min-width:0;margin-top:10px}
+.pn-resultados-topo{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px}
+.pn-resultados-topo h3{font-size:21px;font-weight:750;letter-spacing:-.02em;line-height:1.2}
+.pn-resultados-topo p{margin-top:3px;font-size:14px;color:var(--muted)}
+#v-inicio .panel.pn-numero{padding:18px;border-radius:18px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 22px rgba(15,23,42,.05)}
+@media (min-width:560px) and (max-width:1199px){
+  /* Dois por linha: com quatro, o último ficaria sozinho embaixo. */
+  #v-inicio .pn-numeros-grandes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #v-inicio .pn-numeros-grandes>:last-child:nth-child(odd){grid-column:1/-1}
 }

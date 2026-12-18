@@ -783,7 +783,7 @@ const MIGRACOES = [
       if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
     }
   },
-  // Quando a situação da cotação mudou pela última vez (Início, Relatórios e Kanban: "parada há tantos dias"). O gatilho vale
+  // Quando a situação da cotação mudou pela última vez (Início e Kanban: "parada há tantos dias"). O gatilho vale
   // para qualquer caminho que mude a situação; nas cotações antigas fica vazio, e conta a data da cotação.
   (db) => {
     if (!db.prepare("PRAGMA table_info(cotacoes)").all().some((c) => c.name === "status_em")) db.exec("ALTER TABLE cotacoes ADD COLUMN status_em TEXT");
@@ -2225,7 +2225,7 @@ export class Banco {
     };
   }
 
-  // Retorno das mensagens automáticas (Início, Relatórios e Kanban): a data de cada envio e o que aconteceu depois, sem nome
+  // Retorno das mensagens automáticas (Início e Kanban): a data de cada envio e o que aconteceu depois, sem nome
   // nem telefone. O prazo para a cotação contar como resultado é o da Base de Clientes.
   retornoDasMensagens(usuarioId, tabela, agora = new Date()) {
     const { prazoDias } = this.lerConfigBaseClientes(usuarioId), { cotacoes, contratos } = this.vendasPorFone(usuarioId, tabela);

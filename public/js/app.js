@@ -42,7 +42,6 @@ $(".tabs-grupo").onclick = (e) => abrirGrupoDoMenu(e.currentTarget.getAttribute(
 // do cliente mudou aparece na hora, sem recarregar a página. Nova Cotação tem o próprio clique, logo abaixo.
 const RECARREGAR = {
   inicio: () => carregarPainel(),
-  relatorios: () => carregarPainel(),
   kanban: () => carregarPainel(),
   historico: () => carregarHistorico(),
   aceites: () => (pode("aceites") ? carregarAceites() : null),
@@ -69,7 +68,8 @@ $("#tab-cot").onclick = async () => {
   if (TELAS_COM_PLANOS.some((t) => pode(t))) carregarPlanos().then(render).catch(() => {});
   carregarHistorico();
 };
-// Sem tela no endereço, abre o Início; para quem não o tem (o administrador), show() abre a primeira permitida: Relatórios.
+// Sem tela no endereço, ou com uma que não existe mais (Relatórios, que hoje fica no Início), abre o Início; para quem não o
+// tem, show() abre a primeira permitida.
 const viewDoHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "inicio");
 // Manual de uso: a tela traz o conteúdo de manual.html na primeira vez que abre.
 let manualCarregado = false;
@@ -348,7 +348,7 @@ async function carregar() {
     prepararAssistente();
     show(viewDoHash());
     extras = Promise.all([
-      // O que só o Início, os Relatórios e o Kanban usam; o resto deles é o que as outras telas carregam aqui embaixo.
+      // O que só o Início e o Kanban usam; o resto deles é o que as outras telas carregam aqui embaixo.
       carregarPainel({ soExtras: true }),
       carregarHistorico(),
       carregarResgate({ comWhatsApp: viewDoHash() === "resgate" }),

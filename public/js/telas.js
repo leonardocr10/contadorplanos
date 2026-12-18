@@ -5,6 +5,8 @@
 // para quem já usava a tela nova por ela antes da separação.
 export const TELAS_DO_SISTEMA = [
   { tela: "inicio", nome: "Início", padrao: "ver" },
+  // Não é um menu: são os resultados do mês, dentro do Início. Começa fechada, e o administrador libera para quem precisar.
+  { tela: "relatorios", nome: "Resultados do mês", padrao: "nenhum" },
   { tela: "cotacao", nome: "Nova Cotação", padrao: "editar" },
   { tela: "historico", nome: "Histórico", padrao: "editar" },
   { tela: "aceites", nome: "Aceites", padrao: "editar" },
@@ -18,8 +20,6 @@ export const TELAS_DO_SISTEMA = [
   { tela: "clientes", nome: "Base de Clientes", padrao: "nenhum" },
   // O texto do WhatsApp de cada plano vendido: cada login escreve as suas; as do administrador são a padrão.
   { tela: "mensagens", nome: "Mensagens Prontas", padrao: "editar" },
-  // Os resultados do mês de cada login: começa fechada, e o administrador libera para quem precisar.
-  { tela: "relatorios", nome: "Relatórios", padrao: "nenhum" },
   // Mostra as cotações do Histórico por etapa: quem não tem o Histórico também começa sem o Kanban.
   { tela: "kanban", nome: "Kanban", padrao: "editar", herdaDe: "historico" },
   // O assistente não é um menu: é o botão flutuante. "ver" conversa e consulta; "editar" também propõe ações,

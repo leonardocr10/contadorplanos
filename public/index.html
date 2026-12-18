@@ -105,7 +105,6 @@
       <button role="tab" aria-selected="false" data-view="planos" title="Tabelas de Valores"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span class="tab-rotulo">Tabelas de Valores</span></button>
       <button role="tab" aria-selected="false" data-view="documentos" title="Documentos"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg><span class="tab-rotulo">Documentos</span></button>
       <button role="tab" aria-selected="false" data-view="mensagens" title="Mensagens Prontas"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10h7M8.5 13.5h4.5"/></svg><span class="tab-rotulo">Mensagens Prontas</span></button>
-      <button role="tab" aria-selected="false" data-view="relatorios" title="Relatórios" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M8.5 16v-4M13 16V8M17.5 16v-6"/></svg><span class="tab-rotulo">Relatórios</span></button>
       <button role="tab" aria-selected="false" data-view="kanban" title="Kanban" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="9.5" y="4" width="5" height="10" rx="1.5"/><rect x="16" y="4" width="5" height="13" rx="1.5"/></svg><span class="tab-rotulo">Kanban</span></button>
       <button role="tab" aria-selected="false" data-view="configuracoes" title="Configurações"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span class="tab-rotulo">Configurações</span></button>
       <button type="button" id="menu-ver-como" title="Ver como outro usuário" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg><span class="tab-rotulo">Ver como outro usuário</span></button>
@@ -114,25 +113,24 @@
   </header>
   <button type="button" class="alerta-contratos" id="ctr-alerta" hidden></button>
 
-  <!-- INÍCIO: o que fazer hoje (perfil Usuário) -->
+  <!-- INÍCIO: o que fazer hoje e os resultados do mês -->
   <section id="v-inicio" class="pn-tela">
     <div class="pn-topo">
       <div class="tela-titulo" data-tela="inicio"><h2 id="inicio-ola">Início</h2><p id="inicio-data">O que fazer hoje</p></div>
       <button type="button" class="btn primary pn-nova" data-nova-cotacao data-edita="cotacao"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nova cotação</button>
     </div>
     <div id="inicio-corpo"><div class="status">Carregando…</div></div>
-  </section>
-
-  <!-- RELATÓRIOS: os números do mês -->
-  <section id="v-relatorios" class="pn-tela" hidden>
-    <div class="pn-topo">
-      <div class="tela-titulo" data-tela="relatorios"><h2>Resultados do mês</h2><p id="rel-sub"></p></div>
+    <!-- Resultados do mês: só para quem tem a permissão "relatorios" -->
+    <section class="pn-resultados" id="inicio-resultados" aria-labelledby="rel-titulo" hidden>
+    <div class="pn-resultados-topo">
+      <div><h3 id="rel-titulo">Resultados do mês</h3><p id="rel-sub"></p></div>
       <div class="fin-mes-pag">
         <div class="field"><label for="rel-mes">Mês</label><select id="rel-mes" data-icone="calendario" data-contagem="mês|meses"></select></div>
         <button type="button" class="btn btn-limpar" id="rel-limpar-mes" data-limpa="rel-mes" title="Voltar para o mês atual" aria-label="Voltar para o mês atual" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button>
       </div>
     </div>
-    <div id="relatorios-corpo"><div class="status">Carregando…</div></div>
+    <div id="relatorios-corpo"></div>
+    </section>
     <div class="pn-dica" id="pn-dica" aria-hidden="true" hidden></div>
   </section>
 

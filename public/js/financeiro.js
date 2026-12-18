@@ -37,7 +37,7 @@ export async function carregarFinanceiro() {
   renderComissoes();
 }
 
-// Contratos com a comissão calculada pela regra de cada um: [{ c, regra, itens }] (Início, Relatórios e Kanban).
+// Contratos com a comissão calculada pela regra de cada um: [{ c, regra, itens }] (Início e Kanban).
 export function comissoesAtuais() {
   const regras = regraPorId();
   return contratos.map((c) => {
