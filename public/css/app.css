@@ -1917,9 +1917,6 @@ html .fs-grupos-destaque .fs-grupo{background:var(--accent-soft);color:var(--pin
 .pn-barra i{display:block;height:100%;border-radius:4px;background:var(--cor,var(--accent))}
 .vermelho{--cor:var(--danger)}.azul{--cor:var(--st-azul)}.amarelo{--cor:var(--st-amarelo)}.verde{--cor:var(--st-verde)}
 /* Início */
-.pn-dia-grade{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:16px;align-items:start}
-.pn-dia-grade>:only-child{grid-column:1/-1}
-.pn-lado{display:grid;gap:16px;min-width:0}
 .pn-grupo{display:flex;flex-direction:column;gap:6px}
 .pn-grupo+.pn-grupo{margin-top:8px}
 .pn-grupo h4{font-size:14px;font-weight:700;color:var(--muted)}
@@ -1997,10 +1994,6 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .kb-movendo{opacity:.45}
 .kb-alvo{border:2px dashed color-mix(in srgb,var(--accent) 55%,transparent)}
 .kb-solta{border-color:var(--accent);background:var(--accent-soft)}
-@media (max-width:1180px){
-  .pn-dia-grade{grid-template-columns:minmax(0,1fr)}
-  .pn-lado{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:start}
-}
 @media (max-width:640px){
   .pn-topo>.pn-nova{width:100%;justify-content:center}
   .pn-tarefa{flex-wrap:wrap}
@@ -2143,7 +2136,7 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 #v-inicio .pn-tarefa:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 4%,var(--surface));box-shadow:0 4px 14px rgba(15,23,42,.06)}
 #v-inicio .pn-tarefa>.pn-ico{color:color-mix(in srgb,var(--cor) 62%,var(--ink));width:40px;height:40px;font-size:13.5px;font-weight:700}
 #v-inicio .pn-tarefa .pn-texto{gap:2px}
-#v-inicio .pn-tarefa .pn-selo{margin-left:4px}
+#v-inicio .pn-tarefa .pn-selo{margin:1px 0}
 #v-inicio .pn-tarefa .btn{border-color:transparent;background:var(--accent-soft);color:var(--pine)}
 #v-inicio .pn-tarefa .btn:hover{background:var(--pine);color:var(--pine-ink)}
 #v-inicio .pn-em-dia{display:flex;align-items:center;gap:14px;padding:18px;border-radius:14px;background:var(--bg)}
@@ -2169,23 +2162,29 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
   #v-inicio .pn-numeros-grandes{grid-template-columns:repeat(2,minmax(0,1fr))}
   #v-inicio .pn-numeros-grandes>:last-child:nth-child(odd){grid-column:1/-1}
 }
-/* Para fazer hoje, mais enxuto: linhas baixas e, com poucas pendências, um cartão ao lado dos outros. */
+/* Para fazer hoje: linhas baixas, num cartão ao lado dos outros. */
 #v-inicio .pn-bloco{padding:18px;gap:12px}
 #v-inicio .pn-titulo h3{font-size:17px}
 #v-inicio .pn-grupo+.pn-grupo{margin-top:8px}
 #v-inicio h4 .pn-ico{width:26px;height:26px;border-radius:8px}
 #v-inicio h4 .pn-ico svg{width:15px;height:15px}
 #v-inicio .pn-grupo ul{gap:6px}
-#v-inicio .pn-tarefa{gap:8px 12px;padding:8px 12px;border-radius:12px}
+#v-inicio .pn-tarefa{gap:8px 10px;padding:7px 10px;border-radius:12px}
 #v-inicio .pn-tarefa>.pn-ico{width:34px;height:34px;font-size:12.5px}
 #v-inicio .pn-tarefa .pn-texto{font-size:13.5px;gap:0}
 #v-inicio .pn-em-dia{padding:12px 14px}
-@media (min-width:641px){#v-inicio .pn-tarefa .btn{min-height:34px;padding:0 14px;font-size:13.5px}}
-#v-inicio .poucas{display:flex;flex-wrap:wrap;align-items:stretch}
-#v-inicio .poucas>.pn-lado{display:contents}
-#v-inicio .poucas .pn-bloco{flex:1 1 240px;min-width:0}
-#v-inicio .poucas>.pn-bloco{flex:1.4 1 300px}
-#v-inicio .poucas>.pn-bloco:only-child{max-width:620px}
-#v-inicio .poucas .pn-tarefa{flex-wrap:wrap}
-#v-inicio .poucas .pn-texto{flex:1 1 150px}
-@media (min-width:641px) and (max-width:1180px){#v-inicio .poucas>.pn-bloco{flex-basis:100%}}
+@media (min-width:641px){#v-inicio .pn-tarefa .btn{min-height:32px;padding:0 11px;font-size:13px}}
+#v-inicio .pn-dia-grade{display:flex;flex-wrap:wrap;align-items:stretch;gap:16px}
+#v-inicio .pn-dia-grade>.pn-lado{display:contents}
+#v-inicio .pn-dia-grade .pn-bloco{flex:1 1 240px;min-width:0}
+#v-inicio .pn-dia-grade>.pn-bloco{flex:1.5 1 345px}
+#v-inicio .pn-dia-grade>.pn-bloco:only-child{max-width:620px}
+#v-inicio .pn-dia-grade .pn-tarefa{flex-wrap:wrap}
+#v-inicio .pn-dia-grade .pn-texto{flex:1 1 150px}
+@media (min-width:641px) and (max-width:1180px){#v-inicio .pn-dia-grade>.pn-bloco{flex-basis:100%}}
+/* Notebook: três colunas apertam o texto; os dois cartões menores ficam empilhados ao lado das pendências. */
+@media (min-width:1181px) and (max-width:1499px){
+  #v-inicio .pn-dia-grade>.pn-bloco{flex:1.25 1 0}
+  #v-inicio .pn-dia-grade>.pn-lado{display:flex;flex-direction:column;gap:16px;flex:1 1 0;min-width:0}
+  #v-inicio .pn-dia-grade>.pn-lado>.pn-bloco{flex:1 1 auto}
+}

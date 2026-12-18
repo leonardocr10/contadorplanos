@@ -10,7 +10,7 @@ import { criarApp } from "../server/app.js";
 import { permissoesDoUsuario } from "../server/permissoes.js";
 import { S, VIEWS, abreView } from "../public/js/estado.js";
 import {
-  aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, negociacoesParadas, numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, somarMes,
+  aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, somarMes,
 } from "../public/js/painel-dados.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -28,17 +28,12 @@ test("datas: os dias contam pelo calendário e o mês vira o ano", () => {
   assert.equal(somarMes("2026-01", -1), "2025-12");
 });
 
-test("Início: contato do plano ativado, aceites esperando e negociações sem novidade há mais de 5 dias", () => {
+test("Início: contato do plano ativado e aceites esperando", () => {
   const contratos = [contrato("a", "1", "2026-12-17", em(1)), contrato("b", "2", "2026-12-10", em(1)), contrato("c", "3", "2026-12-10", em(1), { contatoEm: em(11) }), contrato("d", "4", "2026-12-20", em(1))];
   assert.deepEqual(paraContatar(contratos, agora).map((c) => c.id), ["b", "a"]);
   assert.deepEqual(proximasAtivacoes(contratos, agora).map((c) => c.id), ["d"]);
   const aceites = [aceite("novo", "5", em(16)), aceite("pronto", "6", em(10), { docsConcluidoEm: em(17, 12, 8) }), aceite("pedido", "7", em(10), { docsEnviadosEm: em(11) }), aceite("feito", "8", em(9), { docsConcluidoEm: em(10), propostaEnviadaEm: em(11) })];
   assert.deepEqual(aceitesEsperando(aceites).map((x) => `${x.a.token}:${x.passo}`), ["pronto:recebidos", "novo:pedir"]);
-  const grupos = agrupar([
-    cot("parada", "10", em(8), "Em Negociação"), cot("cinco", "11", em(12), "Em Negociação"), cot("mexeu", "12", em(1), "Em Negociação", { statusEm: em(16) }),
-    cot("enviada", "13", em(1), "Enviada"), cot("aceitou", "5", em(1), "Em Negociação"),
-  ]);
-  assert.deepEqual(negociacoesParadas(grupos, { aceites, contratos }, agora).map((g) => g.lista[0].id), ["parada"]);
 });
 
 test("Relatórios: números do mês, mês anterior até o mesmo dia, comissões e operadoras", () => {

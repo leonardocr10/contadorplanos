@@ -8,10 +8,9 @@ import { abrirNosAceites, aceitesAtuais, carregarAceites } from "./aceites.js";
 import { abrirNosContratos, carregarContratos, contratosAtuais } from "./contratos.js";
 import { carregarFinanceiro, comissoesAtuais } from "./financeiro.js";
 import { icone, mesDeHoje, nomeDoMes } from "./grade.js";
-import { linkConversaDireta } from "./mensagem.js";
 import {
-  DIAS_PARADA, ETAPAS, aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, mesDe, negociacoesParadas, nomeDoGrupo,
-  novidadeEm, numerosDoMes, operadorasDoMes, paraContatar, planoDaCotacao, proximasAtivacoes,
+  ETAPAS, aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, mesDe,
+  numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes,
 } from "./painel-dados.js";
 
 const TELAS = ["inicio", "kanban"];
@@ -94,21 +93,20 @@ const barra = (parte, total) => `<span class="pn-barra"><i style="width:${total 
 const linhaDeBarra = (nome, qtd, maior, classe = "") => `<div class="pn-faixa ${classe}" title="${esc(nome)}: ${qtd}"><span>${esc(nome)}</span>${barra(qtd, maior)}<b>${qtd}</b></div>`;
 
 /* ---------- Início ---------- */
-const MAX_LINHAS = 5;
-const POUCAS = 3; // até aqui, o quadro de pendências é um cartão do tamanho dos outros, lado a lado
 const iniciais = (nome) => { const p = String(nome).trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] ?? "?") + (p.length > 1 ? p.at(-1)[0] : "")).toUpperCase(); };
 function tarefa({ cor, nome, porque, selo = "", acao, abrir = "" }) {
   return `<li class="pn-tarefa"><span class="pn-ico ${cor}" aria-hidden="true">${esc(iniciais(nome))}</span><div class="pn-texto">${abrir ? `<button type="button" class="pn-nome" ${abrir}>${esc(nome)}</button>` : `<span class="pn-nome">${esc(nome)}</span>`}<span>${esc(porque)}${selo ? ` <em class="pn-selo ${cor}">${esc(selo)}</em>` : ""}</span></div>${acao}</li>`;
 }
-function grupoDeTarefas(chave, titulo, itens) {
+// maximo: quantas linhas aparecem antes do "Ver mais", para o quadro ficar do tamanho dos cartões ao lado.
+function grupoDeTarefas(chave, titulo, itens, maximo) {
   if (!itens.length) return "";
   const todas = abertas.has(chave);
-  return `<div class="pn-grupo"><h4><span class="pn-ico ${itens[0].cor}">${icone(itens[0].ico)}</span>${titulo} <b class="pn-selo ${itens[0].cor}">${itens.length}</b></h4><ul>${(todas ? itens : itens.slice(0, MAX_LINHAS)).map(tarefa).join("")}</ul>${itens.length > MAX_LINHAS ? `<button type="button" class="pn-link" data-mais="${chave}" data-foco="mais-${chave}">${todas ? "Mostrar menos" : `Ver mais ${itens.length - MAX_LINHAS}`}</button>` : ""}</div>`;
+  return `<div class="pn-grupo"><h4><span class="pn-ico ${itens[0].cor}">${icone(itens[0].ico)}</span>${titulo} <b class="pn-selo ${itens[0].cor}">${itens.length}</b></h4><ul>${(todas ? itens : itens.slice(0, maximo)).map(tarefa).join("")}</ul>${itens.length > maximo ? `<button type="button" class="pn-link" data-mais="${chave}" data-foco="mais-${chave}">${todas ? "Mostrar menos" : `Ver mais ${itens.length - maximo}`}</button>` : ""}</div>`;
 }
 
-function desenharInicio({ ve, grupos: clientes, aceites, contratos }, agora) {
-  const contatos = paraContatar(contratos, agora), esperando = aceitesEsperando(aceites), paradas = negociacoesParadas(clientes, { aceites, contratos }, agora);
-  const total = contatos.length + esperando.length + paradas.length, hora = agora.getHours();
+function desenharInicio({ ve, aceites, contratos }, agora) {
+  const contatos = paraContatar(contratos, agora), esperando = aceitesEsperando(aceites);
+  const total = contatos.length + esperando.length, hora = agora.getHours(), maximo = contatos.length && esperando.length ? 2 : 3;
   const primeiro = (S.eu.nome || S.eu.login || "").trim().split(/\s+/)[0];
   $("#inicio-ola").textContent = `${hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite"}${primeiro ? `, ${primeiro}` : ""}`;
   const data = agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
@@ -120,21 +118,16 @@ function desenharInicio({ ve, grupos: clientes, aceites, contratos }, agora) {
       const atraso = diasEntre(c.ativacao, agora), abrir = `data-contrato="${esc(c.id)}"`;
       return { ico: "contato", cor: "vermelho", nome: c.nome, porque: `${c.plano} ativado ${atraso ? `em ${diaMes(c.ativacao)}.` : "hoje."}`, selo: atraso ? `Contato atrasado ${plural(atraso, "dia", "dias")}` : "", abrir: `${abrir} data-foco="cn-${esc(c.id)}"`,
         acao: pode("contratos", "editar") ? botao("Preparar mensagem", `${abrir} data-mensagem data-foco="cm-${esc(c.id)}"`) : "" };
-    })),
+    }), maximo),
     grupoDeTarefas("aceites", "Aceites esperando você", esperando.map(({ a, passo }) => {
       const recebidos = passo === "recebidos", abrir = `data-aceite="${esc(a.token)}"`;
       return { ico: "documentos", cor: "azul", nome: a.cliente || "Sem nome", abrir: `${abrir} data-foco="an-${esc(a.token)}"`,
         porque: recebidos ? "Enviou todos os documentos. Falta enviar a proposta." : `Aceitou a proposta ${quando(a.aceitoEm, agora)}. Falta pedir os documentos.`,
         acao: recebidos || pode("aceites", "editar") ? botao(recebidos ? "Ver documentos" : "Pedir documentos", `${abrir} data-janela="${passo}" data-foco="ab-${esc(a.token)}"`) : "" };
-    })),
-    grupoDeTarefas("paradas", `Em negociação, sem novidade há mais de ${DIAS_PARADA} dias`, paradas.map(({ chave, lista }) => {
-      const h = lista[0], abrir = `data-cotacoes="${esc(chave)}"`;
-      return { ico: "whatsapp", cor: "amarelo", nome: nomeDoGrupo(lista), porque: `${planoDaCotacao(h) || "Cotação"}, de ${doDia(h.criadoEm)}.`, selo: `Parada há ${diasEntre(novidadeEm(h), agora)} dias`, abrir: `${abrir} data-foco="qn-${esc(chave)}"`,
-        acao: h.fone ? `<a class="btn" href="${esc(linkConversaDireta(h.fone, "", navigator.userAgent))}" target="_blank" rel="noopener" title="Abrir a conversa no WhatsApp" data-foco="qb-${esc(chave)}">Retomar</a>` : botao("Ver cotação", `${abrir} data-foco="qb-${esc(chave)}"`) };
-    })),
+    }), maximo),
   ].join("");
-  const vazio = ve.cotacoes || ve.aceites || ve.contratos
-    ? `<p class="pn-vazio pn-em-dia">Tudo em dia. Aqui aparecem os planos que ativaram, os aceites que esperam você e as negociações paradas.</p>` : `<p class="pn-vazio">Peça ao administrador acesso ao Histórico, aos Aceites ou aos Contratos para ver as suas pendências aqui.</p>`;
+  const vazio = ve.aceites || ve.contratos
+    ? `<p class="pn-vazio pn-em-dia">Tudo em dia. Aqui aparecem os planos que ativaram e os aceites que esperam você.</p>` : `<p class="pn-vazio">Peça ao administrador acesso aos Aceites ou aos Contratos para ver as suas pendências aqui.</p>`;
 
   const lado = [];
   if (mensagens?.resgate || mensagens?.clientes) {
@@ -147,7 +140,7 @@ function desenharInicio({ ve, grupos: clientes, aceites, contratos }, agora) {
   }
   const proximas = proximasAtivacoes(contratos, agora);
   if (ve.contratos) lado.push(bloco("Próximas ativações", proximas.length ? `<ul class="pn-ativacoes">${proximas.slice(0, 4).map((c) => `<li><span class="pn-dia"><b>${c.ativacao.slice(8, 10)}</b>${mesCurto(c.ativacao)}</span><span class="pn-texto"><button type="button" class="pn-nome" data-contrato="${esc(c.id)}" data-foco="at-${esc(c.id)}">${esc(c.nome)}</button><span>${esc(c.plano)}</span></span></li>`).join("")}</ul>` : `<p class="pn-vazio">Nenhum plano para ativar.</p>`, { link: irPara("contratos", "Ver contratos") }));
-  pintar($("#inicio-corpo"), `<div class="pn-dia-grade${total <= POUCAS ? " poucas" : ""}">${bloco("Para fazer hoje", tarefas || vazio)}${lado.length ? `<div class="pn-lado">${lado.join("")}</div>` : ""}</div>`);
+  pintar($("#inicio-corpo"), `<div class="pn-dia-grade">${bloco("Para fazer hoje", tarefas || vazio)}${lado.length ? `<div class="pn-lado">${lado.join("")}</div>` : ""}</div>`);
 }
 
 /* ---------- Início: resultados do mês ---------- */
@@ -274,7 +267,6 @@ function aoClicar(e) {
   else if (d.ir) { document.querySelector(`.tabs button[data-view="${d.ir}"]`)?.click(); scrollTo({ top: 0 }); }
   else if (d.contrato) abrirNosContratos(d.contrato, { comMensagem: "mensagem" in d });
   else if (d.aceite) abrirNosAceites(d.aceite, d.janela);
-  else if (d.cotacoes) abrirCotacoes(d.cotacoes);
   else if (d.tipo === "contrato") abrirNosContratos(d.id);
   else if (d.tipo === "aceite") abrirNosAceites(d.id);
   else if (d.tipo === "cotacao") {

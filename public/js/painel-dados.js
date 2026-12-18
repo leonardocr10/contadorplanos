@@ -46,13 +46,6 @@ export function aceitesEsperando(aceites) {
     .sort((x, y) => (x.passo === y.passo ? x.desde.localeCompare(y.desde) : x.passo === "recebidos" ? -1 : 1));
 }
 
-// Clientes com a última cotação Em Negociação e sem novidade; quem já aceitou ou comprou depois dela fica de fora.
-export function negociacoesParadas(grupos, { aceites = [], contratos = [] }, agora) {
-  return grupos.filter(({ lista: [h] }) => situacaoDe(h) === "Em Negociação" && diasEntre(novidadeEm(h), agora) > DIAS_PARADA
-    && !(h.fone && (aceites.some((a) => a.fone === h.fone && a.aceitoEm >= h.criadoEm) || contratos.some((c) => c.fone === h.fone && c.criadoEm >= h.criadoEm))))
-    .sort((a, b) => novidadeEm(a.lista[0]).localeCompare(novidadeEm(b.lista[0])));
-}
-
 /* ---------- números do mês ---------- */
 // Pagamentos de comissão: previstos no mês e ainda não pagos, e os já pagos (a mesma conta da tela Comissões).
 export function comissaoDoMes(comissoes, mes) {

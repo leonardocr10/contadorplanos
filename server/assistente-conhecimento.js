@@ -369,9 +369,9 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
   },
   {
     id: "kanban",
-    fortes: [/kanban|funil|(arrast|mov)\w* (o |os |um )?(cart(ao|oes)|card|cliente)|etapas? da venda|colunas? (aceitou|vendida|documentos)/],
+    fortes: [/kanban|funil|(arrast|mov)\w* (o |os |um )?(cart(ao|oes)|card|cliente)|etapas? da venda|negociac(ao|oes) parad|colunas? (aceitou|vendida|documentos)/],
     fracos: [/etapa|cartao|coluna|cotac/],
-    resposta: `O **Kanban** mostra os seus clientes por etapa: **Cotação enviada**, **Em negociação**, **Aceitou**, **Documentos** e **Vendida**. Quem está parado há mais tempo vem primeiro.
+    resposta: `O **Kanban** mostra os seus clientes por etapa: **Cotação enviada**, **Em negociação**, **Aceitou**, **Documentos** e **Vendida**. Quem está parado há mais tempo vem primeiro e, depois de 5 dias sem novidade, fica em vermelho.
 
 - **Mudar de etapa**: no computador, arraste o cartão entre Cotação enviada, Em negociação e Vendida. A situação muda também no Histórico. No celular, toque no cartão e troque a situação.
 - **Vendida** abre a janela para cadastrar o contrato.
@@ -393,13 +393,12 @@ As vendas contam pela data em que o contrato foi cadastrado, e não pela ativaç
   },
   {
     id: "inicio",
-    fortes: [/tela (de )?inici(o|al)|menu inicio|para fazer hoje|(minhas )?pendencias|negociac(ao|oes) parad/],
+    fortes: [/tela (de )?inici(o|al)|menu inicio|para fazer hoje|(minhas )?pendencias/],
     fracos: [/hoje|abre|entrar/],
     resposta: `O **Início** é a tela que abre ao entrar no sistema, com o que espera por você:
 
 - **Planos que ativaram** e cujo cliente ainda não recebeu o seu contato.
 - **Aceites** em que falta pedir os documentos ou enviar a proposta.
-- **Negociações** sem novidade há mais de 5 dias.
 
 Ao lado ficam as mensagens automáticas de hoje e as próximas ativações. Os números e os gráficos do mês também ficam no Início.`,
   },
