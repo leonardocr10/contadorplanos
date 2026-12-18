@@ -400,7 +400,7 @@ As vendas contam pela data em que o contrato foi cadastrado, e não pela ativaç
 - **Planos que ativaram** e cujo cliente ainda não recebeu o seu contato.
 - **Aceites** em que falta pedir os documentos ou enviar a proposta.
 
-Ao lado ficam as mensagens automáticas de hoje e as próximas ativações. Os números e os gráficos do mês também ficam no Início.`,
+Ao lado ficam as próximas ativações e as mensagens automáticas, com quantos clientes cotaram e compraram depois de receber. Os números e os gráficos do mês também ficam no Início.`,
   },
   {
     id: "situacao",

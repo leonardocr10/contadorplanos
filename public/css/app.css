@@ -2184,7 +2184,13 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 @media (min-width:641px) and (max-width:1180px){#v-inicio .pn-dia-grade>.pn-bloco{flex-basis:100%}}
 /* Notebook: três colunas apertam o texto; os dois cartões menores ficam empilhados ao lado das pendências. */
 @media (min-width:1181px) and (max-width:1499px){
-  #v-inicio .pn-dia-grade>.pn-bloco{flex:1.25 1 0}
+  #v-inicio .pn-dia-grade>.pn-bloco{flex:1.25 1 0;align-self:flex-start}
   #v-inicio .pn-dia-grade>.pn-lado{display:flex;flex-direction:column;gap:16px;flex:1 1 0;min-width:0}
   #v-inicio .pn-dia-grade>.pn-lado>.pn-bloco{flex:1 1 auto}
 }
+/* Retorno do mês embaixo da barra de envios de hoje. */
+.pn-retorno{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:2px}
+.pn-retorno div{padding:6px 10px;border-radius:10px;background:var(--bg)}
+.pn-retorno dt{font-size:12.5px;color:var(--muted)}
+.pn-retorno dd{font-size:15.5px;font-weight:700;line-height:1.3;white-space:nowrap}
+.pn-retorno dd span{margin-left:2px;font-size:12.5px;font-weight:650;color:var(--pine)}

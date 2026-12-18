@@ -80,6 +80,14 @@ export function operadorasDoMes(contratos, mes, maximo = 5) {
   return todas.length <= maximo ? todas : [...todas.slice(0, maximo - 1), { nome: "Outras", qtd: soma(todas.slice(maximo - 1), (x) => x.qtd) }];
 }
 
+// Mensagens automáticas enviadas no mês e o que veio depois de cada uma (quem vendeu também cotou), com a parte das enviadas.
+export function retornoDoMes(envios, mes) {
+  const doMes = envios.filter((e) => mesDe(e.enviadoEm) === mes), enviadas = doMes.length;
+  const cotaram = doMes.filter((e) => ["cotou", "vendido", "negativa"].includes(e.resultado)).length, venderam = doMes.filter((e) => e.resultado === "vendido").length;
+  const parte = (n) => (enviadas ? Math.round((n / enviadas) * 100) : 0);
+  return { enviadas, cotaram, venderam, pctCotaram: parte(cotaram), pctVenderam: parte(venderam) };
+}
+
 /* ---------- Kanban ---------- */
 export const ETAPAS = [
   { chave: "enviada", rotulo: "Cotação enviada", acao: "Confirmar se viu a proposta", status: "Enviada" },

@@ -10,7 +10,7 @@ import { carregarFinanceiro, comissoesAtuais } from "./financeiro.js";
 import { icone, mesDeHoje, nomeDoMes } from "./grade.js";
 import {
   ETAPAS, aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, mesDe,
-  numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes,
+  numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, retornoDoMes,
 } from "./painel-dados.js";
 
 const TELAS = ["inicio", "kanban"];
@@ -130,16 +130,22 @@ function desenharInicio({ ve, aceites, contratos }, agora) {
     ? `<p class="pn-vazio pn-em-dia">Tudo em dia. Aqui aparecem os planos que ativaram e os aceites que esperam você.</p>` : `<p class="pn-vazio">Peça ao administrador acesso aos Aceites ou aos Contratos para ver as suas pendências aqui.</p>`;
 
   const lado = [];
-  if (mensagens?.resgate || mensagens?.clientes) {
-    const ligado = whatsapp?.estado === "open";
-    const linha = (nome, x) => (x ? `<div class="pn-envio"><span><b>${nome}</b><span><b>${x.hoje}</b> de ${x.limite}</span></span>${barra(x.hoje, x.limite)}</div>` : "");
-    const estado = !whatsapp?.configurado ? "" : `<span class="pn-zap${ligado ? " ligado" : ""}">${ligado ? "WhatsApp conectado" : "WhatsApp desconectado"}</span>`;
-    const semana = [...(mensagens.resgate?.envios ?? []), ...(mensagens.clientes?.envios ?? [])].filter((e) => diasEntre(e.enviadoEm, agora) < 7 && ["cotou", "vendido", "negativa"].includes(e.resultado)).length;
-    lado.push(bloco("Mensagens automáticas hoje", estado + linha("Resgate", mensagens.resgate) + linha("Base de Clientes", mensagens.clientes)
-      + (semana ? `<p class="pn-nota">Das mensagens dos últimos 7 dias, ${plural(semana, "cliente já cotou", "clientes já cotaram")}.</p>` : ""), { link: irPara(mensagens.resgate ? "resgate" : "clientes", "Ver fila") }));
-  }
   const proximas = proximasAtivacoes(contratos, agora);
   if (ve.contratos) lado.push(bloco("Próximas ativações", proximas.length ? `<ul class="pn-ativacoes">${proximas.slice(0, 4).map((c) => `<li><span class="pn-dia"><b>${c.ativacao.slice(8, 10)}</b>${mesCurto(c.ativacao)}</span><span class="pn-texto"><button type="button" class="pn-nome" data-contrato="${esc(c.id)}" data-foco="at-${esc(c.id)}">${esc(c.nome)}</button><span>${esc(c.plano)}</span></span></li>`).join("")}</ul>` : `<p class="pn-vazio">Nenhum plano para ativar.</p>`, { link: irPara("contratos", "Ver contratos") }));
+  if (mensagens?.resgate || mensagens?.clientes) {
+    const ligado = whatsapp?.estado === "open";
+    // Embaixo da barra de hoje, o retorno do mês: quem recebeu a mensagem costuma cotar dias depois.
+    const mes = mesDe(agora), nomeMes = nomeDoMes(mes).split(" ")[0].toLowerCase();
+    const numero = (rotulo, valor, pct) => `<div><dt>${rotulo}</dt><dd>${valor}${pct == null ? "" : ` <span>${pct}%</span>`}</dd></div>`;
+    const linha = (nome, x) => {
+      if (!x) return "";
+      const r = retornoDoMes(x.envios, mes);
+      return `<div class="pn-envio"><span><b>${nome}</b><span><b>${x.hoje}</b> de ${x.limite} hoje</span></span>${barra(x.hoje, x.limite)}<dl class="pn-retorno" title="${nome}: mensagens enviadas em ${nomeMes} e quantos desses clientes cotaram e compraram depois">${numero("Enviadas", r.enviadas)}${numero("Cotaram", r.cotaram, r.pctCotaram)}${numero("Venderam", r.venderam, r.pctVenderam)}</dl></div>`;
+    };
+    const estado = !whatsapp?.configurado ? "" : `<span class="pn-zap${ligado ? " ligado" : ""}">${ligado ? "WhatsApp conectado" : "WhatsApp desconectado"}</span>`;
+    lado.push(bloco("Mensagens automáticas", estado + linha("Resgate", mensagens.resgate) + linha("Base de Clientes", mensagens.clientes)
+      + `<p class="pn-nota">Retorno de ${nomeMes} até agora.</p>`, { link: irPara(mensagens.resgate ? "resgate" : "clientes", "Ver fila") }));
+  }
   pintar($("#inicio-corpo"), `<div class="pn-dia-grade">${bloco("Para fazer hoje", tarefas || vazio)}${lado.length ? `<div class="pn-lado">${lado.join("")}</div>` : ""}</div>`);
 }
 
