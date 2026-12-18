@@ -67,7 +67,8 @@ function avisar() {
   }
   if (!carregados) return;
   if (dia !== diaDoAviso) { diaDoAviso = dia; avisados = -1; }
-  if (n > avisados && n > 0) {
+  // No Início, o grupo "Plano ativado, falar com o cliente" já mostra os mesmos clientes (a faixa também some lá, no CSS).
+  if (n > avisados && n > 0 && $("#v-inicio").hidden) {
     avisoCentral(n === 1 ? `Entre em contato com ${lista[0].nome}: o plano já foi ativado` : `Entre em contato com ${n} clientes: os planos já foram ativados`, "aviso");
   }
   avisados = n;

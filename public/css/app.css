@@ -1007,7 +1007,7 @@ a.ctr-doc-mini:hover{border-color:var(--accent)}
 /* Texto secundário dentro de uma célula da grade (ex.: acomodação e tipo do plano). */
 .ctr-sub{font-weight:500;color:var(--muted)}
 .alerta-contratos{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;width:100%;margin:0 0 14px;padding:10px 16px;border:1px solid var(--danger);border-radius:12px;background:var(--danger-soft);color:var(--danger);font:inherit;font-size:14px;text-align:left;cursor:pointer}
-.alerta-contratos[hidden]{display:none}
+.alerta-contratos[hidden],body:has(#v-inicio:not([hidden])) .alerta-contratos{display:none}
 .alerta-contratos span{font-weight:600;opacity:.85;text-decoration:underline}
 /* Resgate: conexão do WhatsApp e mensagem lado a lado; a grade embaixo. */
 .res-blocos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
@@ -2185,3 +2185,23 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
   #v-inicio .pn-numeros-grandes{grid-template-columns:repeat(2,minmax(0,1fr))}
   #v-inicio .pn-numeros-grandes>:last-child:nth-child(odd){grid-column:1/-1}
 }
+/* Para fazer hoje, mais enxuto: linhas baixas e, com poucas pendências, um cartão ao lado dos outros. */
+#v-inicio .pn-bloco{padding:18px;gap:12px}
+#v-inicio .pn-titulo h3{font-size:17px}
+#v-inicio .pn-grupo+.pn-grupo{margin-top:8px}
+#v-inicio h4 .pn-ico{width:26px;height:26px;border-radius:8px}
+#v-inicio h4 .pn-ico svg{width:15px;height:15px}
+#v-inicio .pn-grupo ul{gap:6px}
+#v-inicio .pn-tarefa{gap:8px 12px;padding:8px 12px;border-radius:12px}
+#v-inicio .pn-tarefa>.pn-ico{width:34px;height:34px;font-size:12.5px}
+#v-inicio .pn-tarefa .pn-texto{font-size:13.5px;gap:0}
+#v-inicio .pn-em-dia{padding:12px 14px}
+@media (min-width:641px){#v-inicio .pn-tarefa .btn{min-height:34px;padding:0 14px;font-size:13.5px}}
+#v-inicio .poucas{display:flex;flex-wrap:wrap;align-items:stretch}
+#v-inicio .poucas>.pn-lado{display:contents}
+#v-inicio .poucas .pn-bloco{flex:1 1 240px;min-width:0}
+#v-inicio .poucas>.pn-bloco{flex:1.4 1 300px}
+#v-inicio .poucas>.pn-bloco:only-child{max-width:620px}
+#v-inicio .poucas .pn-tarefa{flex-wrap:wrap}
+#v-inicio .poucas .pn-texto{flex:1 1 150px}
+@media (min-width:641px) and (max-width:1180px){#v-inicio .poucas>.pn-bloco{flex-basis:100%}}

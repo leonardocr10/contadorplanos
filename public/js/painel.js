@@ -94,6 +94,7 @@ const linhaDeBarra = (nome, qtd, maior, classe = "") => `<div class="pn-faixa ${
 
 /* ---------- Início ---------- */
 const MAX_LINHAS = 5;
+const POUCAS = 3; // até aqui, o quadro de pendências é um cartão do tamanho dos outros, lado a lado
 const iniciais = (nome) => { const p = String(nome).trim().split(/\s+/).filter(Boolean); return ((p[0]?.[0] ?? "?") + (p.length > 1 ? p.at(-1)[0] : "")).toUpperCase(); };
 function tarefa({ cor, nome, porque, selo = "", acao, abrir = "" }) {
   return `<li class="pn-tarefa"><span class="pn-ico ${cor}" aria-hidden="true">${esc(iniciais(nome))}</span><div class="pn-texto">${abrir ? `<button type="button" class="pn-nome" ${abrir}>${esc(nome)}</button>` : `<span class="pn-nome">${esc(nome)}</span>`}<span>${esc(porque)}${selo ? ` <em class="pn-selo ${cor}">${esc(selo)}</em>` : ""}</span></div>${acao}</li>`;
@@ -149,7 +150,7 @@ function desenharInicio({ ve, cotacoes, grupos: clientes, aceites, contratos, co
   const numeros = [ve.cotacoes && ["Cotações", n.cotacoes], ve.contratos && ["Vendas", n.vendas], ve.comissoes && ["Comissão a receber", real(comissaoDoMes(comissoes, mes).aReceber)]].filter(Boolean);
   // Quem vê os resultados do mês, logo abaixo, já tem estes números lá.
   if (numeros.length && !pode("relatorios")) lado.push(bloco(`${nomeDoMes(mes).split(" ")[0]} até agora`, `<dl class="pn-numeros">${numeros.map(([t, v]) => `<div${t.startsWith("Comissão") ? ' class="largo"' : ""}><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`));
-  pintar($("#inicio-corpo"), `<div class="pn-dia-grade">${bloco("Para fazer hoje", tarefas || vazio)}${lado.length ? `<div class="pn-lado">${lado.join("")}</div>` : ""}</div>`);
+  pintar($("#inicio-corpo"), `<div class="pn-dia-grade${total <= POUCAS ? " poucas" : ""}">${bloco("Para fazer hoje", tarefas || vazio)}${lado.length ? `<div class="pn-lado">${lado.join("")}</div>` : ""}</div>`);
 }
 
 /* ---------- Início: resultados do mês ---------- */
