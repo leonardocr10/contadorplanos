@@ -1944,9 +1944,6 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .pn-ativacoes .pn-nome{font-size:14px}
 .pn-dia{flex:none;width:44px;padding:5px 0;border-radius:10px;background:var(--bg);color:var(--muted);font-size:12px;line-height:1.2;text-align:center}
 .pn-dia b{display:block;font-size:17px;color:var(--ink)}
-.pn-numeros{display:grid;gap:10px}
-.pn-numeros div{display:flex;justify-content:space-between;gap:12px}
-.pn-numeros dt{color:var(--muted)}.pn-numeros dd{font-weight:700}
 /* Resultados do mês, no Início */
 #relatorios-corpo{display:flex;flex-direction:column;gap:16px}
 .pn-numeros-grandes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
@@ -2155,13 +2152,6 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 #v-inicio .pn-envio .pn-barra i{border-radius:999px;background:linear-gradient(90deg,var(--pine),var(--accent))}
 #v-inicio .pn-dia{width:48px;padding:7px 0;border-radius:12px;background:var(--accent-soft);color:var(--pine);font-weight:600}
 #v-inicio .pn-dia b{color:var(--pine);font-size:18px}
-#v-inicio .pn-numeros{grid-template-columns:repeat(2,minmax(0,1fr))}
-#v-inicio .pn-numeros div{flex-direction:column;gap:2px;padding:13px 15px;border-radius:14px;background:var(--bg)}
-#v-inicio .pn-numeros div:is(.largo,:only-child){grid-column:1/-1}
-#v-inicio .pn-numeros .largo{background:var(--accent-soft)}
-#v-inicio .pn-numeros dt{font-size:13.5px}
-#v-inicio .pn-numeros dd{font-size:23px;line-height:1.2;letter-spacing:-.02em}
-#v-inicio .pn-numeros .largo :is(dt,dd){color:var(--pine)}
 @media (max-width:640px){
   #v-inicio .pn-topo{padding:16px}
   #v-inicio .tela-titulo h2{font-size:21px}
@@ -2174,8 +2164,8 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .pn-resultados-topo h3{font-size:21px;font-weight:750;letter-spacing:-.02em;line-height:1.2}
 .pn-resultados-topo p{margin-top:3px;font-size:14px;color:var(--muted)}
 #v-inicio .panel.pn-numero{padding:18px;border-radius:18px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 22px rgba(15,23,42,.05)}
-@media (min-width:560px) and (max-width:1199px){
-  /* Dois por linha: com quatro, o último ficaria sozinho embaixo. */
+@media (max-width:1199px){
+  /* Dois por linha; com três, o último ocupa a linha inteira. */
   #v-inicio .pn-numeros-grandes{grid-template-columns:repeat(2,minmax(0,1fr))}
   #v-inicio .pn-numeros-grandes>:last-child:nth-child(odd){grid-column:1/-1}
 }

@@ -4,9 +4,8 @@
 // "padrao" vale para quem não tem a tela salva; "herdaDe" copia o acesso de outra tela nesse caso,
 // para quem já usava a tela nova por ela antes da separação.
 export const TELAS_DO_SISTEMA = [
+  // As pendências do dia e os resultados do mês: uma liberação só.
   { tela: "inicio", nome: "Início", padrao: "ver" },
-  // Não é um menu: são os resultados do mês, dentro do Início. Começa fechada, e o administrador libera para quem precisar.
-  { tela: "relatorios", nome: "Resultados do mês", padrao: "nenhum" },
   { tela: "cotacao", nome: "Nova Cotação", padrao: "editar" },
   { tela: "historico", nome: "Histórico", padrao: "editar" },
   { tela: "aceites", nome: "Aceites", padrao: "editar" },

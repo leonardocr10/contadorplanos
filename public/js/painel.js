@@ -1,4 +1,4 @@
-// Telas que juntam as outras: "Início" (o que fazer hoje e, para quem tem a permissão, os resultados do mês) e "Kanban"
+// Telas que juntam as outras: "Início" (o que fazer hoje e os resultados do mês) e "Kanban"
 // (os clientes por etapa da venda). Usam o que o Histórico, os Aceites, os Contratos e o Financeiro já carregaram, sempre só
 // do próprio login; a parte de uma tela que o login não vê não aparece.
 import { brl } from "./calculo.js";
@@ -81,7 +81,8 @@ function desenhar() {
   const dados = dadosDaTela(), agora = new Date();
   if (tela === "kanban") return desenharKanban(dados, agora);
   desenharInicio(dados, agora);
-  const comResultados = pode("relatorios");
+  // Sem acesso às cotações e aos contratos, não há número para mostrar.
+  const comResultados = dados.ve.cotacoes || dados.ve.contratos;
   $("#inicio-resultados").hidden = !comResultados;
   if (comResultados) desenharResultados(dados, agora);
 }
@@ -105,7 +106,7 @@ function grupoDeTarefas(chave, titulo, itens) {
   return `<div class="pn-grupo"><h4><span class="pn-ico ${itens[0].cor}">${icone(itens[0].ico)}</span>${titulo} <b class="pn-selo ${itens[0].cor}">${itens.length}</b></h4><ul>${(todas ? itens : itens.slice(0, MAX_LINHAS)).map(tarefa).join("")}</ul>${itens.length > MAX_LINHAS ? `<button type="button" class="pn-link" data-mais="${chave}" data-foco="mais-${chave}">${todas ? "Mostrar menos" : `Ver mais ${itens.length - MAX_LINHAS}`}</button>` : ""}</div>`;
 }
 
-function desenharInicio({ ve, cotacoes, grupos: clientes, aceites, contratos, comissoes }, agora) {
+function desenharInicio({ ve, grupos: clientes, aceites, contratos }, agora) {
   const contatos = paraContatar(contratos, agora), esperando = aceitesEsperando(aceites), paradas = negociacoesParadas(clientes, { aceites, contratos }, agora);
   const total = contatos.length + esperando.length + paradas.length, hora = agora.getHours();
   const primeiro = (S.eu.nome || S.eu.login || "").trim().split(/\s+/)[0];
@@ -146,10 +147,6 @@ function desenharInicio({ ve, cotacoes, grupos: clientes, aceites, contratos, co
   }
   const proximas = proximasAtivacoes(contratos, agora);
   if (ve.contratos) lado.push(bloco("Próximas ativações", proximas.length ? `<ul class="pn-ativacoes">${proximas.slice(0, 4).map((c) => `<li><span class="pn-dia"><b>${c.ativacao.slice(8, 10)}</b>${mesCurto(c.ativacao)}</span><span class="pn-texto"><button type="button" class="pn-nome" data-contrato="${esc(c.id)}" data-foco="at-${esc(c.id)}">${esc(c.nome)}</button><span>${esc(c.plano)}</span></span></li>`).join("")}</ul>` : `<p class="pn-vazio">Nenhum plano para ativar.</p>`, { link: irPara("contratos", "Ver contratos") }));
-  const mes = mesDe(agora), n = numerosDoMes({ cotacoes, grupos: clientes, contratos }, mes);
-  const numeros = [ve.cotacoes && ["Cotações", n.cotacoes], ve.contratos && ["Vendas", n.vendas], ve.comissoes && ["Comissão a receber", real(comissaoDoMes(comissoes, mes).aReceber)]].filter(Boolean);
-  // Quem vê os resultados do mês, logo abaixo, já tem estes números lá.
-  if (numeros.length && !pode("relatorios")) lado.push(bloco(`${nomeDoMes(mes).split(" ")[0]} até agora`, `<dl class="pn-numeros">${numeros.map(([t, v]) => `<div${t.startsWith("Comissão") ? ' class="largo"' : ""}><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>`));
   pintar($("#inicio-corpo"), `<div class="pn-dia-grade${total <= POUCAS ? " poucas" : ""}">${bloco("Para fazer hoje", tarefas || vazio)}${lado.length ? `<div class="pn-lado">${lado.join("")}</div>` : ""}</div>`);
 }
 
@@ -196,8 +193,7 @@ function desenharResultados({ ve, cotacoes, grupos: clientes, contratos, comisso
     ve.cotacoes && bloco(n.clientes ? `Situação ${n.clientes === 1 ? "do cliente" : `dos ${n.clientes} clientes`}` : "Situação das cotações", n.clientes ? `<div class="pn-faixas">${n.situacoes.map((s) => linhaDeBarra(s.nome, s.qtd, maior, CLASSE_DA_SITUACAO[s.nome])).join("")}</div>` : `<p class="pn-vazio">Nenhuma cotação neste mês.</p>`, { link: irPara("historico", "Ver histórico") }),
     ve.contratos && bloco("Operadoras mais vendidas", ops.length ? `<div class="pn-faixas">${ops.map((o) => linhaDeBarra(o.nome, o.qtd, Math.max(...ops.map((x) => x.qtd)))).join("")}</div>` : `<p class="pn-vazio">Nenhuma venda neste mês.</p>`),
   ].filter(Boolean).join("");
-  pintar($("#relatorios-corpo"), numeros || blocos ? `${numeros ? `<div class="pn-numeros-grandes">${numeros}</div>` : ""}<div class="pn-blocos">${blocos}</div>`
-    : `<div class="status">Peça ao administrador acesso ao Histórico, aos Contratos e ao Financeiro para ver os números aqui.</div>`);
+  pintar($("#relatorios-corpo"), `${numeros ? `<div class="pn-numeros-grandes">${numeros}</div>` : ""}<div class="pn-blocos">${blocos}</div>`);
 }
 
 /* ---------- Kanban ---------- */

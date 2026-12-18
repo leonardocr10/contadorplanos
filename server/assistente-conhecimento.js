@@ -382,7 +382,7 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
     id: "relatorios",
     fortes: [/relatorios?|resultados? do mes|operadoras? mais vendid|grafico/],
     fracos: [/mes|comiss|venda|numeros/],
-    resposta: `Os **Resultados do mês** (o antigo menu Relatórios) ficam no **Início**, abaixo de **Para fazer hoje**, com os dados do seu login. Se não aparecer, o seu login está sem acesso.
+    resposta: `Os **Resultados do mês** (o antigo menu Relatórios) ficam no **Início**, abaixo de **Para fazer hoje**, com os dados do seu login.
 
 - **Cotações, vendas, mensalidades vendidas e comissão a receber** do mês escolhido ao lado do título.
 - **Comissões por mês**: recebidas e a receber nos últimos seis meses.

@@ -79,18 +79,18 @@ test("Kanban: cada cliente uma vez, na etapa mais adiantada, com o mais parado p
   assert.equal(cartao("ven").texto, "Ativa em 30/12");
 });
 
-test("permissões: Início para todos, Relatórios só se o administrador liberar, Kanban igual ao Histórico", () => {
+test("permissões: Início para todos, já com os resultados do mês, e Kanban igual ao Histórico", () => {
   const p = permissoesDoUsuario("usuario", "");
-  assert.deepEqual([p.inicio, p.relatorios, p.kanban], ["ver", "nenhum", "editar"]);
+  assert.deepEqual([p.inicio, p.kanban], ["ver", "editar"]);
   assert.equal(permissoesDoUsuario("usuario", JSON.stringify({ historico: "nenhum" })).kanban, "nenhum");
-  assert.equal(permissoesDoUsuario("admin", "").relatorios, "editar");
-  assert.equal(permissoesDoUsuario("usuario", JSON.stringify({ relatorios: "ver" })).relatorios, "ver");
+  // A liberação antiga, só dos Relatórios, é ignorada: quem tem o Início vê tudo.
+  assert.ok(!("relatorios" in permissoesDoUsuario("usuario", JSON.stringify({ relatorios: "ver" }))));
   // O administrador também abre no Início.
   S.eu = { perfil: "admin", permissoes: permissoesDoUsuario("admin", "") };
   assert.equal(VIEWS.find(abreView), "inicio");
   S.eu = { perfil: "usuario", permissoes: p };
   assert.deepEqual([abreView("inicio"), abreView("kanban")], [true, true]);
-  // Os Relatórios ficam dentro do Início: não são mais uma tela, só uma permissão.
+  // Os Relatórios ficam dentro do Início: não são mais uma tela.
   assert.ok(!VIEWS.includes("relatorios"));
   S.eu = null;
 });
