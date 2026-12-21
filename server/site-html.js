@@ -6,10 +6,10 @@ import { fmtFone, normFone } from "../public/js/calculo.js";
 const FONTES = [["Figtree", "300 900", "figtree"], ["Bricolage Grotesque", "200 800", "bricolage-grotesque"]]
   .map(([nome, peso, arq]) => `@font-face{font-family:"${nome}";font-weight:${peso};font-display:swap;src:url(/fonts/${arq}-latin-wght-normal.woff2) format("woff2")}`).join("");
 
-// Operadoras com plano ativo e logotipo no sistema.
-const OPERADORAS = [["Unimed", "unimed", /^unimed/i], ["Hapvida", "hapvida", /^hapvida/i], ["Amil", "amil", /^amil/i], ["SulAmérica", "sulamerica", /^sul\s?am[eé]rica/i],
+// Operadoras com plano ativo e logotipo no sistema. As marcadas com true aparecem mesmo sem plano cadastrado.
+const OPERADORAS = [["Unimed", "unimed", /^unimed/i], ["Hapvida", "hapvida", /^hapvida/i], ["Amil", "amil", /^amil/i], ["SulAmérica", "sulamerica", /^sul\s?am[eé]rica/i], ["Bradesco Saúde", "bradesco", /^bradesco/i, true],
   ["PLAM", "plam", /^plam\b/i], ["Plamedh", "plamedh", /^plamedh/i], ["Aurora Saúde", "aurora", /^aurora/i], ["EVO Saúde", "evo", /^evo\b/i]];
-const operadorasDe = (planos) => OPERADORAS.filter(([, , nome]) => planos.some((p) => p.ativo !== false && nome.test(p.nome)));
+const operadorasDe = (planos) => OPERADORAS.filter(([, , nome, sempre]) => sempre || planos.some((p) => p.ativo !== false && nome.test(p.nome)));
 
 const svg = (d, tam = 22) => `<svg viewBox="0 0 24 24" width="${tam}" height="${tam}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const MARCA = `<span class="marca"><img src="/img/icone-app-192.png" alt="" width="38" height="38">HubSaúde</span>`;
@@ -104,7 +104,8 @@ a.enviar{text-decoration:none}.menu .enviar{min-height:46px;padding:9px 20px;fon
 @media (max-width:420px){.contato dl div{grid-template-columns:minmax(0,1fr);gap:2px}}`;
 
 const menu = `<nav class="menu" aria-label="Página"><a href="#quem-somos">Quem somos</a><a href="#como">Como funciona</a><a href="#contato">Contato</a><a class="enviar" href="#formulario">Pedir cotação</a></nav>`;
-const itensDeLogo = (operadoras) => operadoras.map(([nome, arq]) => `<li><img src="/img/logo-${arq}.png" alt="${esc(nome)}" loading="lazy"></li>`).join("");
+// A logo da Bradesco é mais alta que larga: ganha um pouco de altura para ficar do tamanho das outras.
+const itensDeLogo = (operadoras) => operadoras.map(([nome, arq]) => `<li><img src="/img/logo-${arq}.png" alt="${esc(nome)}" loading="lazy"${arq === "bradesco" ? " style=\"transform:scale(1.45)\"" : ""}></li>`).join("");
 const logos = (operadoras) => (operadoras.length ? `<div class="logos"><h3>Operadoras que cotamos</h3><ul>${itensDeLogo(operadoras)}</ul></div>` : "");
 
 function contatos(e) {
