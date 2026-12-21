@@ -44,14 +44,15 @@ export function validarPedido(b, { cidades, hoje }) {
   });
   const digitada = texto(b.cidade, 120);
   if (digitada.length < 2) throw new ErroPedido("Informe a cidade de quem vai usar o plano.", "cidade");
-  if (!Object.hasOwn(ACOMODACOES, String(b.acomodacao))) throw new ErroPedido("Escolha o tipo de quarto.", "acomodacao");
+  // A página não pergunta mais o quarto; quando vier, precisa ser um dos conhecidos.
+  if (b.acomodacao && !Object.hasOwn(ACOMODACOES, String(b.acomodacao))) throw new ErroPedido("Escolha o tipo de quarto.", "acomodacao");
   const cliente = texto(b.nome, 120);
   if (cliente.length < 2) throw new ErroPedido("Informe o seu nome.", "nome");
   const fone = normFone(b.fone), problema = problemaNoFone(fone);
   if (problema) throw new ErroPedido(problema, "fone");
   if (b.aceito !== true) throw new ErroPedido("Para receber a cotação, autorize o contato pelo WhatsApp.", "aceito");
   return {
-    cliente, fone, tipo: b.tipo, empresa, ...lerCidade(digitada, cidades), nascimentos, acomodacao: b.acomodacao,
+    cliente, fone, tipo: b.tipo, empresa, ...lerCidade(digitada, cidades), nascimentos, acomodacao: b.acomodacao || "",
     profissao: b.tipo === "PF" ? texto(b.profissao, 100) : "", preferencia: texto(b.preferencia, 300),
   };
 }

@@ -74,7 +74,7 @@ const CONFERIR = [
     return ruim ? { campo: "nascimentos", alvo: ruim, erro: ruim.value ? "Confira esta data. Use dia, mês e ano, como 03/05/1990." : "Informe a data de nascimento." } : null;
   },
   () => ($("#cidade").value.trim().length < 2 ? { campo: "cidade", erro: "Informe a cidade de quem vai usar o plano." } : null),
-  () => (marcado("acomodacao") ? null : { campo: "acomodacao", erro: "Escolha o tipo de quarto." }),
+  () => null,
   () => {
     if ($("#nome").value.trim().length < 2) return { campo: "nome", erro: "Informe o seu nome." };
     const problema = problemaNoFone(normFone($("#fone").value));
@@ -99,7 +99,6 @@ function irPara(n, focar = true) {
 }
 
 /* ---------- o que depende das respostas: campos de empresa ou de pessoa e, no modelo 3, o pedido ao lado ---------- */
-const TEXTO_QUARTO = { enfermaria: "Enfermaria", apartamento: "Apartamento", tanto: "Tanto faz" };
 function atualizar() {
   const tipo = marcado("tipo");
   form.querySelectorAll("[data-so]").forEach((b) => (b.hidden = b.dataset.so === "CNPJ" ? tipo !== "CNPJ" : tipo === "CNPJ"));
@@ -108,14 +107,14 @@ function atualizar() {
   const textos = {
     tipo: tipo === "PF" ? "Pessoal ou família" : tipo === "CNPJ" ? (marcado("empresa") === "mei" ? "Empresa, MEI" : "Empresa") : "",
     pessoas: idades.length ? `${idades.length} (${idades.join(", ")})` : "",
-    cidade: $("#cidade").value.trim(), quarto: TEXTO_QUARTO[marcado("acomodacao")] ?? "", nome: $("#nome").value.trim(), fone: $("#fone").value,
+    cidade: $("#cidade").value.trim(), nome: $("#nome").value.trim(), fone: $("#fone").value,
   };
   for (const [id, texto] of Object.entries(textos)) document.querySelector(`[data-nota=${id}]`).textContent = texto;
 }
 
 /* ---------- envio ---------- */
 const dados = () => ({
-  tipo: marcado("tipo"), empresa: marcado("empresa"), nascimentos: camposDeData().map((c) => c.value), cidade: $("#cidade").value, acomodacao: marcado("acomodacao"),
+  tipo: marcado("tipo"), empresa: marcado("empresa"), nascimentos: camposDeData().map((c) => c.value), cidade: $("#cidade").value,
   profissao: $("#profissao").value, preferencia: $("#preferencia").value, nome: $("#nome").value, fone: $("#fone").value, aceito: $("#aceito").checked, site: form.elements.site.value,
 });
 const FALHOU = "Não deu para enviar agora. Confira a internet e tente de novo.";

@@ -65,7 +65,8 @@ test("nenhum modelo mostra preço nem nome de plano, e as prévias ficam fora do
     assert.ok(html.includes('data-previa="1"'));
     assert.ok(!/R\$/.test(html), `modelo ${n} mostra valor`);
     assert.ok(!planos.some((p) => p.nome.length > 8 && html.includes(p.nome)), `modelo ${n} mostra um plano`);
-    for (const campo of ["tipo", "empresa", "cidade", "acomodacao", "profissao", "preferencia", "nome", "fone", "aceito"]) assert.ok(html.includes(`name="${campo}"`), `modelo ${n} sem ${campo}`);
+    assert.ok(!html.includes("acomodacao") && !html.includes("<datalist"), `modelo ${n}: sem quarto e sem lista de cidades`);
+    for (const campo of ["tipo", "empresa", "cidade", "profissao", "preferencia", "nome", "fone", "aceito"]) assert.ok(html.includes(`name="${campo}"`), `modelo ${n} sem ${campo}`);
   }
   assert.equal((await pedir("/cotacao/modelo/5")).status, 404);
 });
