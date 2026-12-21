@@ -93,7 +93,7 @@ test("a página não mostra preço nem nome de plano, e a prévia fica fora dos 
 test("dados da empresa: só o administrador muda, e a página mostra só o que foi preenchido", async (t) => {
   const { entrar, pedir } = await subir(t);
   const vazia = await (await pedir("/cotacao/previa")).text();
-  assert.ok(vazia.includes("Quem somos") && !vazia.includes("wa.me") && !vazia.includes("instagram.com"));
+  assert.ok(vazia.includes("Quem somos") && !vazia.includes("whatsapp.com") && !vazia.includes("instagram.com"));
   const gravar = (cookie, json) => pedir("/api/site/empresa", { cookie, metodo: "PUT", json });
   const chefe = await entrar("chefe");
   assert.equal((await gravar(await entrar("equipe"), { sobre: "x" })).status, 403);
@@ -101,7 +101,7 @@ test("dados da empresa: só o administrador muda, e a página mostra só o que f
   assert.equal((await gravar(chefe, { email: "sem-arroba" })).status, 400);
   assert.equal((await gravar(chefe, { sobre: "Primeiro <b>texto</b>\n\nSegundo", fone: "(34) 99999-0011", instagram: "https://www.instagram.com/hub.teste/" })).status, 200);
   const html = await (await pedir("/cotacao/previa")).text();
-  for (const trecho of ["<p>Primeiro &lt;b&gt;texto&lt;/b&gt;</p><p>Segundo</p>", "https://wa.me/5534999990011", "instagram.com/hub.teste", 'id="formulario"']) assert.ok(html.includes(trecho), trecho);
+  for (const trecho of ["<p>Primeiro &lt;b&gt;texto&lt;/b&gt;</p><p>Segundo</p>", "phone=5534999990011&amp;text=", "instagram.com/hub.teste", 'id="formulario"']) assert.ok(html.includes(trecho), trecho);
 });
 
 test("o pedido entra na fila conferido, uma vez só, e avisa quem tem a tela", async (t) => {

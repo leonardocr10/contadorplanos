@@ -259,24 +259,24 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   });
 
   /* ---------- página do site: o cliente pede a cotação ---------- */
-  const mostrarSite = (res, previa) => {
+  const mostrarSite = (req, res, previa) => {
     const planos = banco.listarPlanos();
     res.setHeader("Cache-Control", "no-store");
     const avaliacoes = banco.avaliacoesDoSite().map((a) => ({ nota: a.nota, texto: a.texto, quem: quemAvaliou(a.nome, a.cidade) }));
-    res.type("html").send(paginaDoSite({ previa, cidades: cidadesDoSite(planos), planos, avaliacoes, empresa: banco.lerEmpresaDoSite(), endereco: endereco() }));
+    res.type("html").send(paginaDoSite({ previa, cidades: cidadesDoSite(planos), planos, avaliacoes, empresa: banco.lerEmpresaDoSite(), endereco: endereco(), agente: req.get("user-agent") ?? "" }));
   };
   // A página do site fica na raiz do endereço. Só ela aparece nos buscadores; as prévias e as propostas, não.
   // Fora do ar, a raiz leva ao painel (o login da equipe).
-  app.get("/", (_req, res) => {
+  app.get("/", (req, res) => {
     if (!banco.siteNoAr()) return res.redirect(302, "/painel");
     res.removeHeader("X-Robots-Tag");
-    mostrarSite(res, false);
+    mostrarSite(req, res, false);
   });
   // Endereço de antes: quem guardou ou divulgou o link /cotacao cai na página nova.
   app.get("/cotacao", (_req, res) => res.redirect(301, "/"));
   // Prévia para a equipe ver a página antes de pôr no ar (fora dos buscadores). As prévias de cada modelo, de antes,
   // levam a ela.
-  app.get("/cotacao/previa", (_req, res) => mostrarSite(res, true));
+  app.get("/cotacao/previa", (req, res) => mostrarSite(req, res, true));
   app.get("/cotacao/modelo/:n", (_req, res) => res.redirect(301, "/cotacao/previa"));
   const limitePorHora = limitarPedidos({ max: MAX_PEDIDOS_POR_HORA, janela: 60 * 60 * 1000 });
   app.post("/cotacao/pedir", limitePorHora, express.json({ limit: "8kb" }), (req, res) => {
@@ -297,9 +297,9 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   });
 
   /* ---------- privacidade e avaliação do cliente ---------- */
-  app.get("/privacidade", (_req, res) => {
+  app.get("/privacidade", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.type("html").send(paginaPrivacidade(banco.lerEmpresaDoSite()));
+    res.type("html").send(paginaPrivacidade(banco.lerEmpresaDoSite(), req.get("user-agent") ?? ""));
   });
   // O link chega ao cliente pelo WhatsApp no dia em que o plano ativa. Uma resposta por link.
   const paginaDaAvaliacao = (res, token, extra = {}) => {

@@ -2,6 +2,12 @@
 // e as conferências ficam em public/site-pagina.js). Nenhum preço ou plano vai para esta página.
 import { esc } from "../public/js/html.js";
 import { fmtFone, normFone } from "../public/js/calculo.js";
+import { linkConversaDireta } from "../public/js/mensagem.js";
+
+// Quem chama pelo WhatsApp a partir da página já chega com esta mensagem escrita. O link abre a conversa direto,
+// como no resto do sistema: no computador, o WhatsApp Web; no celular, o aplicativo.
+export const MENSAGEM_DO_SITE = "Olá! Vim pelo site do HubSaúde e tenho interesse em contratar um plano de saúde.";
+const linkDoZap = (fone, agente) => linkConversaDireta(fone, MENSAGEM_DO_SITE, agente);
 
 const FONTES = [["Figtree", "300 900", "figtree"], ["Bricolage Grotesque", "200 800", "bricolage-grotesque"]]
   .map(([nome, peso, arq]) => `@font-face{font-family:"${nome}";font-weight:${peso};font-display:swap;src:url(/fonts/${arq}-latin-wght-normal.woff2) format("woff2")}`).join("");
@@ -96,10 +102,10 @@ const menu = `<nav class="menu" aria-label="Página"><a href="#quem-somos">Quem 
 // A logo da Bradesco é mais alta que larga: ganha um pouco de altura para ficar do tamanho das outras.
 const itensDeLogo = (operadoras) => operadoras.map(([nome, arq]) => `<li><img src="/img/logo-${arq}.png" alt="${esc(nome)}" loading="lazy"${arq === "bradesco" ? " style=\"transform:scale(1.45)\"" : ""}></li>`).join("");
 
-function contatos(e) {
+function contatos(e, agente = "") {
   const fone = normFone(e.fone ?? ""), insta = String(e.instagram ?? "").replace(/^@/, "");
   return [
-    ["WhatsApp", fone && `<a href="https://wa.me/55${fone}" target="_blank" rel="noopener">${esc(fmtFone(fone))}</a>`],
+    ["WhatsApp", fone && `<a href="${esc(linkDoZap(fone, agente))}" target="_blank" rel="noopener">${esc(fmtFone(fone))}</a>`],
     ["E-mail", e.email && `<a href="mailto:${esc(e.email)}">${esc(e.email)}</a>`],
     ["Instagram", insta && `<a href="https://www.instagram.com/${encodeURIComponent(insta)}" target="_blank" rel="noopener">@${esc(insta)}</a>`],
     ["Endereço", esc(e.endereco ?? "")], ["Atendimento", esc(e.horario ?? "")],
@@ -119,8 +125,8 @@ function secaoDeAvaliacoes(lista) {
 }
 
 // Os logotipos ficam na faixa logo abaixo do pedido; aqui só a frase de quantas operadoras e cidades.
-function secoes({ operadoras, cidades, empresa, avaliacoes = [] }) {
-  const lista = contatos(empresa), n = operadoras.length;
+function secoes({ operadoras, cidades, empresa, avaliacoes = [], agente = "" }) {
+  const lista = contatos(empresa, agente), n = operadoras.length;
   const hoje = n && cidades.length ? `<p class="hoje">Hoje cotamos ${n} ${n === 1 ? "operadora" : "operadoras"}, com planos em ${cidades.length} ${cidades.length === 1 ? "cidade" : "cidades"}.</p>` : "";
   return `<div class="claro">
 <section class="faixa" id="quem-somos"><div class="larg sobre"><div><h2>Quem somos</h2></div><div>${(empresa.sobre || SOBRE_PADRAO).split(/\n+/).map((p) => `<p>${esc(p)}</p>`).join("")}${hoje}</div></div></section>
@@ -163,17 +169,17 @@ const montarPagina = (d) => {
   return {
     titulo: "Seu plano de saúde, sem complicação", estilo: ESTILO,
     corpo: `<header class="site-header">${MARCA}${menu}</header>
-<main class="main"><div class="hero"><div class="hero-rule"></div><h1>Seu plano de saúde, <em>sem complicação.</em></h1><p>Encontre opções para você, sua família ou sua empresa. Responda algumas perguntas e receba sua cotação pelo WhatsApp.</p><div class="trust"><span>Sem compromisso</span><span>Receba pelo WhatsApp</span></div>${fone ? `<a class="conversar" href="https://wa.me/55${fone}" target="_blank" rel="noopener">Prefere conversar? Chame no WhatsApp</a>` : ""}</div>
+<main class="main"><div class="hero"><div class="hero-rule"></div><h1>Seu plano de saúde, <em>sem complicação.</em></h1><p>Encontre opções para você, sua família ou sua empresa. Responda algumas perguntas e receba sua cotação pelo WhatsApp.</p><div class="trust"><span>Sem compromisso</span><span>Receba pelo WhatsApp</span></div>${fone ? `<a class="conversar" href="${esc(linkDoZap(fone, d.agente))}" target="_blank" rel="noopener">Prefere conversar? Chame no WhatsApp</a>` : ""}</div>
 <div id="formulario" class="quote-card"><div class="progress-top"><span>Seu pedido</span><span id="passo" aria-live="polite"><b>1</b> de ${PARTES.length}</span></div><div class="progress" aria-hidden="true">${PARTES.map((_, i) => `<span data-arco="${i}"></span>`).join("")}</div>
 <form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${partes("h2")}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}</div></main>
 ${d.operadoras.length ? `<section class="logo-band" aria-label="Operadoras"><div class="logos"><p>Conheça as operadoras que cotamos</p><ul>${itensDeLogo(d.operadoras)}</ul></div></section>` : ""}${secoes(d)}
-${fone ? `<a class="zap-fixo" href="https://wa.me/55${fone}" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp" title="Conversar no WhatsApp">${svg(BALAO, 28)}</a>` : ""}
+${fone ? `<a class="zap-fixo" href="${esc(linkDoZap(fone, d.agente))}" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp" title="Conversar no WhatsApp">${svg(BALAO, 28)}</a>` : ""}
 <div class="barra-pedir" id="barra-pedir" hidden><a class="enviar" href="#formulario">Pedir cotação</a></div>`,
   };
 };
 
-export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], previa = false, endereco = "" }) {
-  const m = montarPagina({ cidades, empresa, avaliacoes, operadoras: operadorasDe(planos) });
+export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], previa = false, endereco = "", agente = "" }) {
+  const m = montarPagina({ cidades, empresa, avaliacoes, agente, operadoras: operadorasDe(planos) });
   const descricao = "Informe quem vai entrar no plano e receba as opções e os valores pelo WhatsApp.";
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.titulo)} | HubSaúde</title>
 <meta name="description" content="${descricao}">${previa ? '<meta name="robots" content="noindex, nofollow">' : ""}<meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png">
@@ -197,8 +203,8 @@ const simples = (titulo, corpo, estilo = "") => `<!doctype html><html lang="pt-B
 <meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png"><style>${ESTILO_SIMPLES}${estilo}</style></head>
 <body><header><a class="marca" href="/"><img src="/img/icone-app-192.png" alt="" width="36" height="36">HubSaúde</a></header><main>${corpo}</main></body></html>`;
 
-export function paginaPrivacidade(empresa = {}) {
-  const lista = contatos(empresa).filter(([t]) => t === "WhatsApp" || t === "E-mail");
+export function paginaPrivacidade(empresa = {}, agente = "") {
+  const lista = contatos(empresa, agente).filter(([t]) => t === "WhatsApp" || t === "E-mail");
   const falar = lista.length ? lista.map(([t, v]) => `${t}: ${v}`).join(" · ") : "pelo WhatsApp que conversou com você";
   return simples("Privacidade", `<h1>Como usamos os seus dados</h1>
 <p class="suave">Seguimos a Lei Geral de Proteção de Dados (LGPD). Aqui está, em poucas palavras, o que guardamos e para quê.</p>

@@ -130,3 +130,14 @@ test("o cliente responde uma vez, e só o publicado com autorização aparece no
   // Privacidade abre para todos.
   assert.match(await fetch(`${base}/privacidade`).then((r) => r.text()), /Como usamos os seus dados/);
 });
+
+test("o WhatsApp da página abre a conversa direto, com a mensagem de quem veio do site", async () => {
+  const { paginaDoSite, MENSAGEM_DO_SITE } = await import("../server/site-html.js");
+  const texto = encodeURIComponent(MENSAGEM_DO_SITE);
+  const pagina = (agente) => paginaDoSite({ cidades: [], planos: [], empresa: { fone: "34999990000" }, agente });
+  const computador = pagina("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+  assert.equal(computador.split(`https://web.whatsapp.com/send?phone=5534999990000&amp;text=${texto}`).length - 1, 3);
+  assert.ok(!computador.includes("wa.me"));
+  const celular = pagina("Mozilla/5.0 (Linux; Android 14)");
+  assert.equal(celular.split(`https://api.whatsapp.com/send/?phone=5534999990000&amp;text=${texto}`).length - 1, 3);
+});
