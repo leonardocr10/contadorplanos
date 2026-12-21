@@ -134,7 +134,7 @@ export function contadorDeFalhas(agora = Date.now) {
 const seguro = (req) => (req.secure || String(req.get("x-forwarded-proto") || "").split(",")[0].trim() === "https" ? "; Secure" : "");
 
 function pagina(aviso = "", podeEntrar = true, sucesso = "") {
-  return casca("Entrar no HubSaúde", `<p>Entre com o seu login e senha.</p>
+  return casca("Entrar no HubSaúde", "Entrar", `<p>Entre com o seu login e senha.</p>
   ${sucesso ? `<div class="aviso ok" role="status">${esc(sucesso)}</div>` : ""}
   ${aviso ? `<div class="aviso" role="alert">${esc(aviso)}</div>` : ""}
   ${podeEntrar ? `<form method="post" action="/login">
@@ -146,7 +146,7 @@ function pagina(aviso = "", podeEntrar = true, sucesso = "") {
 }
 
 function paginaRecuperar(aviso = "", sucesso = "", disponivel = true) {
-  return casca("Recuperar senha", `<p>Informe o e-mail cadastrado para receber o link de uma nova senha.</p>
+  return casca("Recuperar senha", "Recuperar senha", `<p>Informe o e-mail cadastrado para receber o link de uma nova senha.</p>
   ${sucesso ? `<div class="aviso ok" role="status">${esc(sucesso)}</div>` : ""}
   ${aviso ? `<div class="aviso" role="alert">${esc(aviso)}</div>` : ""}
   ${disponivel && !sucesso ? `<form method="post" action="/login/recuperar">
@@ -157,7 +157,7 @@ function paginaRecuperar(aviso = "", sucesso = "", disponivel = true) {
 }
 
 function paginaRedefinir(token, aviso = "") {
-  return casca("Nova senha", `<p>Escolha a nova senha, com 8 caracteres ou mais. Não use sequências, datas nem o seu login.</p>
+  return casca("Nova senha", "Nova senha", `<p>Escolha a nova senha, com 8 caracteres ou mais. Não use sequências, datas nem o seu login.</p>
   ${aviso ? `<div class="aviso" role="alert">${esc(aviso)}</div>` : ""}
   <form method="post" action="/login/redefinir">
     <input type="hidden" name="token" value="${esc(token)}">
@@ -168,9 +168,20 @@ function paginaRedefinir(token, aviso = "") {
   <a class="link" href="/login">Voltar para o login</a>`);
 }
 
+// Botão de mostrar a senha: sem ele a tela funciona igual.
+const SCRIPT_SENHA = `document.querySelectorAll('input[type="password"]').forEach((campo) => {
+  const caixa = document.createElement("span"); caixa.className = "campo";
+  campo.replaceWith(caixa); caixa.append(campo);
+  const botao = document.createElement("button"); botao.type = "button"; botao.className = "ver";
+  botao.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>';
+  const rotulo = () => { const t = campo.type === "password" ? "Mostrar a senha" : "Esconder a senha"; botao.setAttribute("aria-label", t); botao.title = t; };
+  botao.onclick = () => { campo.type = campo.type === "password" ? "text" : "password"; rotulo(); campo.focus(); };
+  rotulo(); caixa.append(botao);
+});`;
+
 const LIVRES_SEM_LOGIN = new Set(["/manifest.webmanifest", "/img/apple-touch-icon.png", "/img/icone-app-192.png", "/img/icone-app-512.png", "/img/icone-app-maskable-512.png"]);
 
-function casca(titulo, corpo) {
+function casca(titulo, chamada, corpo) {
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -185,36 +196,72 @@ function casca(titulo, corpo) {
 <meta name="theme-color" content="#0b5a45">
 <style>
 @font-face{font-family:Figtree;font-weight:300 900;font-display:swap;src:url(/fonts/figtree-latin-wght-normal.woff2) format("woff2")}
+@font-face{font-family:"Bricolage Grotesque";font-weight:200 800;font-display:swap;src:url(/fonts/bricolage-grotesque-latin-wght-normal.woff2) format("woff2")}
 *{box-sizing:border-box}
-:root{--bg:#f5f6f8;--surface:#fff;--ink:#111827;--muted:#5f6878;--line:#e5e7eb;--line-forte:#d5dae1;--accent:#0f9d4f;--pine:#0b5a45;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1014;--surface:#171b21;--ink:#eef1f4;--muted:#a9b2bd;--line:#2d343d;--line-forte:#3b434e;--accent:#27c06c;--pine:#7fd8ad;color-scheme:dark}}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(1200px 600px at 50% -10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 70%),var(--bg);color:var(--ink);font-family:Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-main{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:32px;box-shadow:0 24px 56px -12px rgba(16,24,40,.18),0 2px 6px rgba(16,24,40,.05)}
-main{position:relative}
-.marca{display:flex;justify-content:center;margin:0 0 18px}
-.marca img{display:block;width:220px;max-width:70%;height:auto}
+:root{--bg:#f5f6f8;--surface:#fff;--ink:#111827;--muted:#5f6878;--line:#e5e7eb;--line-forte:#d5dae1;--accent:#0f9d4f;--pine:#0b5a45;--soft:#e2f4e9;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1014;--surface:#171b21;--ink:#eef1f4;--muted:#a9b2bd;--line:#2d343d;--line-forte:#3b434e;--accent:#27c06c;--pine:#7fd8ad;--soft:#15372a;color-scheme:dark}}
+body{margin:0;min-height:100vh;background:var(--surface);color:var(--ink);font-family:Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.tela{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:100vh}
+.lado{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:40px clamp(28px,5vw,72px);overflow:hidden;background:linear-gradient(155deg,#0b5a45 0%,#0d6b51 55%,#0f9d4f 130%);color:#fff}
+.lado::after{content:"";position:absolute;right:-140px;bottom:-140px;width:420px;height:420px;border-radius:50%;border:70px solid rgba(255,255,255,.06);pointer-events:none}
+.voltar{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:650;color:#fff;opacity:.92;text-decoration:none}
+.voltar:hover{opacity:1;text-decoration:underline;text-underline-offset:3px}
+.lado h1{margin:0 0 10px;font-family:"Bricolage Grotesque",Figtree,sans-serif;font-size:clamp(30px,3.4vw,46px);line-height:1.05;font-weight:750;letter-spacing:-.025em}
+.lado p{margin:0;max-width:440px;font-size:16px;line-height:1.55;color:rgba(255,255,255,.86)}
+.lado ul{list-style:none;margin:26px 0 0;padding:0;display:grid;gap:12px}
+.lado li{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600}
+.lado li span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.14);flex:none}
+.lado small{position:relative;z-index:1;font-size:13px;color:rgba(255,255,255,.7)}
+.forma{display:flex;align-items:center;justify-content:center;padding:40px 24px;background:var(--surface)}
+.caixa{width:100%;max-width:380px}
+.marca{display:flex;justify-content:center;margin:0 0 22px}
+.marca img{display:block;width:190px;max-width:60%;height:auto}
 @media (prefers-color-scheme:dark){.marca img{box-sizing:content-box;padding:12px 16px;border-radius:14px;background:#fff}}
-.marca+p{margin-top:0;text-align:center}
-h1{margin:0;font-size:24px;font-weight:750;letter-spacing:-.025em}
-p{margin:6px 0 24px;font-size:14px;line-height:1.5;color:var(--muted)}
-label{display:block;margin-bottom:16px;font-size:13px;font-weight:600}
-input{display:block;width:100%;min-height:44px;margin-top:6px;padding:0 12px;border:1px solid var(--line-forte);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;transition:border-color .15s,box-shadow .15s}
+h2{margin:0;font-family:"Bricolage Grotesque",Figtree,sans-serif;font-size:30px;font-weight:750;letter-spacing:-.025em;text-align:center}
+.caixa>p{margin:6px 0 26px;font-size:15px;line-height:1.5;color:var(--muted);text-align:center}
+label{display:block;margin-bottom:16px;font-size:13px;font-weight:650}
+.campo{position:relative;display:block}
+input{display:block;width:100%;min-height:46px;margin-top:6px;padding:0 13px;border:1px solid var(--line-forte);border-radius:11px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px;transition:border-color .15s,box-shadow .15s}
+.campo input{padding-right:46px}
 input:hover{border-color:color-mix(in srgb,var(--ink) 30%,var(--line-forte))}
 input:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 20%,transparent)}
-button{width:100%;min-height:44px;margin-top:4px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 1px 2px color-mix(in srgb,var(--accent) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.14);transition:filter .15s}
-button:hover{filter:brightness(.93)}
-button:focus-visible{outline:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 25%,transparent)}
+.ver{position:absolute;right:5px;top:calc(50% + 3px);transform:translateY(-50%);display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.ver:hover{background:var(--soft);color:var(--pine)}
+.ver:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:1px}
+button[type=submit]{display:block;width:100%;min-height:46px;margin-top:6px;border:0;border-radius:11px;background:var(--accent);color:#fff;font:inherit;font-size:15.5px;font-weight:750;cursor:pointer;box-shadow:0 1px 2px color-mix(in srgb,var(--accent) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.14);transition:filter .15s}
+button[type=submit]:hover{filter:brightness(.93)}
+button[type=submit]:focus-visible{outline:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 25%,transparent)}
 .aviso{margin:0 0 16px;padding:10px 12px;border:1px solid #f5c2c0;border-radius:10px;background:#fdeceb;color:#8f1f1a;font-size:13.5px}
 .aviso.ok{border-color:#b7e4c7;background:#e2f4e9;color:#0b5a45}
-.link{display:block;margin-top:16px;text-align:center;font-size:13.5px;font-weight:600;color:var(--pine);text-decoration:none}
+.link{display:block;margin-top:22px;text-align:center;font-size:13.5px;font-weight:650;color:var(--pine);text-decoration:none}
 .link:hover{text-decoration:underline;text-underline-offset:3px}
+.voltar:focus-visible,.link:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px;border-radius:4px}
+@media (max-width:900px){.tela{grid-template-columns:1fr;grid-template-rows:auto 1fr}.lado{gap:18px;padding:22px 20px 26px}.lado ul,.lado small,.lado::after{display:none}.lado h1{font-size:28px;margin-top:4px}.lado p{font-size:14.5px}.forma{align-items:flex-start;padding:28px 20px 40px}.marca img{width:150px}h2{font-size:27px}}
 </style>
 </head>
 <body>
-<main>
-  <h1 class="marca"><img src="${LOGO}" alt="HubSaúde: cotação de planos de saúde" width="440" height="391"></h1>
+<div class="tela">
+<section class="lado">
+  <div>
+    <a class="voltar" href="/"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Voltar para o site</a>
+    <div style="margin-top:clamp(18px,6vh,64px)">
+      <h1>Área do corretor</h1>
+      <p>Monte a cotação, envie a proposta pelo WhatsApp e acompanhe cada cliente num lugar só.</p>
+      <ul>
+        <li><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg></span>Cotação pronta em poucos cliques</li>
+        <li><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg></span>Aceites, contratos e comissões em dia</li>
+      </ul>
+    </div>
+  </div>
+  <small>HubSaúde · cotação de planos de saúde</small>
+</section>
+<main class="forma"><div class="caixa">
+  <div class="marca"><img src="${LOGO}" alt="HubSaúde: cotação de planos de saúde" width="440" height="391"></div>
+  <h2>${esc(chamada)}</h2>
   ${corpo}
-</main>
+</div></main>
+</div>
+<script src="/login/senha.js" defer></script>
 </body>
 </html>`;
 }
@@ -349,6 +396,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
   };
 
   const rotas = express.Router();
+  rotas.get("/login/senha.js", (_req, res) => res.type("js").set("Cache-Control", "no-cache").send(SCRIPT_SENHA));
   rotas.get("/login", (req, res) => {
     if (sessaoDe(req)) return res.redirect(303, "/painel");
     res.setHeader("Cache-Control", "no-store");
