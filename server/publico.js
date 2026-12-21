@@ -16,8 +16,8 @@ import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
 import { cabecalhosDeSeguranca, limitarPedidos } from "./protecao.js";
-import { ErroPedido, MODELOS_DO_SITE, cidadesDoSite, validarPedido } from "./site.js";
-import { paginaDoSite, paginaForaDoAr } from "./site-html.js";
+import { ErroPedido, cidadesDoSite, validarPedido } from "./site.js";
+import { paginaDoSite } from "./site-html.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
 
 // Envio de documentos pelo cliente: o acesso dura 30 dias em cada aparelho e vale só para a proposta dele.
@@ -259,29 +259,27 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   });
 
   /* ---------- página do site: o cliente pede a cotação ---------- */
-  const mostrarSite = (res, modelo, previa) => {
+  const mostrarSite = (res, previa) => {
     const planos = banco.listarPlanos();
     res.setHeader("Cache-Control", "no-store");
-    res.type("html").send(paginaDoSite(modelo, { previa, cidades: cidadesDoSite(planos), planos, empresa: banco.lerEmpresaDoSite(), endereco: endereco() }));
+    res.type("html").send(paginaDoSite({ previa, cidades: cidadesDoSite(planos), planos, empresa: banco.lerEmpresaDoSite(), endereco: endereco() }));
   };
   // A página do site fica na raiz do endereço. Só ela aparece nos buscadores; as prévias e as propostas, não.
   // Fora do ar, a raiz leva ao painel (o login da equipe).
   app.get("/", (_req, res) => {
-    const modelo = banco.lerModeloDoSite();
-    if (!modelo) return res.redirect(302, "/painel");
+    if (!banco.siteNoAr()) return res.redirect(302, "/painel");
     res.removeHeader("X-Robots-Tag");
-    mostrarSite(res, modelo, false);
+    mostrarSite(res, false);
   });
   // Endereço de antes: quem guardou ou divulgou o link /cotacao cai na página nova.
   app.get("/cotacao", (_req, res) => res.redirect(301, "/"));
-  app.get("/cotacao/modelo/:n", (req, res) => {
-    const n = Number(req.params.n);
-    if (!MODELOS_DO_SITE.includes(n)) return res.status(404).type("html").send(paginaForaDoAr);
-    mostrarSite(res, n, true);
-  });
+  // Prévia para a equipe ver a página antes de pôr no ar (fora dos buscadores). As prévias de cada modelo, de antes,
+  // levam a ela.
+  app.get("/cotacao/previa", (_req, res) => mostrarSite(res, true));
+  app.get("/cotacao/modelo/:n", (_req, res) => res.redirect(301, "/cotacao/previa"));
   const limitePorHora = limitarPedidos({ max: MAX_PEDIDOS_POR_HORA, janela: 60 * 60 * 1000 });
   app.post("/cotacao/pedir", limitePorHora, express.json({ limit: "8kb" }), (req, res) => {
-    if (!banco.lerModeloDoSite()) return res.status(404).json({ erro: "Os pedidos pelo site estão fechados no momento." });
+    if (!banco.siteNoAr()) return res.status(404).json({ erro: "Os pedidos pelo site estão fechados no momento." });
     let pedido;
     try {
       pedido = validarPedido(req.body, { cidades: cidadesDoSite(banco.listarPlanos()), hoje: hojeLocal() });

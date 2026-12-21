@@ -2780,13 +2780,14 @@ export class Banco {
     this.db.prepare("INSERT INTO config (chave, valor) VALUES ('prazoDosBackups', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(String(dias));
   }
 
-  // Página do site em que o cliente pede a cotação: 1, 2 ou 3 é o modelo no ar; 0 = fora do ar.
-  lerModeloDoSite() {
-    return Number(this.db.prepare("SELECT valor FROM config WHERE chave = 'modeloDoSite'").get()?.valor) || 0;
+  // A página do site em que o cliente pede a cotação está no ar? Guardado como número: antes havia quatro modelos,
+  // e qualquer um deles no ar continua valendo como "no ar"; 0 = fora do ar.
+  siteNoAr() {
+    return (Number(this.db.prepare("SELECT valor FROM config WHERE chave = 'modeloDoSite'").get()?.valor) || 0) > 0;
   }
 
-  gravarModeloDoSite(modelo) {
-    this.db.prepare("INSERT INTO config (chave, valor) VALUES ('modeloDoSite', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(String(modelo));
+  gravarSiteNoAr(noAr) {
+    this.db.prepare("INSERT INTO config (chave, valor) VALUES ('modeloDoSite', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(noAr ? "4" : "0");
   }
 
   // O que a página conta da empresa (ver CAMPOS_DA_EMPRESA em site.js).

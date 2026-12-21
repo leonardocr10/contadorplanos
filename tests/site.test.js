@@ -39,17 +39,18 @@ async function subir(t, opcoes = {}) {
   return { banco, entrar, pedir, enviar, id: (login) => banco.listarUsuarios().find((u) => u.login === login).id };
 }
 
-test("a página só abre com um modelo escolhido, e só o administrador escolhe", async (t) => {
+test("a página só abre depois de posta no ar, e só o administrador põe no ar", async (t) => {
   const { banco, entrar, pedir, enviar } = await subir(t);
   // Fora do ar, a raiz leva ao painel.
   const fora = await pedir("/", { redirect: "manual" });
   assert.deepEqual([fora.status, fora.headers.get("location")], [302, "/painel"]);
   assert.equal((await enviar()).status, 404);
   const equipe = await entrar("equipe"), chefe = await entrar("chefe");
-  assert.equal((await pedir("/api/site/config", { cookie: equipe, metodo: "PUT", json: { modelo: 2 } })).status, 403);
-  assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { modelo: 9 } })).status, 400);
-  assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { modelo: 2 } })).status, 200);
-  assert.equal(banco.lerModeloDoSite(), 2);
+  assert.equal((await pedir("/api/site/config", { cookie: equipe, metodo: "PUT", json: { noAr: true } })).status, 403);
+  assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { noAr: 2 } })).status, 400);
+  assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { noAr: true } })).status, 200);
+  assert.equal(banco.siteNoAr(), true);
+  assert.equal((await pedir("/api/site", { cookie: chefe }).then((r) => r.json())).noAr, true);
   // A página fica na raiz; o endereço antigo leva a ela.
   const antigo = await pedir("/cotacao", { redirect: "manual" });
   assert.deepEqual([antigo.status, antigo.headers.get("location")], [301, "/"]);
@@ -57,15 +58,23 @@ test("a página só abre com um modelo escolhido, e só o administrador escolhe"
   assert.equal(r.status, 200);
   assert.match(await r.clone().text(), /href="\/painel"[^>]*>.*Área do corretor/);
   assert.equal(r.headers.get("x-robots-tag"), null);
-  assert.match(await r.text(), /data-modelo="2"/);
+  const html = await r.text();
+  assert.ok(html.includes('id="formulario"') && !html.includes("data-previa"));
+  // Quem tinha um dos modelos antigos no ar continua no ar.
+  banco.db.prepare("UPDATE config SET valor = '2' WHERE chave = 'modeloDoSite'").run();
+  assert.equal((await pedir("/")).status, 200);
+  // Tirar do ar fecha a página e os pedidos.
+  assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { noAr: false } })).status, 200);
+  assert.equal((await pedir("/", { redirect: "manual" })).status, 302);
+  assert.equal((await enviar()).status, 404);
   for (const m of ["pagina", "calculo", "fone", "nascimento"]) assert.equal((await pedir(`/cotacao/${m}.js`)).status, 200, m);
 });
 
-test("nenhum modelo mostra preço nem nome de plano, e as prévias ficam fora dos buscadores", async (t) => {
+test("a página não mostra preço nem nome de plano, e a prévia fica fora dos buscadores", async (t) => {
   const { banco, pedir } = await subir(t);
   const planos = banco.listarPlanos();
-  for (const n of [1, 2, 3, 4]) {
-    const r = await pedir(`/cotacao/modelo/${n}`), html = await r.text();
+  {
+    const r = await pedir("/cotacao/previa"), html = await r.text(), n = "prévia";
     assert.equal(r.status, 200);
     assert.match(r.headers.get("x-robots-tag"), /noindex/);
     assert.ok(html.includes('data-previa="1"'));
@@ -74,12 +83,16 @@ test("nenhum modelo mostra preço nem nome de plano, e as prévias ficam fora do
     assert.ok(!html.includes("acomodacao") && !html.includes("<datalist"), `modelo ${n}: sem quarto e sem lista de cidades`);
     for (const campo of ["tipo", "empresa", "cidade", "profissao", "preferencia", "nome", "fone", "aceito"]) assert.ok(html.includes(`name="${campo}"`), `modelo ${n} sem ${campo}`);
   }
-  assert.equal((await pedir("/cotacao/modelo/5")).status, 404);
+  // As prévias de cada modelo, de antes, levam à prévia da página.
+  for (const n of [1, 4]) {
+    const r = await pedir(`/cotacao/modelo/${n}`, { redirect: "manual" });
+    assert.deepEqual([r.status, r.headers.get("location")], [301, "/cotacao/previa"]);
+  }
 });
 
 test("dados da empresa: só o administrador muda, e a página mostra só o que foi preenchido", async (t) => {
   const { entrar, pedir } = await subir(t);
-  const vazia = await (await pedir("/cotacao/modelo/1")).text();
+  const vazia = await (await pedir("/cotacao/previa")).text();
   assert.ok(vazia.includes("Quem somos") && !vazia.includes("wa.me") && !vazia.includes("instagram.com"));
   const gravar = (cookie, json) => pedir("/api/site/empresa", { cookie, metodo: "PUT", json });
   const chefe = await entrar("chefe");
@@ -87,15 +100,13 @@ test("dados da empresa: só o administrador muda, e a página mostra só o que f
   assert.equal((await gravar(chefe, { fone: "123" })).status, 400);
   assert.equal((await gravar(chefe, { email: "sem-arroba" })).status, 400);
   assert.equal((await gravar(chefe, { sobre: "Primeiro <b>texto</b>\n\nSegundo", fone: "(34) 99999-0011", instagram: "https://www.instagram.com/hub.teste/" })).status, 200);
-  for (const n of [1, 2, 3, 4]) {
-    const html = await (await pedir(`/cotacao/modelo/${n}`)).text();
-    for (const trecho of ["<p>Primeiro &lt;b&gt;texto&lt;/b&gt;</p><p>Segundo</p>", "https://wa.me/5534999990011", "instagram.com/hub.teste", 'id="formulario"']) assert.ok(html.includes(trecho), `modelo ${n}: ${trecho}`);
-  }
+  const html = await (await pedir("/cotacao/previa")).text();
+  for (const trecho of ["<p>Primeiro &lt;b&gt;texto&lt;/b&gt;</p><p>Segundo</p>", "https://wa.me/5534999990011", "instagram.com/hub.teste", 'id="formulario"']) assert.ok(html.includes(trecho), trecho);
 });
 
 test("o pedido entra na fila conferido, uma vez só, e avisa quem tem a tela", async (t) => {
   const { banco, enviar, id } = await subir(t);
-  banco.gravarModeloDoSite(1);
+  banco.gravarSiteNoAr(true);
   assert.equal((await enviar()).status, 201);
   assert.equal((await enviar()).status, 201); // clicou duas vezes
   const [p, ...resto] = banco.listarPedidosDoSite();
@@ -112,7 +123,7 @@ test("o pedido entra na fila conferido, uma vez só, e avisa quem tem a tela", a
 
 test("pedido incompleto volta com o campo que falta", async (t) => {
   const { banco, enviar } = await subir(t);
-  banco.gravarModeloDoSite(1);
+  banco.gravarSiteNoAr(true);
   const casos = { tipo: "X", nascimentos: ["31/02/2000"], cidade: "", acomodacao: "toString", nome: "A", fone: "(34) 1234", aceito: "sim" };
   for (const [campo, valor] of Object.entries(casos)) {
     const r = await enviar({ [campo]: valor });
@@ -126,7 +137,7 @@ test("pedido incompleto volta com o campo que falta", async (t) => {
 
 test("limite de pedidos por dia", async (t) => {
   const { banco, enviar } = await subir(t, { maxPedidosPorDia: 1 });
-  banco.gravarModeloDoSite(1);
+  banco.gravarSiteNoAr(true);
   assert.equal((await enviar()).status, 201);
   assert.equal((await enviar({ nome: "João" })).status, 429);
 });
@@ -140,7 +151,7 @@ test("cidade fora da lista fica como o cliente escreveu, sem estado", () => {
 
 test("a fila é da equipe: sem a tela não vê; quem gera fica com o pedido; cotado quando salva a cotação", async (t) => {
   const { banco, entrar, pedir, enviar, id } = await subir(t);
-  banco.gravarModeloDoSite(1);
+  banco.gravarSiteNoAr(true);
   await enviar();
   const [fora, equipe, outro] = [await entrar("fora"), await entrar("equipe"), await entrar("outro")];
   assert.equal((await pedir("/api/site", { cookie: fora })).status, 403);

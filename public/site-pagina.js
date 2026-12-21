@@ -1,5 +1,5 @@
 // Página do site em que o cliente pede a cotação: datas de nascimento, conferência dos campos e envio do pedido.
-// Serve todos os modelos: em "passos" aparece uma parte por vez; em "nota" o pedido se preenche ao lado.
+// Uma parte do pedido por vez, num cartão.
 import { fmtFone, normFone, problemaNoFone } from "./calculo.js";
 import { travarFone } from "./fone.js";
 import { lerNascimento, mascaraDeData, textoDaIdade } from "./nascimento.js";
@@ -9,7 +9,7 @@ const $ = (s) => document.querySelector(s);
 const form = $("#pedido"), partes = [...form.querySelectorAll(".parte")];
 const previa = document.body.dataset.previa === "1", emPassos = form.dataset.modo === "passos";
 const enviar = $(".enviar[type=submit]");
-// No modelo Essencial o botão final tem outro nome e o formulário fica num cartão.
+// O botão da última parte tem o próprio nome.
 const TEXTO_ENVIAR = form.dataset.enviar ?? "Enviar pedido", cartao = $(".quote-card");
 const marcado = (nome) => form.querySelector(`[name=${nome}]:checked`)?.value ?? "";
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -53,7 +53,7 @@ function limparErro(campo) {
   if (caixa) caixa.hidden = true;
   (campo === "nascimentos" ? camposDeData() : [document.getElementById(campo)]).forEach((c) => c?.removeAttribute("aria-invalid"));
 }
-// Mostra o erro junto do campo (abrindo a parte dele, no modelo em passos) e leva a pessoa até lá.
+// Mostra o erro junto do campo (abrindo a parte dele) e leva a pessoa até lá.
 function mostrarErro({ campo, erro, alvo }) {
   const caixa = caixaDoErro(campo) ?? caixaDoErro("");
   caixa.textContent = erro;
@@ -83,14 +83,13 @@ const CONFERIR = [
   },
 ];
 
-/* ---------- modelo em passos ---------- */
+/* ---------- uma parte por vez ---------- */
 function irPara(n, focar = true) {
   passo = n;
   partes.forEach((p, i) => (p.hidden = i !== n));
   $("#voltar").hidden = n === 0;
   enviar.textContent = n === partes.length - 1 ? TEXTO_ENVIAR : "Continuar";
   $("#passo").innerHTML = `<b>${n + 1}</b> de ${partes.length}`;
-  document.querySelectorAll("[data-arco]").forEach((a) => a.classList.toggle("feito", Number(a.dataset.arco) <= n));
   if (focar) {
     if (!cartao) scrollTo(0, 0);
     else if (innerWidth <= 760 || cartao.getBoundingClientRect().top < 0) cartao.scrollIntoView({ block: "start" });
@@ -98,18 +97,10 @@ function irPara(n, focar = true) {
   }
 }
 
-/* ---------- o que depende das respostas: campos de empresa ou de pessoa e, no modelo 3, o pedido ao lado ---------- */
+/* ---------- o que depende das respostas: campos de empresa ou de pessoa ---------- */
 function atualizar() {
   const tipo = marcado("tipo");
   form.querySelectorAll("[data-so]").forEach((b) => (b.hidden = b.dataset.so === "CNPJ" ? tipo !== "CNPJ" : tipo === "CNPJ"));
-  if (form.dataset.modo !== "nota") return;
-  const idades = camposDeData().map(lerCampo).filter((l) => l && !l.erro).map((l) => textoDaIdade(l.idade));
-  const textos = {
-    tipo: tipo === "PF" ? "Pessoal ou família" : tipo === "CNPJ" ? (marcado("empresa") === "mei" ? "Empresa, MEI" : "Empresa") : "",
-    pessoas: idades.length ? `${idades.length} (${idades.join(", ")})` : "",
-    cidade: $("#cidade").value.trim(), nome: $("#nome").value.trim(), fone: $("#fone").value,
-  };
-  for (const [id, texto] of Object.entries(textos)) document.querySelector(`[data-nota=${id}]`).textContent = texto;
 }
 
 /* ---------- envio ---------- */

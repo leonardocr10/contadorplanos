@@ -18,12 +18,6 @@ const SITUACOES = [
   { chave: "cotado", rotulo: "Cotados", um: "Cotado", classe: "st-ok", explicacao: "Quem atendeu já salvou a cotação deste cliente." },
   { chave: "vendido", rotulo: "Vendidos", um: "Vendido", classe: "st-vend", explicacao: "Uma cotação deste WhatsApp, feita depois do pedido, ficou como Vendida." },
 ];
-const MODELOS = [
-  { n: 1, nome: "Passo a passo", texto: "Uma pergunta por tela" },
-  { n: 2, nome: "Página completa", texto: "Apresentação, operadoras e dúvidas" },
-  { n: 3, nome: "Pedido ao lado", texto: "O pedido se preenche enquanto o cliente responde" },
-  { n: 4, nome: "Essencial", texto: "Uma pergunta por vez num cartão, com a apresentação ao lado" },
-];
 const situacao = (p) => SITUACOES.find((s) => s.chave === p.situacao);
 const cidade = (p) => (p.uf ? `${p.municipio} - ${p.uf}` : p.municipio);
 const contratacao = (p) => (p.tipo === "PF" ? "Pessoa física" : p.empresa === "MEI" ? "CNPJ (MEI)" : "CNPJ");
@@ -123,28 +117,32 @@ function ver(p) {
   dlg.showModal();
 }
 
-/* ---------- página do site (só o administrador escolhe o modelo) ---------- */
-async function trocarModelo(modelo) {
-  if (!modelo && !(await confirmar({ titulo: "Tirar a página do ar?", texto: "Os clientes param de conseguir pedir cotação pelo site. Os pedidos já recebidos continuam aqui.", botao: "Tirar do ar" }))) return;
+/* ---------- página do site (só o administrador põe no ar ou tira) ---------- */
+async function porNoAr(noAr) {
+  if (!noAr && !(await confirmar({ titulo: "Tirar a página do ar?", texto: "Os clientes param de conseguir pedir cotação pelo site. Os pedidos já recebidos continuam aqui.", botao: "Tirar do ar" }))) return;
   try {
-    await api("/api/site/config", { metodo: "PUT", json: { modelo } });
-    dados.modelo = modelo;
+    await api("/api/site/config", { metodo: "PUT", json: { noAr } });
+    dados.noAr = noAr;
     desenhar();
-    avisoCentral(modelo ? `Modelo ${modelo} no ar` : "Página fora do ar");
+    avisoCentral(noAr ? "Página no ar" : "Página fora do ar");
   } catch (e) {
     toast(e.message, "erro");
   }
 }
 
 function desenharPagina() {
-  const { modelo, link } = dados, caixa = $("#site-pagina");
+  const { noAr, link } = dados, caixa = $("#site-pagina");
   caixa.hidden = !eAdmin();
   if (caixa.hidden) return;
-  $("#site-resumo").textContent = modelo ? `No ar: modelo ${modelo}, ${MODELOS.find((m) => m.n === modelo).nome}` : "Fora do ar: escolha um modelo para começar a receber pedidos";
-  $("#site-modelos").innerHTML = MODELOS.map((m) => `<div class="site-modelo"${m.n === modelo ? " data-ativo" : ""}><div><b>${m.n}. ${m.nome}</b><span class="note">${m.texto}</span></div>
-    <div class="actions">${link ? `<a class="btn" href="${esc(`${link}/modelo/${m.n}`)}" target="_blank" rel="noopener">Ver</a>` : ""}${m.n === modelo ? '<span class="pill st-ok">No ar</span>' : `<button type="button" class="btn primary" data-modelo="${m.n}">Usar este</button>`}</div></div>`).join("");
-  $("#site-modelos").querySelectorAll("[data-modelo]").forEach((b) => (b.onclick = () => trocarModelo(Number(b.dataset.modelo))));
-  $("#site-no-ar").hidden = !modelo;
+  $("#site-resumo").textContent = noAr ? "No ar" : "Fora do ar";
+  $("#site-resumo").dataset.noAr = noAr ? "1" : "";
+  $("#site-fora").hidden = noAr;
+  // Sem o link da internet ligado (PUBLIC_URL), não há endereço para mostrar nem para abrir a prévia.
+  $("#site-link-campo").hidden = $("#site-copiar").hidden = !noAr || !link;
+  $("#site-ver").hidden = !link;
+  if (link) $("#site-ver").href = new URL("cotacao/previa", link).href;
+  $("#site-desligar").hidden = !noAr;
+  $("#site-ligar").hidden = noAr;
   $("#site-link").value = link;
   preencherEmpresa();
 }
@@ -214,7 +212,7 @@ function desenhar() {
   const nav = $("#site-paginas");
   if (!total) {
     nav.innerHTML = "";
-    box.innerHTML = `<div class="status">${dados.modelo ? "Nenhum pedido ainda. Divulgue o link da página para começar a receber." : "Nenhum pedido ainda. A página do site está fora do ar."}</div>`;
+    box.innerHTML = `<div class="status">${dados.noAr ? "Nenhum pedido ainda. Divulgue o link da página para começar a receber." : "Nenhum pedido ainda. A página do site está fora do ar."}</div>`;
     return;
   }
   const filtrados = itens.filter((p) => (filtro === "todos" || p.situacao === filtro) && (!q || (qd.length >= 3 && p.fone.includes(qd)) || normalizar(`${p.cliente} ${cidade(p)}`).includes(qn)));
@@ -239,7 +237,8 @@ export function iniciarSite() {
   travarFone($("#site-e-fone"));
   $("#site-empresa").addEventListener("input", () => { $("#site-empresa").dataset.alterado = "1"; });
   $("#site-empresa").onsubmit = salvarEmpresa;
-  $("#site-desligar").onclick = () => trocarModelo(0);
+  $("#site-desligar").onclick = () => porNoAr(false);
+  $("#site-ligar").onclick = () => porNoAr(true);
   $("#site-copiar").innerHTML = `${icone("link")}<span>Copiar link</span>`;
   $("#site-copiar").onclick = async () => {
     try { await navigator.clipboard.writeText($("#site-link").value); avisoCentral("Link copiado"); } catch { $("#site-link").select(); toast("Não deu para copiar sozinho: use Ctrl+C."); }

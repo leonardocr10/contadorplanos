@@ -1,5 +1,5 @@
 // Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o cotador.js.
-import { ErroPedido, MODELOS_DO_SITE, pedidoParaTela, validarEmpresa } from "./site.js";
+import { ErroPedido, pedidoParaTela, validarEmpresa } from "./site.js";
 import { SOBRE_PADRAO } from "./site-html.js";
 import express from "express";
 import { createHash, randomUUID } from "node:crypto";
@@ -860,16 +860,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
       const [c] = banco.listarCotacoes({ fone: p.fone, usuarioId: req.usuario?.id, resumo: true, limite: 1 });
       return c && c.criadoEm >= p.criadoEm ? c.id : "";
     };
-    res.json({ modelo: banco.lerModeloDoSite(), link: estado === "ativo" ? `${url}/` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() },
+    res.json({ noAr: banco.siteNoAr(), link: estado === "ativo" ? `${url}/` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() },
       itens: banco.listarPedidosDoSite().map((p) => ({ ...pedidoParaTela(p), minhaCotacao: minhaCotacaoDoPedido(p) })) });
   });
 
   app.put("/api/site/config", soAdmin, (req, res) => {
-    const modelo = req.body?.modelo;
-    if (modelo !== 0 && !MODELOS_DO_SITE.includes(modelo)) throw new ErroEntrada("Escolha um dos modelos da página.");
-    banco.gravarModeloDoSite(modelo);
-    registrar(req, "Alterou", "Página do site", modelo ? `modelo ${modelo} no ar` : "fora do ar");
-    res.json({ modelo });
+    const noAr = req.body?.noAr;
+    if (typeof noAr !== "boolean") throw new ErroEntrada("Diga se a página fica no ar ou fora do ar.");
+    banco.gravarSiteNoAr(noAr);
+    registrar(req, "Alterou", "Página do site", noAr ? "no ar" : "fora do ar");
+    res.json({ noAr });
   });
 
   app.put("/api/site/empresa", soAdmin, (req, res) => {
