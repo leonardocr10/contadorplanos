@@ -201,7 +201,7 @@ function casca(titulo, chamada, corpo) {
 :root{--bg:#f5f6f8;--surface:#fff;--ink:#111827;--muted:#5f6878;--line:#e5e7eb;--line-forte:#d5dae1;--accent:#0f9d4f;--pine:#0b5a45;--soft:#e2f4e9;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1014;--surface:#171b21;--ink:#eef1f4;--muted:#a9b2bd;--line:#2d343d;--line-forte:#3b434e;--accent:#27c06c;--pine:#7fd8ad;--soft:#15372a;color-scheme:dark}}
 body{margin:0;min-height:100vh;background:var(--surface);color:var(--ink);font-family:Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-.tela{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:100vh}
+.tela{display:grid;grid-template-columns:clamp(400px,34vw,580px) minmax(0,1fr);min-height:100vh}
 .lado{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:40px clamp(28px,5vw,72px);overflow:hidden;background:linear-gradient(155deg,#0b5a45 0%,#0d6b51 55%,#0f9d4f 130%);color:#fff}
 .lado::after{content:"";position:absolute;right:-140px;bottom:-140px;width:420px;height:420px;border-radius:50%;border:70px solid rgba(255,255,255,.06);pointer-events:none}
 .voltar{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:650;color:#fff;opacity:.92;text-decoration:none}
