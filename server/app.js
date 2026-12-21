@@ -891,7 +891,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const p = banco.obterPedidoDoSite(req.params.id);
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
     banco.excluirPedidoDoSite(p.id);
-    registrar(req, "Excluiu", `Cotações do Site: ${semExpor(p.cliente, p.fone)}`);
+    registrar(req, "Excluiu", `Leads Site: ${semExpor(p.cliente, p.fone)}`);
     res.status(204).end();
   });
 

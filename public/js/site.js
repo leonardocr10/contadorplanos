@@ -1,4 +1,4 @@
-// Tela "Cotações do Site": os pedidos que os clientes fizeram na página do site. A fila é da equipe: quem tem a tela vê
+// Tela "Leads Site" (antes Cotações do Site): os pedidos que os clientes fizeram na página do site. A fila é da equipe: quem tem a tela vê
 // todos. "Gerar cotação" abre a Nova Cotação já preenchida, e quem gerou fica com o pedido.
 import { fmtFone } from "./calculo.js";
 import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
@@ -38,7 +38,7 @@ const COLUNAS = [
 const CHAVE_POR_PAGINA = "cotador.site.porPagina";
 let dados = null, erro = null, filtro = "todos", pagina = 1, ordem = { campo: "recebido", dir: "desc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
-// Número ao lado de Cotações do Site, no menu: pedidos que aguardam atendimento.
+// Número ao lado de Leads Site, no menu: pedidos que aguardam atendimento.
 export function seloDoSite(n) {
   const selo = $("#site-selo");
   if (!selo || !Number.isInteger(n)) return;
@@ -163,11 +163,11 @@ function linha(p) {
     pode("site", "editar") ? botaoIcone("excluir", "Excluir o pedido", { atributos: "data-excluir" }) : "",
   ].join("");
   return `<tr class="grade-linha" data-id="${esc(p.id)}">
-    <td><div class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</div><small class="site-sub">${esc(fmtFone(p.fone))}</small></td>
+    <td><div class="site-cliente"><span class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</span><small class="site-fone">${esc(fmtFone(p.fone))}</small></div></td>
     <td class="grade-data">${esc(diaHora(p.criadoEm))}</td>
     <td>${esc(cidade(p))}</td>
-    <td title="${esc(ps.map((x) => x.data).join("\n"))}"><span>${esc(idades)}<small class="site-sub">${contratacao(p)}</small></span></td>
-    <td><span><span class="pill ${s.classe}" title="${esc(p.atendente ? `Com ${p.atendente} desde ${diaHora(p.atendidoEm)}` : s.explicacao)}">${s.um}</span>${p.atendente ? `<small class="site-sub">${esc(doisNomes(p.atendente))}</small>` : ""}</span></td>
+    <td title="${esc([contratacao(p), ...ps.map((x) => x.data)].join("\n"))}">${esc(idades)}</td>
+    <td><span><span class="pill ${s.classe}" title="${esc(p.atendente ? `Com ${p.atendente} desde ${diaHora(p.atendidoEm)}` : s.explicacao)}">${s.um}</span></span></td>
     <td><div class="grade-acoes">${acoes}</div></td>
   </tr>`;
 }
@@ -179,6 +179,10 @@ function desenhar() {
   const { itens } = dados, quantos = (chave) => itens.filter((p) => p.situacao === chave).length;
   $("#site-count").textContent = `${itens.length} ${itens.length === 1 ? "pedido" : "pedidos"}`;
   desenharCards($("#site-cards"), SITUACOES.map((s) => ({ ...s, qtd: quantos(s.chave) })), filtro, (chave) => { filtro = chave; pagina = 1; desenhar(); });
+  const sel = $("#site-filtro");
+  const opcoes = `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${SITUACOES.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`;
+  if (sel.dataset.opcoes !== opcoes) { sel.innerHTML = opcoes; sel.dataset.opcoes = opcoes; }
+  sel.value = filtro;
   $("#site-por-pagina").value = String(porPagina);
   const q = $("#site-busca").value.trim(), qn = normalizar(q), qd = q.replace(/\D/g, "");
   $("#site-limpar").disabled = filtro === "todos" && !q;
@@ -202,6 +206,7 @@ function desenhar() {
 
 export function iniciarSite() {
   $("#site-busca").addEventListener("input", () => { pagina = 1; desenhar(); });
+  $("#site-filtro").onchange = () => { filtro = $("#site-filtro").value; pagina = 1; desenhar(); };
   $("#site-por-pagina").onchange = () => { porPagina = Number($("#site-por-pagina").value) || 10; guardarPorPagina(CHAVE_POR_PAGINA, porPagina); pagina = 1; desenhar(); };
   $("#site-limpar").onclick = () => { $("#site-busca").value = ""; filtro = "todos"; pagina = 1; desenhar(); };
   travarFone($("#site-e-fone"));

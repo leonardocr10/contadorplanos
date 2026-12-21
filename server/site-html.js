@@ -84,7 +84,7 @@ ${PREVIA}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}`;
 
 /* ---------- a empresa: as mesmas informações em todos os modelos, nas cores de cada um ---------- */
-// O texto e os contatos vêm da tela Cotações do Site; contato em branco não aparece.
+// O texto e os contatos vêm da tela Leads Site; contato em branco não aparece.
 export const SOBRE_PADRAO = "Ajudamos pessoas, famílias e empresas a escolher o plano de saúde. Comparamos as operadoras que atendem a sua cidade e explicamos valores, rede e carências antes de você decidir.";
 const ESTILO_SECOES = `
 .larg{max-width:1180px;margin:0 auto;padding:0 clamp(18px,4vw,40px)}

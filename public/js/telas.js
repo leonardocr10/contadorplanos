@@ -6,9 +6,9 @@
 export const TELAS_DO_SISTEMA = [
   // As pendências do dia e os resultados do mês: uma liberação só.
   { tela: "inicio", nome: "Início", padrao: "ver" },
+  // Leads Site: pedidos de cotação feitos na página do site, com os dados de clientes da equipe toda: começa fechada.
+  { tela: "site", nome: "Leads Site", padrao: "nenhum" },
   { tela: "cotacao", nome: "Nova Cotação", padrao: "editar" },
-  // Pedidos de cotação feitos na página do site, com os dados de clientes da equipe toda: começa fechada.
-  { tela: "site", nome: "Cotações do Site", padrao: "nenhum" },
   { tela: "historico", nome: "Histórico", padrao: "editar" },
   { tela: "aceites", nome: "Aceites", padrao: "editar" },
   { tela: "planos", nome: "Tabelas de Valores", padrao: "ver" },

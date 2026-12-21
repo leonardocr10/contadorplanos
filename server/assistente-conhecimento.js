@@ -371,15 +371,15 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
   },
   {
     id: "site",
-    fortes: [/(cotac\w*|pedidos?|clientes?|pagina) (do|no|pelo|de|vindos? do) (meu )?site|landing ?page|pedidos? (novos? )?do site/],
+    fortes: [/(cotac\w*|pedidos?|clientes?|pagina) (do|no|pelo|de|vindos? do) (meu )?site|landing ?page|pedidos? (novos? )?do site|leads?( do)? site/],
     fracos: [/\bsite\b|pagina/],
-    resposta: `**Cotações do Site** traz os pedidos que os clientes fazem na página do site. O cliente só informa os dados e não vê preço: você gera os valores e faz o contato.
+    resposta: `**Leads Site** traz os pedidos que os clientes fazem na página do site. O cliente só informa os dados e não vê preço: você gera os valores e faz o contato.
 
-1. Abra **Cotações do Site** no menu. O sino avisa quando chega um pedido.
+1. Abra **Leads Site** no menu. O número ao lado do nome mostra quantos pedidos aguardam atendimento, e o sino avisa quando chega um.
 2. Clique em **Gerar cotação**: a Nova Cotação abre com nome, WhatsApp, cidade e datas de nascimento preenchidos.
 3. Escolha os planos e envie pelo WhatsApp.
 
-A lista é da equipe. **Em atendimento** mostra quem abriu o pedido, e **Cotado** aparece sozinho quando a cotação é salva. Se o menu não aparecer, o seu login não tem essa tela.`,
+A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (passe o mouse na situação para ver quem), e **Cotado** aparece sozinho quando a cotação é salva. Se o menu não aparecer, o seu login não tem essa tela.`,
   },
   {
     id: "kanban",
