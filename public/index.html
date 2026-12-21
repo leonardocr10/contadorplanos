@@ -30,6 +30,7 @@
 <link rel="modulepreload" href="js/atualizacao.js">
 <link rel="modulepreload" href="js/base-clientes.js">
 <link rel="modulepreload" href="js/site.js">
+<link rel="modulepreload" href="js/site-avaliacoes.js">
 <link rel="modulepreload" href="js/ler-planilha.js">
 <link rel="modulepreload" href="js/mensagens-prontas.js">
 <link rel="modulepreload" href="js/telas.js">
@@ -237,9 +238,21 @@
           <div class="field"><label for="site-e-horario">Horário de atendimento</label><input id="site-e-horario" type="text" autocomplete="off" maxlength="120" placeholder="Segunda a sexta, das 8h às 18h"></div>
           <div class="field"><label for="site-e-endereco">Endereço</label><input id="site-e-endereco" type="text" autocomplete="off" maxlength="200"></div>
           <div class="field"><label for="site-e-registro">CNPJ e registro (rodapé)</label><input id="site-e-registro" type="text" autocomplete="off" maxlength="160"></div>
+          <div class="field"><label for="site-e-prazo">Prazo de resposta (embaixo do pedido)</label><input id="site-e-prazo" type="text" autocomplete="off" maxlength="120" placeholder="Respondemos em até 2 horas, em horário comercial."></div>
           <p class="note site-larga" style="margin:0">Todos podem ver estes dados na página. O que ficar em branco não aparece.</p>
           <button type="submit" class="btn primary" id="site-e-salvar">Salvar dados</button>
         </form>
+      </div>
+    </details>
+    <details class="panel cli-regras" id="site-avaliacoes" hidden>
+      <summary><h3 class="ctr-bloco-titulo">Avaliações dos clientes</h3><span class="note" id="aval-resumo"></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="cli-regras-corpo">
+        <div class="aval-envio">
+          <p class="note" id="aval-envio-texto"></p>
+          <button type="button" class="btn" id="aval-desligar">Desligar envio</button>
+          <button type="button" class="btn primary" id="aval-ligar">Ligar envio</button>
+        </div>
+        <div id="aval-lista"></div>
       </div>
     </details>
     <div class="panel">

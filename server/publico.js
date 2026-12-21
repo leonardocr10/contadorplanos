@@ -16,8 +16,8 @@ import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
 import { cabecalhosDeSeguranca, limitarPedidos } from "./protecao.js";
-import { ErroPedido, cidadesDoSite, validarPedido } from "./site.js";
-import { paginaDoSite } from "./site-html.js";
+import { ErroPedido, cidadesDoSite, quemAvaliou, validarAvaliacao, validarPedido } from "./site.js";
+import { paginaAvaliar, paginaDoSite, paginaPrivacidade } from "./site-html.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
 
 // Envio de documentos pelo cliente: o acesso dura 30 dias em cada aparelho e vale só para a proposta dele.
@@ -50,7 +50,7 @@ export function criarAppExterna({ publica, cotador }) {
   app.use(limitarPedidos({ max: 3000 }));
   app.use(limitarPedidos({ max: 240, so: (req) => req.method !== "GET" && req.method !== "HEAD" }));
   // A raiz é a página do site; o painel fica em /painel.
-  const daProposta = /^\/($|p\/|cotacao(?:\/|$)|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
+  const daProposta = /^\/($|p\/|cotacao(?:\/|$)|avaliar\/|privacidade$|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
   app.use((req, res, next) => {
     if (daProposta.test(req.path)) return publica(req, res, next);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -262,7 +262,8 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   const mostrarSite = (res, previa) => {
     const planos = banco.listarPlanos();
     res.setHeader("Cache-Control", "no-store");
-    res.type("html").send(paginaDoSite({ previa, cidades: cidadesDoSite(planos), planos, empresa: banco.lerEmpresaDoSite(), endereco: endereco() }));
+    const avaliacoes = banco.avaliacoesDoSite().map((a) => ({ nota: a.nota, texto: a.texto, quem: quemAvaliou(a.nome, a.cidade) }));
+    res.type("html").send(paginaDoSite({ previa, cidades: cidadesDoSite(planos), planos, avaliacoes, empresa: banco.lerEmpresaDoSite(), endereco: endereco() }));
   };
   // A página do site fica na raiz do endereço. Só ela aparece nos buscadores; as prévias e as propostas, não.
   // Fora do ar, a raiz leva ao painel (o login da equipe).
@@ -293,6 +294,33 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const novo = banco.criarPedidoDoSite(pedido);
     if (novo) avisos.pediu(novo);
     res.status(201).json({ ok: true });
+  });
+
+  /* ---------- privacidade e avaliação do cliente ---------- */
+  app.get("/privacidade", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(paginaPrivacidade(banco.lerEmpresaDoSite()));
+  });
+  // O link chega ao cliente pelo WhatsApp no dia em que o plano ativa. Uma resposta por link.
+  const paginaDaAvaliacao = (res, token, extra = {}) => {
+    res.setHeader("Cache-Control", "no-store");
+    const a = banco.avaliacaoPorToken(token);
+    if (!a) return res.status(404).type("html").send(paginaAvaliar({ estado: "invalida" }));
+    res.type("html").send(paginaAvaliar({ estado: a.respondidoEm ? "respondida" : "form", nome: a.nome, plano: a.plano, ...extra }));
+  };
+  app.get("/avaliar/:token", (req, res) => paginaDaAvaliacao(res, req.params.token));
+  app.post("/avaliar/:token", limitarPedidos({ max: 20, janela: 60 * 60 * 1000 }), express.urlencoded({ extended: false, limit: "4kb" }), (req, res) => {
+    let resposta;
+    try {
+      resposta = validarAvaliacao(req.body);
+    } catch (e) {
+      if (!(e instanceof ErroPedido)) throw e;
+      return paginaDaAvaliacao(res.status(400), req.params.token, { erro: e.message, valores: req.body });
+    }
+    const r = banco.responderAvaliacao(req.params.token, resposta);
+    if (r === "invalida") return res.status(404).type("html").send(paginaAvaliar({ estado: "invalida" }));
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(paginaAvaliar({ estado: r === "ok" ? "obrigado" : "respondida" }));
   });
 
   // Minificados como os da tela do cotador (ver minificar.js); o ETag faz o navegador reaproveitar o que já tem.

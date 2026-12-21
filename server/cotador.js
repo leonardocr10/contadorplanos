@@ -9,6 +9,7 @@ import { CODIGO_REINICIAR, criarSistema } from "./sistema.js";
 import { criarApp } from "./app.js";
 import { criarResgate } from "./resgate.js";
 import { criarRegua } from "./regua.js";
+import { criarEnvioDeAvaliacoes } from "./avaliacoes.js";
 import { criarEnviadorDeEmail } from "./email.js";
 import { criarAvisos } from "./avisos.js";
 import { criarAlertas } from "./alertas.js";
@@ -77,6 +78,8 @@ const opcoesCotador = {
 const app = criarApp(opcoesCotador);
 // Lembretes das mensalidades: o mesmo WhatsApp do resgate e o e-mail do servidor.
 const regua = criarRegua({ banco, evolution: resgate.evolution, enviarEmail });
+// Link de avaliação para o cliente no dia em que o plano ativa, pelo WhatsApp de quem vendeu.
+const avaliacoes = criarEnvioDeAvaliacoes({ banco, evolution: resgate.evolution, endereco: () => estadoLinks.url ?? "" });
 
 const servidor = app.listen(porta, "127.0.0.1", (erro) => {
   if (erro) return tratarErroDePorta(erro);
@@ -105,6 +108,7 @@ function iniciarMensalidades() {
   rodar();
   setInterval(rodar, 60 * 60 * 1000).unref();
   regua.iniciar();
+  avaliacoes.iniciar();
   iniciarValidadeDasPropostas();
 }
 

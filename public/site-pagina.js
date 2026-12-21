@@ -160,3 +160,13 @@ if (emPassos) {
   irPara(0, false);
 }
 atualizar();
+
+/* ---------- celular: com o pedido fora da tela, uma barra embaixo leva de volta a ele ---------- */
+const barra = $("#barra-pedir");
+if (barra && "IntersectionObserver" in window) {
+  new IntersectionObserver(([e]) => {
+    const mostrar = !e.isIntersecting && e.boundingClientRect.top < 0 && $("#pronto").hidden;
+    barra.hidden = !mostrar;
+    document.body.classList.toggle("com-barra", mostrar);
+  }).observe($("#formulario"));
+}

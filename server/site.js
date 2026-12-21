@@ -57,7 +57,7 @@ export function validarPedido(b, { cidades, hoje }) {
 }
 
 // Dados da empresa que a página mostra. Só o texto "sobre" aceita mais de um parágrafo.
-export const CAMPOS_DA_EMPRESA = { sobre: 1200, fone: 20, email: 120, instagram: 40, endereco: 200, horario: 120, registro: 160 };
+export const CAMPOS_DA_EMPRESA = { sobre: 1200, fone: 20, email: 120, instagram: 40, endereco: 200, horario: 120, registro: 160, prazo: 120 };
 export function validarEmpresa(b) {
   if (!b || typeof b !== "object" || Array.isArray(b)) throw new ErroPedido("Dados da empresa inválidos.", "");
   const e = {};
@@ -79,3 +79,22 @@ export function validarEmpresa(b) {
 export const pedidoParaTela = (p) => ({
   ...p, nascimentos: p.nascimentos.map(dataBR), empresa: EMPRESAS[p.empresa] ?? "", acomodacao: ACOMODACOES[p.acomodacao] ?? "",
 });
+
+/* ---------- avaliações dos clientes ---------- */
+// Como o nome aparece no site: primeiro nome, inicial do último sobrenome e a cidade ("Maria S., Uberlândia - MG").
+const PARTICULAS = new Set(["da", "das", "de", "do", "dos", "e"]);
+const capitalizar = (p) => p.charAt(0).toLocaleUpperCase("pt-BR") + p.slice(1).toLocaleLowerCase("pt-BR");
+export function quemAvaliou(nome, cidade = "") {
+  const partes = String(nome ?? "").trim().split(/\s+/).filter((p) => p && !PARTICULAS.has(p.toLowerCase()));
+  const nomeCurto = partes.length ? capitalizar(partes[0]) + (partes.length > 1 ? ` ${partes.at(-1).charAt(0).toLocaleUpperCase("pt-BR")}.` : "") : "Cliente";
+  const lugar = String(cidade ?? "").trim();
+  return lugar ? `${nomeCurto}, ${lugar}` : nomeCurto;
+}
+
+// Resposta do formulário de avaliação (enviado como formulário comum, sem script).
+export function validarAvaliacao(b) {
+  const nota = Number(b?.nota);
+  if (!Number.isInteger(nota) || nota < 1 || nota > 5) throw new ErroPedido("Escolha uma nota de 1 a 5 estrelas.", "nota");
+  const linhas = String(b.texto ?? "").replace(/\r\n?/g, "\n").split("\n").map((l) => texto(l, 600)).filter(Boolean);
+  return { nota, texto: linhas.join("\n").slice(0, 600), cidade: texto(b.cidade, 80), autoriza: b.autoriza === "1" || b.autoriza === true };
+}

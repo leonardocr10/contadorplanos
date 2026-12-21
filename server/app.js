@@ -1,5 +1,5 @@
 // Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o cotador.js.
-import { ErroPedido, pedidoParaTela, validarEmpresa } from "./site.js";
+import { ErroPedido, pedidoParaTela, quemAvaliou, validarEmpresa } from "./site.js";
 import { SOBRE_PADRAO } from "./site-html.js";
 import express from "express";
 import { createHash, randomUUID } from "node:crypto";
@@ -884,6 +884,33 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     banco.gravarEmpresaDoSite(empresa);
     registrar(req, "Alterou", "Página do site", "dados da empresa");
     res.json(empresa);
+  });
+
+  /* ---------- avaliações dos clientes ---------- */
+  // Chegam pelo link que o cliente recebe no dia em que o plano ativa. Só o administrador vê e decide o que vai para
+  // o site. A lista mostra o nome como o site mostraria (sem nome completo nem telefone).
+  app.get("/api/site/avaliacoes", soAdmin, (_req, res) => {
+    const { lista, ...resto } = banco.listarAvaliacoes();
+    res.json({ ...resto, lista: lista.map(({ nome, cidade, ...a }) => ({ ...a, quem: quemAvaliou(nome, cidade) })) });
+  });
+
+  app.put("/api/site/avaliacoes/config", soAdmin, (req, res) => {
+    const ligado = req.body?.ligado;
+    if (typeof ligado !== "boolean") throw new ErroEntrada("Diga se o envio do link de avaliação fica ligado ou desligado.");
+    banco.gravarAvaliacoesLigado(ligado);
+    registrar(req, "Alterou", "Avaliações", ligado ? "envio ligado" : "envio desligado");
+    res.json({ ligado });
+  });
+
+  const AVALIACAO_SUMIU = { erro: "Esta avaliação não está mais na lista." };
+  app.put("/api/site/avaliacoes/:id", soAdmin, (req, res) => {
+    const situacao = req.body?.situacao;
+    if (!["publicada", "oculta"].includes(situacao)) throw new ErroEntrada("Escolha publicar ou ocultar a avaliação.");
+    if (!banco.mudarAvaliacao(req.params.id, situacao)) {
+      return res.status(situacao === "publicada" ? 409 : 404).json(situacao === "publicada" ? { erro: "O cliente não autorizou mostrar esta avaliação no site." } : AVALIACAO_SUMIU);
+    }
+    registrar(req, situacao === "publicada" ? "Publicou" : "Ocultou", "Avaliação de cliente");
+    res.json({ situacao });
   });
 
   const PEDIDO_SUMIU = { erro: "Este pedido não está mais na lista." };

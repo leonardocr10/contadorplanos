@@ -2205,3 +2205,12 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .site-pedido{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--accent-soft);font-size:13.5px}
 @media (min-width:901px) and (max-width:1120px){.grade-site .grade-data{white-space:normal}}
 .site-empresa textarea{min-height:96px;height:96px;font:inherit;font-size:15px;line-height:1.5}
+
+/* Avaliações dos clientes (Leads Site, só o administrador) */
+.aval-envio{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}.aval-envio .note{flex:1 1 320px;margin:0}
+.aval-itens{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.aval-itens li{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.aval-itens .note{margin:0}.aval-texto{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.aval-cabeca{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.aval-estrelas{display:inline-flex;gap:1px;color:var(--line)}.aval-estrelas i{display:flex}.aval-estrelas .cheia{color:#f2a900}
+.aval-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:4px}

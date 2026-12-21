@@ -9,6 +9,7 @@ import { travarFone } from "./fone.js";
 import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { hojeLocal } from "./mensalidade.js";
+import { carregarAvaliacoes, iniciarAvaliacoes } from "./site-avaliacoes.js";
 import { lerNascimento, textoDaIdade } from "./nascimento.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
@@ -50,6 +51,7 @@ export async function carregarSite({ automatico = false, podeMostrar = () => tru
     dados = novos;
     erro = null;
     seloDoSite(dados.itens.filter((p) => p.situacao === "novo").length);
+    carregarAvaliacoes({ automatico });
   } catch (e) {
     erro = e.message;
   }
@@ -148,7 +150,7 @@ function desenharPagina() {
 }
 
 // Campos com o que está salvo; o que a pessoa digitou e ainda não salvou fica como está.
-const CAMPOS = ["sobre", "fone", "email", "instagram", "horario", "endereco", "registro"];
+const CAMPOS = ["sobre", "fone", "email", "instagram", "horario", "endereco", "registro", "prazo"];
 function preencherEmpresa() {
   if ($("#site-empresa").dataset.alterado) return;
   for (const c of CAMPOS) $(`#site-e-${c}`).value = c === "fone" ? fmtFone(dados.empresa.fone ?? "") : dados.empresa[c] ?? "";
@@ -239,6 +241,7 @@ export function iniciarSite() {
   $("#site-empresa").onsubmit = salvarEmpresa;
   $("#site-desligar").onclick = () => porNoAr(false);
   $("#site-ligar").onclick = () => porNoAr(true);
+  iniciarAvaliacoes();
   $("#site-copiar").innerHTML = `${icone("link")}<span>Copiar link</span>`;
   $("#site-copiar").onclick = async () => {
     try { await navigator.clipboard.writeText($("#site-link").value); avisoCentral("Link copiado"); } catch { $("#site-link").select(); toast("Não deu para copiar sozinho: use Ctrl+C."); }

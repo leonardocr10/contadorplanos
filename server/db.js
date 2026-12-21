@@ -873,6 +873,21 @@ const MIGRACOES = [
     db.exec(`UPDATE planos SET exige_adulto = 1 WHERE categoria = 'PF'
       AND NOT (upper(trim(nome)) = 'PLAM' OR upper(trim(nome)) LIKE 'PLAM %' OR upper(trim(nome)) LIKE 'PLAMEDH KIDS%' OR upper(trim(nome)) LIKE 'HAPVIDA%')`);
   },
+  // Avaliações dos clientes: o link vai pelo WhatsApp de quem vendeu, no dia em que o plano ativa. Vale só para os
+  // contratos que ativam a partir do dia desta mudança (guardado em avaliacoesDesde): quem comprou antes não recebe
+  // mensagem de repente. envio: enviando, enviado, incerto ou falhou. situacao: nova (respondida, esperando o
+  // administrador), publicada ou oculta.
+  (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS avaliacoes (
+       id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, contrato_id TEXT NOT NULL UNIQUE, usuario_id TEXT NOT NULL DEFAULT '',
+       nome TEXT NOT NULL, fone TEXT NOT NULL, plano TEXT NOT NULL DEFAULT '', criado_em TEXT NOT NULL, envio TEXT NOT NULL DEFAULT 'enviando',
+       nota INTEGER, texto TEXT NOT NULL DEFAULT '', cidade TEXT NOT NULL DEFAULT '', autoriza INTEGER NOT NULL DEFAULT 0, respondido_em TEXT,
+       situacao TEXT NOT NULL DEFAULT 'nova', revisado_em TEXT
+     );
+     CREATE INDEX IF NOT EXISTS idx_avaliacoes_resposta ON avaliacoes (respondido_em);`);
+    const d = new Date(), dois = (n) => String(n).padStart(2, "0");
+    db.prepare("INSERT OR IGNORE INTO config (chave, valor) VALUES ('avaliacoesDesde', ?)").run(`${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`);
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -2801,6 +2816,78 @@ export class Banco {
 
   gravarEmpresaDoSite(empresa) {
     this.db.prepare("INSERT INTO config (chave, valor) VALUES ('empresaDoSite', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(JSON.stringify(empresa));
+  }
+
+  /* ---------- avaliações dos clientes ---------- */
+  lerConfigAvaliacoes() {
+    const valor = (chave) => this.db.prepare("SELECT valor FROM config WHERE chave = ?").get(chave)?.valor;
+    return { ligado: valor("avaliacoesLigado") !== "0", desde: valor("avaliacoesDesde") ?? "9999-12-31" };
+  }
+
+  gravarAvaliacoesLigado(ligado) {
+    this.db.prepare("INSERT INTO config (chave, valor) VALUES ('avaliacoesLigado', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").run(ligado ? "1" : "0");
+  }
+
+  // Contratos que já ativaram (até 7 dias atrás, para o WhatsApp de quem vendeu ter tempo de voltar) e ainda sem link.
+  contratosParaAvaliar(hoje) {
+    const { desde } = this.lerConfigAvaliacoes(), semana = somarDias(hoje, -7);
+    return this.db.prepare(`SELECT id, usuario_id AS usuarioId, nome, fone, plano, ativacao FROM contratos c
+      WHERE ativacao <= ? AND ativacao >= ? AND ativacao >= ? AND NOT EXISTS (SELECT 1 FROM avaliacoes a WHERE a.contrato_id = c.id)
+      ORDER BY ativacao, criado_em`).all(hoje, desde, semana);
+  }
+
+  // Marca antes de enviar: na dúvida, o cliente não recebe duas vezes.
+  criarAvaliacao(c, agora = new Date()) {
+    const id = "a" + randomUUID(), token = randomBytes(18).toString("base64url");
+    this.db.prepare("INSERT INTO avaliacoes (id, token, contrato_id, usuario_id, nome, fone, plano, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, token, c.id, c.usuarioId ?? "", c.nome, c.fone, c.plano ?? "", agora.toISOString());
+    return { id, token };
+  }
+
+  marcarEnvioDaAvaliacao(id, envio) {
+    this.db.prepare("UPDATE avaliacoes SET envio = ? WHERE id = ?").run(envio, id);
+  }
+
+  // O link vale 60 dias.
+  avaliacaoPorToken(token, agora = new Date()) {
+    const a = this.db.prepare("SELECT id, nome, plano, criado_em AS criadoEm, respondido_em AS respondidoEm FROM avaliacoes WHERE token = ?").get(String(token));
+    if (!a || Date.parse(a.criadoEm) < agora.getTime() - 60 * 86_400_000) return null;
+    return a;
+  }
+
+  // Uma resposta por link. Devolve "ok", "respondida" ou "invalida".
+  responderAvaliacao(token, { nota, texto = "", cidade = "", autoriza = false }, agora = new Date()) {
+    const a = this.avaliacaoPorToken(token, agora);
+    if (!a) return "invalida";
+    if (a.respondidoEm) return "respondida";
+    const r = this.db.prepare("UPDATE avaliacoes SET nota = ?, texto = ?, cidade = ?, autoriza = ?, respondido_em = ? WHERE id = ? AND respondido_em IS NULL")
+      .run(nota, texto, cidade, autoriza ? 1 : 0, agora.toISOString(), a.id);
+    return r.changes ? "ok" : "respondida";
+  }
+
+  listarAvaliacoes() {
+    const lista = this.db.prepare(`SELECT a.id, a.nome, a.plano, a.nota, a.texto, a.cidade, a.autoriza, a.respondido_em AS respondidoEm, a.situacao,
+      COALESCE(NULLIF(u.nome, ''), u.login, '') AS vendedor
+      FROM avaliacoes a LEFT JOIN usuarios u ON u.id = a.usuario_id WHERE a.respondido_em IS NOT NULL ORDER BY a.respondido_em DESC`).all()
+      .map((a) => ({ ...a, autoriza: !!a.autoriza }));
+    const enviadas = this.db.prepare("SELECT COUNT(*) AS n FROM avaliacoes WHERE envio IN ('enviado', 'incerto')").get().n;
+    return { lista, enviadas, ...this.lerConfigAvaliacoes() };
+  }
+
+  // Publicar só vale para quem autorizou mostrar.
+  mudarAvaliacao(id, situacao, agora = new Date()) {
+    const r = this.db.prepare(`UPDATE avaliacoes SET situacao = ?, revisado_em = ? WHERE id = ? AND respondido_em IS NOT NULL${situacao === "publicada" ? " AND autoriza = 1" : ""}`)
+      .run(situacao, agora.toISOString(), id);
+    return r.changes > 0;
+  }
+
+  excluirAvaliacao(id) {
+    return this.db.prepare("DELETE FROM avaliacoes WHERE id = ?").run(id).changes > 0;
+  }
+
+  avaliacoesDoSite() {
+    return this.db.prepare(`SELECT nome, nota, texto, cidade FROM avaliacoes WHERE situacao = 'publicada' AND autoriza = 1 AND nota BETWEEN 1 AND 5
+      ORDER BY respondido_em DESC`).all();
   }
 
   /* ---------- cotações do site ---------- */

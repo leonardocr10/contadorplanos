@@ -41,7 +41,7 @@ const montarPartes = (t) => [
     <input id="nome" name="nome" type="text" maxlength="120" autocomplete="name"${t.exemplo ? ` placeholder="${t.exemplo}"` : ""} aria-describedby="e-nome">${erro("nome")}
     <label class="rotulo" for="fone">Seu WhatsApp</label>
     <input id="fone" name="fone" type="tel" autocomplete="tel-national" placeholder="(34) 99999-0000" aria-describedby="e-fone">${erro("fone")}
-    <label class="aceito"><input type="checkbox" id="aceito" name="aceito"><span>Autorizo o HubSaúde a usar estes dados para montar a cotação e falar comigo pelo WhatsApp.</span></label>${erro("aceito")}
+    <label class="aceito"><input type="checkbox" id="aceito" name="aceito"><span>Autorizo o HubSaúde a usar estes dados para montar a cotação e falar comigo pelo WhatsApp. <a href="/privacidade" target="_blank" rel="noopener">Como usamos seus dados</a></span></label>${erro("aceito")}
     <label class="isca" aria-hidden="true">Site<input name="site" type="text" tabindex="-1" autocomplete="off"></label>`],
 ];
 const PARTES = montarPartes({ cnpj: "CNPJ, inclusive MEI", idades: "Informe a data de nascimento de cada pessoa.", cidade: "Em qual cidade?", digite: "Digite sua cidade", plano: "Preferências do plano",
@@ -56,6 +56,22 @@ const PREVIA = ".previa{padding:9px 16px;background:#ffe08a;color:#3b2c00;font-s
 // O texto e os contatos vêm da tela Leads Site; contato em branco não aparece.
 export const SOBRE_PADRAO = "Ajudamos pessoas, famílias e empresas a escolher o plano de saúde. Comparamos as operadoras que atendem a sua cidade e explicamos valores, rede e carências antes de você decidir.";
 const ESTILO_SECOES = `
+.aceito a,.duvidas a{color:var(--cor);font-weight:650;text-underline-offset:3px}
+.fim a{color:var(--suave);font-size:15px;text-underline-offset:3px}
+.prazo{display:flex;align-items:center;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--linha);color:var(--suave);font-size:14.5px}.prazo svg{flex:none;color:var(--cor)}
+.avaliacoes{background:var(--palido)}.faixa+.avaliacoes{padding-top:clamp(56px,8vw,104px)}.faixa.avaliacoes+.faixa{padding-top:clamp(56px,8vw,104px)}
+.aval-topo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 32px}.aval-media{display:flex;align-items:center;gap:10px;font-size:16px;color:var(--suave)}.aval-media b{color:var(--tinta);font-size:20px}
+.estrelas{display:inline-flex;gap:2px;color:#d5dcd9}.estrelas .cheia{color:#f2a900}.estrelas i{display:flex}
+.aval-lista{list-style:none;margin:32px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px}
+.aval-lista li{display:flex;flex-direction:column;gap:12px;padding:22px;border-radius:18px;background:#fff;box-shadow:0 10px 30px -22px #0b3b3066}
+.aval-lista blockquote{margin:0;font-size:16.5px;line-height:1.55}.aval-quem{margin-top:auto;font-weight:650;color:var(--suave);font-size:15px}
+.zap-fixo{position:fixed;right:20px;bottom:20px;z-index:20;display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#1fa855;color:#fff;box-shadow:0 12px 28px -10px #0b3b30aa;transition:bottom .2s}
+.zap-fixo:hover{background:#178a45}.zap-fixo:focus-visible{outline:3px solid #0b3b30;outline-offset:3px}
+.barra-pedir{position:fixed;left:0;right:0;bottom:0;z-index:19;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fffffff2;border-top:1px solid var(--linha);box-shadow:0 -10px 24px -18px #0b3b3066}
+.barra-pedir .enviar{display:flex;width:100%;min-height:50px}
+body.com-barra .zap-fixo{bottom:86px}body.com-barra{padding-bottom:72px}
+@media (min-width:761px){.barra-pedir{display:none!important}body.com-barra{padding-bottom:0}body.com-barra .zap-fixo{bottom:20px}}
+@media (max-width:760px){.zap-fixo{right:14px;bottom:14px;width:54px;height:54px}}
 .menu a.painel[href]{display:inline-flex;align-items:center;gap:7px}
 @media (max-width:900px){.menu a.painel[href]{width:44px;height:44px;justify-content:center;border:1px solid currentColor;border-radius:12px;opacity:.85}.menu a.painel[href] span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 .menu .enviar{white-space:nowrap}
@@ -90,21 +106,38 @@ function contatos(e) {
   ].filter(([, v]) => v);
 }
 
+/* ---------- avaliações dos clientes ---------- */
+// Só as que o administrador publicou e que o cliente autorizou mostrar, com primeiro nome, inicial e cidade.
+const ESTRELA = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="m12 2.8 2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z"/></svg>';
+export const estrelas = (nota) => `<span class="estrelas" role="img" aria-label="Nota ${nota} de 5">${[1, 2, 3, 4, 5].map((i) => `<i${i <= nota ? ' class="cheia"' : ""}>${ESTRELA}</i>`).join("")}</span>`;
+function secaoDeAvaliacoes(lista) {
+  if (!lista.length) return "";
+  const media = lista.reduce((s, a) => s + a.nota, 0) / lista.length;
+  const mediaTexto = media.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `<section class="faixa avaliacoes" id="avaliacoes"><div class="larg"><div class="aval-topo"><h2>O que dizem nossos clientes</h2><p class="aval-media">${estrelas(Math.round(media))}<span><b>${mediaTexto}</b> de 5, em ${lista.length} ${lista.length === 1 ? "avaliação" : "avaliações"}</span></p></div>
+<ul class="aval-lista">${lista.slice(0, 6).map((a) => `<li>${estrelas(a.nota)}${a.texto ? `<blockquote>${esc(a.texto)}</blockquote>` : ""}<p class="aval-quem">${esc(a.quem)}</p></li>`).join("")}</ul></div></section>`;
+}
+
 // Os logotipos ficam na faixa logo abaixo do pedido; aqui só a frase de quantas operadoras e cidades.
-function secoes({ operadoras, cidades, empresa }) {
+function secoes({ operadoras, cidades, empresa, avaliacoes = [] }) {
   const lista = contatos(empresa), n = operadoras.length;
   const hoje = n && cidades.length ? `<p class="hoje">Hoje cotamos ${n} ${n === 1 ? "operadora" : "operadoras"}, com planos em ${cidades.length} ${cidades.length === 1 ? "cidade" : "cidades"}.</p>` : "";
   return `<div class="claro">
 <section class="faixa" id="quem-somos"><div class="larg sobre"><div><h2>Quem somos</h2></div><div>${(empresa.sobre || SOBRE_PADRAO).split(/\n+/).map((p) => `<p>${esc(p)}</p>`).join("")}${hoje}</div></div></section>
 <section class="faixa"><div class="larg"><h2>Para quem fazemos cotação</h2><ul class="perfis"><li><h3>Você</h3><p>Plano individual ou por adesão, pela sua profissão ou entidade de classe.</p></li><li><h3>Sua família</h3><p>Titular e dependentes no mesmo pedido, com o valor certo para cada idade.</p></li><li><h3>Sua empresa</h3><p>Planos pelo CNPJ para sócios, funcionários e dependentes, inclusive para MEI.</p></li></ul></div></section>
 <section class="faixa como" id="como"><div class="larg"><h2>Como funciona</h2><ol><li><h3>Você preenche o pedido</h3><p>Datas de nascimento e cidade. É o que define o plano e o valor.</p></li><li><h3>A equipe compara</h3><p>Buscamos os planos vendidos na sua cidade para as idades que você informou.</p></li><li><h3>Você recebe no WhatsApp</h3><p>As opções chegam com valores, rede e carências, e você tira as dúvidas na conversa.</p></li></ol></div></section>
+${secaoDeAvaliacoes(avaliacoes)}
 <section class="faixa"><div class="larg duvidas"><h2>Dúvidas comuns</h2><div>
 <details><summary>Por que o valor não aparece aqui?</summary><p>O valor muda com a idade de cada pessoa, a cidade e o tipo de contratação. A equipe confere tudo e manda o valor certo pelo WhatsApp.</p></details>
 <details><summary>Pedir a cotação me obriga a contratar?</summary><p>Não. Você recebe as opções e decide com calma.</p></details>
 <details><summary>Sou MEI. Posso contratar pelo CNPJ?</summary><p>Alguns planos aceitam MEI. Escolha “Para minha empresa” e depois “MEI”, e a equipe mostra os que servem para você.</p></details>
-<details><summary>Para que vocês usam os meus dados?</summary><p>Só para montar a cotação e falar com você sobre ela.</p></details></div></div></section>
+<details><summary>O que é carência?</summary><p>É o tempo, contado da data em que o plano começa, até você poder usar alguns serviços. A lei põe um limite: até 24 horas para urgência e emergência, até 300 dias para parto e até 180 dias para os demais casos. Muitos planos têm prazos menores, e a equipe mostra os de cada um.</p></details>
+<details><summary>O que é coparticipação?</summary><p>É quando, além da mensalidade, você paga uma parte do valor de consultas e exames, só quando usa. A mensalidade costuma ser menor. A equipe mostra quanto é em cada plano.</p></details>
+<details><summary>Já tenho plano. Preciso cumprir carência de novo?</summary><p>Nem sempre. Pela portabilidade de carências, quem cumpre as regras da ANS (como o tempo mínimo no plano atual) pode trocar sem cumprir de novo. Conte no pedido que já tem plano, e a equipe confere com você.</p></details>
+<details><summary>Por que o valor muda com a idade?</summary><p>O preço do plano é dividido em faixas de idade definidas pela ANS. Ao mudar de faixa, o valor muda. A última faixa começa aos 59 anos; depois disso, não há mais aumento por idade.</p></details>
+<details><summary>Para que vocês usam os meus dados?</summary><p>Só para montar a cotação e falar com você sobre ela. Veja a <a href="/privacidade">política de privacidade</a>.</p></details></div></div></section>
 <section class="faixa contato" id="contato"><div class="larg"><div><h2>${lista.length ? "Fale com a gente" : "Peça sua cotação"}</h2><p>${lista.length ? "Prefere conversar antes? Chame a equipe por um destes canais." : "Preencha o pedido, e a equipe chama você no WhatsApp."}</p><a class="enviar" href="#formulario">Pedir cotação</a></div>${lista.length ? `<dl>${lista.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}</div></section>
-<footer class="fim"><div class="larg">${MARCA}${empresa.registro ? `<p>${esc(empresa.registro)}</p>` : ""}</div></footer></div>`;
+<footer class="fim"><div class="larg">${MARCA}${empresa.registro ? `<p>${esc(empresa.registro)}</p>` : ""}<a href="/privacidade">Privacidade</a></div></footer></div>`;
 }
 
 /* ---------- a página, a partir do arquivo que o dono do cotador mandou ---------- */
@@ -123,20 +156,24 @@ body{background:#f6faf7}.main{max-width:1160px;margin:30px auto 0;padding:28px 0
 #pronto-fone{white-space:nowrap}
 @media(min-width:761px) and (max-width:900px){.main{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px}.quote-card{padding:26px 22px}}
 @media(max-width:760px){.larg,header.site-header{padding-inline:20px}.trust{margin-bottom:0}.conversar{margin-top:14px}}`;
+const RELOGIO = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
+const BALAO = '<path d="M20.5 11.7a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.3a8.5 8.5 0 1 1 15.7-4.5Z"/><path d="M9 8.6c.2-.4.6-.5.9-.4l.9 2c.1.3 0 .6-.2.8l-.5.5c.5 1 1.4 1.9 2.5 2.5l.5-.5c.2-.2.5-.3.8-.2l2 .9c.2.3.1.7-.3.9-1.4.9-3.3.4-5-1.2-1.7-1.6-2.4-3.6-1.6-5.3Z"/>';
 const montarPagina = (d) => {
-  const fone = normFone(d.empresa.fone ?? "");
+  const fone = normFone(d.empresa.fone ?? ""), prazo = String(d.empresa.prazo ?? "").trim();
   return {
     titulo: "Seu plano de saúde, sem complicação", estilo: ESTILO,
     corpo: `<header class="site-header">${MARCA}${menu}</header>
 <main class="main"><div class="hero"><div class="hero-rule"></div><h1>Seu plano de saúde, <em>sem complicação.</em></h1><p>Encontre opções para você, sua família ou sua empresa. Responda algumas perguntas e receba sua cotação pelo WhatsApp.</p><div class="trust"><span>Sem compromisso</span><span>Receba pelo WhatsApp</span></div>${fone ? `<a class="conversar" href="https://wa.me/55${fone}" target="_blank" rel="noopener">Prefere conversar? Chame no WhatsApp</a>` : ""}</div>
 <div id="formulario" class="quote-card"><div class="progress-top"><span>Seu pedido</span><span id="passo" aria-live="polite"><b>1</b> de ${PARTES.length}</span></div><div class="progress" aria-hidden="true">${PARTES.map((_, i) => `<span data-arco="${i}"></span>`).join("")}</div>
-<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${partes("h2")}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}</div></main>
-${d.operadoras.length ? `<section class="logo-band" aria-label="Operadoras"><div class="logos"><p>Conheça as operadoras que cotamos</p><ul>${itensDeLogo(d.operadoras)}</ul></div></section>` : ""}${secoes(d)}`,
+<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${partes("h2")}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}</div></main>
+${d.operadoras.length ? `<section class="logo-band" aria-label="Operadoras"><div class="logos"><p>Conheça as operadoras que cotamos</p><ul>${itensDeLogo(d.operadoras)}</ul></div></section>` : ""}${secoes(d)}
+${fone ? `<a class="zap-fixo" href="https://wa.me/55${fone}" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp" title="Conversar no WhatsApp">${svg(BALAO, 28)}</a>` : ""}
+<div class="barra-pedir" id="barra-pedir" hidden><a class="enviar" href="#formulario">Pedir cotação</a></div>`,
   };
 };
 
-export function paginaDoSite({ cidades, planos, empresa = {}, previa = false, endereco = "" }) {
-  const m = montarPagina({ cidades, empresa, operadoras: operadorasDe(planos) });
+export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], previa = false, endereco = "" }) {
+  const m = montarPagina({ cidades, empresa, avaliacoes, operadoras: operadorasDe(planos) });
   const descricao = "Informe quem vai entrar no plano e receba as opções e os valores pelo WhatsApp.";
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.titulo)} | HubSaúde</title>
 <meta name="description" content="${descricao}">${previa ? '<meta name="robots" content="noindex, nofollow">' : ""}<meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png">
@@ -144,4 +181,74 @@ export function paginaDoSite({ cidades, planos, empresa = {}, previa = false, en
 <style>${FONTES}${PREVIA}${ESTILO_SECOES}${m.estilo}</style><script type="module" src="/cotacao/pagina.js"></script></head>
 <body${previa ? ' data-previa="1"' : ""}>${previa ? `<p class="previa"><b>Prévia da página.</b> Pode preencher à vontade: nada é enviado.</p>` : ""}
 <noscript><p class="previa">Para pedir a cotação, ative o JavaScript do navegador.</p></noscript>${m.corpo}</body></html>`;
+}
+
+/* ---------- páginas simples: privacidade e avaliação ---------- */
+const ESTILO_SIMPLES = `${FONTES}
+*{box-sizing:border-box}body{margin:0;background:#f6faf7;color:#18342e;font:400 16.5px/1.6 Figtree,system-ui,sans-serif}
+h1,h2{font-family:"Bricolage Grotesque",Figtree,sans-serif;letter-spacing:-.02em;line-height:1.15;margin:0}p,ul{margin:0}
+header{max-width:760px;margin:0 auto;padding:22px 24px}.marca{display:inline-flex;align-items:center;gap:10px;font:750 22px/1 "Bricolage Grotesque",Figtree,sans-serif;color:#18342e;text-decoration:none}.marca img{border-radius:10px}
+main{max-width:760px;margin:0 auto 48px;padding:32px clamp(20px,5vw,40px);background:#fff;border:1px solid #dbe5e1;border-radius:22px}
+main h1{font-size:clamp(28px,5vw,38px)}main h2{font-size:20px;margin-top:28px}main p,main ul{margin-top:10px}main li+li{margin-top:6px}
+a{color:#087d6b;font-weight:650;text-underline-offset:3px}.suave{color:#5b706b}
+:focus-visible{outline:3px solid #459d8f;outline-offset:3px}
+@media(max-width:600px){main{margin:0 12px 32px;border-radius:18px}header{padding:16px 20px}}`;
+const simples = (titulo, corpo, estilo = "") => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(titulo)} | HubSaúde</title>
+<meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png"><style>${ESTILO_SIMPLES}${estilo}</style></head>
+<body><header><a class="marca" href="/"><img src="/img/icone-app-192.png" alt="" width="36" height="36">HubSaúde</a></header><main>${corpo}</main></body></html>`;
+
+export function paginaPrivacidade(empresa = {}) {
+  const lista = contatos(empresa).filter(([t]) => t === "WhatsApp" || t === "E-mail");
+  const falar = lista.length ? lista.map(([t, v]) => `${t}: ${v}`).join(" · ") : "pelo WhatsApp que conversou com você";
+  return simples("Privacidade", `<h1>Como usamos os seus dados</h1>
+<p class="suave">Seguimos a Lei Geral de Proteção de Dados (LGPD). Aqui está, em poucas palavras, o que guardamos e para quê.</p>
+<h2>O que guardamos</h2>
+<ul><li><b>No pedido de cotação:</b> seu nome, o WhatsApp, a data de nascimento de cada pessoa, a cidade, o tipo de contratação e, se você informar, a profissão e a preferência de hospital ou operadora.</li>
+<li><b>Na avaliação, se você avaliar:</b> a nota, o comentário e a cidade.</li></ul>
+<h2>Para que usamos</h2>
+<ul><li>Montar a cotação e falar com você pelo WhatsApp sobre ela.</li>
+<li>Se você contratar, preparar a proposta com a operadora escolhida.</li>
+<li>Mostrar a sua avaliação no site, só se você autorizar, com o primeiro nome, a inicial do sobrenome e a cidade.</li></ul>
+<p>Não vendemos seus dados e não usamos para outra finalidade. A página não mostra preço e não coleta dados de pagamento.</p>
+<h2>Seus direitos</h2>
+<p>Você pode pedir para ver, corrigir ou apagar seus dados, e retirar a autorização de mostrar sua avaliação, a qualquer momento: ${falar}.</p>
+${empresa.registro ? `<p class="suave">${esc(empresa.registro)}</p>` : ""}
+<p><a href="/">Voltar para a página</a></p>`);
+}
+
+const ESTILO_AVALIAR = `
+form{margin-top:22px}fieldset{border:0;margin:0;padding:0}legend{font-weight:650;margin-bottom:8px}
+.notas{display:inline-flex;flex-direction:row-reverse;gap:4px}.notas input{position:absolute;opacity:0;width:1px;height:1px}
+.notas label{cursor:pointer;color:#d5dcd9;padding:2px}.notas label svg{display:block;width:44px;height:44px}
+.notas input:checked~label,.notas label:hover,.notas label:hover~label{color:#f2a900}
+.notas input:focus-visible+label{outline:3px solid #459d8f;outline-offset:2px;border-radius:8px}
+.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+label.campo{display:block;margin-top:20px;font-weight:650}label.campo i{font-style:normal;font-weight:400;color:#5b706b}
+textarea,input[type=text]{display:block;width:100%;margin-top:6px;padding:12px 14px;border:1.5px solid #dbe5e1;border-radius:12px;font:inherit;color:inherit;background:#fff}
+textarea{min-height:120px;resize:vertical}
+.aceito{display:flex;gap:10px;align-items:flex-start;margin-top:20px;cursor:pointer}.aceito input{flex:none;width:20px;height:20px;margin:3px 0 0;accent-color:#087d6b}
+button{margin-top:24px;min-height:52px;padding:12px 28px;border:0;border-radius:12px;background:#087d6b;color:#fff;font:inherit;font-weight:750;cursor:pointer}button:hover{background:#06695a}
+.erro{margin-top:16px;padding:10px 14px;border-radius:10px;background:#fdeceb;color:#8f1f1a;font-weight:600}
+.feito{display:flex;flex-direction:column;align-items:flex-start;gap:12px}.feito svg{color:#087d6b}`;
+
+// estado: "form", "obrigado", "respondida" ou "invalida".
+export function paginaAvaliar({ estado, nome = "", plano = "", erro = "", valores = {} }) {
+  const cru = String(nome).trim().split(/\s+/)[0] || "";
+  const primeiro = cru ? cru.charAt(0).toLocaleUpperCase("pt-BR") + cru.slice(1).toLocaleLowerCase("pt-BR") : "";
+  if (estado === "invalida") return simples("Avaliação", `<h1>Este link não vale mais</h1><p>O link de avaliação venceu ou não existe. Se quiser falar com a gente, <a href="/">abra a nossa página</a>.</p>`);
+  if (estado === "respondida" || estado === "obrigado") {
+    return simples("Avaliação", `<div class="feito">${svg('<circle cx="12" cy="12" r="10"/><path d="m7.5 12.3 3 3 6-6.3"/>', 52)}<h1>${estado === "obrigado" ? "Obrigado pela avaliação!" : "Você já avaliou"}</h1>
+<p>${estado === "obrigado" ? "Sua opinião ajuda a gente a atender cada vez melhor." : "Recebemos a sua avaliação. Obrigado!"}</p><p><a href="/">Conhecer a nossa página</a></p></div>`, ESTILO_AVALIAR);
+  }
+  const nota = Number(valores.nota) || 0;
+  return simples("Avalie o nosso atendimento", `<h1>${primeiro ? `${esc(primeiro)}, como foi o nosso atendimento?` : "Como foi o nosso atendimento?"}</h1>
+<p class="suave">${plano ? `Sobre a contratação do ${esc(plano)}. ` : ""}Leva menos de um minuto.</p>
+${erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : ""}
+<form method="post" novalidate>
+<fieldset><legend>Sua nota</legend><div class="notas">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="nota" id="nota-${n}" value="${n}"${n === nota ? " checked" : ""}${n === 5 ? " required" : ""}><label for="nota-${n}" title="${n} de 5">${ESTRELA.replace('width="20" height="20"', "")}<span class="so-leitor">${n} ${n === 1 ? "estrela" : "estrelas"}</span></label>`).join("")}</div></fieldset>
+<label class="campo" for="texto">Conte como foi <i>opcional</i></label><textarea id="texto" name="texto" maxlength="600">${esc(valores.texto ?? "")}</textarea>
+<label class="campo" for="cidade">Sua cidade <i>opcional</i></label><input id="cidade" name="cidade" type="text" maxlength="80" autocomplete="address-level2" value="${esc(valores.cidade ?? "")}">
+<label class="aceito"><input type="checkbox" name="autoriza" value="1"${valores.autoriza ? " checked" : ""}><span>Pode mostrar minha avaliação na página do HubSaúde, com meu primeiro nome, a inicial do sobrenome e a cidade.</span></label>
+<button type="submit">Enviar avaliação</button>
+</form><p class="suave" style="margin-top:18px">Veja <a href="/privacidade">como usamos seus dados</a>.</p>`, ESTILO_AVALIAR);
 }
