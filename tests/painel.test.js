@@ -10,7 +10,7 @@ import { criarApp } from "../server/app.js";
 import { permissoesDoUsuario } from "../server/permissoes.js";
 import { S, VIEWS, abreView } from "../public/js/estado.js";
 import {
-  aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, retornoDoMes, somarMes,
+  aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, resumoDosLeads, retornoDoMes, somarMes,
 } from "../public/js/painel-dados.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -55,6 +55,15 @@ test("Relatórios: números do mês, mês anterior até o mesmo dia, comissões 
   const envios = [["vendido", 2], ["negativa", 3], ["sem_retorno", 4], ["atendimento", 5], ["cotou", 28]].map(([resultado, d], i) => ({ resultado, enviadoEm: em(d, i === 4 ? 11 : 12) }));
   assert.deepEqual(retornoDoMes(envios, "2026-12"), { enviadas: 4, cotaram: 2, venderam: 1, pctCotaram: 50, pctVenderam: 25 });
   assert.deepEqual(retornoDoMes([], "2026-12"), { enviadas: 0, cotaram: 0, venderam: 0, pctCotaram: 0, pctVenderam: 0 });
+});
+
+test("Início: leads do site esperando atendimento, o mais novo primeiro, e o resultado do mês", () => {
+  const agora = new Date(2026, 11, 21, 10);
+  const lead = (id, situacao, dia, mes = 12) => ({ id, situacao, criadoEm: new Date(2026, mes - 1, dia, 9).toISOString() });
+  const r = resumoDosLeads([lead("a", "novo", 5), lead("b", "novo", 20), lead("c", "cotado", 10), lead("d", "vendido", 11), lead("e", "novo", 28, 11), lead("f", "atendimento", 2)], agora);
+  assert.deepEqual(r.novos.map((p) => p.id), ["b", "a", "e"]);
+  assert.deepEqual({ ...r, novos: undefined }, { novos: undefined, recebidos: 5, cotados: 2, vendidos: 1, pctCotados: 40, pctVendidos: 20 });
+  assert.deepEqual(resumoDosLeads([], agora), { novos: [], recebidos: 0, cotados: 0, vendidos: 0, pctCotados: 0, pctVendidos: 0 });
 });
 
 test("Kanban: cada cliente uma vez, na etapa mais adiantada, com o mais parado primeiro", () => {

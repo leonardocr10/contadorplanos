@@ -88,6 +88,15 @@ export function retornoDoMes(envios, mes) {
   return { enviadas, cotaram, venderam, pctCotaram: parte(cotaram), pctVenderam: parte(venderam) };
 }
 
+// Leads do site: os que esperam atendimento (o mais novo primeiro) e o resultado dos recebidos no mês.
+export function resumoDosLeads(itens, agora) {
+  const mes = mesDe(agora), doMes = itens.filter((p) => mesDe(p.criadoEm) === mes), recebidos = doMes.length;
+  const novos = itens.filter((p) => p.situacao === "novo").sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+  const cotados = doMes.filter((p) => ["cotado", "vendido"].includes(p.situacao)).length, vendidos = doMes.filter((p) => p.situacao === "vendido").length;
+  const parte = (n) => (recebidos ? Math.round((n / recebidos) * 100) : 0);
+  return { novos, recebidos, cotados, vendidos, pctCotados: parte(cotados), pctVendidos: parte(vendidos) };
+}
+
 /* ---------- Kanban ---------- */
 export const ETAPAS = [
   { chave: "enviada", rotulo: "Cotação enviada", acao: "Confirmar se viu a proposta", status: "Enviada" },

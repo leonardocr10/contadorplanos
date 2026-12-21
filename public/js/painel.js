@@ -10,7 +10,7 @@ import { carregarFinanceiro, comissoesAtuais } from "./financeiro.js";
 import { icone, mesDeHoje, nomeDoMes } from "./grade.js";
 import {
   ETAPAS, aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, mesDe,
-  numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, retornoDoMes,
+  numerosDoMes, operadorasDoMes, paraContatar, proximasAtivacoes, resumoDosLeads, retornoDoMes,
 } from "./painel-dados.js";
 
 const TELAS = ["inicio", "kanban"];
@@ -23,14 +23,19 @@ const mesCurto = (aaaamm) => MES_CURTO[Number(aaaamm.slice(5, 7)) - 1];
 const doDia = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`; };
 const quando = (iso, agora) => { const n = diasEntre(iso, agora); return n <= 0 ? "hoje" : n === 1 ? "ontem" : `em ${doDia(iso)}`; };
 
-// O que esta tela busca por conta própria: o andamento das mensagens automáticas e a conexão do WhatsApp.
-let mensagens = null, whatsapp = null, carregada = false;
+// O que esta tela busca por conta própria: o andamento das mensagens automáticas, a conexão do WhatsApp e os leads do site.
+let mensagens = null, whatsapp = null, leads = null, carregada = false;
 let mesRel = mesDeHoje(), periodo = 30, arrastando = null;
 const abertas = new Set(); // grupos do Início e colunas do Kanban com a lista inteira à mostra
 
 async function carregarMensagens() {
   if (!pode("resgate") && !pode("clientes")) return;
   try { mensagens = await api("/api/mensagens-automaticas"); } catch { mensagens = null; }
+  dadosMudaram();
+}
+async function carregarLeads() {
+  if (!pode("site")) return;
+  try { leads = (await api("/api/site")).itens; } catch { leads = null; }
   dadosMudaram();
 }
 // Conferir a conexão fala com o WhatsApp, o que pode demorar: a tela aparece antes.
@@ -46,6 +51,7 @@ export async function carregarPainel({ soExtras = false } = {}) {
   if (tela === "inicio") verWhatsApp();
   await Promise.all([
     carregarMensagens(),
+    carregarLeads(),
     ...(soExtras ? [] : [carregarHistorico(), pode("aceites") ? carregarAceites() : null, carregarContratos(), carregarFinanceiro()]),
   ]);
   if (!soExtras) painelCarregado();
@@ -130,13 +136,27 @@ function desenharInicio({ ve, aceites, contratos }, agora) {
     ? `<p class="pn-vazio pn-em-dia">Tudo em dia. Aqui aparecem os planos que ativaram e os aceites que esperam você.</p>` : `<p class="pn-vazio">Peça ao administrador acesso aos Aceites ou aos Contratos para ver as suas pendências aqui.</p>`;
 
   const lado = [];
+  const mes = mesDe(agora), nomeMes = nomeDoMes(mes).split(" ")[0].toLowerCase();
+  const numero = (rotulo, valor, pct) => `<div><dt>${rotulo}</dt><dd>${valor}${pct == null ? "" : ` <span>${pct}%</span>`}</dd></div>`;
+  // Leads do site: quantos esperam alguém da equipe, os mais novos e o resultado do mês.
+  if (pode("site") && leads) {
+    const r = resumoDosLeads(leads, agora), n = r.novos.length;
+    const lead = (p) => {
+      const d = new Date(p.criadoEm), pessoas = p.nascimentos?.length || 0, cidade = p.uf ? `${p.municipio} - ${p.uf}` : p.municipio;
+      return `<li><span class="pn-dia"><b>${String(d.getDate()).padStart(2, "0")}</b>${MES_CURTO[d.getMonth()]}</span><span class="pn-texto"><button type="button" class="pn-nome" data-ir="site" data-foco="ld-${esc(p.id)}">${esc(p.cliente)}</button><span>${esc([cidade, pessoas ? plural(pessoas, "pessoa", "pessoas") : ""].filter(Boolean).join(" · "))}</span></span></li>`;
+    };
+    const topo = n
+      ? `<p class="pn-leads-espera"><b>${n}</b>${n === 1 ? "lead aguardando atendimento" : "leads aguardando atendimento"}</p><ul class="pn-ativacoes">${r.novos.slice(0, 3).map(lead).join("")}</ul>`
+      : `<p class="pn-vazio pn-em-dia">Nenhum lead esperando atendimento.</p>`;
+    lado.push(bloco("Leads Site", topo
+      + `<dl class="pn-retorno" title="Leads recebidos em ${nomeMes} e quantos já foram cotados e vendidos">${numero("Recebidos", r.recebidos)}${numero("Cotados", r.cotados, r.pctCotados)}${numero("Vendidos", r.vendidos, r.pctVendidos)}</dl>`
+      + `<p class="pn-nota">Leads de ${nomeMes} até agora.</p>`, { link: irPara("site", "Ver leads") }));
+  }
   const proximas = proximasAtivacoes(contratos, agora);
   if (ve.contratos) lado.push(bloco("Próximas ativações", proximas.length ? `<ul class="pn-ativacoes">${proximas.slice(0, 4).map((c) => `<li><span class="pn-dia"><b>${c.ativacao.slice(8, 10)}</b>${mesCurto(c.ativacao)}</span><span class="pn-texto"><button type="button" class="pn-nome" data-contrato="${esc(c.id)}" data-foco="at-${esc(c.id)}">${esc(c.nome)}</button><span>${esc(c.plano)}</span></span></li>`).join("")}</ul>` : `<p class="pn-vazio">Nenhum plano para ativar.</p>`, { link: irPara("contratos", "Ver contratos") }));
   if (mensagens?.resgate || mensagens?.clientes) {
     const ligado = whatsapp?.estado === "open";
     // Embaixo da barra de hoje, o retorno do mês: quem recebeu a mensagem costuma cotar dias depois.
-    const mes = mesDe(agora), nomeMes = nomeDoMes(mes).split(" ")[0].toLowerCase();
-    const numero = (rotulo, valor, pct) => `<div><dt>${rotulo}</dt><dd>${valor}${pct == null ? "" : ` <span>${pct}%</span>`}</dd></div>`;
     const linha = (nome, x) => {
       if (!x) return "";
       const r = retornoDoMes(x.envios, mes);

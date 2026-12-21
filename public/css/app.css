@@ -2173,6 +2173,9 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .pn-retorno dt{font-size:12.5px;color:var(--muted)}
 .pn-retorno dd{font-size:15.5px;font-weight:700;line-height:1.3;white-space:nowrap}
 .pn-retorno dd span{margin-left:2px;font-size:12.5px;font-weight:650;color:var(--pine)}
+/* Leads do site esperando atendimento, no alto do card do Início. */
+.pn-leads-espera{display:flex;align-items:center;gap:10px;margin:0;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--st-amarelo) 18%,transparent);font-size:14px;font-weight:600}
+.pn-leads-espera b{font-size:22px;line-height:1}
 
 /* ---------- Cotações do Site ---------- */
 .grade-cards [data-chave="novo"]{--cor:var(--st-amarelo)}
