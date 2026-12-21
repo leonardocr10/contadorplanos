@@ -19,7 +19,7 @@ function perguntar({ titulo, pergunta, texto, botao }, acao) {
 }
 
 // Trocar de visão recarrega a página inteira: nada da visão anterior continua na tela.
-const trocarVisao = async (pedido) => { await pedido; location.replace("/"); };
+const trocarVisao = async (pedido) => { await pedido; location.replace("/painel"); };
 
 export function escolher(u) {
   perguntar({

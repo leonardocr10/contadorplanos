@@ -34,22 +34,28 @@ async function subir(t, opcoes = {}) {
     const r = await fetch(`${base}/login`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ usuario: login, login, senha: "senha-de-teste" }) });
     return r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   };
-  const pedir = (caminho, { cookie = "", metodo = "GET", json } = {}) => fetch(base + caminho, { method: metodo, headers: { ...(cookie ? { cookie } : {}), ...(json ? { "Content-Type": "application/json" } : {}) }, body: json ? JSON.stringify(json) : undefined });
+  const pedir = (caminho, { cookie = "", metodo = "GET", json, redirect = "follow" } = {}) => fetch(base + caminho, { method: metodo, redirect, headers: { ...(cookie ? { cookie } : {}), ...(json ? { "Content-Type": "application/json" } : {}) }, body: json ? JSON.stringify(json) : undefined });
   const enviar = (mudar = {}) => pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, ...mudar } });
   return { banco, entrar, pedir, enviar, id: (login) => banco.listarUsuarios().find((u) => u.login === login).id };
 }
 
 test("a página só abre com um modelo escolhido, e só o administrador escolhe", async (t) => {
   const { banco, entrar, pedir, enviar } = await subir(t);
-  assert.equal((await pedir("/cotacao")).status, 404);
+  // Fora do ar, a raiz leva ao painel.
+  const fora = await pedir("/", { redirect: "manual" });
+  assert.deepEqual([fora.status, fora.headers.get("location")], [302, "/painel"]);
   assert.equal((await enviar()).status, 404);
   const equipe = await entrar("equipe"), chefe = await entrar("chefe");
   assert.equal((await pedir("/api/site/config", { cookie: equipe, metodo: "PUT", json: { modelo: 2 } })).status, 403);
   assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { modelo: 9 } })).status, 400);
   assert.equal((await pedir("/api/site/config", { cookie: chefe, metodo: "PUT", json: { modelo: 2 } })).status, 200);
   assert.equal(banco.lerModeloDoSite(), 2);
-  const r = await pedir("/cotacao");
+  // A página fica na raiz; o endereço antigo leva a ela.
+  const antigo = await pedir("/cotacao", { redirect: "manual" });
+  assert.deepEqual([antigo.status, antigo.headers.get("location")], [301, "/"]);
+  const r = await pedir("/");
   assert.equal(r.status, 200);
+  assert.match(await r.clone().text(), /href="\/painel"[^>]*>.*Área do corretor/);
   assert.equal(r.headers.get("x-robots-tag"), null);
   assert.match(await r.text(), /data-modelo="2"/);
   for (const m of ["pagina", "calculo", "fone", "nascimento"]) assert.equal((await pedir(`/cotacao/${m}.js`)).status, 200, m);
@@ -139,7 +145,7 @@ test("a fila é da equipe: sem a tela não vê; quem gera fica com o pedido; cot
   const [fora, equipe, outro] = [await entrar("fora"), await entrar("equipe"), await entrar("outro")];
   assert.equal((await pedir("/api/site", { cookie: fora })).status, 403);
   const lista = await (await pedir("/api/site", { cookie: equipe })).json(), p = lista.itens[0];
-  assert.equal(lista.link, "https://exemplo.test/cotacao");
+  assert.equal(lista.link, "https://exemplo.test/");
   assert.deepEqual([p.nascimentos[0], p.acomodacao], ["03/05/1990", "Apartamento"]);
   const atender = (cookie, json = {}) => pedir(`/api/site/${p.id}/atender`, { cookie, metodo: "POST", json });
   assert.equal((await (await atender(equipe)).json()).situacao, "atendimento");

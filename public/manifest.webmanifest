@@ -1,7 +1,7 @@
 {
   "name": "HubSaúde – Cotador de Planos",
   "short_name": "HubSaúde",
-  "start_url": "/",
+  "start_url": "/painel",
   "scope": "/",
   "display": "browser",
   "background_color": "#ffffff",

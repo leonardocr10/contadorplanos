@@ -87,6 +87,10 @@ ${PREVIA}
 // O texto e os contatos vêm da tela Leads Site; contato em branco não aparece.
 export const SOBRE_PADRAO = "Ajudamos pessoas, famílias e empresas a escolher o plano de saúde. Comparamos as operadoras que atendem a sua cidade e explicamos valores, rede e carências antes de você decidir.";
 const ESTILO_SECOES = `
+.menu a.painel[href]{display:inline-flex;align-items:center;gap:7px}
+@media (max-width:900px){.menu a.painel[href]{width:44px;height:44px;justify-content:center;border:1px solid currentColor;border-radius:12px;opacity:.85}.menu a.painel[href] span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+.menu .enviar{white-space:nowrap}
+@media (max-width:440px){header .menu{gap:10px}.menu a.painel[href]{width:40px;height:40px;flex:none}}
 .larg{max-width:1180px;margin:0 auto;padding:0 clamp(18px,4vw,40px)}
 .menu{display:flex;align-items:center;gap:clamp(16px,2.6vw,34px)}.menu a:not(.enviar){color:inherit;font-weight:600;font-size:16px;text-decoration:none}.menu a:not(.enviar):hover{text-decoration:underline;text-underline-offset:5px}
 a.enviar{text-decoration:none}.menu .enviar{min-height:46px;padding:9px 20px;font-size:16px}
@@ -103,7 +107,7 @@ a.enviar{text-decoration:none}.menu .enviar{min-height:46px;padding:9px 20px;fon
 @media (max-width:900px){.sobre,.duvidas,.contato .larg{grid-template-columns:minmax(0,1fr)}.menu a:not(.enviar){display:none}.logos img{height:28px}.logos ul{gap:18px 26px}}
 @media (max-width:420px){.contato dl div{grid-template-columns:minmax(0,1fr);gap:2px}}`;
 
-const menu = `<nav class="menu" aria-label="Página"><a href="#quem-somos">Quem somos</a><a href="#como">Como funciona</a><a href="#contato">Contato</a><a class="enviar" href="#formulario">Pedir cotação</a></nav>`;
+const menu = `<nav class="menu" aria-label="Página"><a href="#quem-somos">Quem somos</a><a href="#como">Como funciona</a><a href="#contato">Contato</a><a class="painel" href="/painel" title="Área do corretor"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Área do corretor</span></a><a class="enviar" href="#formulario">Pedir cotação</a></nav>`;
 // A logo da Bradesco é mais alta que larga: ganha um pouco de altura para ficar do tamanho das outras.
 const itensDeLogo = (operadoras) => operadoras.map(([nome, arq]) => `<li><img src="/img/logo-${arq}.png" alt="${esc(nome)}" loading="lazy"${arq === "bradesco" ? " style=\"transform:scale(1.45)\"" : ""}></li>`).join("");
 const logos = (operadoras) => (operadoras.length ? `<div class="logos"><h3>Operadoras que cotamos</h3><ul>${itensDeLogo(operadoras)}</ul></div>` : "");

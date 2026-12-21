@@ -148,7 +148,7 @@ export async function api(url, { metodo = "GET", json, corpo, tipo, cabecalhos, 
   if (!r.ok) {
     const e = new Error(dados?.erro || "Erro inesperado no cotador.");
     e.codigo = dados?.codigo;
-    if (e.codigo === "visao_mudou") location.replace("/");
+    if (e.codigo === "visao_mudou") location.replace("/painel");
     e.status = r.status;
     throw e;
   }

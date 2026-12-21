@@ -49,7 +49,8 @@ export function criarAppExterna({ publica, cotador }) {
   // Abrir a tela faz uns 70 pedidos: cabem 40 pessoas do mesmo escritório recarregando juntas, depois de uma atualização.
   app.use(limitarPedidos({ max: 3000 }));
   app.use(limitarPedidos({ max: 240, so: (req) => req.method !== "GET" && req.method !== "HEAD" }));
-  const daProposta = /^\/(p\/|cotacao(?:\/|$)|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
+  // A raiz é a página do site; o painel fica em /painel.
+  const daProposta = /^\/($|p\/|cotacao(?:\/|$)|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
   app.use((req, res, next) => {
     if (daProposta.test(req.path)) return publica(req, res, next);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -263,13 +264,16 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     res.setHeader("Cache-Control", "no-store");
     res.type("html").send(paginaDoSite(modelo, { previa, cidades: cidadesDoSite(planos), planos, empresa: banco.lerEmpresaDoSite(), endereco: endereco() }));
   };
-  // Só a página no ar aparece nos buscadores; as prévias e as propostas, não.
-  app.get("/cotacao", (_req, res) => {
+  // A página do site fica na raiz do endereço. Só ela aparece nos buscadores; as prévias e as propostas, não.
+  // Fora do ar, a raiz leva ao painel (o login da equipe).
+  app.get("/", (_req, res) => {
     const modelo = banco.lerModeloDoSite();
-    if (!modelo) return res.status(404).type("html").send(paginaForaDoAr);
+    if (!modelo) return res.redirect(302, "/painel");
     res.removeHeader("X-Robots-Tag");
     mostrarSite(res, modelo, false);
   });
+  // Endereço de antes: quem guardou ou divulgou o link /cotacao cai na página nova.
+  app.get("/cotacao", (_req, res) => res.redirect(301, "/"));
   app.get("/cotacao/modelo/:n", (req, res) => {
     const n = Number(req.params.n);
     if (!MODELOS_DO_SITE.includes(n)) return res.status(404).type("html").send(paginaForaDoAr);

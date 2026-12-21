@@ -54,7 +54,7 @@ export function criarVersaoDosArquivos(pastaPublica, { agora = () => Date.now() 
     } catch {
       return next();
     }
-    if (req.path === "/" || req.path === "/index.html") {
+    if (req.path === "/painel") {
       res.setHeader("Cache-Control", "private, no-cache");
       return res.type("html").send(pronto("index.html", () => versionarTela(semAnotacoes(readFileSync(join(pastaPublica, "index.html"), "utf8")), v)));
     }

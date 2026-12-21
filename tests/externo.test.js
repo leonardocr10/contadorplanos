@@ -55,13 +55,17 @@ test("a foto do usuário exige login, e a imagem do plano continua aberta", asyn
 
 test("pelo IP público o cotador exige login e nada vaza sem ele", async (t) => {
   const p = await subir(t);
-  const raizSite = await pedir(p, "/");
-  assert.equal(raizSite.status, 303);
-  assert.equal(raizSite.headers.location, "/login");
+  // A raiz é a página do site; fora do ar, leva ao painel, que pede o login.
+  const raiz = await pedir(p, "/");
+  assert.equal(raiz.status, 302);
+  assert.equal(raiz.headers.location, "/painel");
+  const painel = await pedir(p, "/painel");
+  assert.equal(painel.status, 303);
+  assert.equal(painel.headers.location, "/login");
   assert.equal((await pedir(p, "/login")).status, 200);
   for (const rota of ["/api/planos", "/api/cotacoes", "/api/aceites", "/api/config", "/api/backup"]) assert.equal((await pedir(p, rota)).status, 401, rota);
   assert.equal((await pedir(p, "/api/cotacoes/x", { method: "DELETE" })).status, 401);
-  assert.equal((await pedir(p, "/index.html")).status, 303);
+  assert.equal((await pedir(p, "/index.html")).headers.location, "/painel");
   assert.equal((await pedir(p, "/js/app.js")).status, 401);
 });
 
@@ -69,9 +73,10 @@ test("pelo IP público o login abre o cotador e as propostas seguem sem login", 
   const p = await subir(t);
   const r = await pedir(p, "/login", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, corpo: "usuario=fulano&senha=1234" });
   assert.equal(r.status, 303);
+  assert.equal(r.headers.location, "/painel");
   const cookie = r.headers["set-cookie"][0].split(";")[0];
   assert.equal((await pedir(p, "/api/planos", { headers: { cookie } })).status, 200);
-  assert.equal((await pedir(p, "/", { headers: { cookie } })).status, 200);
+  assert.equal((await pedir(p, "/painel", { headers: { cookie } })).status, 200);
   const proposta = await pedir(p, "/p/token-que-nao-existe-123456");
   assert.equal(proposta.status, 404);
   assert.ok(proposta.texto.includes("Proposta não encontrada"));

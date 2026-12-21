@@ -72,7 +72,7 @@ test("a tela vai sem as anotações internas do HTML, e com todos os elementos",
   const original = readFileSync(join(pastaPublica, "index.html"), "utf8");
   assert.match(original, /<!--/);
   const ids = (html) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
-  for (const caminho of ["/", "/index.html"]) {
+  for (const caminho of ["/painel"]) {
     const { texto } = await pedir(p, caminho, { headers: { Cookie: cookie } });
     assert.ok(!texto.includes("<!--") && !texto.includes("-->"), caminho);
     assert.deepEqual(ids(texto), ids(original), caminho);

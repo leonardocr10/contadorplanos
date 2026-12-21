@@ -350,7 +350,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
 
   const rotas = express.Router();
   rotas.get("/login", (req, res) => {
-    if (sessaoDe(req)) return res.redirect(303, "/");
+    if (sessaoDe(req)) return res.redirect(303, "/painel");
     res.setHeader("Cache-Control", "no-store");
     if (!garantirAdmin()) return res.type("html").send(pagina(AVISO_CONFIG, false));
     // O aviso aparece uma vez só, para quem caiu; o cookie que o servidor encerrou sai do navegador.
@@ -410,7 +410,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
       `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict${seguro(req)}`,
       cookieDoAparelho(req, usuario.id, hash, aparelho || randomBytes(12).toString("base64url")),
     ]);
-    res.redirect(303, "/");
+    res.redirect(303, "/painel");
   });
 
   /* ---------- recuperação de senha ---------- */
@@ -542,7 +542,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     if (req.path.startsWith("/fonts/") || LIVRES_SEM_LOGIN.has(req.path)) return next();
     const motivo = req.fimDaSessao;
     if (req.path.startsWith("/api/")) return res.status(401).json({ erro: motivo ? AVISOS_DO_FIM[motivo] : "Entre com o seu login para continuar.", codigo: "sem_login", ...(motivo ? { motivo } : {}) });
-    if (req.method === "GET" && (req.path === "/" || req.path.endsWith(".html"))) return res.redirect(303, motivo ? `/login?motivo=${motivo}` : "/login");
+    if (req.method === "GET" && (req.path === "/" || req.path === "/painel" || req.path.endsWith(".html"))) return res.redirect(303, motivo ? `/login?motivo=${motivo}` : "/login");
     res.status(401).type("text").send("Entre com o seu login para continuar.");
   });
   // Pulso de cada aba aberta, a cada minuto: diz se houve uso da tela desde o último e recebe quanto falta

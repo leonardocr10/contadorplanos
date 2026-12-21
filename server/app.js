@@ -390,6 +390,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   // Um link local só abriria no próprio servidor, então não serve para mandar por e-mail.
   const urlBase = () => { const l = linkPublico(); return l.estado === "ativo" && !l.local ? l.url : null; };
+  // O painel fica em /painel. A raiz do endereço é a página do site (na porta da internet, ver publico.js); aqui, leva ao painel.
+  app.use((req, res, next) => ((req.method === "GET" || req.method === "HEAD") && ["/", "/index.html", "/painel/"].includes(req.path) ? res.redirect(302, "/painel") : next()));
   const login = exigirLogin ? criarLogin(env, banco, { enviarEmail, urlBase }) : null;
   if (login) app.use(login);
   app.use("/api", naoGuardar);
@@ -852,7 +854,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // Pedidos que o cliente fez na página do site. A fila é da equipe: quem tem a tela vê todos.
   app.get("/api/site", exige("site", "ver"), (_req, res) => {
     const { estado, url } = linkPublico();
-    res.json({ modelo: banco.lerModeloDoSite(), link: estado === "ativo" ? `${url}/cotacao` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() }, itens: banco.listarPedidosDoSite().map(pedidoParaTela) });
+    res.json({ modelo: banco.lerModeloDoSite(), link: estado === "ativo" ? `${url}/` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() }, itens: banco.listarPedidosDoSite().map(pedidoParaTela) });
   });
 
   app.put("/api/site/config", soAdmin, (req, res) => {
@@ -1748,6 +1750,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // Scripts e estilo com a versão no endereço: guardados de vez pelo navegador (ver versao-arquivos.js).
   app.use(criarVersaoDosArquivos(pastaPublica));
   app.use(express.static(pastaPublica, { setHeaders: cacheDoArquivo }));
+  // Sem a versão dos arquivos (falha ao ler), o painel sai como está no disco.
+  app.get("/painel", (_req, res) => { res.setHeader("Cache-Control", "private, no-cache"); res.sendFile(join(pastaPublica, "index.html")); });
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
