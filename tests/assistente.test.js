@@ -480,8 +480,8 @@ test("cotação da operadora: tabela de preços, adesão ou CNPJ pelas vidas, es
   assert.match(sula.resposta, /\| 1 \| SULAMÉRICA DIRETO NACIONAL \(ANAPROLIE/);
   assert.match((await perguntar(admin, "2", sula.dados.conversaId)).resposta, /\*\*SULAMÉRICA DIRETO NACIONAL\*\* para 2 pessoas \(18, 45 anos\)/);
 
-  const amil = await perguntar(admin, "quero uma cotação do plano amil para uma pessoa de 18 anos");
-  assert.match(amil.resposta, /^\*\*Amil · adesão\*\* para 1 pessoa \(18 anos\)/, "cotação não é a lista do Histórico");
+  const amil = await perguntar(admin, "quero uma cotação do plano amil para uma pessoa de 30 anos");
+  assert.match(amil.resposta, /^\*\*Amil · adesão\*\* para 1 pessoa \(30 anos\)/, "cotação não é a lista do Histórico");
   assert.ok(!amil.itens.some((i) => i.texto === "Histórico de cotações"));
 
   const tres = await perguntar(admin, "cotação da amil para 35, 32 e 7 anos");

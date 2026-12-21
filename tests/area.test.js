@@ -244,14 +244,14 @@ test("a Aurora segue a tabela: valores, área, rede por cidade e comparativo", (
   assert.equal(redeDaCidade(aurora, "Patos de Minas").length, 15);
   assert.ok(redeDaCidade(aurora, "Uberaba").includes("Hospital Santa Lúcia"));
   assert.deepEqual(redeDaCidade(aurora, "Araxá"), []);
-  const pedido = { vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, cliente: "", opts: { copart: true, rede: true, acom: true }, municipio: "Uberaba" };
+  const pedido = { vidas: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, cliente: "", opts: { copart: true, rede: true, acom: true }, municipio: "Uberaba" };
   const corretor = { nome: "C", fone: "34999990000", empresa: "E" };
   // Os produtos adicionais são pagos à parte: não podem aparecer como inclusos na proposta.
   assert.deepEqual(montarSnapshot(aurora, pedido, corretor).plano.beneficios, []);
   const amil = planos.find((p) => p.id === "amil-ouro-total");
   const html = renderizarComparativo([aurora, amil].map((p) => montarSnapshot(p, pedido, corretor)));
   assert.ok(html.includes("/img/logo-aurora.png"));
-  assert.ok(html.includes("R$ 188,56") && html.includes("R$ 282,22"));
+  assert.ok(html.includes("R$ 207,69") && html.includes("R$ 314,07"));
   const linha = (titulo) => html.match(new RegExp(`<th scope="row">${titulo}</th><td[^>]*>(.*?)</td>`))?.[1];
   assert.equal(linha("Consulta"), "R$ 45,00");
   assert.equal(linha("Pronto-socorro"), "R$ 60,00");
@@ -844,4 +844,28 @@ test("Unimed PME: a tabela 2027 entra no banco que tem a anterior; preço e text
   } finally {
     novo.fechar();
   }
+});
+
+test("PLAMEDH PF não cota só menores de 18 anos; o banco anterior recebe a regra e o link recusa", async (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-adulto-"));
+  const caminho = join(pasta, "c.db");
+  const antigo = new Banco(caminho, seed);
+  antigo.db.exec("ALTER TABLE planos DROP COLUMN exige_adulto; PRAGMA user_version = 105");
+  antigo.fechar();
+  const banco = new Banco(caminho, seed);
+  assert.equal(banco.obterPlano("plamedh-pf").exigeAdulto, true);
+  assert.equal(banco.obterPlano("plamedh-kids-pf").exigeAdulto, false);
+  // Os demais de pessoa física também, menos PLAM e Hapvida; CNPJ não.
+  const com = (id) => banco.obterPlano(id).exigeAdulto;
+  assert.deepEqual(["amil-ouro-total", "unimed-pleno-on-pf", "sulamerica-classico-100", "aurora-saude-pf", "evo-saude-uberaba", "unimed-bh-unimax-afae"].map(com), Array(6).fill(true));
+  assert.deepEqual(["plam-saude-pf", "hapvida-nosso-plano-total", "hapvida-pf-uberaba-total", "hapvida-nosso-plano-affix-total", "unimed-pleno-on-pme", "plam-total-cnpj"].map(com), Array(6).fill(false));
+  for (const p of planos) assert.equal(!!p.exigeAdulto, com(p.id), p.id);
+  const app = criarApp({ banco, pastaPublica: join(raiz, "public"), pastaUploads: join(pasta, "u"), pastaBackups: join(pasta, "b"), env: {}, linkPublico: () => ({ estado: "ativo", url: "http://exemplo" }) });
+  const servidor = await new Promise((ok) => { const s = app.listen(0, "127.0.0.1", () => ok(s)); });
+  t.after(() => new Promise((fim) => { servidor.closeAllConnections(); servidor.close(() => { banco.fechar(); rmSync(pasta, { recursive: true, force: true }); fim(); }); }));
+  const pedir = (vidas) => fetch(`http://127.0.0.1:${servidor.address().port}/api/propostas`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planos: ["plamedh-pf"], vidas, over: { "plamedh-pf": { entidade: "ANEC" } }, fone: "34999990000", cliente: "Teste" }) });
+  const r = await pedir([2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).erro, /não cota só menores de 18 anos/);
+  assert.notEqual((await pedir([1, 0, 0, 1, 0, 0, 0, 0, 0, 0])).status, 400);
 });

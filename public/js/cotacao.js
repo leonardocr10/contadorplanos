@@ -21,7 +21,7 @@ const corretor = () => ({ nome: S.cor.nome.trim(), fone: S.cor.fone.trim(), empr
 const opcoes = () => ({ copart: true, rede: true, acom: true });
 const prices = (p) => planPrices(p, S.vidas, S.over);
 // Plano que não aceita estes beneficiários: grupo pequeno ou grande demais, ou faixa etária sem valor.
-const limiteDoPreco = (v) => (v.minimo ? `Para grupos a partir de ${v.minimo} vidas` : v.maximo ? `Para grupos de até ${v.maximo} vidas` : v.soFaixas ? `Só para ${v.soFaixas}` : "");
+const limiteDoPreco = (v) => (v.minimo ? `Para grupos a partir de ${v.minimo} vidas` : v.maximo ? `Para grupos de até ${v.maximo} vidas` : v.soFaixas ? `Só para ${v.soFaixas}` : v.semAdulto ? "Não cota só menores de 18 anos" : "");
 
 /* ---------- beneficiários ---------- */
 // Nome e WhatsApp do cliente são obrigatórios: as faixas etárias só liberam depois dos dois.
@@ -242,7 +242,7 @@ function tirarForaDoGrupo() {
   S.selected = S.selected.filter((id) => !fora.some((p) => p.id === id));
   const n = totalVidas(S.vidas), grupo = `${n} ${n === 1 ? "vida" : "vidas"}`;
   const v = prices(fora[0]);
-  toast(fora.length === 1 ? `${fora[0].nome} saiu da cotação: ${v.soFaixas ? `é só para ${v.soFaixas}` : `não aceita grupos de ${grupo}`}` : `${fora.length} planos saíram da cotação: não aceitam estes beneficiários`);
+  toast(fora.length === 1 ? `${fora[0].nome} saiu da cotação: ${v.soFaixas ? `é só para ${v.soFaixas}` : v.semAdulto ? "não cota só menores de 18 anos" : `não aceita grupos de ${grupo}`}` : `${fora.length} planos saíram da cotação: não aceitam estes beneficiários`);
 }
 
 // Planos da mesma linha ("AMIL PRATA 30%", "AMIL PRATA 30% MEI", "AMIL PRATA PARCIAL"...) ficam num cartão só,

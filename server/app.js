@@ -144,6 +144,7 @@ function validarPlano(b) {
     fidelidadeMeses: [24, 36].includes(Number(b.fidelidadeMeses)) ? Number(b.fidelidadeMeses) : null,
     mostrarExtras: !!b.mostrarExtras,
     mostrarObservacao: !!b.mostrarObservacao,
+    exigeAdulto: !!b.exigeAdulto,
     faixasModelo: b.faixasModelo === "3" ? "3" : "",
     cidade: textoOpc(b.cidade, "cidade", 200),
     areaComercializacao: areaOpc(b.areaComercializacao),
@@ -981,6 +982,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (v.minimo) throw new ErroEntrada(`${plano.nome} é para grupos a partir de ${v.minimo} vidas.`);
     if (v.maximo) throw new ErroEntrada(`${plano.nome} é para grupos de até ${v.maximo} vidas.`);
     if (v.soFaixas) throw new ErroEntrada(`${plano.nome} é só para ${v.soFaixas}.`);
+    if (v.semAdulto) throw new ErroEntrada(`${plano.nome} não cota só menores de 18 anos: inclua alguém de 19 anos ou mais.`);
     return plano;
   });
 

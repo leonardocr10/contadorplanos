@@ -82,3 +82,17 @@ test("plano com valor só para algumas faixas fica fora com quem é de outra fai
   assert.equal(precos(soApto, vidas([4, 1])).apto, 100);
   assert.equal(precos(soApto, vidas([4, 1])).soFaixas, undefined);
 });
+
+test("plano que não cota só menores de 18 anos precisa de alguém de 19 anos ou mais", async () => {
+  const { planPrices: precos } = await import("../public/js/calculo.js");
+  const plano = { id: "pf", nome: "PLAMEDH PF", exigeAdulto: true, faixasEnf: Array(10).fill(100), faixasApto: Array(10).fill(200) };
+  const vidas = (...pares) => { const v = Array(10).fill(0); for (const [i, n] of pares) v[i] = n; return v; };
+  for (const v of [vidas([0, 1]), vidas([0, 3])]) {
+    const r = precos(plano, v);
+    assert.equal(r.semAdulto, true);
+    assert.equal(r.enf, null);
+  }
+  assert.equal(precos(plano, vidas([0, 1], [3, 1])).enf, 200);
+  assert.equal(precos(plano, vidas([9, 1])).semAdulto, undefined);
+  assert.equal(precos({ ...plano, exigeAdulto: false }, vidas([0, 1])).enf, 100);
+});

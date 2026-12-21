@@ -103,7 +103,7 @@ test("proposta exige telefone do cliente e ao menos uma vida", async (t) => {
 
 test("aceite guarda a prova, passa a cotação para Em Negociação e avisa do outro plano aceito", async (t) => {
   const { link, aceitar, pedir, banco } = await subir(t);
-  const a = await link(), b = await link("plamedh-pf", { mensagem: "Outro plano" }), c = await link("plam-saude-pf", { fone: "34988887777", cliente: "Outro" });
+  const a = await link(), b = await link("plamedh-kids-pf", { mensagem: "Outro plano" }), c = await link("plam-saude-pf", { fone: "34988887777", cliente: "Outro" });
   assert.equal((await aceitar(a.url, "3499990000", { "User-Agent": "Aparelho X", "X-Forwarded-For": "203.0.113.9" })).status, 303);
   assert.equal(banco.obterCotacao(a.cotacao.id).status, "Em Negociação");
   assert.equal(banco.obterCotacao(c.cotacao.id).status, "Enviada");

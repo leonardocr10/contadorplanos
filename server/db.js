@@ -866,6 +866,13 @@ const MIGRACOES = [
      profissao TEXT NOT NULL DEFAULT '', preferencia TEXT NOT NULL DEFAULT '', atendido_por TEXT NOT NULL DEFAULT '', atendido_em TEXT
    );
    CREATE INDEX IF NOT EXISTS idx_pedidos_site ON pedidos_site (criado_em);`,
+  // Plano de pessoa física não cota só menores de 18 anos: precisa de alguém de 19 anos ou mais. Ficam de fora o PLAM,
+  // o PLAMEDH KIDS (só para criança) e os da Hapvida. Vai pelo nome, para valer também nos planos cadastrados à mão.
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(planos)").all().some((c) => c.name === "exige_adulto")) db.exec("ALTER TABLE planos ADD COLUMN exige_adulto INTEGER NOT NULL DEFAULT 0");
+    db.exec(`UPDATE planos SET exige_adulto = 1 WHERE categoria = 'PF'
+      AND NOT (upper(trim(nome)) = 'PLAM' OR upper(trim(nome)) LIKE 'PLAM %' OR upper(trim(nome)) LIKE 'PLAMEDH KIDS%' OR upper(trim(nome)) LIKE 'HAPVIDA%')`);
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -1027,7 +1034,7 @@ const COLUNAS_PLANO = {
   corPrimaria: "cor_primaria", corEscura: "cor_escura", faixasModelo: "faixas_modelo", areaComercializacao: "area_comercializacao",
   vidasMinimas: "vidas_minimas", administradora: "administradora", entidades: "entidades", fidelidadeMeses: "fidelidade_meses", iof: "iof",
 };
-const COLUNAS_BOOL = { ativo: "ativo", odonto: "odonto", fidelidade: "fidelidade", mostrarExtras: "mostrar_extras", mostrarObservacao: "mostrar_observacao" };
+const COLUNAS_BOOL = { ativo: "ativo", odonto: "odonto", fidelidade: "fidelidade", mostrarExtras: "mostrar_extras", mostrarObservacao: "mostrar_observacao", exigeAdulto: "exige_adulto" };
 const COLUNAS_JSON = { faixasEnf: "faixas_enf", faixasApto: "faixas_apto", faixasEnfFamilia: "faixas_enf_familia", faixasAptoFamilia: "faixas_apto_familia", tabelasPorVidas: "tabelas_por_vidas" };
 
 function planoParaLinha(p) {

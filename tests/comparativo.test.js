@@ -16,6 +16,9 @@ const corretor = { nome: "Consultor", fone: "34999990000", empresa: "Corretora" 
 const pedido = { vidas: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, cliente: "Maria", opts: { copart: true, rede: true, acom: true } };
 const snapshot = (id) => montarSnapshot(plano(id), pedido, corretor);
 const comparar = (...ids) => renderizarComparativo(ids.map(snapshot));
+// Duas pessoas de 19 a 23 anos: os planos de pessoa física não cotam só menores de 18 anos.
+const adultos = { ...pedido, vidas: [0, 2, 0, 0, 0, 0, 0, 0, 0, 0] };
+const compararAdultos = (...ids) => renderizarComparativo(ids.map((id) => montarSnapshot(plano(id), adultos, corretor)));
 
 // Valores de uma linha da tabela, sem as marcações.
 function celulas(html, titulo) {
@@ -38,9 +41,9 @@ function cardsDe(html) {
 }
 
 test("compara valores e destaca só o menor de cada acomodação", () => {
-  const html = comparar("plam-saude-pf", "amil-ouro-total", "unimed-udiplan-on-pf");
+  const html = compararAdultos("plam-saude-pf", "amil-ouro-total", "unimed-udiplan-on-pf");
   const cards = cardsDe(html);
-  assert.deepEqual(cards.map((c) => c.valores), [["R$ 346,06", "R$ 543,48"], ["R$ 725,30", "R$ 805,10"], ["R$ 526,36", "R$ 679,38"]]);
+  assert.deepEqual(cards.map((c) => c.valores), [["R$ 447,56", "R$ 652,14"], ["R$ 848,60", "R$ 941,96"], ["R$ 630,48", "R$ 815,00"]]);
   assert.deepEqual(cards.map((c) => c.menores), [["Enf.", "Apto"], [], []]);
   assert.deepEqual(cards.map((c) => c.melhor), [true, false, false]);
   assert.equal(html.match(/Menor valor/g).length, 1);
@@ -61,7 +64,7 @@ test("sem a tabela de valor por pessoa: as faixas ficam no topo e o total nos ca
 });
 
 test("plano sem a acomodação não concorre ao menor valor", () => {
-  const cards = cardsDe(comparar("amil-platinum-r1-total", "unimed-udiplan-on-pf"));
+  const cards = cardsDe(compararAdultos("amil-platinum-r1-total", "unimed-udiplan-on-pf"));
   // Só um plano tem enfermaria, então não há o que destacar nela.
   assert.deepEqual(cards.map((c) => c.menores), [[], ["Apto"]]);
 });
@@ -209,17 +212,19 @@ test("rota do comparativo aceita de 2 a 4 planos e não salva nada", async (t) =
   const servidor = await new Promise((ok) => { const s = app.listen(0, "127.0.0.1", () => ok(s)); });
   t.after(() => new Promise((fim) => { servidor.closeAllConnections(); servidor.close(() => { banco.fechar(); rmSync(pasta, { recursive: true, force: true }); fim(); }); }));
   const enviar = (ids) => fetch(`http://127.0.0.1:${servidor.address().port}/api/propostas/comparativo`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...pedido, planos: ids }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...pedido, vidas: [2, 0, 0, 1, 0, 0, 0, 0, 0, 0], planos: ids }),
   });
   const certo = await enviar(["plam-saude-pf", "amil-ouro-total"]);
   assert.equal(certo.status, 200);
   assert.match((await certo.json()).html, /Comparativo de planos/);
   assert.equal((await enviar(["plam-saude-pf", "plam-total-cnpj"])).status, 200);
   assert.equal((await enviar(["plam-saude-pf"])).status, 400);
-  const seis = await enviar(planos.slice(0, 6).map((p) => p.id));
+  // Com um adulto no grupo: o PLAMEDH KIDS, só para criança, fica de fora.
+  const comAdulto = planos.filter((p) => p.id !== "plamedh-kids-pf");
+  const seis = await enviar(comAdulto.slice(0, 6).map((p) => p.id));
   assert.equal(seis.status, 200);
   assert.match((await seis.json()).html, /class="page muitos"/);
-  assert.equal((await enviar(planos.slice(0, 7).map((p) => p.id))).status, 400);
+  assert.equal((await enviar(comAdulto.slice(0, 7).map((p) => p.id))).status, 400);
   assert.equal((await enviar(["plam-saude-pf", "nao-existe"])).status, 400);
   assert.equal(banco.listarCotacoes({ fone: "", q: "", status: "" }).length, 0);
 });

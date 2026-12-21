@@ -83,6 +83,8 @@ export function planPrices(p, vidas, over = {}) {
     const total = totalVidas(vidas);
     // Abaixo do mínimo de vidas o plano não tem preço.
     if (p.vidasMinimas && total < p.vidasMinimas) return { porFaixa: true, linhas: [], enf: null, apto: null, minimo: p.vidasMinimas, tabelaVidas: "" };
+    // Plano que não cota só menores de 18 anos (ex.: PLAMEDH PF): precisa de alguém de 19 anos ou mais.
+    if (p.exigeAdulto && !vidas.slice(1).some((n) => n > 0)) return { porFaixa: true, linhas: [], enf: null, apto: null, semAdulto: true, tabelaVidas: "" };
     // Acima do limite da última tabela também não: o preço é negociado direto com a operadora.
     const maximo = gruposDeVidas(p).at(-1)?.ate;
     if (maximo && total > maximo) return { porFaixa: true, linhas: [], enf: null, apto: null, maximo, tabelaVidas: "" };

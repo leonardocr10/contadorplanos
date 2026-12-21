@@ -142,6 +142,7 @@ function detalheDoPlano(p) {
     p.administradora && `Administradora: ${p.administradora}`,
     p.cidade && `Cidade principal: ${p.cidade}`,
     p.vidasMinimas && `A partir de ${p.vidasMinimas} vidas`,
+    p.exigeAdulto && "Não cota só menores de 18 anos",
     p.taxa ? `Taxa associativa: R$ ${brl(p.taxa)}` : "Sem taxa associativa",
     p.iof && `IOF de ${brl(p.iof)}% sobre a mensalidade`,
     p.fidelidade ? `Fidelidade de ${p.fidelidadeMeses || 12} meses` : "Sem fidelidade",
@@ -241,6 +242,7 @@ function openEditor(p) {
       <label class="ed-chave"><input type="checkbox" id="e-ativo" ${p.ativo !== false ? "checked" : ""}><span class="rg-trilho"></span><span class="ed-chave-texto"><b>Mostrar na cotação</b><small>O plano entra na lista para cotar</small></span></label>
       <label class="ed-chave"><input type="checkbox" id="e-showex" ${p.mostrarExtras ? "checked" : ""}><span class="rg-trilho"></span><span class="ed-chave-texto"><b>Benefícios na proposta</b><small>Mostra a lista de benefícios</small></span></label>
       <label class="ed-chave"><input type="checkbox" id="e-showobs" ${p.mostrarObservacao ? "checked" : ""}><span class="rg-trilho"></span><span class="ed-chave-texto"><b>Observação na proposta</b><small>Mostra a observação do plano</small></span></label>
+      <label class="ed-chave"><input type="checkbox" id="e-adulto" ${p.exigeAdulto ? "checked" : ""}><span class="rg-trilho"></span><span class="ed-chave-texto"><b>Não cotar só menores</b><small>Precisa de alguém com 19 anos ou mais</small></span></label>
     </div>
   </section>
   <section class="ed-secao">
@@ -374,7 +376,7 @@ function openEditor(p) {
     const data = {
       nome, categoria: $("#e-cat").value, subtitulo: $("#e-sub").value.trim(),
       enfermaria: p.enfermaria ?? null, apartamento: p.apartamento ?? null, taxa: parseBRL($("#e-taxa").value), iof: parseBRL($("#e-iof").value),
-      odonto: !!p.odonto, fidelidade: $("#e-fid").checked, fidelidadeMeses: mesesDeFidelidade() === 12 ? null : mesesDeFidelidade(), ativo: $("#e-ativo").checked, mostrarExtras: $("#e-showex").checked, mostrarObservacao: $("#e-showobs").checked,
+      odonto: !!p.odonto, fidelidade: $("#e-fid").checked, fidelidadeMeses: mesesDeFidelidade() === 12 ? null : mesesDeFidelidade(), ativo: $("#e-ativo").checked, mostrarExtras: $("#e-showex").checked, mostrarObservacao: $("#e-showobs").checked, exigeAdulto: $("#e-adulto").checked,
       corPrimaria: $("#e-cor1").value, corEscura: $("#e-cor2").value, cidade: $("#e-cidade").value.trim(), ordem: parseBRL($("#e-ordem").value) ?? 0,
       areaComercializacao: $("#e-area").value.trim(),
       // Plano CNPJ não tem administradora nem entidades.
