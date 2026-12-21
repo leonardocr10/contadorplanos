@@ -28,7 +28,9 @@ export function criarAvisos({ banco, enviarEmail = null }) {
     abriu: (p) => aoCorretor(p, { tipo: "abriu", alvo: p.fone, soNoSino: true, texto: `${primeiro(p.dados.cliente)} abriu a proposta do plano ${p.dados.plano.nome}.` }),
     respondeu: (usuarioId, { cliente, fone, tela }) => mandar(usuarioId, { tipo: tela === "resgate" ? "respondeu" : "respondeu-base", alvo: fone, soNoSino: true, texto: `${primeiro(cliente)} respondeu a mensagem ${tela === "resgate" ? "do Resgate" : "da Base de Clientes"}. Veja a conversa no seu WhatsApp.` }),
     // Pedido de cotação do site: avisa todos que têm a tela, porque a fila é da equipe.
+    // O que veio do post de um vendedor é só dele: avisa só ele, também por e-mail.
     pediu: (p) => {
+      if (p.dono) return mandar(p.dono, { tipo: "post", alvo: p.id, assunto: "Novo lead do seu post", texto: `${primeiro(p.cliente)} pediu uma cotação pelo link do seu post do Instagram.` });
       for (const u of banco.listarUsuarios()) if (atende(u.permissoes.site, "ver")) mandar(u.id, { tipo: "site", alvo: p.id, soNoSino: true, texto: `${primeiro(p.cliente)} pediu uma cotação pelo site.` });
     },
     aceitou: (p) => aoCorretor(p, { tipo: "aceite", alvo: p.token, assunto: "Proposta aceita", texto: `${primeiro(p.dados.cliente)} aceitou a proposta do plano ${p.dados.plano.nome}.` }),

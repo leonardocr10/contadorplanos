@@ -104,7 +104,18 @@ function atualizar() {
 }
 
 /* ---------- envio ---------- */
-const dados = () => ({
+// Quem chegou pelo link de um post do Instagram (/?p=código): o pedido vai para o vendedor do post. O código fica
+// guardado nesta aba, para valer mesmo que a pessoa recarregue a página sem ele.
+const postDoLink = (() => {
+  const codigo = (new URLSearchParams(location.search).get("p") ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
+  try {
+    if (codigo) sessionStorage.setItem("cotador.post", codigo);
+    return codigo || sessionStorage.getItem("cotador.post") || "";
+  } catch {
+    return codigo;
+  }
+})();
+const dados = () => ({ post: postDoLink,
   tipo: marcado("tipo"), empresa: marcado("empresa"), nascimentos: camposDeData().map((c) => c.value), cidade: $("#cidade").value,
   profissao: $("#profissao").value, preferencia: $("#preferencia").value, nome: $("#nome").value, fone: $("#fone").value, aceito: $("#aceito").checked, site: form.elements.site.value,
 });

@@ -887,6 +887,19 @@ const MIGRACOES = [
      CREATE INDEX IF NOT EXISTS idx_avaliacoes_resposta ON avaliacoes (respondido_em);`);
     const d = new Date(), dois = (n) => String(n).padStart(2, "0");
     db.prepare("INSERT OR IGNORE INTO config (chave, valor) VALUES ('avaliacoesDesde', ?)").run(`${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`);
+  },  // Posts do Instagram: cada vendedor envia a arte dele, e o link do post leva o código. O pedido feito por esse link é
+  // do vendedor (dono), não da fila da equipe. A linha com bio = 1 é o link fixo do vendedor, para a bio do Instagram,
+  // sem imagem. A imagem fica na pasta documentos, como os documentos dos clientes.
+  (db) => {
+    db.exec(`CREATE TABLE IF NOT EXISTS posts_instagram (
+       id TEXT PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, usuario_id TEXT NOT NULL, criado_em TEXT NOT NULL, bio INTEGER NOT NULL DEFAULT 0,
+       titulo TEXT NOT NULL DEFAULT '', legenda TEXT NOT NULL DEFAULT '', nome TEXT NOT NULL DEFAULT '', tipo TEXT NOT NULL DEFAULT '',
+       tamanho INTEGER NOT NULL DEFAULT 0, dados BLOB NOT NULL DEFAULT x'', arquivo TEXT NOT NULL DEFAULT '', visitas INTEGER NOT NULL DEFAULT 0
+     );
+     CREATE INDEX IF NOT EXISTS idx_posts_instagram_usuario ON posts_instagram (usuario_id, criado_em);`);
+    const colunas = db.prepare("PRAGMA table_info(pedidos_site)").all().map((c) => c.name);
+    if (!colunas.includes("post_id")) db.exec("ALTER TABLE pedidos_site ADD COLUMN post_id TEXT NOT NULL DEFAULT ''");
+    if (!colunas.includes("dono")) db.exec("ALTER TABLE pedidos_site ADD COLUMN dono TEXT NOT NULL DEFAULT ''");
   },
 ];
 
@@ -1193,6 +1206,10 @@ const slug = (s) =>
 
 // Pedido do site já vendido: alguma cotação do mesmo telefone, feita depois do pedido, está como Vendida (p = pedidos_site).
 const PEDIDO_VENDIDO = "EXISTS (SELECT 1 FROM cotacoes v WHERE v.fone = p.fone AND v.status = 'Vendida' AND v.criado_em >= p.criado_em)";
+// Pedido da fila da equipe: sem dono, ou de um vendedor que não está mais ativo (o lead não se perde).
+const PEDIDO_DA_EQUIPE = "(p.dono = '' OR NOT EXISTS (SELECT 1 FROM usuarios d WHERE d.id = p.dono AND d.ativo = 1))";
+// Código do link do post: curto, fácil de digitar, sem letras que se confundem (0/o, 1/l/i).
+const LETRAS_DO_POST = "abcdefghjkmnpqrstuvwxyz23456789";
 
 export class Banco {
   constructor(caminho, caminhoSeed, pastaDocumentos = join(dirname(caminho), "documentos")) {
@@ -2892,19 +2909,21 @@ export class Banco {
 
   /* ---------- cotações do site ---------- */
   // Clicar duas vezes em enviar não cria dois pedidos: o mesmo pedido em 10 minutos é um só (devolve null).
-  criarPedidoDoSite(p, agora = new Date()) {
+  // Com post, o pedido veio pelo link de um post do Instagram e fica com o vendedor dono do post.
+  criarPedidoDoSite(p, agora = new Date(), post = null) {
     const c = [p.cliente, p.fone, p.tipo, p.empresa, p.uf, p.municipio, JSON.stringify(p.nascimentos), p.acomodacao, p.profissao, p.preferencia];
     const campos = ["cliente", "fone", "tipo", "empresa", "uf", "municipio", "nascimentos", "acomodacao", "profissao", "preferencia"];
     const antes = new Date(agora.getTime() - 10 * 60_000).toISOString();
     if (this.db.prepare(`SELECT 1 FROM pedidos_site WHERE criado_em >= ? AND ${campos.map((x) => `${x} = ?`).join(" AND ")}`).get(antes, ...c)) return null;
     const id = "s" + randomUUID();
-    this.db.prepare(`INSERT INTO pedidos_site (id, criado_em, ${campos.join(", ")}) VALUES (?, ?, ${campos.map(() => "?").join(", ")})`).run(id, agora.toISOString(), ...c);
+    this.db.prepare(`INSERT INTO pedidos_site (id, criado_em, post_id, dono, ${campos.join(", ")}) VALUES (?, ?, ?, ?, ${campos.map(() => "?").join(", ")})`)
+      .run(id, agora.toISOString(), post?.id ?? "", post?.usuarioId ?? "", ...c);
     return this.obterPedidoDoSite(id);
   }
 
   // Pedidos que ninguém da equipe atendeu ainda (situação Novo).
   contarPedidosDoSiteNovos() {
-    return this.db.prepare(`SELECT COUNT(*) AS n FROM pedidos_site p WHERE atendido_em IS NULL AND NOT ${PEDIDO_VENDIDO}`).get().n;
+    return this.db.prepare(`SELECT COUNT(*) AS n FROM pedidos_site p WHERE atendido_em IS NULL AND NOT ${PEDIDO_VENDIDO} AND ${PEDIDO_DA_EQUIPE}`).get().n;
   }
 
   contarPedidosDoSite(desde) {
@@ -2913,14 +2932,18 @@ export class Banco {
 
   // Cotado: quem atende salvou uma cotação para este telefone depois que o pedido chegou.
   // Vendido: uma cotação deste telefone feita depois do pedido ficou como Vendida (pelo Histórico ou pelo aceite).
-  listarPedidosDoSite(id = null) {
+  // Sem id nem dono, a fila da equipe (Leads Site). Com dono, os pedidos que vieram dos posts daquele vendedor.
+  listarPedidosDoSite(id = null, { dono = null } = {}) {
+    const onde = id ? "p.id = ?" : dono ? `p.dono = ? AND NOT ${PEDIDO_DA_EQUIPE}` : PEDIDO_DA_EQUIPE;
     return this.db.prepare(`SELECT p.*, COALESCE(NULLIF(u.nome, ''), u.login, '') AS atendente,
         EXISTS (SELECT 1 FROM cotacoes c WHERE c.fone = p.fone AND c.usuario_id = p.atendido_por AND c.criado_em >= p.criado_em) AS cotado,
-        ${PEDIDO_VENDIDO} AS vendido
-      FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.atendido_por ${id ? "WHERE p.id = ?" : ""} ORDER BY p.criado_em DESC, p.rowid DESC`).all(...(id ? [id] : [])).map((l) => ({
+        ${PEDIDO_VENDIDO} AS vendido, ${PEDIDO_DA_EQUIPE} AS da_equipe, COALESCE(po.titulo, '') AS post_titulo, COALESCE(po.bio, 0) AS post_bio
+      FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.atendido_por LEFT JOIN posts_instagram po ON po.id = p.post_id
+      WHERE ${onde} ORDER BY p.criado_em DESC, p.rowid DESC`).all(...(id ? [id] : dono ? [dono] : [])).map((l) => ({
       id: l.id, criadoEm: l.criado_em, cliente: l.cliente, fone: l.fone, tipo: l.tipo, empresa: l.empresa, uf: l.uf, municipio: l.municipio,
       nascimentos: JSON.parse(l.nascimentos), acomodacao: l.acomodacao, profissao: l.profissao, preferencia: l.preferencia,
       atendidoPor: l.atendido_por, atendente: l.atendente, atendidoEm: l.atendido_em,
+      postId: l.post_id, postTitulo: l.post_titulo, postBio: !!l.post_bio, dono: l.da_equipe ? "" : l.dono,
       situacao: l.vendido ? "vendido" : !l.atendido_em ? "novo" : l.cotado ? "cotado" : "atendimento",
     }));
   }
@@ -2937,6 +2960,74 @@ export class Banco {
 
   excluirPedidoDoSite(id) {
     return this.db.prepare("DELETE FROM pedidos_site WHERE id = ?").run(id).changes > 0;
+  }
+
+  /* ---------- posts do Instagram ---------- */
+  // Cada post tem um código no link (/?p=código). O vendedor vê só os posts dele, com as visitas e os leads de cada um.
+  novoCodigoDePost() {
+    const existe = this.db.prepare("SELECT 1 FROM posts_instagram WHERE codigo = ?");
+    for (;;) {
+      const codigo = [...randomBytes(6)].map((b) => LETRAS_DO_POST[b % LETRAS_DO_POST.length]).join("");
+      if (!existe.get(codigo)) return codigo;
+    }
+  }
+
+  linhaParaPost(l) {
+    return { id: l.id, codigo: l.codigo, usuarioId: l.usuario_id, criadoEm: l.criado_em, bio: !!l.bio, titulo: l.titulo, legenda: l.legenda,
+      nome: l.nome, tipo: l.tipo, tamanho: l.tamanho, visitas: l.visitas, leads: l.leads ?? 0, vendidos: l.vendidos ?? 0 };
+  }
+
+  // Posts do vendedor, do mais novo ao mais antigo, com o link da bio à parte (criado na primeira vez).
+  listarPosts(usuarioId) {
+    if (!this.db.prepare("SELECT 1 FROM posts_instagram WHERE usuario_id = ? AND bio = 1").get(usuarioId)) {
+      this.db.prepare("INSERT INTO posts_instagram (id, codigo, usuario_id, criado_em, bio, titulo) VALUES (?, ?, ?, ?, 1, 'Link da bio')")
+        .run("i" + randomUUID(), this.novoCodigoDePost(), usuarioId, new Date().toISOString());
+    }
+    const linhas = this.db.prepare(`SELECT po.*, (SELECT COUNT(*) FROM pedidos_site p WHERE p.post_id = po.id) AS leads,
+        (SELECT COUNT(*) FROM pedidos_site p WHERE p.post_id = po.id AND ${PEDIDO_VENDIDO}) AS vendidos
+      FROM posts_instagram po WHERE po.usuario_id = ? ORDER BY po.bio DESC, po.criado_em DESC, po.rowid DESC`).all(usuarioId).map((l) => this.linhaParaPost(l));
+    return { bio: linhas.find((p) => p.bio), posts: linhas.filter((p) => !p.bio) };
+  }
+
+  obterPost(id) {
+    const l = this.db.prepare("SELECT * FROM posts_instagram WHERE id = ?").get(id);
+    return l ? this.linhaParaPost(l) : null;
+  }
+
+  // Post de um link aberto pelo cliente: só vale se o vendedor ainda está ativo.
+  postPorCodigo(codigo) {
+    if (typeof codigo !== "string" || !/^[a-z0-9]{4,12}$/.test(codigo)) return null;
+    const l = this.db.prepare("SELECT po.* FROM posts_instagram po JOIN usuarios u ON u.id = po.usuario_id AND u.ativo = 1 WHERE po.codigo = ?").get(codigo);
+    return l ? this.linhaParaPost(l) : null;
+  }
+
+  contarVisitaDoPost(id) {
+    this.db.prepare("UPDATE posts_instagram SET visitas = visitas + 1 WHERE id = ?").run(id);
+  }
+
+  criarPost(usuarioId, { titulo, legenda, nome, tipo, dados }) {
+    const id = "i" + randomUUID();
+    this.gravarDocumento("posts_instagram", id, dados, (arquivo) => this.db.prepare(`INSERT INTO posts_instagram (id, codigo, usuario_id, criado_em, titulo, legenda, nome, tipo, tamanho, arquivo)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, this.novoCodigoDePost(), usuarioId, new Date().toISOString(), titulo, legenda, nome, tipo, dados.length, arquivo));
+    return this.listarPosts(usuarioId).posts.find((p) => p.id === id);
+  }
+
+  alterarPost(id, { titulo, legenda }) {
+    this.db.prepare("UPDATE posts_instagram SET titulo = ?, legenda = ? WHERE id = ? AND bio = 0").run(titulo, legenda, id);
+  }
+
+  lerImagemDoPost(id) {
+    return this.lerDocumento(this.db.prepare("SELECT nome, tipo, dados, arquivo FROM posts_instagram WHERE id = ? AND bio = 0").get(id));
+  }
+
+  // Os leads que o post trouxe continuam com o vendedor, sem o nome do post.
+  excluirPost(id) {
+    const apagou = this.excluirDocumentos("posts_instagram", "id = ? AND bio = 0", id);
+    if (apagou) {
+      this.apagarDocumentosExcluidos();
+      this.liberarEspaco();
+    }
+    return apagou;
   }
 
   gravarConfig(cfg) {
@@ -3057,8 +3148,10 @@ export class Banco {
       }
       // Se ele era quem envia os lembretes das mensalidades pelo WhatsApp, a régua fica sem remetente.
       this.db.prepare("UPDATE mensalidade_config SET whatsapp_de = '' WHERE whatsapp_de = ?").run(id);
-      // Os pedidos do site que ele atendia voltam para a fila da equipe.
+      // Os pedidos do site que ele atendia, e os que vieram dos posts dele, voltam para a fila da equipe.
       this.db.prepare("UPDATE pedidos_site SET atendido_por = '', atendido_em = NULL WHERE atendido_por = ?").run(id);
+      this.db.prepare("UPDATE pedidos_site SET dono = '' WHERE dono = ?").run(id);
+      this.excluirDocumentos("posts_instagram", "usuario_id = ?", id);
       this.db.prepare("DELETE FROM usuarios WHERE id = ?").run(id);
       this.db.exec("COMMIT");
     } catch (e) {

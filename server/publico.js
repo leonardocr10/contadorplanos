@@ -269,6 +269,9 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   // Fora do ar, a raiz leva ao painel (o login da equipe).
   app.get("/", (req, res) => {
     if (!banco.siteNoAr()) return res.redirect(302, "/painel");
+    // Link de post do Instagram: conta a visita no post (só com o código de um post que existe).
+    const post = typeof req.query.p === "string" ? banco.postPorCodigo(req.query.p.toLowerCase()) : null;
+    if (post) banco.contarVisitaDoPost(post.id);
     res.removeHeader("X-Robots-Tag");
     mostrarSite(req, res, false);
   });
@@ -291,7 +294,8 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     // Campo escondido da página: pessoa não preenche. O robô recebe a resposta de sempre, e nada é gravado.
     if (req.body.site) return res.status(201).json({ ok: true });
     if (banco.contarPedidosDoSite(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) >= maxPedidosPorDia) return res.status(429).json({ erro: "Recebemos muitos pedidos hoje. Tente de novo amanhã." });
-    const novo = banco.criarPedidoDoSite(pedido);
+    // Veio pelo link de um post: o pedido é do vendedor do post. Código que não existe mais cai na fila da equipe.
+    const novo = banco.criarPedidoDoSite(pedido, new Date(), typeof req.body.post === "string" ? banco.postPorCodigo(req.body.post) : null);
     if (novo) avisos.pediu(novo);
     res.status(201).json({ ok: true });
   });

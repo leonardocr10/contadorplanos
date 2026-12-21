@@ -6,6 +6,7 @@ import { carregarHistorico, iniciarHistorico, renderHist } from "./historico.js"
 import { carregarResgate, iniciarResgate } from "./resgate.js";
 import { carregarBaseClientes, iniciarBaseClientes } from "./base-clientes.js";
 import { carregarSite, iniciarSite } from "./site.js";
+import { carregarPosts, iniciarPosts } from "./posts.js";
 import { carregarMensagensProntas, iniciarMensagensProntas, renderMensagensProntas } from "./mensagens-prontas.js";
 import { carregarAceites, iniciarAceites, renderAceites } from "./aceites.js";
 import { carregarDocumentos, iniciarDocumentos, renderDocumentos } from "./documentos.js";
@@ -55,6 +56,7 @@ const RECARREGAR = {
   resgate: () => carregarResgate({ comWhatsApp: true }),
   clientes: () => carregarBaseClientes({ comWhatsApp: true }),
   site: () => carregarSite(),
+  posts: () => carregarPosts(),
   mensagens: () => { renderMensagensProntas(); return carregarMensagensProntas(); },
   configuracoes: () => (S.eu?.perfil === "admin" ? Promise.all([carregarUsuarios(), carregarMensalidades()]) : null),
 };
@@ -97,7 +99,7 @@ addEventListener("hashchange", () => {
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
   show(v);
   carregarManual();
-  if (S.eu && !["cotacao", "resgate", "clientes", "site"].includes(v)) recarregarTela(v);
+  if (S.eu && !["cotacao", "resgate", "clientes", "site", "posts"].includes(v)) recarregarTela(v);
   if (v === "manual") scrollTo({ top: 0 });
 });
 show(viewDoHash());
@@ -356,6 +358,8 @@ async function carregar() {
       carregarResgate({ comWhatsApp: viewDoHash() === "resgate" }),
       viewDoHash() === "clientes" ? carregarBaseClientes({ comWhatsApp: true }) : null,
       viewDoHash() === "site" ? carregarSite() : null,
+      // Também fora da tela: o número de leads novos aparece ao lado do menu.
+      carregarPosts(),
       pode("documentos") ? carregarDocumentos().catch((e) => toast(e.message, "erro")) : null,
       verificarAceites(),
       carregarContratos(),
@@ -399,6 +403,7 @@ iniciarHistorico();
 iniciarResgate();
 iniciarBaseClientes();
 iniciarSite();
+iniciarPosts();
 iniciarMensagensProntas();
 iniciarDocumentos();
 iniciarConfiguracoes();

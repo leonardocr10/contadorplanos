@@ -12,7 +12,7 @@ import { criarApp } from "../server/app.js";
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const seed = join(raiz, "dados", "planos.json");
 const SENHA_ADMIN = "senha-do-admin-1";
-const NENHUM = { cotacao: "nenhum", historico: "nenhum", aceites: "nenhum", planos: "nenhum", documentos: "nenhum", contratos: "nenhum", financeiro: "nenhum", resgate: "nenhum", mensagens: "nenhum", assistente: "nenhum" };
+const NENHUM = { cotacao: "nenhum", historico: "nenhum", aceites: "nenhum", planos: "nenhum", documentos: "nenhum", contratos: "nenhum", financeiro: "nenhum", resgate: "nenhum", mensagens: "nenhum", assistente: "nenhum", posts: "nenhum" };
 
 // Todas as rotas declaradas em server/app.js, com os parâmetros trocados por valores de exemplo.
 const ROTAS = [...readFileSync(join(raiz, "server", "app.js"), "utf8").matchAll(/app\.(get|post|put|patch|delete)\("(\/api\/[^"]+)"/g)]

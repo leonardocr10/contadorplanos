@@ -14,7 +14,7 @@ import { esquecerConexao } from "./alertas.js";
 import { ErroBackupDaAtualizacao } from "./sistema.js";
 import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
 import { completarCopiaSemTravar } from "./completar-copia.js";
-import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
+import { MAX_ARQUIVO, MAX_IMAGEM_DO_POST, MAX_VIDEO_DO_POST, nomeDoArquivo, tipoDoDocumento, tipoDoPost } from "./arquivos.js";
 import { ErroLeitura, MODELO_PADRAO, lerTabela } from "./claude.js";
 import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js";
 import { contadorDeFalhas, criarLogin } from "./login.js";
@@ -914,8 +914,13 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   const PEDIDO_SUMIU = { erro: "Este pedido não está mais na lista." };
+  // Pedido que veio do post de um vendedor é só dele: não aparece nem se mexe pela fila da equipe.
+  const pedidoDaEquipe = (id) => {
+    const p = banco.obterPedidoDoSite(id);
+    return p && !p.dono ? p : null;
+  };
   app.post("/api/site/:id/atender", exige("site", "editar"), exige("cotacao", "editar"), (req, res) => {
-    const atual = banco.obterPedidoDoSite(req.params.id);
+    const atual = pedidoDaEquipe(req.params.id);
     if (!atual) return res.status(404).json(PEDIDO_SUMIU);
     if (!banco.atenderPedidoDoSite(atual.id, req.usuario?.id ?? "", req.body?.assumir === true)) {
       return res.status(409).json({ erro: `${atual.atendente || "Outra pessoa"} já está com este pedido.`, codigo: "em_atendimento" });
@@ -924,10 +929,88 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   app.delete("/api/site/:id", exige("site", "editar"), (req, res) => {
-    const p = banco.obterPedidoDoSite(req.params.id);
+    const p = pedidoDaEquipe(req.params.id);
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
     banco.excluirPedidoDoSite(p.id);
     registrar(req, "Excluiu", `Leads Site: ${semExpor(p.cliente, p.fone)}`);
+    res.status(204).end();
+  });
+
+  /* ---------- posts do Instagram ---------- */
+  // Cada vendedor envia a arte do post (imagem ou vídeo, o sistema não gera nada) e recebe um link com o código do post.
+  // Quem pede cotação por esse link vira lead dele, e só ele vê. Também tem um link fixo, para a bio do Instagram.
+  const quemPosta = (req) => req.usuario?.id ?? "";
+  const POST_SUMIU = { erro: "Este post não está mais na lista." };
+  const meuPost = (req) => {
+    const p = banco.obterPost(req.params.id);
+    return p && p.usuarioId === quemPosta(req) ? p : null;
+  };
+  const postParaTela = (link) => ({ usuarioId, ...p }) => ({ ...p, link: link ? `${link}/?p=${p.codigo}` : "" });
+  const meuLead = (req) => {
+    const p = banco.obterPedidoDoSite(req.params.id);
+    return p && p.dono && p.dono === quemPosta(req) ? p : null;
+  };
+  const lerPost = (b) => ({ titulo: textoOpc(b?.titulo, "título", 120), legenda: textoOpc(b?.legenda, "legenda", 2200) });
+
+  app.get("/api/posts", exige("posts", "ver"), (req, res) => {
+    const dono = quemPosta(req), { estado, url } = linkPublico();
+    const link = estado === "ativo" ? url.replace(/\/$/, "") : "";
+    const { bio, posts } = banco.listarPosts(dono);
+    const minhaCotacao = (p) => {
+      const [c] = banco.listarCotacoes({ fone: p.fone, usuarioId: dono, resumo: true, limite: 1 });
+      return c && c.criadoEm >= p.criadoEm ? c.id : "";
+    };
+    res.json({ noAr: banco.siteNoAr(), temLink: !!link, bio: postParaTela(link)(bio), posts: posts.map(postParaTela(link)),
+      leads: banco.listarPedidosDoSite(null, { dono }).map((p) => ({ ...pedidoParaTela(p), minhaCotacao: minhaCotacao(p) })) });
+  });
+
+  // A arte vai no corpo, como chegou do arquivo; o título no cabeçalho. A legenda vai depois, pelo PUT.
+  app.post("/api/posts", exige("posts", "editar"), express.raw({ type: () => true, limit: MAX_VIDEO_DO_POST }), (req, res) => {
+    const tipo = tipoDoPost(req.body);
+    if (!tipo) throw new ErroEntrada("Envie uma imagem (JPG, PNG ou WebP) ou um vídeo (MP4 ou MOV).");
+    if (tipo.startsWith("image/") && req.body.length > MAX_IMAGEM_DO_POST) throw new ErroEntrada("A imagem passa de 10 MB. Diminua o arquivo e envie de novo.");
+    let titulo = "";
+    try { titulo = decodeURIComponent(String(req.get("X-Titulo") || "")); } catch { /* título inválido: fica sem */ }
+    const post = banco.criarPost(quemPosta(req), { titulo: textoOpc(titulo, "título", 120), legenda: "", nome: nomeDoArquivo(req, tipo), tipo, dados: req.body });
+    registrar(req, "Criou", `Post do Instagram ${post.codigo}`);
+    res.status(201).json(postParaTela(linkPublico().estado === "ativo" ? linkPublico().url.replace(/\/$/, "") : "")(post));
+  });
+
+  app.put("/api/posts/:id", exige("posts", "editar"), (req, res) => {
+    const p = meuPost(req);
+    if (!p || p.bio) return res.status(404).json(POST_SUMIU);
+    banco.alterarPost(p.id, lerPost(req.body));
+    res.status(204).end();
+  });
+
+  app.get("/api/posts/:id/arquivo", exige("posts", "ver"), (req, res) => {
+    const a = meuPost(req) && banco.lerImagemDoPost(req.params.id);
+    if (!a) return res.status(404).json(POST_SUMIU);
+    res.setHeader("Content-Type", a.tipo);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Content-Disposition", `${req.query.baixar ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.nome)}`);
+    res.send(a.dados);
+  });
+
+  app.delete("/api/posts/:id", exige("posts", "editar"), (req, res) => {
+    const p = meuPost(req);
+    if (!p || p.bio || !banco.excluirPost(p.id)) return res.status(404).json(POST_SUMIU);
+    registrar(req, "Excluiu", `Post do Instagram ${p.codigo}`);
+    res.status(204).end();
+  });
+
+  app.post("/api/posts/leads/:id/atender", exige("posts", "editar"), exige("cotacao", "editar"), (req, res) => {
+    const p = meuLead(req);
+    if (!p) return res.status(404).json(PEDIDO_SUMIU);
+    banco.atenderPedidoDoSite(p.id, quemPosta(req), true);
+    res.json(pedidoParaTela(banco.obterPedidoDoSite(p.id)));
+  });
+
+  app.delete("/api/posts/leads/:id", exige("posts", "editar"), (req, res) => {
+    const p = meuLead(req);
+    if (!p) return res.status(404).json(PEDIDO_SUMIU);
+    banco.excluirPedidoDoSite(p.id);
+    registrar(req, "Excluiu", `Lead de post: ${semExpor(p.cliente, p.fone)}`);
     res.status(204).end();
   });
 
