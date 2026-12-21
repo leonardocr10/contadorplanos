@@ -2254,3 +2254,26 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
   .pst-link input{flex:1 1 100%}
   .pst-link .btn{flex:1 1 auto;justify-content:center}
 }
+.pst-contas{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:12px}
+.pst-contas-topo{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between}
+.pst-contas-topo p{margin:2px 0 0}
+.pst-contas-topo .btn,.pst-stories{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pst-contas-lista{display:flex;flex-wrap:wrap;gap:8px}
+.pst-conta{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:6px 6px 6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.pst-conta svg{width:16px;height:16px;color:var(--accent);flex:none}
+.pst-conta b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pst-conta small{color:var(--muted);white-space:nowrap}
+.pst-conta.vencida{border-color:color-mix(in srgb,#dc2626 45%,var(--line))}
+.pst-conta.vencida small{color:#dc2626}
+.pst-tirar{width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:var(--muted);font-size:16px;line-height:1;cursor:pointer}
+.pst-tirar:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.pst-contas code{font-size:12px;word-break:break-all}
+.pst-ig-falta{margin:0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,#f59e0b 14%,var(--surface));color:var(--ink)}
+.pst-acoes .pst-stories{grid-column:1/-1}
+.pst-story{margin:0;font-size:12.5px;color:var(--muted)}
+.pst-story.publicado{color:var(--accent)}
+.pst-story.erro{color:#dc2626}
+.pst-escolha{display:flex;flex-direction:column;gap:8px;margin:0;padding:10px 14px;border:1px solid var(--line);border-radius:10px}
+.pst-escolha legend{padding:0 4px;font-size:12.5px;color:var(--muted)}
+.pst-escolha label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.pst-sem-link{margin:0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,#f59e0b 12%,var(--surface));color:var(--ink)}

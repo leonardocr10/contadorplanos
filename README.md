@@ -251,6 +251,33 @@ volumes:
 
 </details>
 
+## Posts Instagram
+
+Cada vendedor envia a arte do post (imagem ou vídeo) e recebe um link próprio; quem pede cotação por ele vira lead
+desse vendedor. Também há um link fixo para a bio de cada um.
+
+### Publicar nos Stories (API oficial da Meta, opcional)
+
+O sistema publica a arte de um post nos stories de contas profissionais do Instagram (comercial ou criador de
+conteúdo). Limites da própria Meta: o story publicado por sistema **não leva adesivo de link** nem legenda; a imagem
+precisa ser JPG de até 8 MB (a tela converte as outras sozinha) e o vídeo, MP4 ou MOV de 3 a 60 segundos.
+
+Para ligar (uma vez, pelo administrador):
+
+1. Em developers.facebook.com, crie um aplicativo do tipo **Empresa** e adicione o produto **Instagram** (API com login
+   do Instagram).
+2. Em **Configurações de login da empresa**, cadastre o endereço de redirecionamento que aparece na tela Posts
+   Instagram para o administrador (é o PUBLIC_URL seguido de `/instagram/retorno`). Precisa ser HTTPS.
+3. Adicione as contas do Instagram da equipe ao aplicativo (funções do app / testadores do Instagram). Com contas que
+   a empresa tem ou administra, não precisa de análise da Meta.
+4. Copie o **ID do app do Instagram** e a **chave secreta do app do Instagram** para o `.env`:
+   `INSTAGRAM_APP_ID` e `INSTAGRAM_APP_SECRET`, e reinicie o cotador.
+
+Depois, cada vendedor clica em **Conectar conta** na tela Posts Instagram, autoriza no próprio Instagram (a senha não
+passa pelo sistema) e usa **Publicar nos Stories** no cartão do post. O resultado chega no sino. O acesso de cada conta
+vale 60 dias e o sistema renova sozinho; o token fica cifrado no banco com a chave secreta do app (trocar a chave
+obriga a conectar as contas de novo).
+
 ## Financeiro
 
 O menu **Financeiro** abre dois itens ao ser clicado. Quem não é administrador começa sem acesso: libere em **Configurações > Usuários**. Cada login vê e altera só as próprias corretoras, regras e comissões, inclusive o administrador. As corretoras de antes dessa separação ficam com o primeiro administrador que abrir o Financeiro.

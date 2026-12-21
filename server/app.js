@@ -17,6 +17,8 @@ import { completarCopiaSemTravar } from "./completar-copia.js";
 import { MAX_ARQUIVO, MAX_IMAGEM_DO_POST, MAX_VIDEO_DO_POST, nomeDoArquivo, tipoDoDocumento, tipoDoPost } from "./arquivos.js";
 import { ErroLeitura, MODELO_PADRAO, lerTabela } from "./claude.js";
 import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js";
+import { ErroInstagram, MAX_IMAGEM_DO_STORY, criarInstagram } from "./instagram.js";
+import { criarAvisos } from "./avisos.js";
 import { contadorDeFalhas, criarLogin } from "./login.js";
 import { cacheDoArquivo, cacheDoEnvio, naoGuardar } from "./cache.js";
 import { comprimir } from "./compressao.js";
@@ -366,7 +368,7 @@ function validarPedidoDeLinks(b) {
   };
 }
 
-export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env = process.env, exigirLogin = false, aceitarQualquerHost = false, sistema, backup = null, clienteClaude, linkPublico = () => ({ estado: "indisponivel", url: null }), hoje = () => hojeLocal(), enviarEmail = criarEnviadorDeEmail(env), resgate = criarResgate({ banco, env }) }) {
+export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env = process.env, exigirLogin = false, aceitarQualquerHost = false, sistema, backup = null, clienteClaude, linkPublico = () => ({ estado: "indisponivel", url: null }), hoje = () => hojeLocal(), enviarEmail = criarEnviadorDeEmail(env), resgate = criarResgate({ banco, env }), instagram = criarInstagram({ banco, env, linkPublico, avisos: criarAvisos({ banco }) }) }) {
   const app = express();
   app.disable("x-powered-by");
   // Respostas comprimidas: a lista de planos tem centenas de KB de texto repetido (rede, área).
@@ -960,7 +962,15 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
       const [c] = banco.listarCotacoes({ fone: p.fone, usuarioId: dono, resumo: true, limite: 1 });
       return c && c.criadoEm >= p.criadoEm ? c.id : "";
     };
-    res.json({ noAr: banco.siteNoAr(), temLink: !!link, bio: postParaTela(link)(bio), posts: posts.map(postParaTela(link)),
+    // Stories publicados pelo sistema: os 5 últimos de cada post, sem o código da Meta.
+    const stories = new Map();
+    for (const { containerId, mediaId, usuarioId, tentativas, ...p } of banco.publicacoesInstagramDoLogin(dono)) {
+      if (!stories.has(p.postId)) stories.set(p.postId, []);
+      if (stories.get(p.postId).length < 5) stories.get(p.postId).push(p);
+    }
+    const doInstagram = { ...instagram.situacao(), contas: banco.listarContasInstagram(dono).map(({ token, usuarioId, igId, ...c }) => c) };
+    res.json({ noAr: banco.siteNoAr(), temLink: !!link, bio: postParaTela(link)(bio), instagram: doInstagram,
+      posts: posts.map((p) => ({ ...postParaTela(link)(p), stories: stories.get(p.id) ?? [] })),
       leads: banco.listarPedidosDoSite(null, { dono }).map((p) => ({ ...pedidoParaTela(p), minhaCotacao: minhaCotacao(p) })) });
   });
 
@@ -997,6 +1007,55 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (!p || p.bio || !banco.excluirPost(p.id)) return res.status(404).json(POST_SUMIU);
     registrar(req, "Excluiu", `Post do Instagram ${p.codigo}`);
     res.status(204).end();
+  });
+
+  /* ---------- Instagram: contas e stories ---------- */
+  // Cada login conecta as contas dele pela tela de autorização do próprio Instagram (a senha nunca passa pelo sistema).
+  const minhaConta = (req, id) => {
+    const c = banco.obterContaInstagram(String(id ?? ""));
+    return c && c.usuarioId === quemPosta(req) ? c : null;
+  };
+  const erroDoInstagram = (e) => { if (e instanceof ErroInstagram) throw new ErroEntrada(e.message); throw e; };
+
+  app.post("/api/instagram/conectar", exige("posts", "editar"), (req, res) => {
+    try {
+      res.json({ url: instagram.enderecoDeAutorizacao(quemPosta(req)) });
+    } catch (e) {
+      erroDoInstagram(e);
+    }
+  });
+
+  app.delete("/api/instagram/contas/:id", exige("posts", "editar"), (req, res) => {
+    const c = minhaConta(req, req.params.id);
+    if (!c || !banco.excluirContaInstagram(c.id)) return res.status(404).json({ erro: "Esta conta não está mais conectada." });
+    registrar(req, "Desconectou", `Instagram @${c.username}`);
+    res.status(204).end();
+  });
+
+  // Publica a arte do post como story. Imagem que não é JPG (ou passa de 8 MB) chega já convertida pela tela, no corpo;
+  // sem corpo, vai a arte guardada. A resposta volta na hora; o resultado chega depois, no sino.
+  app.post("/api/posts/:id/stories", exige("posts", "editar"), express.raw({ type: "image/jpeg", limit: MAX_IMAGEM_DO_STORY }), async (req, res) => {
+    const p = meuPost(req);
+    if (!p || p.bio) return res.status(404).json(POST_SUMIU);
+    const conta = minhaConta(req, req.query.conta);
+    if (!conta) return res.status(404).json({ erro: "Escolha uma conta do Instagram conectada." });
+    let dados, tipo;
+    if (Buffer.isBuffer(req.body) && req.body.length) {
+      if (tipoDoPost(req.body) !== "image/jpeg") throw new ErroEntrada("Envie a imagem em JPG.");
+      [dados, tipo] = [req.body, "image/jpeg"];
+    } else {
+      const a = banco.lerImagemDoPost(p.id);
+      if (!a) return res.status(404).json(POST_SUMIU);
+      [dados, tipo] = [a.dados, a.tipo];
+    }
+    try {
+      const pub = await instagram.publicarStory({ usuarioId: quemPosta(req), postId: p.id, conta, dados, tipo });
+      registrar(req, "Publicou", `Story no Instagram @${conta.username}`, pub.situacao === "erro" ? "não saiu" : "");
+      const { containerId, mediaId, usuarioId, tentativas, ...paraTela } = pub;
+      res.status(pub.situacao === "erro" ? 502 : 202).json(pub.situacao === "erro" ? { erro: pub.erro } : paraTela);
+    } catch (e) {
+      erroDoInstagram(e);
+    }
   });
 
   app.post("/api/posts/leads/:id/atender", exige("posts", "editar"), exige("cotacao", "editar"), (req, res) => {
