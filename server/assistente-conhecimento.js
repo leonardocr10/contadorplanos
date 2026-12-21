@@ -379,7 +379,7 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
 2. Clique em **Gerar cotação**: a Nova Cotação abre com nome, WhatsApp, cidade e datas de nascimento preenchidos.
 3. Escolha os planos e envie pelo WhatsApp.
 
-A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (passe o mouse na situação para ver quem), e **Cotado** aparece sozinho quando a cotação é salva. Se o menu não aparecer, o seu login não tem essa tela.`,
+A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (passe o mouse na situação para ver quem), **Cotado** aparece sozinho quando a cotação é salva, e **Vendido** quando uma cotação desse WhatsApp, feita depois do pedido, vira Vendida (no Histórico ou pelo aceite). O seletor **Mês**, no alto, filtra pelo mês em que o pedido chegou. Se o menu não aparecer, o seu login não tem essa tela.`,
   },
   {
     id: "kanban",

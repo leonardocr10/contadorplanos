@@ -153,7 +153,12 @@ test("a fila é da equipe: sem a tela não vê; quem gera fica com o pedido; cot
   assert.equal(recusa.status, 409);
   assert.equal((await recusa.json()).codigo, "em_atendimento");
   assert.equal((await (await atender(outro, { assumir: true })).json()).atendente, "outro");
-  banco.salvarCotacao({ usuarioId: id("outro"), fone: p.fone, cliente: p.cliente, tipo: "PF", municipio: "Uberlândia", idades: "", vidas: [1, 0, 0, 1, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "x", nome: "X", enf: 1, apto: 2 }], mensagem: "", status: "Enviada" });
+  const { cotacao } = banco.salvarCotacao({ usuarioId: id("outro"), fone: p.fone, cliente: p.cliente, tipo: "PF", municipio: "Uberlândia", idades: "", vidas: [1, 0, 0, 1, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "x", nome: "X", enf: 1, apto: 2 }], mensagem: "", status: "Enviada" });
+  assert.equal(banco.obterPedidoDoSite(p.id).situacao, "cotado");
+  // A cotação virou Vendida no Histórico: o pedido passa a Vendido, e volta a Cotado se sair de Vendida.
+  banco.mudarStatus(cotacao.id, "Vendida");
+  assert.equal(banco.obterPedidoDoSite(p.id).situacao, "vendido");
+  banco.mudarStatus(cotacao.id, "Em Negociação");
   assert.equal(banco.obterPedidoDoSite(p.id).situacao, "cotado");
   // Quem atendia saiu do sistema: o pedido volta para a fila.
   banco.excluirUsuario(id("outro"));

@@ -1176,6 +1176,9 @@ function linhaParaContrato(l) {
 const slug = (s) =>
   String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "plano";
 
+// Pedido do site já vendido: alguma cotação do mesmo telefone, feita depois do pedido, está como Vendida (p = pedidos_site).
+const PEDIDO_VENDIDO = "EXISTS (SELECT 1 FROM cotacoes v WHERE v.fone = p.fone AND v.status = 'Vendida' AND v.criado_em >= p.criado_em)";
+
 export class Banco {
   constructor(caminho, caminhoSeed, pastaDocumentos = join(dirname(caminho), "documentos")) {
     this.caminho = caminho;
@@ -2813,7 +2816,7 @@ export class Banco {
 
   // Pedidos que ninguém da equipe atendeu ainda (situação Novo).
   contarPedidosDoSiteNovos() {
-    return this.db.prepare("SELECT COUNT(*) AS n FROM pedidos_site WHERE atendido_em IS NULL").get().n;
+    return this.db.prepare(`SELECT COUNT(*) AS n FROM pedidos_site p WHERE atendido_em IS NULL AND NOT ${PEDIDO_VENDIDO}`).get().n;
   }
 
   contarPedidosDoSite(desde) {
@@ -2821,14 +2824,16 @@ export class Banco {
   }
 
   // Cotado: quem atende salvou uma cotação para este telefone depois que o pedido chegou.
+  // Vendido: uma cotação deste telefone feita depois do pedido ficou como Vendida (pelo Histórico ou pelo aceite).
   listarPedidosDoSite(id = null) {
     return this.db.prepare(`SELECT p.*, COALESCE(NULLIF(u.nome, ''), u.login, '') AS atendente,
-        EXISTS (SELECT 1 FROM cotacoes c WHERE c.fone = p.fone AND c.usuario_id = p.atendido_por AND c.criado_em >= p.criado_em) AS cotado
+        EXISTS (SELECT 1 FROM cotacoes c WHERE c.fone = p.fone AND c.usuario_id = p.atendido_por AND c.criado_em >= p.criado_em) AS cotado,
+        ${PEDIDO_VENDIDO} AS vendido
       FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.atendido_por ${id ? "WHERE p.id = ?" : ""} ORDER BY p.criado_em DESC, p.rowid DESC`).all(...(id ? [id] : [])).map((l) => ({
       id: l.id, criadoEm: l.criado_em, cliente: l.cliente, fone: l.fone, tipo: l.tipo, empresa: l.empresa, uf: l.uf, municipio: l.municipio,
       nascimentos: JSON.parse(l.nascimentos), acomodacao: l.acomodacao, profissao: l.profissao, preferencia: l.preferencia,
       atendidoPor: l.atendido_por, atendente: l.atendente, atendidoEm: l.atendido_em,
-      situacao: !l.atendido_em ? "novo" : l.cotado ? "cotado" : "atendimento",
+      situacao: l.vendido ? "vendido" : !l.atendido_em ? "novo" : l.cotado ? "cotado" : "atendimento",
     }));
   }
 

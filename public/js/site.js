@@ -9,12 +9,13 @@ import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { hojeLocal } from "./mensalidade.js";
 import { lerNascimento, textoDaIdade } from "./nascimento.js";
-import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, doisNomes, guardarPorPagina, icone, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
   { chave: "novo", rotulo: "Novos", um: "Novo", classe: "st-neg", explicacao: "Ninguém da equipe gerou a cotação ainda." },
   { chave: "atendimento", rotulo: "Em atendimento", um: "Em atendimento", classe: "st-env", explicacao: "Alguém abriu o pedido para gerar a cotação, mas ela ainda não foi salva." },
   { chave: "cotado", rotulo: "Cotados", um: "Cotado", classe: "st-ok", explicacao: "Quem atendeu já salvou a cotação deste cliente." },
+  { chave: "vendido", rotulo: "Vendidos", um: "Vendido", classe: "st-vend", explicacao: "Uma cotação deste WhatsApp, feita depois do pedido, ficou como Vendida." },
 ];
 const MODELOS = [
   { n: 1, nome: "Passo a passo", texto: "Uma pergunta por tela" },
@@ -36,7 +37,7 @@ const COLUNAS = [
   { campo: "situacao", rotulo: "Situação", valor: (p) => SITUACOES.indexOf(situacao(p)) },
 ];
 const CHAVE_POR_PAGINA = "cotador.site.porPagina";
-let dados = null, erro = null, filtro = "todos", pagina = 1, ordem = { campo: "recebido", dir: "desc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
+let dados = null, erro = null, filtro = "todos", mes = "todos", pagina = 1, ordem = { campo: "recebido", dir: "desc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
 // Número ao lado de Leads Site, no menu: pedidos que aguardam atendimento.
 export function seloDoSite(n) {
@@ -176,8 +177,12 @@ function desenhar() {
   const box = $("#site-list");
   if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando os pedidos…"}</div>`; return; }
   desenharPagina();
-  const { itens } = dados, quantos = (chave) => itens.filter((p) => p.situacao === chave).length;
-  $("#site-count").textContent = `${itens.length} ${itens.length === 1 ? "pedido" : "pedidos"}`;
+  // O mês (de quando o pedido chegou) vale para os cards e a lista.
+  mes = desenharSeletorDeMes($("#site-mes"), dados.itens.map((p) => mesLocal(p.criadoEm)), mes, "todos");
+  $("#site-limpar-mes").disabled = mes === "todos";
+  const itens = dados.itens.filter((p) => mes === "todos" || mesLocal(p.criadoEm) === mes), quantos = (chave) => itens.filter((p) => p.situacao === chave).length;
+  const total = dados.itens.length;
+  $("#site-count").textContent = `${mes === "todos" ? "" : `${itens.length} de `}${total} ${total === 1 ? "pedido" : "pedidos"}`;
   desenharCards($("#site-cards"), SITUACOES.map((s) => ({ ...s, qtd: quantos(s.chave) })), filtro, (chave) => { filtro = chave; pagina = 1; desenhar(); });
   const sel = $("#site-filtro");
   const opcoes = `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${SITUACOES.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`;
@@ -187,7 +192,7 @@ function desenhar() {
   const q = $("#site-busca").value.trim(), qn = normalizar(q), qd = q.replace(/\D/g, "");
   $("#site-limpar").disabled = filtro === "todos" && !q;
   const nav = $("#site-paginas");
-  if (!itens.length) {
+  if (!total) {
     nav.innerHTML = "";
     box.innerHTML = `<div class="status">${dados.modelo ? "Nenhum pedido ainda. Divulgue o link da página para começar a receber." : "Nenhum pedido ainda. A página do site está fora do ar."}</div>`;
     return;
@@ -206,6 +211,7 @@ function desenhar() {
 
 export function iniciarSite() {
   $("#site-busca").addEventListener("input", () => { pagina = 1; desenhar(); });
+  $("#site-mes").onchange = () => { mes = $("#site-mes").value; pagina = 1; desenhar(); };
   $("#site-filtro").onchange = () => { filtro = $("#site-filtro").value; pagina = 1; desenhar(); };
   $("#site-por-pagina").onchange = () => { porPagina = Number($("#site-por-pagina").value) || 10; guardarPorPagina(CHAVE_POR_PAGINA, porPagina); pagina = 1; desenhar(); };
   $("#site-limpar").onclick = () => { $("#site-busca").value = ""; filtro = "todos"; pagina = 1; desenhar(); };
