@@ -1254,7 +1254,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.get("/api/registro", soAdmin, (_req, res) => res.json(banco.listarRegistro()));
   // Os avisos são pessoais: valem os de quem entrou, e não os da conta que ele está vendo.
   const meuId = (req) => (req.contaReal ?? req.usuario)?.id ?? "";
-  app.get("/api/avisos", (req, res) => res.json(banco.listarAvisos(meuId(req))));
+  // Junto vem quantos pedidos do site aguardam atendimento, para o número no menu, só para quem vê a tela.
+  app.get("/api/avisos", (req, res) => res.json({ ...banco.listarAvisos(meuId(req)), siteNovos: pode(req, "site", "ver") ? banco.contarPedidosDoSiteNovos() : null }));
   app.post("/api/avisos/lidos", (req, res) => {
     if (!Number.isInteger(req.body?.ate)) throw new ErroEntrada("Aviso inválido.");
     banco.marcarAvisosLidos(meuId(req), req.body.ate);

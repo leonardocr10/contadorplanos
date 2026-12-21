@@ -38,6 +38,14 @@ const COLUNAS = [
 const CHAVE_POR_PAGINA = "cotador.site.porPagina";
 let dados = null, erro = null, filtro = "todos", pagina = 1, ordem = { campo: "recebido", dir: "desc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
+// Número ao lado de Cotações do Site, no menu: pedidos que aguardam atendimento.
+export function seloDoSite(n) {
+  const selo = $("#site-selo");
+  if (!selo || !Number.isInteger(n)) return;
+  selo.textContent = n > 99 ? "99+" : n;
+  selo.hidden = !n;
+}
+
 export async function carregarSite({ automatico = false, podeMostrar = () => true } = {}) {
   if (!pode("site")) return;
   try {
@@ -45,6 +53,7 @@ export async function carregarSite({ automatico = false, podeMostrar = () => tru
     if (!podeMostrar()) return;
     dados = novos;
     erro = null;
+    seloDoSite(dados.itens.filter((p) => p.situacao === "novo").length);
   } catch (e) {
     erro = e.message;
   }

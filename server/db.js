@@ -2811,6 +2811,11 @@ export class Banco {
     return this.obterPedidoDoSite(id);
   }
 
+  // Pedidos que ninguém da equipe atendeu ainda (situação Novo).
+  contarPedidosDoSiteNovos() {
+    return this.db.prepare("SELECT COUNT(*) AS n FROM pedidos_site WHERE atendido_em IS NULL").get().n;
+  }
+
   contarPedidosDoSite(desde) {
     return this.db.prepare("SELECT COUNT(*) AS n FROM pedidos_site WHERE criado_em >= ?").get(desde).n;
   }

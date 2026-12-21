@@ -4,6 +4,7 @@ import { $, api, esc, pode, show, toast } from "./estado.js";
 import { abrirNosAceites, carregarAceites } from "./aceites.js";
 import { abrirNaBase } from "./base-clientes.js";
 import { abrirNoHistorico } from "./historico.js";
+import { seloDoSite } from "./site.js";
 
 const ICONES = {
   aceite: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
@@ -48,6 +49,7 @@ export async function atualizarAvisos() {
     return; // a próxima volta tenta de novo
   }
   itens = r.itens;
+  seloDoSite(r.siteNovos);
   // Chegou com a tela aberta: aparece também no canto, sem precisar abrir a lista.
   const chegou = ultimo !== null && itens.find((a) => a.id > ultimo && !a.lido);
   ultimo = Math.max(ultimo ?? 0, itens[0]?.id ?? 0);
