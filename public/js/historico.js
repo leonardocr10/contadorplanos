@@ -199,9 +199,10 @@ function opcoesDaVenda(h) {
   return opcoes;
 }
 
-export function abrirVenda(h, aoDesistir = () => {}) {
+// aoSalvar: quem abriu a janela de outra tela (o Leads Site) atualiza a própria lista depois da venda.
+export function abrirVenda(h, aoDesistir = () => {}, aoSalvar = () => {}) {
   const opcoes = opcoesDaVenda(h);
-  venda = { h, opcoes, aoDesistir, salva: false };
+  venda = { h, opcoes, aoDesistir, aoSalvar, salva: false };
   $("#hist-venda-sub").textContent = `${h.cliente || "Cliente"} · ${fmtFone(h.fone || "")} · cotação de ${fmtData(h.criadoEm)}`;
   const sel = $("#hv-plano");
   sel.innerHTML = opcoes.map((o, i) => `<option value="${i}">${esc(o.rotulo)}</option>`).join("");
@@ -247,7 +248,9 @@ async function salvarVenda(e) {
   try {
     await api(`/api/cotacoes/${encodeURIComponent(h.id)}/contrato`, { metodo: "POST", json: d });
     venda.salva = true;
+    const { aoSalvar } = venda;
     $("#hist-venda").close();
+    aoSalvar();
     avisoCentral(d.ativacao <= hojeLocal()
       ? `Venda de ${d.nome} cadastrada em Contratos Vendidos. O plano já está ativo: entre em contato com o cliente`
       : `Venda de ${d.nome} cadastrada em Contratos Vendidos. No dia ${fmtDia(d.ativacao)} o sistema avisa para entrar em contato`);

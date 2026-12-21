@@ -3,6 +3,7 @@
 import { fmtFone } from "./calculo.js";
 import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
+import { abrirVenda } from "./historico.js";
 import { linkConversaDireta } from "./mensagem.js";
 import { travarFone } from "./fone.js";
 import { normalizar } from "./filtro-select.js";
@@ -83,6 +84,23 @@ async function excluir(p) {
   await carregarSite();
 }
 
+// Marcar como vendido: abre a mesma venda do Histórico com a última cotação do próprio login para este WhatsApp.
+// A cotação fica Vendida e o cliente entra em Contratos Vendidos; o pedido passa a Vendido por causa dela.
+const podeVender = () => pode("historico", "editar") && pode("contratos", "editar");
+async function vender(p) {
+  if (!p.minhaCotacao) {
+    toast("Gere a cotação deste cliente primeiro: a venda sai de uma cotação sua para este WhatsApp.", "erro");
+    return;
+  }
+  try {
+    const h = await api(`/api/cotacoes/${encodeURIComponent(p.minhaCotacao)}`);
+    if (h.emContratos) { toast("Este cliente já está em Contratos Vendidos. Marque a cotação como Vendida no Histórico.", "erro"); return; }
+    abrirVenda(h, () => {}, () => carregarSite());
+  } catch (e) {
+    toast(e.message, "erro");
+  }
+}
+
 function ver(p) {
   const dlg = document.createElement("dialog");
   dlg.className = "men-modal cli-editar";
@@ -159,6 +177,8 @@ function linha(p) {
   const s = situacao(p), ps = pessoas(p), idades = ps.map((x) => x.idade).join(", ");
   const acoes = [
     podeGerar() ? `<button type="button" class="btn primary site-gerar" data-gerar>${p.situacao === "novo" ? "Gerar cotação" : "Gerar de novo"}</button>` : "",
+    podeVender() ? botaoIcone("contrato", p.situacao === "vendido" ? "Já vendido" : p.minhaCotacao ? "Vendeu? Marcar como vendido (cadastra em Contratos Vendidos)" : "Marcar como vendido: gere a cotação primeiro",
+      { atributos: `data-vender${p.situacao === "vendido" ? " disabled" : ""}`, classe: p.situacao === "vendido" ? "feito" : "" }) : "",
     botaoIcone("ver", "Ver o pedido completo", { atributos: "data-ver" }),
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(p.fone, "", navigator.userAgent) }),
     pode("site", "editar") ? botaoIcone("excluir", "Excluir o pedido", { atributos: "data-excluir" }) : "",
@@ -206,6 +226,7 @@ function desenhar() {
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((p) => p.id === b.closest("[data-id]").dataset.id))));
   cada("[data-gerar]", (p) => gerar(p));
   cada("[data-ver]", ver);
+  cada("[data-vender]", vender);
   cada("[data-excluir]", excluir);
 }
 

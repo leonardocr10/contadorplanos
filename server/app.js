@@ -852,9 +852,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   /* ---------- cotações do site ---------- */
   // Pedidos que o cliente fez na página do site. A fila é da equipe: quem tem a tela vê todos.
-  app.get("/api/site", exige("site", "ver"), (_req, res) => {
+  // Cada pedido traz a última cotação do próprio login para aquele WhatsApp, feita depois do pedido: é ela que
+  // "Marcar como vendido" leva a Contratos Vendidos. Cotação de outro vendedor não aparece (LGPD).
+  app.get("/api/site", exige("site", "ver"), (req, res) => {
     const { estado, url } = linkPublico();
-    res.json({ modelo: banco.lerModeloDoSite(), link: estado === "ativo" ? `${url}/` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() }, itens: banco.listarPedidosDoSite().map(pedidoParaTela) });
+    const minhaCotacaoDoPedido = (p) => {
+      const [c] = banco.listarCotacoes({ fone: p.fone, usuarioId: req.usuario?.id, resumo: true, limite: 1 });
+      return c && c.criadoEm >= p.criadoEm ? c.id : "";
+    };
+    res.json({ modelo: banco.lerModeloDoSite(), link: estado === "ativo" ? `${url}/` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() },
+      itens: banco.listarPedidosDoSite().map((p) => ({ ...pedidoParaTela(p), minhaCotacao: minhaCotacaoDoPedido(p) })) });
   });
 
   app.put("/api/site/config", soAdmin, (req, res) => {

@@ -155,6 +155,10 @@ test("a fila é da equipe: sem a tela não vê; quem gera fica com o pedido; cot
   assert.equal((await (await atender(outro, { assumir: true })).json()).atendente, "outro");
   const { cotacao } = banco.salvarCotacao({ usuarioId: id("outro"), fone: p.fone, cliente: p.cliente, tipo: "PF", municipio: "Uberlândia", idades: "", vidas: [1, 0, 0, 1, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "x", nome: "X", enf: 1, apto: 2 }], mensagem: "", status: "Enviada" });
   assert.equal(banco.obterPedidoDoSite(p.id).situacao, "cotado");
+  // "Marcar como vendido" usa a cotação do próprio login: quem não cotou não recebe a de outro vendedor (LGPD).
+  const minha = async (cookie) => (await (await pedir("/api/site", { cookie })).json()).itens[0].minhaCotacao;
+  assert.equal(await minha(outro), cotacao.id);
+  assert.equal(await minha(equipe), "");
   // A cotação virou Vendida no Histórico: o pedido passa a Vendido, e volta a Cotado se sair de Vendida.
   banco.mudarStatus(cotacao.id, "Vendida");
   assert.equal(banco.obterPedidoDoSite(p.id).situacao, "vendido");
