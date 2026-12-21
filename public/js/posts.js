@@ -75,7 +75,7 @@ function janelaDoPost(post = null) {
   dlg.innerHTML = `<header class="men-modal-topo"><h2>${novo ? "Novo post" : "Editar post"}</h2><button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button></header>
     <form class="men-modal-corpo pst-form" novalidate>
       ${novo ? `<div class="field"><label for="pst-arquivo">Arte do post</label>
-        <label class="pst-escolher" for="pst-arquivo"><span class="pst-previa" data-previa><span class="note">Escolha a imagem (JPG, PNG ou WebP, até 10 MB) ou o vídeo (MP4 ou MOV, até 60 MB)</span></span></label>
+        <label class="pst-escolher" for="pst-arquivo"><span class="pst-previa" data-previa><span class="pst-dica">${icone("documentos")}<b>Arraste a imagem ou o vídeo para cá</b><span class="note">ou clique para escolher · JPG, PNG ou WebP até 10 MB · MP4 ou MOV até 60 MB</span></span></span></label>
         <input id="pst-arquivo" type="file" accept="${ACEITOS.join(",")}" class="sr"></div>` : ""}
       <div class="field"><label for="pst-titulo">Nome do post (só para você)</label><input id="pst-titulo" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: Promoção MEI de janeiro" value="${esc(post?.titulo ?? "")}"></div>
       <div class="field"><label for="pst-pronta">Legenda pronta</label><select id="pst-pronta"><option value="">Escolha para preencher a legenda</option>${LEGENDAS.map((l, i) => `<option value="${i}">${esc(l.nome)}</option>`).join("")}</select></div>
@@ -93,8 +93,7 @@ function janelaDoPost(post = null) {
   };
   let arquivo = null, urlDaPrevia = "";
   if (novo) {
-    dlg.querySelector("#pst-arquivo").onchange = (e) => {
-      const f = e.target.files[0];
+    const escolher = (f) => {
       if (!f) return;
       if (!ACEITOS.includes(f.type) && !/\.(jpe?g|png|webp|mp4|mov)$/i.test(f.name)) { toast("Escolha uma imagem (JPG, PNG ou WebP) ou um vídeo (MP4 ou MOV).", "erro"); return; }
       const video = ehVideo(f.type) || /\.(mp4|mov)$/i.test(f.name);
@@ -105,6 +104,25 @@ function janelaDoPost(post = null) {
       dlg.querySelector("[data-previa]").innerHTML = video ? `<video src="${urlDaPrevia}" muted controls playsinline></video>` : `<img src="${urlDaPrevia}" alt="Prévia da arte">`;
       if (!dlg.querySelector("#pst-titulo").value) dlg.querySelector("#pst-titulo").value = f.name.replace(/\.[^.]+$/, "").slice(0, 120);
     };
+    dlg.querySelector("#pst-arquivo").onchange = (e) => escolher(e.target.files[0]);
+    // Arrastar a arte para a caixa também escolhe. Solto fora da caixa, o arquivo não abre no navegador (a janela sumiria).
+    const caixa = dlg.querySelector(".pst-escolher");
+    const temArquivo = (e) => [...(e.dataTransfer?.types ?? [])].includes("Files");
+    dlg.addEventListener("dragover", (e) => {
+      if (!temArquivo(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = caixa.contains(e.target) ? "copy" : "none";
+      caixa.classList.toggle("arrastando", caixa.contains(e.target));
+    });
+    dlg.addEventListener("dragleave", (e) => { if (!dlg.contains(e.relatedTarget)) caixa.classList.remove("arrastando"); });
+    dlg.addEventListener("drop", (e) => {
+      if (!temArquivo(e)) return;
+      e.preventDefault();
+      caixa.classList.remove("arrastando");
+      if (!caixa.contains(e.target)) return;
+      if (e.dataTransfer.files.length > 1) toast("Arraste um arquivo por vez: usei o primeiro.");
+      escolher(e.dataTransfer.files[0]);
+    });
     dlg.addEventListener("close", () => { if (urlDaPrevia) URL.revokeObjectURL(urlDaPrevia); });
   }
   const salvar = dlg.querySelector("[data-salvar]");
