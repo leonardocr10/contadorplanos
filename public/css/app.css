@@ -884,6 +884,21 @@ body{margin:0}
 .fin-form .fin-ang[hidden],.fin-form .fin-vit[hidden]{display:none}
 /* Com o campo Vitalício (só para o administrador), a segunda linha ganha uma coluna. */
 @media (min-width:1101px){.fin-form.fin-com-vit{grid-template-columns:repeat(6,minmax(0,1fr)) auto}.fin-form.fin-com-vit .fin-obs{grid-column:span 3}.fin-form.fin-com-vit .fin-botoes{grid-column:7}}
+.imp-titulo{min-width:0;overflow-wrap:anywhere}
+@media (min-width:641px){.grade-cards.imp-cards{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+.imp-cards [data-chave="prontos"]{--cor:var(--st-verde)}
+.imp-cards [data-chave="conferir"]{--cor:var(--st-pinho)}
+.imp-cards [data-chave="regra"],.imp-cards [data-chave="nao"]{--cor:var(--danger)}
+.imp-cliente{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.imp-cliente input{flex:none;width:18px;height:18px;margin:2px 0 0}
+.imp-cliente .note{display:block;font-size:12px}
+.imp-contrato{min-width:170px;max-width:240px}
+.imp-contrato .fs-botao{min-height:34px;padding:6px 10px;font-size:13.5px}
+.imp-tabela{min-width:0}
+.imp-tabela td.dir{white-space:nowrap}
+.imp-situacao{white-space:normal;text-align:left;border-radius:10px}
+/* Tela média: sai a coluna Previsto (a situação já diz quando o valor é diferente) para a situação caber. */
+@media (min-width:901px) and (max-width:1180px){.imp-tabela tr>:nth-child(6){display:none}.imp-contrato{min-width:130px;max-width:170px}.imp-situacao{min-width:120px}}
 .fin-cancelado{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px}
 .fin-cancelado input{width:150px;padding:6px 8px;font-size:14px}
 .fin-cabecalho{display:flex;flex-wrap:wrap;align-items:center;gap:12px}

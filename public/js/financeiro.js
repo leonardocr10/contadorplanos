@@ -5,6 +5,7 @@ import { $, S, api, avisoCentral, dadosMudaram, eAdmin, esc, pode, toast } from 
 import { normalizar } from "./filtro-select.js";
 import { calcularComissao, CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, parcelaDe, rotuloDoSegmento, SEGMENTOS, totalDaRegra } from "./comissao.js";
 import { gerarXlsx } from "./xlsx.js";
+import { importandoRelatorio, iniciarImportacao, renderImportacao } from "./importar-comissoes.js";
 import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, guardarPorPagina, lerPorPagina, mesDeHoje, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 let corretoras = [], contratos = [], carregado = false, erro = null;
@@ -463,7 +464,8 @@ export function renderComissoes() {
     filtroCom = chave; paginaCom = 1; renderComissoes();
   });
   ultimaBase = base;
-  if (listaCom) renderListaCom();
+  renderListaCom();
+  renderImportacao();
   $("#com-count").textContent = `${contratos.length} ${contratos.length === 1 ? "contrato" : "contratos"} · ${corretoras.length} ${corretoras.length === 1 ? "corretora" : "corretoras"}`;
 
   const box = $("#com-lista"), nav = $("#com-paginacao");
@@ -567,8 +569,8 @@ function pagamentosDaLista() {
 
 function renderListaCom() {
   const aberta = !!listaCom;
-  $("#com-topo").hidden = $("#com-grade").hidden = aberta;
-  $("#com-tela-lista").hidden = !aberta;
+  $("#com-topo").hidden = $("#com-grade").hidden = aberta || importandoRelatorio();
+  $("#com-tela-lista").hidden = !aberta || importandoRelatorio();
   if (!aberta) return;
   const mes = mesPagamento === "todos" ? "todos os meses" : nomeDoMes(mesPagamento);
   const lista = pagamentosDaLista(), total = lista.reduce((a, p) => a + p.i.valor, 0);
@@ -642,6 +644,7 @@ export function iniciarFinanceiro() {
   $("#reg-por-pagina").onchange = () => { porPaginaRegra = Number($("#reg-por-pagina").value) || 10; guardarPorPagina(CHAVE_PP_REGRAS, porPaginaRegra); paginaRegra = 1; renderRegras(); };
   $("#reg-limpar").onclick = () => { buscaRegra = ""; $("#reg-busca").value = ""; filtroSeg = "todos"; paginaRegra = 1; renderRegras(); };
   // Comissões
+  iniciarImportacao({ contratos: () => contratos, regras: regraPorId, recarregar: carregarFinanceiro, aoMudar: () => renderComissoes() });
   $("#com-busca").oninput = () => { buscaCom = $("#com-busca").value; paginaCom = 1; renderComissoes(); };
   $("#com-corretora").onchange = () => { corretoraCom = $("#com-corretora").value; paginaCom = 1; renderComissoes(); };
   $("#com-mes-pag").onchange = () => { mesPagamento = $("#com-mes-pag").value; paginaCom = 1; renderComissoes(); };

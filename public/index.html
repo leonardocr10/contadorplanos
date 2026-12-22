@@ -34,6 +34,8 @@
 <link rel="modulepreload" href="js/posts.js">
 <link rel="modulepreload" href="js/site-avaliacoes.js">
 <link rel="modulepreload" href="js/ler-planilha.js">
+<link rel="modulepreload" href="js/importar-comissoes.js">
+<link rel="modulepreload" href="js/relatorio-comissao.js">
 <link rel="modulepreload" href="js/mensagens-prontas.js">
 <link rel="modulepreload" href="js/telas.js">
 <link rel="modulepreload" href="js/painel.js">
@@ -665,6 +667,8 @@
         <div class="tela-titulo" data-tela="comissoes"><h2>Comissões</h2><p>Previsão e recebimento das comissões dos seus contratos</p></div>
         <div class="fin-mes-pag">
           <span class="note" id="com-count"></span>
+          <button type="button" class="btn primary" id="com-importar" data-edita="financeiro" title="Ler o relatório de pagamentos da corretora (Excel ou PDF) e marcar as comissões pagas" hidden>Importar relatório</button>
+          <input id="imp-arquivo" type="file" accept=".xlsx,.csv,.pdf" aria-label="Relatório de pagamentos da corretora" hidden>
           <div class="field"><label for="com-mes-pag" title="Mês da data prevista de cada pagamento: vale para os cards, a grade e a lista">Previsto para</label><select id="com-mes-pag" data-icone="calendario"></select></div>
           <button type="button" class="btn btn-limpar" id="com-limpar-mes" data-limpa="com-mes-pag" title="Voltar para o mês atual" aria-label="Voltar para o mês atual" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button>
         </div>
@@ -681,6 +685,19 @@
       <div id="com-lista"></div>
       <nav class="grade-paginacao" id="com-paginacao" aria-label="Páginas das comissões"></nav>
       <p class="note" style="margin:0">Clique num card para ver a lista das comissões e gerar o Excel. Os contratos vêm de Contratos Vendidos, com a mensalidade cadastrada. Escolha a regra direto na linha. Na calculadora, veja cada pagamento previsto e ajuste o percentual ou a data de um pagamento.</p>
+    </div>
+    <!-- Conferência do relatório de pagamentos da corretora, antes de marcar como pago. -->
+    <div class="panel" id="com-tela-importar" hidden>
+      <div class="fin-cabecalho">
+        <button type="button" class="btn" id="imp-voltar" title="Voltar para as comissões">← Comissões</button>
+        <h2 id="imp-titulo" class="imp-titulo">Relatório</h2>
+        <button type="button" class="btn primary" id="imp-gravar" style="margin-left:auto" disabled>Marcar como pagos</button>
+      </div>
+      <p class="note" id="imp-resumo" style="margin:0"></p>
+      <div class="grade-cards imp-cards" id="imp-cards" role="group" aria-label="Situação dos pagamentos do relatório"></div>
+      <div id="imp-lista"></div>
+      <nav class="grade-paginacao" id="imp-paginacao" aria-label="Páginas do relatório"></nav>
+      <p class="note" style="margin:0">Nada é marcado antes de você clicar no botão. O valor e a data gravados são os do relatório. Para desfazer um pagamento, volte o Pago para Não na calculadora do contrato.</p>
     </div>
     <div class="panel" id="com-tela-lista" hidden>
       <div class="fin-cabecalho">

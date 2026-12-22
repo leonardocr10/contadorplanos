@@ -2612,6 +2612,28 @@ export class Banco {
     return this.obterContrato(id);
   }
 
+  // Pagamentos do relatório da corretora: [{ contratoId, chave, valor, base, data }]. O recibo guarda o que foi pago de fato,
+  // mesmo que a regra calcule outro valor. O que já estava pago não muda. Devolve quantos foram marcados.
+  marcarPagamentos(pagamentos) {
+    const gravar = this.db.prepare("UPDATE contratos SET comissao_ajustes = ? WHERE id = ?");
+    let marcados = 0;
+    this.db.exec("BEGIN");
+    try {
+      for (const p of pagamentos) {
+        const c = this.obterContrato(p.contratoId), r = c?.regraId ? this.obterRegra(c.regraId) : null;
+        if (!r || c.ajustes[p.chave]?.pago) continue;
+        const recibo = { percentual: Math.round(p.valor / p.base * 10000) / 100, data: p.data, base: p.base, valor: p.valor, corretoraId: r.corretoraId, corretora: this.obterCorretora(r.corretoraId)?.nome ?? "" };
+        gravar.run(JSON.stringify({ ...c.ajustes, [p.chave]: { pago: true, recibo } }), c.id);
+        marcados++;
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    return marcados;
+  }
+
   /* ---------- páginas públicas das propostas ---------- */
   // Guarda uma cópia da proposta: mudar o plano depois não altera o que o cliente já recebeu.
   // A mesma proposta para o mesmo número reaproveita o mesmo link. O número entra na chave para o aceite

@@ -1259,6 +1259,28 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(semDono(c));
   });
 
+  // Relatório da corretora, lido e conferido na tela: marca os pagamentos com o valor e a data do relatório.
+  app.post("/api/financeiro/pagamentos", exige("financeiro", "editar"), express.json({ limit: "512kb" }), (req, res) => {
+    const lista = req.body;
+    if (!Array.isArray(lista) || !lista.length || lista.length > 1000) throw new ErroEntrada("Envie de 1 a 1000 pagamentos.");
+    const vistos = new Set(), r2 = (n) => Math.round(n * 100) / 100, valido = (n) => typeof n === "number" && Number.isFinite(n) && r2(n) > 0 && n <= 10_000_000;
+    const pagamentos = lista.map((p) => {
+      const c = typeof p?.contratoId === "string" ? banco.obterContrato(p.contratoId) : null;
+      if (!c || c.usuarioId !== donoDoLogin(req)) throw new ErroEntrada("Contrato não encontrado.");
+      if (!c.regraId) throw new ErroEntrada(`O contrato de ${c.nome} está sem regra de comissão.`);
+      if (!/^(ang|p(0|[1-9]\d{0,2}))$/.test(p.chave)) throw new ErroEntrada("Parcela inválida.");
+      if (!valido(p.valor) || !valido(p.base)) throw new ErroEntrada(`Valor inválido no pagamento de ${c.nome}.`);
+      if (!dataValida(p.data)) throw new ErroEntrada(`Data inválida no pagamento de ${c.nome}.`);
+      const k = `${c.id}|${p.chave}`;
+      if (vistos.has(k)) throw new ErroEntrada(`Parcela repetida no contrato de ${c.nome}.`);
+      vistos.add(k);
+      return { contratoId: c.id, chave: p.chave, valor: r2(p.valor), base: r2(p.base), data: p.data };
+    });
+    const marcados = banco.marcarPagamentos(pagamentos);
+    if (marcados) registrar(req, "Alterou", "Comissões pagas pelo relatório da corretora", `${marcados} ${marcados === 1 ? "pagamento" : "pagamentos"}`);
+    res.json({ marcados });
+  });
+
   /* ---------- aceites ---------- */
   const donoDaProposta = (p) => p.dados.corretor?.usuarioId ?? "";
   app.get("/api/aceites", exige("aceites", "ver"), (req, res) => {

@@ -153,9 +153,8 @@ export function planejarImportacao(itens, clientes) {
   return plano;
 }
 
-// Devolve os clientes (um por telefone), as linhas sem nome ou telefone válido e quantas repetiam um telefone.
-// No telefone repetido vale o nome da última linha.
-export async function lerClientesDaPlanilha(arquivo, nomeDoArquivo = "") {
+// Linhas preenchidas de um .xlsx (primeira aba) ou .csv: [{ numero, celulas }].
+export async function linhasDaPlanilha(arquivo, nomeDoArquivo = "") {
   const bytes = new Uint8Array(arquivo);
   const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   if (!zip && (/\.xls$/i.test(nomeDoArquivo) || bytes[0] === 0xd0)) throw new ErroPlanilha("Este é o formato antigo do Excel (.xls). Abra no Excel, salve como .xlsx e importe de novo.");
@@ -168,6 +167,13 @@ export async function lerClientesDaPlanilha(arquivo, nomeDoArquivo = "") {
   }
   linhas = linhas.filter((l) => l.celulas.some((c) => String(c).trim()));
   if (!linhas.length) throw new ErroPlanilha("A planilha está vazia.");
+  return linhas;
+}
+
+// Devolve os clientes (um por telefone), as linhas sem nome ou telefone válido e quantas repetiam um telefone.
+// No telefone repetido vale o nome da última linha.
+export async function lerClientesDaPlanilha(arquivo, nomeDoArquivo = "") {
+  const linhas = await linhasDaPlanilha(arquivo, nomeDoArquivo);
   const colunas = acharColunas(linhas);
   const clientes = [], lidos = new Set(), invalidas = [];
   let repetidas = 0;
