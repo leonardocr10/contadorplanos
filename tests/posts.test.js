@@ -118,3 +118,26 @@ test("posts: lead da bio é do vendedor, e volta para a equipe se ele deixar de 
   assert.equal(banco.listarPedidosDoSite().length, 1);
   assert.equal(banco.postPorCodigo(bio.codigo), null);
 });
+
+test("posts: o link da bio leva o nome do vendedor, e o código de antes continua valendo", async (t) => {
+  const { banco, entrar, pedir, id } = await subir(t);
+  const nomear = (login, nome) => banco.db.prepare("UPDATE usuarios SET nome = ? WHERE id = ?").run(nome, id(login));
+  nomear("ana", "João da Silva Araújo");
+  nomear("bia", "JOAO ARAUJO");
+  const bioDe = async (cookie) => (await (await pedir("/api/posts", { cookie })).json()).bio;
+  const ana = await entrar("ana"), bia = await entrar("bia");
+  assert.equal((await bioDe(ana)).link, "https://exemplo.test/?p=joao-araujo");
+  assert.equal((await bioDe(bia)).link, "https://exemplo.test/?p=joao-araujo-2");
+  // Mudar o nome não muda o link já divulgado.
+  nomear("ana", "Outro Nome");
+  assert.equal((await bioDe(ana)).codigo, "joao-araujo");
+  // O nome (mesmo em maiúsculas) e o código sorteado de antes contam a visita e levam o lead ao mesmo vendedor.
+  const antigo = banco.db.prepare("SELECT codigo FROM posts_instagram WHERE usuario_id = ? AND bio = 1").get(id("ana")).codigo;
+  assert.match(antigo, /^[a-z2-9]{6}$/);
+  for (const p of ["Joao-Araujo", antigo]) assert.equal((await pedir(`/?p=${p}`)).status, 200);
+  assert.equal((await bioDe(ana)).visitas, 2);
+  assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, post: "joao-araujo" } })).status, 201);
+  assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, fone: "(34) 99999-0044", post: antigo } })).status, 201);
+  assert.equal((await bioDe(ana)).leads, 2);
+  assert.equal((await bioDe(bia)).leads, 0);
+});

@@ -905,6 +905,10 @@ const MIGRACOES = [
   // Lugar da integração com o Instagram, que foi retirada: quem já passou por aqui mantém a contagem das versões.
   () => {},
   (db) => db.exec("DROP TABLE IF EXISTS instagram_contas; DROP TABLE IF EXISTS instagram_conexoes; DROP TABLE IF EXISTS instagram_publicacoes;"),
+  // Link da bio com o nome do vendedor (/?p=diego-araujo). O código sorteado de antes continua valendo.
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(posts_instagram)").all().some((c) => c.name === "apelido")) db.exec("ALTER TABLE posts_instagram ADD COLUMN apelido TEXT NOT NULL DEFAULT ''");
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -2974,23 +2978,43 @@ export class Banco {
   /* ---------- posts do Instagram ---------- */
   // Cada post tem um código no link (/?p=código). O vendedor vê só os posts dele, com as visitas e os leads de cada um.
   novoCodigoDePost() {
-    const existe = this.db.prepare("SELECT 1 FROM posts_instagram WHERE codigo = ?");
     for (;;) {
       const codigo = [...randomBytes(6)].map((b) => LETRAS_DO_POST[b % LETRAS_DO_POST.length]).join("");
-      if (!existe.get(codigo)) return codigo;
+      if (!this.codigoDePostEmUso(codigo)) return codigo;
+    }
+  }
+
+  codigoDePostEmUso(codigo) {
+    return !!this.db.prepare("SELECT 1 FROM posts_instagram WHERE codigo = ? OR apelido = ?").get(codigo, codigo);
+  }
+
+  // Primeiro e último nome do vendedor (sem nome, o login). Quando outro vendedor já usa, ganha um número: ana-lima-2.
+  apelidoDoVendedor(usuarioId) {
+    const u = this.obterUsuario(usuarioId);
+    let palavras = palavrasDoNome(u?.nome);
+    if (!palavras.length) palavras = palavrasDoNome(u?.login?.split("@")[0]);
+    if (!palavras.length) return "";
+    const base = [...new Set([palavras[0], palavras.at(-1)])].join("-").toLowerCase().slice(0, 40).replace(/-$/, "");
+    for (let n = 1; ; n++) {
+      const apelido = n === 1 ? base : `${base}-${n}`;
+      if (!this.codigoDePostEmUso(apelido)) return apelido;
     }
   }
 
   linhaParaPost(l) {
-    return { id: l.id, codigo: l.codigo, usuarioId: l.usuario_id, criadoEm: l.criado_em, bio: !!l.bio, titulo: l.titulo,
+    return { id: l.id, codigo: l.apelido || l.codigo, usuarioId: l.usuario_id, criadoEm: l.criado_em, bio: !!l.bio, titulo: l.titulo,
       visitas: l.visitas, leads: l.leads ?? 0, vendidos: l.vendidos ?? 0 };
   }
 
   // Posts do vendedor, do mais novo ao mais antigo, com o link da bio à parte (criado na primeira vez).
+  // O nome no link da bio também é dado uma vez só: mudar o nome do usuário não muda o link que ele já divulgou.
   listarPosts(usuarioId) {
     if (!this.db.prepare("SELECT 1 FROM posts_instagram WHERE usuario_id = ? AND bio = 1").get(usuarioId)) {
       this.db.prepare("INSERT INTO posts_instagram (id, codigo, usuario_id, criado_em, bio, titulo) VALUES (?, ?, ?, ?, 1, 'Link da bio')")
         .run("i" + randomUUID(), this.novoCodigoDePost(), usuarioId, new Date().toISOString());
+    }
+    if (this.db.prepare("SELECT 1 FROM posts_instagram WHERE usuario_id = ? AND bio = 1 AND apelido = ''").get(usuarioId)) {
+      this.db.prepare("UPDATE posts_instagram SET apelido = ? WHERE usuario_id = ? AND bio = 1").run(this.apelidoDoVendedor(usuarioId), usuarioId);
     }
     const linhas = this.db.prepare(`SELECT po.*, (SELECT COUNT(*) FROM pedidos_site p WHERE p.post_id = po.id) AS leads,
         (SELECT COUNT(*) FROM pedidos_site p WHERE p.post_id = po.id AND ${PEDIDO_VENDIDO}) AS vendidos
@@ -3005,8 +3029,8 @@ export class Banco {
 
   // Post de um link aberto pelo cliente: só vale se o vendedor ainda está ativo.
   postPorCodigo(codigo) {
-    if (typeof codigo !== "string" || !/^[a-z0-9]{4,12}$/.test(codigo)) return null;
-    const l = this.db.prepare("SELECT po.* FROM posts_instagram po JOIN usuarios u ON u.id = po.usuario_id AND u.ativo = 1 WHERE po.codigo = ?").get(codigo);
+    if (typeof codigo !== "string" || !/^[a-z0-9-]{1,50}$/.test(codigo)) return null;
+    const l = this.db.prepare("SELECT po.* FROM posts_instagram po JOIN usuarios u ON u.id = po.usuario_id AND u.ativo = 1 WHERE po.codigo = ? OR po.apelido = ?").get(codigo, codigo);
     return l ? this.linhaParaPost(l) : null;
   }
 
