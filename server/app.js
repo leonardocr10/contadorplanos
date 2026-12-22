@@ -177,21 +177,28 @@ function validarRegra(b) {
   if (!Number.isFinite(angariacao) || angariacao < 0 || angariacao > 1000) throw new ErroEntrada("A angariação precisa ficar entre 0% e 1000%.");
   const parcelas = Array.isArray(b.parcelas) ? b.parcelas.map((p) => (p === null || p === "" ? 0 : Number(p))) : null;
   if (!parcelas || parcelas.length > MAX_PARCELAS || parcelas.some((p) => !Number.isFinite(p) || p < 0 || p > 1000)) throw new ErroEntrada(`Informe até ${MAX_PARCELAS} parcelas, cada uma entre 0% e 1000%.`);
-  if (!angariacao && !parcelas.some((p) => p > 0)) throw new ErroEntrada("Informe a angariação ou a porcentagem de ao menos uma parcela.");
+  const vitalicio = b.vitalicio === undefined || b.vitalicio === null || b.vitalicio === "" ? 0 : Number(b.vitalicio);
+  if (!Number.isFinite(vitalicio) || vitalicio < 0 || vitalicio > 1000) throw new ErroEntrada("O percentual vitalício precisa ficar entre 0% e 1000%.");
+  if (!angariacao && !vitalicio && !parcelas.some((p) => p > 0)) throw new ErroEntrada("Informe a angariação ou a porcentagem de ao menos uma parcela.");
   const r2 = (n) => Math.round(n * 100) / 100;
   // As parcelas em branco no fim não contam.
   while (parcelas.length && !parcelas.at(-1)) parcelas.pop();
-  return { nome, segmento: b.segmento, angariacao: r2(angariacao), parcelas: parcelas.map(r2), observacao: textoOpc(b.observacao, "observação", 300) };
+  return { nome, segmento: b.segmento, angariacao: r2(angariacao), parcelas: parcelas.map(r2), vitalicio: r2(vitalicio), observacao: textoOpc(b.observacao, "observação", 300) };
 }
 
 const DATA_ISO =/^(\d{4})-(\d{2})-(\d{2})$/;
+function dataValida(v) {
+  const m = DATA_ISO.exec(String(v)), d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return !!d && d.getUTCDate() === +m[3] && d.getUTCMonth() === +m[2] - 1 && +m[1] >= 2000 && +m[1] <= 2100;
+}
 // Ajustes de um contrato: { ang | p0..p3: { percentual?, data?, pago? } }, por cima do que a regra calcula.
-function validarAjustes(b) {
+// Da 5ª parcela em diante (p4...), só na regra vitalícia ou no que o contrato já tinha: chaveExtra diz se pode.
+function validarAjustes(b, chaveExtra = () => false) {
   if (b === undefined || b === null) return {};
   if (typeof b !== "object" || Array.isArray(b)) throw new ErroEntrada("Ajustes da comissão inválidos.");
   const saida = {};
   for (const [chave, v] of Object.entries(b)) {
-    if (!/^(ang|p[0-3])$/.test(chave) || !v || typeof v !== "object") throw new ErroEntrada("Ajustes da comissão inválidos.");
+    if (!(/^(ang|p[0-3])$/.test(chave) || (/^p[1-9]\d{0,2}$/.test(chave) && chaveExtra(chave))) || !v || typeof v !== "object") throw new ErroEntrada("Ajustes da comissão inválidos.");
     const item = {};
     if (v.percentual !== undefined && v.percentual !== null && v.percentual !== "") {
       const p = Number(v.percentual);
@@ -199,9 +206,7 @@ function validarAjustes(b) {
       item.percentual = Math.round(p * 100) / 100;
     }
     if (v.data) {
-      const m = DATA_ISO.exec(String(v.data));
-      const d = m && new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-      if (!d || d.getUTCDate() !== +m[3] || d.getUTCMonth() !== +m[2] - 1 || +m[1] < 2000 || +m[1] > 2100) throw new ErroEntrada("Data prevista inválida.");
+      if (!dataValida(v.data)) throw new ErroEntrada("Data prevista inválida.");
       item.data = String(v.data);
     }
     if (v.pago === true) item.pago = true;
@@ -1199,6 +1204,14 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return regra;
   };
 
+  // O percentual vitalício é só do administrador: os outros não o cadastram nem mudam. Sem o campo, a regra fica como estava.
+  const comVitalicio = (req, b, atual = 0) => {
+    if (!b || typeof b !== "object") return b;
+    if (b.vitalicio === undefined) return { ...b, vitalicio: atual };
+    if (!eAdmin(req) && Number(b.vitalicio || 0) !== atual) throw Object.assign(new ErroEntrada("Só o administrador pode definir a comissão vitalícia."), { status: 403 });
+    return b;
+  };
+
   app.post("/api/financeiro/corretoras/:id/regras", exige("financeiro", "editar"), express.json({ limit: "512kb" }), (req, res) => {
     if (!corretoraDoLogin(req, req.params.id)) return res.status(404).json(NAO_ACHOU_CORRETORA);
     const lista = Array.isArray(req.body) ? req.body : [req.body];
@@ -1206,9 +1219,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const planos = planosCadastrados();
     const regras = lista.map((r, i) => {
       try {
-        return exigirPlano(validarRegra(r), null, planos);
+        return exigirPlano(validarRegra(comVitalicio(req, r)), null, planos);
       } catch (e) {
-        throw lista.length > 1 ? new ErroEntrada(`Regra ${i + 1}${r?.nome ? ` (${r.nome})` : ""}: ${e.message}`) : e;
+        throw lista.length > 1 ? Object.assign(new ErroEntrada(`Regra ${i + 1}${r?.nome ? ` (${r.nome})` : ""}: ${e.message}`), { status: e.status }) : e;
       }
     });
     const criadas = banco.criarRegras(req.params.id, regras);
@@ -1217,8 +1230,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.put("/api/financeiro/regras/:id", exige("financeiro", "editar"), (req, res) => {
     const atual = regraDoLogin(req, req.params.id);
     if (!atual) return res.status(404).json(NAO_ACHOU_REGRA);
-    const r = banco.gravarRegra(req.params.id, exigirPlano(validarRegra(req.body), atual));
-    const mudou = camposMudados(atual, r, { nome: "plano", segmento: "segmento", angariacao: "angariação", parcelas: "parcelas", observacao: "observação" });
+    const r = banco.gravarRegra(req.params.id, exigirPlano(validarRegra(comVitalicio(req, req.body, atual.vitalicio)), atual));
+    const mudou = camposMudados(atual, r, { nome: "plano", segmento: "segmento", angariacao: "angariação", parcelas: "parcelas", vitalicio: "vitalício", observacao: "observação" });
     if (mudou) registrar(req, "Alterou", `Regra de comissão de ${r.nome}`, mudou);
     res.json(r);
   });
@@ -1234,9 +1247,14 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const antes = contratoDoLogin(req);
     if (!antes) return res.status(404).json(NAO_ACHOU_CONTRATO);
     const regraId = req.body?.regraId || null;
-    if (regraId && !regraDoLogin(req, regraId)) throw new ErroEntrada("Regra de comissão não encontrada.");
-    const c = banco.definirComissaoDoContrato(req.params.id, regraId, validarAjustes(req.body?.ajustes));
-    const mudou = camposMudados(antes, c, { regraId: "regra", ajustes: "percentuais, datas ou pagamentos" });
+    const regra = regraId ? regraDoLogin(req, regraId) : null;
+    if (regraId && !regra) throw new ErroEntrada("Regra de comissão não encontrada.");
+    // Data do cancelamento do contrato, que encerra a comissão vitalícia: vazia volta a ativo; sem o campo, não muda.
+    const fim = req.body?.comissaoFim === undefined ? undefined : req.body.comissaoFim || null;
+    if (fim && (!dataValida(fim) || fim < antes.ativacao)) throw new ErroEntrada("A data do cancelamento precisa ser válida e não pode ser antes da ativação.");
+    const ajustes = validarAjustes(req.body?.ajustes, (k) => regra?.vitalicio > 0 || Object.hasOwn(antes.ajustes, k));
+    const c = banco.definirComissaoDoContrato(req.params.id, regraId, ajustes, fim);
+    const mudou = camposMudados(antes, c, { regraId: "regra", ajustes: "percentuais, datas ou pagamentos", comissaoFim: "data do cancelamento" });
     if (mudou) registrar(req, "Alterou", `Comissão do contrato de ${semExpor(c.nome, c.fone)}`, mudou);
     res.json(semDono(c));
   });
@@ -1867,7 +1885,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
     if (err instanceof ErroLixeira) return res.status(409).json({ erro: err.message });
-    if (err instanceof ErroEntrada || err instanceof ErroBackup) return res.status(400).json({ erro: err.message });
+    if (err instanceof ErroEntrada || err instanceof ErroBackup) return res.status(err.status ?? 400).json({ erro: err.message });
     if (err instanceof ErroWhatsApp) return res.status(502).json({ erro: err.message });
     if (err instanceof ErroNaoEncontrado) return res.status(404).json({ erro: err.message });
     if (err instanceof ErroLeitura) return res.status(err.status).json({ erro: err.message, codigo: err.codigo });

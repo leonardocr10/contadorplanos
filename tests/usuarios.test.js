@@ -698,6 +698,16 @@ test("cada login vê e altera só as próprias corretoras e regras de comissão;
   const minhaRegra = await (await pedir(um, `/api/financeiro/corretoras/${minha.id}/regras`, "POST", regra)).json();
   assert.equal((await pedir(um, `/api/contratos/${c.id}/comissao`, "PATCH", { regraId: minhaRegra.id })).status, 200);
   assert.deepEqual((await (await pedir(um, "/api/financeiro/corretoras")).json()).map((x) => [x.nome, x.regras.length, x.usuarioId]), [["Antiga", 1, undefined]]);
+  // A comissão vitalícia é só do administrador, em qualquer corretora. Os outros não a cadastram nem mudam.
+  const vit = { ...regra, vitalicio: 1 }, rotaRegras = `/api/financeiro/corretoras/${minha.id}/regras`;
+  assert.equal((await pedir(um, rotaRegras, "POST", vit)).status, 403);
+  assert.equal((await pedir(um, rotaRegras, "POST", [regra, vit])).status, 403);
+  assert.equal((await pedir(um, `/api/financeiro/regras/${minhaRegra.id}`, "PUT", vit)).status, 403);
+  assert.equal((await (await pedir(admin, `/api/financeiro/regras/${r.id}`, "PUT", vit)).json()).vitalicio, 1);
+  // Quem não é administrador edita o resto da regra sem perder nem mudar o vitalício que ela já tinha.
+  ctx.banco.gravarRegra(minhaRegra.id, { ...minhaRegra, vitalicio: 1 });
+  assert.equal((await (await pedir(um, `/api/financeiro/regras/${minhaRegra.id}`, "PUT", { ...regra, parcelas: [40] })).json()).vitalicio, 1);
+  assert.equal((await pedir(um, `/api/financeiro/regras/${minhaRegra.id}`, "PUT", { ...regra, vitalicio: 0 })).status, 403);
 });
 
 test("o cookie da sessão só é marcado como seguro quando o acesso vem por HTTPS", async (t) => {

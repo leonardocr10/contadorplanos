@@ -1,7 +1,7 @@
 // Menu Financeiro: "Regras de pagamento" (corretoras e as regras de comissão de cada uma) e
 // "Comissões" (a comissão de cada contrato vendido, pela regra escolhida).
 import { brl, fmtFone, parseBRL } from "./calculo.js";
-import { $, S, api, avisoCentral, dadosMudaram, esc, pode, toast } from "./estado.js";
+import { $, S, api, avisoCentral, dadosMudaram, eAdmin, esc, pode, toast } from "./estado.js";
 import { normalizar } from "./filtro-select.js";
 import { calcularComissao, CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, parcelaDe, rotuloDoSegmento, SEGMENTOS, totalDaRegra } from "./comissao.js";
 import { gerarXlsx } from "./xlsx.js";
@@ -64,6 +64,9 @@ const COLUNAS_REGRAS = [
   { campo: "total", rotulo: "Total", valor: (r) => totalDaRegra(r), dir: true, desc: true },
 ];
 
+// A coluna e o campo do vitalício só aparecem para o administrador, em qualquer corretora.
+const COLUNA_VITALICIO = { campo: "vitalicio", rotulo: "Vitalício", valor: (r) => r.vitalicio || 0, dir: true, desc: true };
+
 const opcoesSegmento = (atual) => SEGMENTOS.map((s) => `<option value="${esc(s)}"${s === atual ? " selected" : ""}>${esc(rotuloDoSegmento(s))}</option>`).join("");
 const numeroBR = (n) => (n ? String(n).replace(".", ",") : "");
 
@@ -79,13 +82,14 @@ function opcoesDePlano(segmento, atual = "", multiplo = false) {
 
 // Campos de uma regra (cadastro no topo e edição na linha): segmento, plano, angariação, 4 parcelas e observação.
 // No cadastro, dá para marcar vários planos: a mesma regra é criada para cada um.
-function camposDaRegra(pref, r = {}, { multiplo = false } = {}) {
+function camposDaRegra(pref, r = {}, { multiplo = false, vitalicio = false } = {}) {
   const segmento = SEGMENTOS.includes(r.segmento) ? r.segmento : "PF";
   return `<div class="field fin-seg"><label for="${pref}-segmento">Segmento</label><select id="${pref}-segmento" data-campo="segmento">${opcoesSegmento(segmento)}</select></div>
     <div class="field fin-nome"><label for="${pref}-nome">${multiplo ? "Operadoras (pode marcar mais de uma)" : "Operadora"}</label><select id="${pref}-nome" data-campo="nome" data-plano-regra data-busca="Buscar plano…" data-contagem="plano|planos"${multiplo ? ` multiple data-vazio="Selecionar planos"` : ""}>${opcoesDePlano(segmento, r.nome ?? "", multiplo)}</select></div>
     <div class="field fin-obs"><label for="${pref}-observacao">Observação</label><input id="${pref}-observacao" data-campo="observacao" type="text" maxlength="300" placeholder="Opcional" value="${esc(r.observacao ?? "")}"></div>
     <div class="field fin-parcela fin-ang"${segmento === "PF" ? "" : " hidden"}><label for="${pref}-angariacao" title="Só para Pessoa física: porcentagem sobre a mensalidade, paga no ato da venda">Angariação (%)</label><input id="${pref}-angariacao" data-campo="angariacao" type="text" inputmode="decimal" placeholder="0" value="${esc(numeroBR(r.angariacao))}"></div>
-    ${POSICOES.map((i) => `<div class="field fin-parcela"><label for="${pref}-p${i}" title="Porcentagem sobre a mensalidade, paga no ${i + 1}º mês a partir da ativação">${i + 1}ª parcela (%)</label><input id="${pref}-p${i}" data-parcela="${i}" type="text" inputmode="decimal" placeholder="0" value="${esc(numeroBR(parcelaDe(r, i)))}"></div>`).join("")}`;
+    ${POSICOES.map((i) => `<div class="field fin-parcela"><label for="${pref}-p${i}" title="Porcentagem sobre a mensalidade, paga no ${i + 1}º mês a partir da ativação">${i + 1}ª parcela (%)</label><input id="${pref}-p${i}" data-parcela="${i}" type="text" inputmode="decimal" placeholder="0" value="${esc(numeroBR(parcelaDe(r, i)))}"></div>`).join("")}
+    <div class="field fin-parcela fin-vit"${vitalicio ? "" : " hidden"}><label for="${pref}-vitalicio" title="Porcentagem sobre a mensalidade, paga todo mês depois da última parcela preenchida, enquanto o contrato estiver ativo">Vitalício (%)</label><input id="${pref}-vitalicio" data-campo="vitalicio" type="text" inputmode="decimal" placeholder="0" value="${esc(numeroBR(r.vitalicio))}"></div>`;
 }
 
 function lerCamposDaRegra(form) {
@@ -102,9 +106,13 @@ function lerCamposDaRegra(form) {
   const ta = v("segmento") === "PF" ? v("angariacao").replace("%", "").trim() : "";
   const angariacao = ta ? parseBRL(ta) : 0;
   if (angariacao == null || angariacao < 0 || angariacao > 1000) throw new Error("Porcentagem da angariação inválida.");
+  // Escondido (quem não é administrador), o vitalício nem é enviado: a regra mantém o que tinha.
+  const semVitalicio = form.querySelector(".fin-vit").hidden, tv = semVitalicio ? "" : v("vitalicio").replace("%", "").trim();
+  const vitalicio = tv ? parseBRL(tv) : 0;
+  if (vitalicio == null || vitalicio < 0 || vitalicio > 1000) throw new Error("Porcentagem vitalícia inválida.");
   const sel = form.querySelector("[data-campo=nome]");
   const nomes = sel.multiple ? [...sel.selectedOptions].map((o) => o.value) : [sel.value.trim()];
-  return { nome: nomes[0] ?? "", nomes, segmento: v("segmento"), angariacao, parcelas, observacao: v("observacao").trim() };
+  return { nome: nomes[0] ?? "", nomes, segmento: v("segmento"), angariacao, parcelas, ...(semVitalicio ? {} : { vitalicio }), observacao: v("observacao").trim() };
 }
 // O que vai para o servidor: uma regra por plano marcado.
 const regrasDoForm = ({ nomes, ...regra }) => nomes.map((nome) => ({ ...regra, nome }));
@@ -134,13 +142,13 @@ function ligarSegmento(form) {
   seg.addEventListener("change", () => { trocarPlanos(form); form.querySelector(".fin-ang").hidden = seg.value !== "PF"; });
 }
 
-function linhaDaRegra(r) {
+function linhaDaRegra(r, vitalicio) {
   const acoes = edita() ? [
     botaoIcone("editar", "Editar regra", { atributos: `data-editar-regra aria-expanded="${editandoRegra === r.id}"` }),
     botaoIcone("excluir", "Excluir regra", { atributos: `data-excluir-regra aria-expanded="${excluindoRegra === r.id}"`, classe: "perigo" }),
   ].join("") : "";
   const paineis = [
-    editandoRegra === r.id ? `<form class="fin-form" data-form-regra="${esc(r.id)}" novalidate>${camposDaRegra("fin-ed", r)}<div class="actions fin-botoes"><button class="btn primary" type="submit">Salvar</button><button class="btn" type="button" data-cancelar-regra>Cancelar</button></div></form>` : "",
+    editandoRegra === r.id ? `<form class="fin-form${vitalicio ? " fin-com-vit" : ""}" data-form-regra="${esc(r.id)}" novalidate>${camposDaRegra("fin-ed", r, { vitalicio })}<div class="actions fin-botoes"><button class="btn primary" type="submit">Salvar</button><button class="btn" type="button" data-cancelar-regra>Cancelar</button></div></form>` : "",
     excluindoRegra === r.id ? `<div class="status" data-confirma>Excluir a regra <b>${esc(r.nome)} (${esc(rotuloDoSegmento(r.segmento))})</b>? Os contratos que usam esta regra ficam sem regra; o que já foi pago continua registrado. <span class="actions" style="margin-top:8px"><button class="btn danger" data-sim-regra>Sim, excluir</button><button class="btn" data-nao-regra>Manter</button></span></div>` : "",
   ].join("");
   return `<tr class="grade-linha" data-regra="${esc(r.id)}">
@@ -149,7 +157,8 @@ function linhaDaRegra(r) {
       <td><span class="pill st-env">${esc(rotuloDoSegmento(r.segmento))}</span></td>
       <td class="dir">${r.segmento === "PF" && r.angariacao ? pct(r.angariacao) : "—"}</td>
       ${POSICOES.map((i) => `<td class="dir">${parcelaDe(r, i) ? pct(parcelaDe(r, i)) : "—"}</td>`).join("")}
-      <td class="dir"><b>${pct(totalDaRegra(r))}</b></td>
+      ${vitalicio ? `<td class="dir">${r.vitalicio ? `${pct(r.vitalicio)}/mês` : "—"}</td>` : ""}
+      <td class="dir"><b>${pct(totalDaRegra(r))}${r.vitalicio && !vitalicio ? ` + ${pct(r.vitalicio)}/mês` : ""}</b></td>
       ${edita() ? `<td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`reg-${r.id}`, `Regra ${r.nome} (${rotuloDoSegmento(r.segmento)})`, paineis)}</td>` : ""}
     </tr>`;
 }
@@ -240,6 +249,9 @@ export function renderRegras() {
   $("#reg-nova-regra").setAttribute("aria-expanded", String(formRegraAberto));
   $("#reg-form-bloco").hidden = !edita() || !formRegraAberto;
   if ($("#reg-form-bloco").hidden === false) $("#reg-form-titulo").textContent = `Nova regra para ${c.nome}`;
+  const vitalicio = eAdmin();
+  $("#reg-form").classList.toggle("fin-com-vit", vitalicio);
+  $("#reg-form .fin-vit").hidden = $("#reg-nota-vitalicio").hidden = !vitalicio;
   const regras = c?.regras ?? [];
   const quantos = (g) => regras.filter((r) => r.segmento === g).length;
   const selSeg = $("#reg-filtro");
@@ -254,12 +266,12 @@ export function renderRegras() {
   const termo = normalizar(buscaRegra.trim());
   const filtradas = regras.filter((r) => (filtroSeg === "todos" || r.segmento === filtroSeg) && (!termo || normalizar(`${r.nome} ${rotuloDoSegmento(r.segmento)} ${r.observacao}`).includes(termo)));
   const posicao = new Map(regras.map((r, i) => [r.id, i]));
-  const colunas = [...COLUNAS_REGRAS];
+  const colunas = vitalicio ? [...COLUNAS_REGRAS.slice(0, -1), COLUNA_VITALICIO, COLUNAS_REGRAS.at(-1)] : [...COLUNAS_REGRAS];
   const lista = ordemRegra.campo === "ordem" ? filtradas : ordenarPor(filtradas, colunas, ordemRegra, (x, y) => posicao.get(x.id) - posicao.get(y.id));
   const pag = paginar(lista, paginaRegra, porPaginaRegra);
   paginaRegra = pag.pagina;
   box.innerHTML = pag.quantos
-    ? `<div class="grade-rolagem"><table class="grade-tabela fin-tabela fin-tabela-regras">${cabecalho(colunas, ordemRegra, edita())}<tbody>${pag.itens.map(linhaDaRegra).join("")}</tbody></table></div>`
+    ? `<div class="grade-rolagem"><table class="grade-tabela fin-tabela fin-tabela-regras${vitalicio ? " fin-tabela-vit" : ""}">${cabecalho(colunas, ordemRegra, edita())}<tbody>${pag.itens.map((r) => linhaDaRegra(r, vitalicio)).join("")}</tbody></table></div>`
     : `<div class="status">${regras.length ? "Nenhuma regra encontrada com esses filtros." : "Esta corretora ainda não tem regras."}</div>`;
   abrirJanelaDaGrade(box, () => { editandoRegra = excluindoRegra = null; renderRegras(); });
   desenharPaginacao(nav, pag, ["regra", "regras"], (p) => { paginaRegra = p; renderRegras(); box.scrollIntoView({ block: "nearest" }); });
@@ -353,9 +365,12 @@ function opcoesDeRegra(atual, plano = "") {
     + (atualDeOutro ? `<optgroup label="Regra de outro plano">${opcao(atualDeOutro, `${atualDeOutro.corretora} · ${atualDeOutro.nome}`)}</optgroup>` : "");
 }
 
+// A comissão vitalícia não tem um total final: a soma vai até o último pagamento da conta.
+const ateQuando = (regra, itens) => (regra?.vitalicio && itens.length ? ` até ${itens.at(-1).dataDaRegra.slice(5, 7)}/${itens.at(-1).dataDaRegra.slice(0, 4)}` : "");
+
 function painelDaComissao(x) {
   const regras = regraPorId(), regra = regras.get(rascunho.regraId) ?? null;
-  const conta = calcularComissao({ valor: x.c.valor, ativacao: x.c.ativacao, ajustes: rascunho.ajustes }, regra);
+  const conta = calcularComissao({ valor: x.c.valor, ativacao: x.c.ativacao, comissaoFim: x.c.comissaoFim, ajustes: rascunho.ajustes }, regra);
   const podeEditar = edita();
   const algumAjuste = !!regra && conta.itens.some((i) => i.ajustado && !i.pago);
   // O que já foi pago fica travado com o valor de quando foi marcado; para corrigir, o Pago volta para Não.
@@ -364,6 +379,7 @@ function painelDaComissao(x) {
   return `<form class="fin-comissao" data-form-comissao novalidate>
     <div class="fin-com-cabecalho">
       ${regra ? `<p class="note" style="margin:0">${esc(regra.corretora)} · ${esc(regra.nome)} (${esc(rotuloDoSegmento(regra.segmento))})${regra.observacao ? ` · ${esc(regra.observacao)}` : ""}${podeEditar ? " · altere o percentual ou a data de um pagamento: salva na hora." : ""}</p>` : `<p class="note" style="margin:0">${conta.itens.length ? "Sem regra: abaixo, só o que já foi pago. " : ""}Escolha a regra na coluna Regra para calcular a comissão.</p>`}
+      ${regra?.vitalicio ? `<div class="fin-cancelado"><label for="fin-fim">Contrato cancelado em</label>${podeEditar ? `<input id="fin-fim" type="date" data-fim value="${esc(x.c.comissaoFim ?? "")}" title="Vazio: contrato ativo, a comissão vitalícia continua. Com a data, os pagamentos depois dela saem.">` : `<b>${x.c.comissaoFim ? esc(fmtDia(x.c.comissaoFim)) : "Ativo"}</b>`}</div>` : ""}
       ${podeEditar && algumAjuste ? `<button class="btn" type="button" data-restaurar-comissao title="Volta os percentuais e as datas para o que a regra calcula">Voltar ao da regra</button>` : ""}
     </div>
     ${conta.itens.length ? `<div class="grade-rolagem"><table class="grade-tabela fin-detalhe"><thead><tr><th>Pagamento</th><th>Previsto para</th><th class="dir">Percentual</th><th class="centro">Base</th><th class="dir">Valor</th><th class="centro" title="Marque Sim quando a comissão foi paga: só os pagos entram no card de comissão">Pago</th></tr></thead><tbody>
@@ -371,7 +387,7 @@ function painelDaComissao(x) {
         <td class="grade-data"${i.pago ? travado : ""}>${muda(i) ? `<input type="date" class="fin-aj-data" data-aj-data value="${esc(i.data)}" aria-label="Data prevista: ${esc(i.rotulo)}" title="Pela regra: ${esc(fmtDia(i.dataDaRegra))}">` : esc(fmtDia(i.data))}</td>
         <td class="dir"${i.pago ? travado : ""}>${muda(i) ? `<input type="text" inputmode="decimal" class="fin-aj-pct" data-aj-pct value="${esc(String(i.percentual).replace(".", ","))}" aria-label="Percentual: ${esc(i.rotulo)}" title="Pela regra: ${pct(i.percentualDaRegra)}"> %` : pct(i.percentual)}</td><td class="centro">R$ ${brl(i.base)}</td><td class="dir">R$ ${brl(i.valor)}</td>
         <td class="centro">${podeEditar ? `<select class="fin-aj-pago" data-aj-pago aria-label="Pago: ${esc(i.rotulo)}"><option value="nao"${i.pago ? "" : " selected"}>Não</option><option value="sim"${i.pago ? " selected" : ""}>Sim</option></select>` : (i.pago ? "Sim" : "Não")}</td></tr>`).join("")}
-      <tr class="fin-total"><td colspan="4">Total da comissão</td><td class="dir">R$ ${brl(conta.total)}</td><td class="centro ctr-sub">Pago: R$ ${brl(conta.itens.filter((i) => i.pago).reduce((a, i) => a + i.valor, 0))}</td></tr>
+      <tr class="fin-total"><td colspan="4">Total da comissão${ateQuando(regra, conta.itens)}</td><td class="dir">R$ ${brl(conta.total)}</td><td class="centro ctr-sub">Pago: R$ ${brl(conta.itens.filter((i) => i.pago).reduce((a, i) => a + i.valor, 0))}</td></tr>
     </tbody></table></div>` : ""}
   </form>`;
 }
@@ -390,7 +406,7 @@ function linhaDaComissao(x) {
         ? `<select data-regra-linha data-busca="Buscar corretora…" data-contagem="corretora|corretoras" aria-label="Regra de comissão de ${esc(x.c.nome)}" class="${x.regra ? "" : "fin-sem-regra"}">${opcoesDeRegra(x.c.regraId ?? "", x.c.plano)}</select>`
         : `<div class="grade-plano fin-regra" title="${esc(regraTxt)}">${x.regra ? esc(regraTxt) : `<span class="fin-falta">Sem regra</span>`}</div>`}</td>
       <td class="grade-data">${esc(fmtDia(x.c.ativacao))}</td>
-      <td class="grade-valor dir" title="${x.regra && mesPagamento !== "todos" ? `No mês: R$ ${brl(valorDaLinha(x))} · total do contrato: R$ ${brl(x.comissao.total)}` : ""}"><b>${x.regra || x.itensDoMes?.length ? `R$ ${brl(valorDaLinha(x))}` : "—"}</b></td>
+      <td class="grade-valor dir" title="${x.regra && mesPagamento !== "todos" ? `No mês: R$ ${brl(valorDaLinha(x))} · total do contrato${ateQuando(x.regra, x.comissao.itens)}: R$ ${brl(x.comissao.total)}` : ""}"><b>${x.regra || x.itensDoMes?.length ? `R$ ${brl(valorDaLinha(x))}` : "—"}</b></td>
       <td><div class="grade-acoes">${botaoIcone("calculadora", edita() ? "Ver o cálculo da comissão e ajustar os pagamentos" : "Ver o cálculo da comissão", { atributos: `data-abrir-com aria-expanded="${aberto}"` })}</div>${janelaDaGrade(`com-${x.c.id}`, `Comissão de ${x.c.nome}`, aberto ? painelDaComissao(x) : "")}</td>
     </tr>`;
 }
@@ -418,8 +434,9 @@ export function renderComissoes() {
   const noMes = (i) => mesPagamento === "todos" || i.data?.startsWith(mesPagamento);
   for (const x of linhas) x.itensDoMes = x.comissao.itens.filter((i) => noMes(i) && daCorretora(i));
   // Contrato sem regra aparece sempre, seja qual for o mês ou a corretora, até a regra ser escolhida (a busca vale).
+  // O contrato com a calculadora aberta também fica: informar o cancelamento pode tirar dele os pagamentos do mês.
   const base = linhas.filter((x) =>
-    (!x.regra || mesPagamento === "todos" || x.itensDoMes.length > 0)
+    (!x.regra || mesPagamento === "todos" || x.itensDoMes.length > 0 || x.c.id === abertoCom)
     && (!x.regra || corretoraCom === "todas" || (corretoraCom !== "sem" && (x.regra.corretoraId === corretoraCom || x.itensDoMes.length > 0)))
     && (!termo || normalizar(`${x.c.nome} ${x.c.plano} ${x.regra?.nome ?? ""} ${x.regra?.corretora ?? ""}`).includes(termo)));
   // A lista de meses traz o mês atual e os meses com algum pagamento previsto.
@@ -488,9 +505,9 @@ export function renderComissoes() {
   if (form) {
     const x = daLinha(form);
     // Os ajustes são salvos na hora; se o servidor recusar, a tela volta ao que estava salvo.
-    const salvar = async () => {
+    const salvar = async (extra = {}) => {
       try {
-        const novo = await api(`/api/contratos/${encodeURIComponent(x.c.id)}/comissao`, { metodo: "PATCH", json: { regraId: x.c.regraId || null, ajustes: rascunho.ajustes } });
+        const novo = await api(`/api/contratos/${encodeURIComponent(x.c.id)}/comissao`, { metodo: "PATCH", json: { regraId: x.c.regraId || null, ajustes: rascunho.ajustes, ...extra } });
         contratos = contratos.map((c) => (c.id === novo.id ? novo : c));
         if (abertoCom === novo.id) rascunho = { regraId: novo.regraId ?? "", ajustes: structuredClone(novo.ajustes ?? {}) };
         renderComissoes();
@@ -511,6 +528,7 @@ export function renderComissoes() {
       if (Object.keys(a).length) rascunho.ajustes[chave] = a; else delete rascunho.ajustes[chave];
       salvar();
     };
+    form.querySelector("[data-fim]")?.addEventListener("change", (e) => salvar({ comissaoFim: e.target.value || null }));
     form.querySelectorAll("[data-aj-data]").forEach((el) => (el.onchange = () => ajustar(el.closest("[data-item]").dataset.item, "data", el.value)));
     form.querySelectorAll("[data-aj-pago]").forEach((el) => (el.onchange = () => ajustar(el.closest("[data-item]").dataset.item, "pago", el.value === "sim")));
     form.querySelectorAll("[data-aj-pct]").forEach((el) => (el.onchange = () => {
@@ -614,7 +632,7 @@ export function iniciarFinanceiro() {
       const planos = form.querySelector("[data-campo=nome]");
       for (const o of planos.options) o.selected = false;
       planos.dispatchEvent(new Event("change"));
-      form.querySelectorAll("[data-campo=angariacao],[data-campo=observacao],[data-parcela]").forEach((el) => (el.value = ""));
+      form.querySelectorAll("[data-campo=angariacao],[data-campo=vitalicio],[data-campo=observacao],[data-parcela]").forEach((el) => (el.value = ""));
       avisoCentral(regras.length === 1 ? "Regra cadastrada com sucesso" : `${regras.length} regras cadastradas com sucesso`);
       await carregarFinanceiro();
     } catch (erro) { toast(`Não deu para cadastrar: ${erro.message}`, "erro"); }

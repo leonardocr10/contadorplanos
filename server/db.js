@@ -909,6 +909,11 @@ const MIGRACOES = [
   (db) => {
     if (!db.prepare("PRAGMA table_info(posts_instagram)").all().some((c) => c.name === "apelido")) db.exec("ALTER TABLE posts_instagram ADD COLUMN apelido TEXT NOT NULL DEFAULT ''");
   },
+  // Comissão vitalícia: o percentual mensal da regra e a data em que o contrato foi cancelado, que encerra os pagamentos.
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(comissao_regras)").all().some((c) => c.name === "vitalicio")) db.exec("ALTER TABLE comissao_regras ADD COLUMN vitalicio REAL NOT NULL DEFAULT 0");
+    if (!db.prepare("PRAGMA table_info(contratos)").all().some((c) => c.name === "comissao_fim")) db.exec("ALTER TABLE contratos ADD COLUMN comissao_fim TEXT");
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -1191,7 +1196,7 @@ function linhaParaBaseCliente(l) {
 function linhaParaRegra(l) {
   let parcelas = [];
   try { parcelas = JSON.parse(l.parcelas); } catch { /* lista inválida fica vazia */ }
-  return { id: l.id, corretoraId: l.corretora_id, nome: l.nome, segmento: l.segmento, angariacao: l.angariacao, parcelas: Array.isArray(parcelas) ? parcelas : [], observacao: l.observacao ?? "" };
+  return { id: l.id, corretoraId: l.corretora_id, nome: l.nome, segmento: l.segmento, angariacao: l.angariacao, parcelas: Array.isArray(parcelas) ? parcelas : [], vitalicio: l.vitalicio ?? 0, observacao: l.observacao ?? "" };
 }
 
 function conhecimentoDaLinha(l) {
@@ -1204,7 +1209,7 @@ function conhecimentoDaLinha(l) {
 function linhaParaContrato(l) {
   return {
     id: l.id, usuarioId: l.usuario_id, nome: l.nome, fone: l.fone, email: l.email ?? "", plano: l.plano, valor: l.valor,
-    regraId: l.regra_id ?? null, ajustes: l.comissao_ajustes ? JSON.parse(l.comissao_ajustes) : {},
+    regraId: l.regra_id ?? null, ajustes: l.comissao_ajustes ? JSON.parse(l.comissao_ajustes) : {}, comissaoFim: l.comissao_fim ?? null,
     ativacao: l.ativacao, contatoEm: l.contato_em, criadoEm: l.criado_em,
   };
 }
@@ -2558,13 +2563,13 @@ export class Banco {
   // Várias regras de uma vez (a mesma regra para vários planos), na ordem informada, depois das que já existem.
   criarRegras(corretoraId, regras) {
     const inicio = (this.db.prepare("SELECT MAX(ordem) AS m FROM comissao_regras WHERE corretora_id = ?").get(corretoraId).m ?? 0) + 1;
-    const inserir = this.db.prepare("INSERT INTO comissao_regras (id, corretora_id, nome, segmento, angariacao, parcelas, observacao, ordem, criado_em) VALUES (?,?,?,?,?,?,?,?,?)");
+    const inserir = this.db.prepare("INSERT INTO comissao_regras (id, corretora_id, nome, segmento, angariacao, parcelas, vitalicio, observacao, ordem, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?)");
     const ids = [];
     this.db.exec("BEGIN");
     try {
       regras.forEach((r, i) => {
         const id = randomBytes(9).toString("base64url");
-        inserir.run(id, corretoraId, r.nome, r.segmento, r.angariacao, JSON.stringify(r.parcelas), r.observacao ?? "", inicio + i, new Date().toISOString());
+        inserir.run(id, corretoraId, r.nome, r.segmento, r.angariacao, JSON.stringify(r.parcelas), r.vitalicio ?? 0, r.observacao ?? "", inicio + i, new Date().toISOString());
         ids.push(id);
       });
       this.db.exec("COMMIT");
@@ -2576,8 +2581,8 @@ export class Banco {
   }
 
   gravarRegra(id, r) {
-    const ok = this.db.prepare("UPDATE comissao_regras SET nome = ?, segmento = ?, angariacao = ?, parcelas = ?, observacao = ? WHERE id = ?")
-      .run(r.nome, r.segmento, r.angariacao, JSON.stringify(r.parcelas), r.observacao ?? "", id).changes > 0;
+    const ok = this.db.prepare("UPDATE comissao_regras SET nome = ?, segmento = ?, angariacao = ?, parcelas = ?, vitalicio = ?, observacao = ? WHERE id = ?")
+      .run(r.nome, r.segmento, r.angariacao, JSON.stringify(r.parcelas), r.vitalicio ?? 0, r.observacao ?? "", id).changes > 0;
     return ok ? this.obterRegra(id) : null;
   }
 
@@ -2595,14 +2600,15 @@ export class Banco {
   }
 
   // Trocar a regra refaz só o que falta receber: os pagamentos já feitos ficam no contrato.
-  definirComissaoDoContrato(id, regraId, ajustes = {}) {
+  // fim: data do cancelamento do contrato (null: ativo); sem informar, fica como está.
+  definirComissaoDoContrato(id, regraId, ajustes = {}, fim) {
     const c = this.obterContrato(id), r = regraId ? this.obterRegra(regraId) : null;
     if (!c) return null;
     const regra = r && { ...r, corretora: this.obterCorretora(r.corretoraId)?.nome ?? "" };
     const trocou = (c.regraId ?? null) !== (regraId || null), antes = trocou ? soOsPagos(c.ajustes) : c.ajustes;
-    const novos = comRecibos({ valor: c.valor, ativacao: c.ativacao, ajustes: trocou ? { ...ajustes, ...antes } : ajustes }, regra, antes);
+    const novos = comRecibos({ valor: c.valor, ativacao: c.ativacao, comissaoFim: fim === undefined ? c.comissaoFim : fim, ajustes: trocou ? { ...ajustes, ...antes } : ajustes }, regra, antes);
     const json = Object.keys(novos).length ? JSON.stringify(novos) : "";
-    this.db.prepare("UPDATE contratos SET regra_id = ?, comissao_ajustes = ? WHERE id = ?").run(regraId, json, id);
+    this.db.prepare("UPDATE contratos SET regra_id = ?, comissao_ajustes = ?, comissao_fim = ? WHERE id = ?").run(regraId, json, fim === undefined ? c.comissaoFim : fim, id);
     return this.obterContrato(id);
   }
 

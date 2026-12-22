@@ -881,7 +881,11 @@ body{margin:0}
 .fin-form{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:10px;align-items:end}
 .fin-form .fin-nome{grid-column:span 3}
 .fin-form .fin-obs{grid-column:span 2}
-.fin-form .fin-ang[hidden]{display:none}
+.fin-form .fin-ang[hidden],.fin-form .fin-vit[hidden]{display:none}
+/* Com o campo Vitalício (só para o administrador), a segunda linha ganha uma coluna. */
+@media (min-width:1101px){.fin-form.fin-com-vit{grid-template-columns:repeat(6,minmax(0,1fr)) auto}.fin-form.fin-com-vit .fin-obs{grid-column:span 3}.fin-form.fin-com-vit .fin-botoes{grid-column:7}}
+.fin-cancelado{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px}
+.fin-cancelado input{width:150px;padding:6px 8px;font-size:14px}
 .fin-cabecalho{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .fin-cabecalho h2{margin:0}
 .fin-cor-filtros{grid-template-columns:minmax(0,420px) auto}
@@ -920,6 +924,8 @@ body{margin:0}
 /* Regras: cabe na largura da tela (1366 px) sem rolar para o lado; o nome do plano quebra em duas linhas. */
 .fin-tabela-regras{min-width:0}
 .fin-tabela-regras th,.fin-tabela-regras td{padding-left:6px;padding-right:6px}
+/* Com a coluna Vitalício, em tela média a Corretora sai da grade: ela já está no título. */
+@media (min-width:761px) and (max-width:1365px){.fin-tabela-vit tr>:first-child{display:none}}
 .fin-tabela-regras .grade-nome{max-width:240px;white-space:normal;overflow-wrap:anywhere}
 .fin-tabela-regras .grade-plano{max-width:140px}
 .fin-filtros{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(150px,170px) auto}

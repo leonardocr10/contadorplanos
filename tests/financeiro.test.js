@@ -240,3 +240,42 @@ test("ao atualizar, a comissão que já estava paga guarda os valores atuais", (
     rmSync(pasta, { recursive: true, force: true });
   }
 });
+
+test("comissão vitalícia: 50% na 1ª mensalidade e 1% todo mês enquanto o contrato estiver ativo", async (t) => {
+  const regra = { nome: "PLAM SAÚDE", segmento: "PF", angariacao: 0, parcelas: [50], vitalicio: 1 };
+  const contrato = { valor: 1000, ativacao: "2026-01-31" };
+  const conta = (extra = {}, hoje = "2026-12-22") => calcularComissao({ ...contrato, ...extra }, regra, hoje).itens;
+  const itens = conta();
+  assert.deepEqual(itens.slice(0, 3).map((i) => [i.chave, i.data, i.percentual, i.valor]), [["p0", "2026-01-31", 50, 500], ["p1", "2026-02-28", 1, 10], ["p2", "2026-03-31", 1, 10]]);
+  // Vai até 12 meses contando o atual, e segue andando com o tempo.
+  assert.deepEqual([itens.length, itens.at(-1).data], [23, "2027-11-30"]);
+  assert.equal(conta({}, "2031-01-05").at(-1).data, "2031-12-31");
+  // O cancelamento encerra o vitalício, mas não tira o que já foi pago.
+  assert.deepEqual(conta({ comissaoFim: "2026-03-31" }).map((i) => i.chave), ["p0", "p1", "p2"]);
+  assert.deepEqual(conta({ comissaoFim: "2026-03-31", ajustes: { p5: { pago: true, recibo: { valor: 10, data: "2026-06-30" } } } }).map((i) => i.chave), ["p0", "p1", "p2", "p5"]);
+
+  const { api } = await subir(t);
+  const nova = async (nome) => (await api("/api/financeiro/corretoras", "POST", { nome })).corpo;
+  const u = await nova("Unicor"), outra = await nova("Corretora A");
+  const r = (await api(`/api/financeiro/corretoras/${u.id}/regras`, "POST", regra)).corpo;
+  const ra = (await api(`/api/financeiro/corretoras/${outra.id}/regras`, "POST", { ...regra, vitalicio: undefined })).corpo;
+  assert.deepEqual([r.vitalicio, ra.vitalicio], [1, 0]);
+  assert.equal((await api(`/api/financeiro/corretoras/${u.id}/regras`, "POST", { ...regra, vitalicio: -1 })).status, 400);
+  assert.equal((await api(`/api/financeiro/regras/${r.id}`, "PUT", { ...regra, vitalicio: 2 })).corpo.vitalicio, 2);
+  await api(`/api/financeiro/regras/${r.id}`, "PUT", regra);
+
+  const { id } = (await api("/api/contratos", "POST", { nome: "Maria", fone: "34999990000", plano: "PLAM SAÚDE", ...contrato })).corpo;
+  const definir = (json) => api(`/api/contratos/${id}/comissao`, "PATCH", json);
+  const pago = (await definir({ regraId: r.id, ajustes: { p6: { pago: true } } })).corpo;
+  assert.deepEqual([pago.ajustes.p6.recibo.valor, pago.ajustes.p6.recibo.data, pago.comissaoFim], [10, "2026-07-31", null]);
+  for (const ruim of ["2026-02-30", "2025-12-01", "x"]) assert.equal((await definir({ regraId: r.id, ajustes: {}, comissaoFim: ruim })).status, 400, ruim);
+  assert.equal((await definir({ regraId: r.id, ajustes: pago.ajustes, comissaoFim: "2026-09-10" })).corpo.comissaoFim, "2026-09-10");
+  // Outro ajuste sem a data não mexe no cancelamento; vazia, o contrato volta a ativo.
+  assert.equal((await definir({ regraId: r.id, ajustes: pago.ajustes })).corpo.comissaoFim, "2026-09-10");
+  assert.equal((await definir({ regraId: r.id, ajustes: pago.ajustes, comissaoFim: null })).corpo.comissaoFim, null);
+  // Numa regra comum não existe 5ª parcela, mas o que já foi pago fica e pode ser reenviado.
+  assert.equal((await definir({ regraId: ra.id, ajustes: { p7: { pago: true } } })).status, 400);
+  const trocado = (await definir({ regraId: ra.id, ajustes: {} })).corpo;
+  assert.deepEqual(Object.keys(trocado.ajustes), ["p6"]);
+  assert.equal((await definir({ regraId: ra.id, ajustes: trocado.ajustes })).status, 200);
+});
