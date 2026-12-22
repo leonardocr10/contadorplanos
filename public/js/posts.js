@@ -1,4 +1,4 @@
-// Tela "Posts Instagram": o vendedor gera um link para cada post e publica por conta própria no Instagram. Quem pede
+// Tela "Leads Instagram": o vendedor gera um link para cada post e publica por conta própria no Instagram. Quem pede
 // cotação por esse link vira lead dele, e só ele vê (LGPD). Também tem um link fixo para a bio.
 import { fmtFone } from "./calculo.js";
 import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
@@ -7,7 +7,7 @@ import { linkConversaDireta } from "./mensagem.js";
 import { lerNascimento } from "./nascimento.js";
 import { hojeLocal } from "./mensalidade.js";
 import { normalizar } from "./filtro-select.js";
-import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, doisNomes, guardarPorPagina, icone, lerPorPagina, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const SITUACOES = [
   { chave: "novo", rotulo: "Novos", um: "Novo", classe: "st-neg" },
@@ -31,7 +31,7 @@ const COLUNAS = [
 ];
 const PP_LINKS = "cotador.posts.porPagina", PP_LEADS = "cotador.posts.leads.porPagina";
 let dados = null, erro = null;
-const links = { filtro: "todos", ordem: { campo: "criado", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LINKS) };
+const links = { filtro: "todos", mes: "todos", ordem: { campo: "criado", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LINKS) };
 const doLead = { filtro: "todos", origem: "todos", pagina: 1, porPagina: lerPorPagina(PP_LEADS) };
 // De onde veio o lead, para o filtro: um link, a bio ou um link que já foi excluído.
 const chaveDaOrigem = (l) => (l.postBio ? "bio" : l.postTitulo ? l.postId : "excluido");
@@ -225,11 +225,14 @@ function desenharLinks() {
     lista.innerHTML = `<div class="status">Nenhum link ainda. Clique em <b>Gerar link</b> para criar o link do post que você vai publicar.</div>`;
     return;
   }
-  opcoesDo($("#pst-filtro"), `<option value="todos" data-icone="todos">Todos os links</option><optgroup label="Resultado">${FILTROS.map((f) => `<option value="${f.chave}" data-selo="${posts.filter(f.tem).length}">${f.rotulo}</option>`).join("")}</optgroup>`, links.filtro);
+  // O mês (de quando o link foi criado) vale para a lista e para os números do filtro ao lado.
+  links.mes = desenharSeletorDeMes($("#pst-mes"), posts.map((p) => mesLocal(p.criadoEm)), links.mes, "todos");
+  const doMes = posts.filter((p) => links.mes === "todos" || mesLocal(p.criadoEm) === links.mes);
+  opcoesDo($("#pst-filtro"), `<option value="todos" data-icone="todos">Todos os links</option><optgroup label="Resultado">${FILTROS.map((f) => `<option value="${f.chave}" data-selo="${doMes.filter(f.tem).length}">${f.rotulo}</option>`).join("")}</optgroup>`, links.filtro);
   $("#pst-por-pagina").value = String(links.porPagina);
   const q = normalizar($("#pst-busca").value.trim()), f = FILTROS.find((x) => x.chave === links.filtro);
-  $("#pst-limpar").disabled = !q && !f;
-  const filtrados = posts.filter((p) => (!f || f.tem(p)) && (!q || normalizar(`${p.titulo} ${p.codigo}`).includes(q)));
+  $("#pst-limpar").disabled = !q && !f && links.mes === "todos";
+  const filtrados = doMes.filter((p) => (!f || f.tem(p)) && (!q || normalizar(`${p.titulo} ${p.codigo}`).includes(q)));
   const pag = paginar(ordenarPor(filtrados, COLUNAS, links.ordem, (a, b) => b.criadoEm.localeCompare(a.criadoEm)), links.pagina, links.porPagina);
   links.pagina = pag.pagina;
   lista.innerHTML = pag.quantos ? `<div class="grade-rolagem"><table class="grade-tabela pst-tabela-links">${cabecalho(COLUNAS, links.ordem)}<tbody>${pag.itens.map(linhaDoLink).join("")}</tbody></table></div>` : `<div class="status">Nenhum link encontrado com esses filtros.</div>`;
@@ -251,17 +254,18 @@ function desenhar() {
     : !dados.noAr ? "A página do site está fora do ar: quem abrir o link cai no login da equipe. Peça ao administrador para colocar a página no ar em Leads Site." : "";
   aviso.hidden = !aviso.textContent;
   const bio = dados.bio;
-  $("#pst-bio").innerHTML = `<div><b>Seu link para a bio do Instagram</b><p class="note">Fixo, vale para sempre. Os leads dele também são seus.</p>${numeros(bio)}</div>${campoDoLink(bio)}`;
+  $("#pst-bio").innerHTML = `<b>Seu link para a bio do Instagram</b><span class="note" title="Os leads dele também são seus.">Fixo, vale para sempre</span>${numeros(bio)}${campoDoLink(bio)}`;
   $("#pst-bio").hidden = !bio.link;
   $("#pst-bio").querySelector("[data-copiar-link]")?.addEventListener("click", () => copiar(bio.link, "Link da bio copiado"));
   desenharLinks();
   desenharLeads();
 }
 
-const limparLinks = () => { $("#pst-busca").value = ""; links.filtro = "todos"; links.pagina = 1; };
+const limparLinks = () => { $("#pst-busca").value = ""; links.filtro = links.mes = "todos"; links.pagina = 1; };
 
 export function iniciarPosts() {
   $("#pst-busca").addEventListener("input", () => { links.pagina = 1; desenharLinks(); });
+  $("#pst-mes").onchange = (e) => { links.mes = e.target.value; links.pagina = 1; desenharLinks(); };
   $("#pst-filtro").onchange = (e) => { links.filtro = e.target.value; links.pagina = 1; desenharLinks(); };
   $("#pst-por-pagina").onchange = (e) => { links.porPagina = Number(e.target.value) || 10; guardarPorPagina(PP_LINKS, links.porPagina); links.pagina = 1; desenharLinks(); };
   $("#pst-limpar").onclick = () => { limparLinks(); desenharLinks(); };

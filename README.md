@@ -251,7 +251,7 @@ volumes:
 
 </details>
 
-## Posts Instagram
+## Leads Instagram
 
 O vendedor gera um link para cada post e publica por conta própria no Instagram. O link
 abre só o formulário de cotação, sem o resto da página do site. Quem pede cotação pelo link vira lead

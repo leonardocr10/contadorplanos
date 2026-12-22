@@ -1,4 +1,4 @@
-// Posts Instagram: o vendedor gera o link, e o pedido feito pelo link do post é só dele.
+// Leads Instagram: o vendedor gera o link, e o pedido feito pelo link do post é só dele.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

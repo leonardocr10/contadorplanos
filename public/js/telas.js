@@ -8,8 +8,8 @@ export const TELAS_DO_SISTEMA = [
   { tela: "inicio", nome: "Início", padrao: "ver" },
   // Leads Site: pedidos de cotação feitos na página do site, com os dados de clientes da equipe toda: começa fechada.
   { tela: "site", nome: "Leads Site", padrao: "nenhum" },
-  // Posts Instagram: cada vendedor envia as artes dele e recebe o link de cada post; os leads desse link são só dele.
-  { tela: "posts", nome: "Posts Instagram", padrao: "editar" },
+  // Leads Instagram: cada vendedor gera o link de cada post dele; os leads desse link são só dele.
+  { tela: "posts", nome: "Leads Instagram", padrao: "editar" },
   { tela: "cotacao", nome: "Nova Cotação", padrao: "editar" },
   { tela: "historico", nome: "Histórico", padrao: "editar" },
   { tela: "aceites", nome: "Aceites", padrao: "editar" },
