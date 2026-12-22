@@ -887,9 +887,10 @@ const MIGRACOES = [
      CREATE INDEX IF NOT EXISTS idx_avaliacoes_resposta ON avaliacoes (respondido_em);`);
     const d = new Date(), dois = (n) => String(n).padStart(2, "0");
     db.prepare("INSERT OR IGNORE INTO config (chave, valor) VALUES ('avaliacoesDesde', ?)").run(`${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`);
-  },  // Posts do Instagram: cada vendedor envia a arte dele, e o link do post leva o código. O pedido feito por esse link é
+  },
+  // Posts do Instagram: o link de cada post leva o código dele. O pedido feito por esse link é
   // do vendedor (dono), não da fila da equipe. A linha com bio = 1 é o link fixo do vendedor, para a bio do Instagram,
-  // sem imagem. A imagem fica na pasta documentos, como os documentos dos clientes.
+  // As colunas legenda, nome, tipo, tamanho, dados e arquivo são da época em que a arte era enviada: não se usam mais.
   (db) => {
     db.exec(`CREATE TABLE IF NOT EXISTS posts_instagram (
        id TEXT PRIMARY KEY, codigo TEXT NOT NULL UNIQUE, usuario_id TEXT NOT NULL, criado_em TEXT NOT NULL, bio INTEGER NOT NULL DEFAULT 0,
@@ -901,22 +902,9 @@ const MIGRACOES = [
     if (!colunas.includes("post_id")) db.exec("ALTER TABLE pedidos_site ADD COLUMN post_id TEXT NOT NULL DEFAULT ''");
     if (!colunas.includes("dono")) db.exec("ALTER TABLE pedidos_site ADD COLUMN dono TEXT NOT NULL DEFAULT ''");
   },
-  // Instagram profissional pela API oficial da Meta: as contas que cada login conectou (o token vai cifrado), o código
-  // de segurança de cada conexão em andamento (vale 15 minutos) e cada story publicado pelo sistema.
-  // situacao da publicação: enviando, processando, publicado ou erro.
-  (db) => {
-    db.exec(`CREATE TABLE IF NOT EXISTS instagram_contas (
-       id TEXT PRIMARY KEY, usuario_id TEXT NOT NULL, ig_id TEXT NOT NULL, username TEXT NOT NULL DEFAULT '', tipo TEXT NOT NULL DEFAULT '',
-       token TEXT NOT NULL, expira_em TEXT NOT NULL, renovado_em TEXT NOT NULL, criado_em TEXT NOT NULL, UNIQUE (usuario_id, ig_id)
-     );
-     CREATE TABLE IF NOT EXISTS instagram_conexoes (estado TEXT PRIMARY KEY, usuario_id TEXT NOT NULL, criado_em TEXT NOT NULL);
-     CREATE TABLE IF NOT EXISTS instagram_publicacoes (
-       id TEXT PRIMARY KEY, post_id TEXT NOT NULL, conta_id TEXT NOT NULL, usuario_id TEXT NOT NULL, username TEXT NOT NULL DEFAULT '',
-       criado_em TEXT NOT NULL, situacao TEXT NOT NULL DEFAULT 'enviando', container_id TEXT NOT NULL DEFAULT '', media_id TEXT NOT NULL DEFAULT '',
-       erro TEXT NOT NULL DEFAULT '', publicado_em TEXT, tentativas INTEGER NOT NULL DEFAULT 0
-     );
-     CREATE INDEX IF NOT EXISTS idx_instagram_publicacoes_post ON instagram_publicacoes (post_id, criado_em);`);
-  },
+  // Lugar da integração com o Instagram, que foi retirada: quem já passou por aqui mantém a contagem das versões.
+  () => {},
+  (db) => db.exec("DROP TABLE IF EXISTS instagram_contas; DROP TABLE IF EXISTS instagram_conexoes; DROP TABLE IF EXISTS instagram_publicacoes;"),
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -2989,8 +2977,8 @@ export class Banco {
   }
 
   linhaParaPost(l) {
-    return { id: l.id, codigo: l.codigo, usuarioId: l.usuario_id, criadoEm: l.criado_em, bio: !!l.bio, titulo: l.titulo, legenda: l.legenda,
-      nome: l.nome, tipo: l.tipo, tamanho: l.tamanho, visitas: l.visitas, leads: l.leads ?? 0, vendidos: l.vendidos ?? 0 };
+    return { id: l.id, codigo: l.codigo, usuarioId: l.usuario_id, criadoEm: l.criado_em, bio: !!l.bio, titulo: l.titulo,
+      visitas: l.visitas, leads: l.leads ?? 0, vendidos: l.vendidos ?? 0 };
   }
 
   // Posts do vendedor, do mais novo ao mais antigo, com o link da bio à parte (criado na primeira vez).
@@ -3021,106 +3009,18 @@ export class Banco {
     this.db.prepare("UPDATE posts_instagram SET visitas = visitas + 1 WHERE id = ?").run(id);
   }
 
-  criarPost(usuarioId, { titulo, legenda, nome, tipo, dados }) {
+  criarPost(usuarioId, { titulo }) {
     const id = "i" + randomUUID();
-    this.gravarDocumento("posts_instagram", id, dados, (arquivo) => this.db.prepare(`INSERT INTO posts_instagram (id, codigo, usuario_id, criado_em, titulo, legenda, nome, tipo, tamanho, arquivo)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, this.novoCodigoDePost(), usuarioId, new Date().toISOString(), titulo, legenda, nome, tipo, dados.length, arquivo));
+    this.db.prepare("INSERT INTO posts_instagram (id, codigo, usuario_id, criado_em, titulo) VALUES (?, ?, ?, ?, ?)")
+      .run(id, this.novoCodigoDePost(), usuarioId, new Date().toISOString(), titulo);
     return this.listarPosts(usuarioId).posts.find((p) => p.id === id);
   }
 
-  alterarPost(id, { titulo, legenda }) {
-    this.db.prepare("UPDATE posts_instagram SET titulo = ?, legenda = ? WHERE id = ? AND bio = 0").run(titulo, legenda, id);
-  }
-
-  lerImagemDoPost(id) {
-    return this.lerDocumento(this.db.prepare("SELECT nome, tipo, dados, arquivo FROM posts_instagram WHERE id = ? AND bio = 0").get(id));
+  alterarPost(id, { titulo }) {
+    this.db.prepare("UPDATE posts_instagram SET titulo = ? WHERE id = ? AND bio = 0").run(titulo, id);
   }
 
   // Os leads que o post trouxe continuam com o vendedor, sem o nome do post.
-  /* ---------- Instagram: contas conectadas e stories publicados ---------- */
-  // O token chega aqui já cifrado (ver instagram.js) e só sai para quem publica.
-  linhaParaConta(l) {
-    return { id: l.id, usuarioId: l.usuario_id, igId: l.ig_id, username: l.username, tipo: l.tipo, token: l.token, expiraEm: l.expira_em, renovadoEm: l.renovado_em, criadoEm: l.criado_em };
-  }
-
-  listarContasInstagram(usuarioId = null) {
-    const linhas = usuarioId === null ? this.db.prepare("SELECT * FROM instagram_contas ORDER BY criado_em").all()
-      : this.db.prepare("SELECT * FROM instagram_contas WHERE usuario_id = ? ORDER BY criado_em").all(usuarioId);
-    return linhas.map((l) => this.linhaParaConta(l));
-  }
-
-  obterContaInstagram(id) {
-    const l = this.db.prepare("SELECT * FROM instagram_contas WHERE id = ?").get(id);
-    return l ? this.linhaParaConta(l) : null;
-  }
-
-  // Conectar de novo a mesma conta só troca o token.
-  gravarContaInstagram(usuarioId, { igId, username, tipo, token, expiraEm }) {
-    const agora = new Date().toISOString();
-    this.db.prepare(`INSERT INTO instagram_contas (id, usuario_id, ig_id, username, tipo, token, expira_em, renovado_em, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (usuario_id, ig_id) DO UPDATE SET username = excluded.username, tipo = excluded.tipo, token = excluded.token, expira_em = excluded.expira_em, renovado_em = excluded.renovado_em`)
-      .run("g" + randomUUID(), usuarioId, igId, username, tipo, token, expiraEm, agora, agora);
-    return this.listarContasInstagram(usuarioId).find((c) => c.igId === igId);
-  }
-
-  renovarTokenInstagram(id, token, expiraEm) {
-    this.db.prepare("UPDATE instagram_contas SET token = ?, expira_em = ?, renovado_em = ? WHERE id = ?").run(token, expiraEm, new Date().toISOString(), id);
-  }
-
-  excluirContaInstagram(id) {
-    return this.db.prepare("DELETE FROM instagram_contas WHERE id = ?").run(id).changes > 0;
-  }
-
-  // Código de segurança da conexão: um por tentativa, usado uma vez só, e só nos 15 minutos seguintes.
-  criarConexaoInstagram(usuarioId) {
-    const estado = randomBytes(24).toString("base64url"), agora = new Date();
-    this.db.prepare("DELETE FROM instagram_conexoes WHERE criado_em < ?").run(new Date(agora.getTime() - 15 * 60_000).toISOString());
-    this.db.prepare("INSERT INTO instagram_conexoes (estado, usuario_id, criado_em) VALUES (?, ?, ?)").run(estado, usuarioId, agora.toISOString());
-    return estado;
-  }
-
-  usarConexaoInstagram(estado) {
-    if (typeof estado !== "string" || !estado) return null;
-    const l = this.db.prepare("SELECT * FROM instagram_conexoes WHERE estado = ?").get(estado);
-    if (!l) return null;
-    this.db.prepare("DELETE FROM instagram_conexoes WHERE estado = ?").run(estado);
-    return Date.now() - Date.parse(l.criado_em) <= 15 * 60_000 ? l.usuario_id : null;
-  }
-
-  linhaParaPublicacao(l) {
-    return { id: l.id, postId: l.post_id, contaId: l.conta_id, usuarioId: l.usuario_id, username: l.username, criadoEm: l.criado_em, situacao: l.situacao,
-      containerId: l.container_id, mediaId: l.media_id, erro: l.erro, publicadoEm: l.publicado_em, tentativas: l.tentativas };
-  }
-
-  criarPublicacaoInstagram({ postId, conta, usuarioId }) {
-    const id = "h" + randomUUID();
-    this.db.prepare("INSERT INTO instagram_publicacoes (id, post_id, conta_id, usuario_id, username, criado_em) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(id, postId, conta.id, usuarioId, conta.username, new Date().toISOString());
-    return this.obterPublicacaoInstagram(id);
-  }
-
-  obterPublicacaoInstagram(id) {
-    const l = this.db.prepare("SELECT * FROM instagram_publicacoes WHERE id = ?").get(id);
-    return l ? this.linhaParaPublicacao(l) : null;
-  }
-
-  alterarPublicacaoInstagram(id, mudar) {
-    const campos = { situacao: "situacao", containerId: "container_id", mediaId: "media_id", erro: "erro", publicadoEm: "publicado_em", tentativas: "tentativas" };
-    const usar = Object.keys(mudar).filter((k) => campos[k]);
-    if (usar.length) this.db.prepare(`UPDATE instagram_publicacoes SET ${usar.map((k) => `${campos[k]} = ?`).join(", ")} WHERE id = ?`).run(...usar.map((k) => mudar[k]), id);
-    return this.obterPublicacaoInstagram(id);
-  }
-
-  // As que ficaram no meio do caminho (o sistema reiniciou durante o envio).
-  publicacoesInstagramPendentes() {
-    return this.db.prepare("SELECT * FROM instagram_publicacoes WHERE situacao IN ('enviando', 'processando')").all().map((l) => this.linhaParaPublicacao(l));
-  }
-
-  // As últimas de cada post do login, para a tela.
-  publicacoesInstagramDoLogin(usuarioId) {
-    return this.db.prepare("SELECT * FROM instagram_publicacoes WHERE usuario_id = ? ORDER BY criado_em DESC LIMIT 300").all(usuarioId).map((l) => this.linhaParaPublicacao(l));
-  }
-
   excluirPost(id) {
     const apagou = this.excluirDocumentos("posts_instagram", "id = ? AND bio = 0", id);
     if (apagou) {
@@ -3252,7 +3152,6 @@ export class Banco {
       this.db.prepare("UPDATE pedidos_site SET atendido_por = '', atendido_em = NULL WHERE atendido_por = ?").run(id);
       this.db.prepare("UPDATE pedidos_site SET dono = '' WHERE dono = ?").run(id);
       this.excluirDocumentos("posts_instagram", "usuario_id = ?", id);
-      for (const tabela of ["instagram_contas", "instagram_conexoes", "instagram_publicacoes"]) this.db.prepare(`DELETE FROM ${tabela} WHERE usuario_id = ?`).run(id);
       this.db.prepare("DELETE FROM usuarios WHERE id = ?").run(id);
       this.db.exec("COMMIT");
     } catch (e) {

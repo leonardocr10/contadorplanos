@@ -13,7 +13,6 @@ import { criarEnvioDeAvaliacoes } from "./avaliacoes.js";
 import { criarEnviadorDeEmail } from "./email.js";
 import { criarAvisos } from "./avisos.js";
 import { criarAlertas } from "./alertas.js";
-import { criarInstagram } from "./instagram.js";
 import { criarAppExterna, criarAppPublica, enderecoDosLinks } from "./publico.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
 
@@ -64,8 +63,6 @@ const enviarEmail = criarEnviadorDeEmail(process.env);
 const avisos = criarAvisos({ banco, enviarEmail });
 // O resgate é um só para as duas portas: a fila de envio e o intervalo entre as mensagens ficam juntos.
 const resgate = criarResgate({ banco, avisos });
-// Instagram: um só para as duas portas (a arte que a Meta vem buscar fica na memória dele).
-const instagram = criarInstagram({ banco, linkPublico: () => estadoLinks, avisos });
 const alertas = criarAlertas({ banco, avisos, backup, evolution: resgate.evolution });
 const opcoesCotador = {
   sistema,
@@ -77,7 +74,6 @@ const opcoesCotador = {
   pastaBackups: process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups,
   exigirLogin: true,
   linkPublico: () => estadoLinks,
-  instagram,
 };
 const app = criarApp(opcoesCotador);
 // Lembretes das mensalidades: o mesmo WhatsApp do resgate e o e-mail do servidor.
@@ -92,8 +88,6 @@ const servidor = app.listen(porta, "127.0.0.1", (erro) => {
   iniciarMensalidades();
   backup.iniciar();
   alertas.iniciar();
-  instagram.iniciar();
-  if (instagram.configurado) console.log("Instagram: publicação de stories ligada (API oficial da Meta).");
   if (resgate.configurado) console.log("Resgate: envio automático pelo WhatsApp ligado (Evolution API).");
   abrirNavegador();
   iniciarLinks();
@@ -142,7 +136,7 @@ function iniciarValidadeDasPropostas() {
 
 let servidorPublico = null;
 function iniciarLinks() {
-  const publica = criarAppPublica({ banco, pastaPublica, pastaUploads, avisos, instagram, endereco: () => estadoLinks.url ?? "" });
+  const publica = criarAppPublica({ banco, pastaPublica, pastaUploads, avisos, endereco: () => estadoLinks.url ?? "" });
   const cotador = criarApp({ ...opcoesCotador, aceitarQualquerHost: true });
   servidorPublico = criarAppExterna({ publica, cotador }).listen(portaPublica, hostPublico, (erro) => {
     if (erro) {

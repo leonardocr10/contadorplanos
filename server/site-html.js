@@ -161,31 +161,37 @@ body{background:#f6faf7}.main{max-width:1160px;margin:30px auto 0;padding:28px 0
 .conversar{display:inline-block;margin-top:22px;color:var(--teal);font-weight:650;text-underline-offset:4px}.fim .marca{font-size:18px}.fim .marca img{width:30px;height:30px}
 #pronto-fone{white-space:nowrap}
 @media(min-width:761px) and (max-width:900px){.main{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px}.quote-card{padding:26px 22px}}
-@media(max-width:760px){.larg,header.site-header{padding-inline:20px}.trust{margin-bottom:0}.conversar{margin-top:14px}}`;
+@media(max-width:760px){.larg,header.site-header{padding-inline:20px}.trust{margin-bottom:0}.conversar{margin-top:14px}}
+.so-formulario header.site-header{justify-content:center}.so-formulario .main{display:block;max-width:592px;margin-top:0;padding:6px 36px 43px}
+@media(max-width:760px){.so-formulario .main{padding:4px 20px 25px}}`;
 const RELOGIO = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
 const BALAO = '<path d="M20.5 11.7a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.3a8.5 8.5 0 1 1 15.7-4.5Z"/><path d="M9 8.6c.2-.4.6-.5.9-.4l.9 2c.1.3 0 .6-.2.8l-.5.5c.5 1 1.4 1.9 2.5 2.5l.5-.5c.2-.2.5-.3.8-.2l2 .9c.2.3.1.7-.3.9-1.4.9-3.3.4-5-1.2-1.7-1.6-2.4-3.6-1.6-5.3Z"/>';
 const montarPagina = (d) => {
   const fone = normFone(d.empresa.fone ?? ""), prazo = String(d.empresa.prazo ?? "").trim();
+  const cartao = `<div id="formulario" class="quote-card"><div class="progress-top"><span>Seu pedido</span><span id="passo" aria-live="polite"><b>1</b> de ${PARTES.length}</span></div><div class="progress" aria-hidden="true">${PARTES.map((_, i) => `<span data-arco="${i}"></span>`).join("")}</div>
+<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${partes("h2")}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}</div>`;
+  const titulo = "Seu plano de saúde, sem complicação";
+  // Link de post do Instagram: só a marca e o pedido, sem o resto da página.
+  if (d.soFormulario) return { titulo, estilo: ESTILO, corpo: `<header class="site-header">${MARCA.replace(/^<a /, "<span ").replace(/ href="[^"]*"/, "").replace(/<\/a>$/, "</span>")}</header>\n<main class="main">${cartao}</main>` };
   return {
-    titulo: "Seu plano de saúde, sem complicação", estilo: ESTILO,
+    titulo, estilo: ESTILO,
     corpo: `<header class="site-header">${MARCA}${menu}</header>
 <main class="main"><div class="hero"><div class="hero-rule"></div><h1>Seu plano de saúde, <em>sem complicação.</em></h1><p>Encontre opções para você, sua família ou sua empresa. Responda algumas perguntas e receba sua cotação pelo WhatsApp.</p><div class="trust"><span>Sem compromisso</span><span>Receba pelo WhatsApp</span></div>${fone ? `<a class="conversar" href="${esc(linkDoZap(fone, d.agente))}" target="_blank" rel="noopener">Prefere conversar? Chame no WhatsApp</a>` : ""}</div>
-<div id="formulario" class="quote-card"><div class="progress-top"><span>Seu pedido</span><span id="passo" aria-live="polite"><b>1</b> de ${PARTES.length}</span></div><div class="progress" aria-hidden="true">${PARTES.map((_, i) => `<span data-arco="${i}"></span>`).join("")}</div>
-<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${partes("h2")}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}</div></main>
+${cartao}</main>
 ${d.operadoras.length ? `<section class="logo-band" aria-label="Operadoras"><div class="logos"><p>Conheça as operadoras que cotamos</p><ul>${itensDeLogo(d.operadoras)}</ul></div></section>` : ""}${secoes(d)}
 ${fone ? `<a class="zap-fixo" href="${esc(linkDoZap(fone, d.agente))}" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp" title="Conversar no WhatsApp">${svg(BALAO, 28)}</a>` : ""}
 <div class="barra-pedir" id="barra-pedir" hidden><a class="enviar" href="#formulario">Pedir cotação</a></div>`,
   };
 };
 
-export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], previa = false, endereco = "", agente = "" }) {
-  const m = montarPagina({ cidades, empresa, avaliacoes, agente, operadoras: operadorasDe(planos) });
+export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], previa = false, soFormulario = false, endereco = "", agente = "" }) {
+  const m = montarPagina({ soFormulario, cidades, empresa, avaliacoes, agente, operadoras: operadorasDe(planos) });
   const descricao = "Informe quem vai entrar no plano e receba as opções e os valores pelo WhatsApp.";
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.titulo)} | HubSaúde</title>
-<meta name="description" content="${descricao}">${previa ? '<meta name="robots" content="noindex, nofollow">' : ""}<meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png">
+<meta name="description" content="${descricao}">${previa || soFormulario ? '<meta name="robots" content="noindex, nofollow">' : ""}<meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png">
 <meta property="og:title" content="${esc(m.titulo)}"><meta property="og:description" content="${descricao}"><meta property="og:image" content="${esc(endereco)}/img/previa-hubsaude.jpg">
 <style>${FONTES}${PREVIA}${ESTILO_SECOES}${m.estilo}</style><script type="module" src="/cotacao/pagina.js"></script></head>
-<body${previa ? ' data-previa="1"' : ""}>${previa ? `<p class="previa"><b>Prévia da página.</b> Pode preencher à vontade: nada é enviado.</p>` : ""}
+<body${previa ? ' data-previa="1"' : ""}${soFormulario ? ' class="so-formulario"' : ""}>${previa ? `<p class="previa"><b>Prévia da página.</b> Pode preencher à vontade: nada é enviado.</p>` : ""}
 <noscript><p class="previa">Para pedir a cotação, ative o JavaScript do navegador.</p></noscript>${m.corpo}</body></html>`;
 }
 

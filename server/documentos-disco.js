@@ -6,8 +6,8 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
-// A lixeira também guarda documentos: enquanto estão nela, o arquivo continua no disco e vai nos backups. As artes dos
-// posts do Instagram também ficam aqui.
+// A lixeira também guarda documentos: enquanto estão nela, o arquivo continua no disco e vai nos backups. Os
+// posts do Instagram antigos podem ter uma arte guardada, que sai junto com o post.
 export const TABELAS_DE_DOCUMENTOS = ["contratos_arquivos", "propostas_arquivos", "lixeira_arquivos", "posts_instagram"];
 const NOME = /^[0-9a-f]{40}$/;
 

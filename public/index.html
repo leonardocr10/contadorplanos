@@ -278,17 +278,23 @@
     </div>
   </section>
 
-  <!-- POSTS INSTAGRAM: a arte é do vendedor; o sistema dá o link dele e guarda os leads -->
+  <!-- POSTS INSTAGRAM: o sistema dá o link e guarda os leads; a postagem é do vendedor -->
   <section id="v-posts" class="ctr-blocos" hidden>
     <div class="panel">
       <div class="pst-topo">
-        <div class="tela-titulo" data-tela="posts"><h2>Posts Instagram</h2><p>Envie a arte do post (imagem ou vídeo) e use o link de cada um: quem pedir cotação por ele vira lead seu</p></div>
-        <button type="button" class="btn primary" id="pst-novo" data-edita="posts"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Novo post</button>
+        <div class="tela-titulo" data-tela="posts"><h2>Posts Instagram</h2><p>Gere um link para cada post e use no Instagram: quem pedir cotação por ele vira lead seu</p></div>
+        <button type="button" class="btn primary" id="pst-novo" data-edita="posts"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Gerar link</button>
       </div>
       <p class="note pst-aviso" id="pst-aviso" hidden></p>
       <div class="pst-bio" id="pst-bio"></div>
-      <div class="pst-contas" id="pst-contas"></div>
-      <div id="pst-lista"><div class="status">Carregando os posts…</div></div>
+      <div class="hist-filtros grade-filtros" id="pst-filtros" hidden>
+        <div class="field"><label for="pst-busca">Buscar</label><input id="pst-busca" type="search" placeholder="Nome do post ou código do link" autocomplete="off"></div>
+        <div class="field"><label for="pst-filtro">Mostrar</label><select id="pst-filtro" data-icone="filtro" data-contagem="opção|opções"></select></div>
+        <div class="field"><label for="pst-por-pagina">Por página</label><select id="pst-por-pagina"><option value="10">10 por página</option><option value="25">25 por página</option><option value="50">50 por página</option><option value="100">100 por página</option></select></div>
+        <button type="button" class="btn btn-limpar" id="pst-limpar" title="Limpar filtros" aria-label="Limpar filtros" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button>
+      </div>
+      <div id="pst-lista"><div class="status">Carregando os links…</div></div>
+      <nav class="grade-paginacao" id="pst-paginas" aria-label="Páginas dos links"></nav>
     </div>
     <div class="panel">
       <div class="pst-topo">
@@ -296,7 +302,15 @@
         <span class="note" id="pst-leads-conta"></span>
       </div>
       <div class="grade-cards" id="pst-cards" role="group" aria-label="Leads por situação"></div>
+      <div class="hist-filtros grade-filtros pst-filtros-leads" id="pst-l-filtros" hidden>
+        <div class="field"><label for="pst-l-busca">Buscar</label><input id="pst-l-busca" type="search" placeholder="Nome, telefone ou cidade" autocomplete="off"></div>
+        <div class="field"><label for="pst-l-origem">Veio de</label><select id="pst-l-origem" data-icone="filtro" data-contagem="link|links"></select></div>
+        <div class="field"><label for="pst-l-filtro">Situação</label><select id="pst-l-filtro" data-icone="filtro" data-contagem="situação|situações"></select></div>
+        <div class="field"><label for="pst-l-por-pagina">Por página</label><select id="pst-l-por-pagina"><option value="10">10 por página</option><option value="25">25 por página</option><option value="50">50 por página</option><option value="100">100 por página</option></select></div>
+        <button type="button" class="btn btn-limpar" id="pst-l-limpar" title="Limpar filtros" aria-label="Limpar filtros" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg><span>Limpar</span></button>
+      </div>
       <div id="pst-leads"></div>
+      <nav class="grade-paginacao" id="pst-l-paginas" aria-label="Páginas dos leads"></nav>
     </div>
   </section>
 

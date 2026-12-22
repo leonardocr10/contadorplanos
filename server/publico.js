@@ -19,8 +19,6 @@ import { cabecalhosDeSeguranca, limitarPedidos } from "./protecao.js";
 import { ErroPedido, cidadesDoSite, quemAvaliou, validarAvaliacao, validarPedido } from "./site.js";
 import { paginaAvaliar, paginaDoSite, paginaPrivacidade } from "./site-html.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
-import { esc as escapar } from "../public/js/html.js";
-import { ErroInstagram } from "./instagram.js";
 
 // Envio de documentos pelo cliente: o acesso dura 30 dias em cada aparelho e vale só para a proposta dele.
 const COOKIE_DOCS = "cotador_docs";
@@ -52,7 +50,7 @@ export function criarAppExterna({ publica, cotador }) {
   app.use(limitarPedidos({ max: 3000 }));
   app.use(limitarPedidos({ max: 240, so: (req) => req.method !== "GET" && req.method !== "HEAD" }));
   // A raiz é a página do site; o painel fica em /painel.
-  const daProposta = /^\/($|p\/|cotacao(?:\/|$)|avaliar\/|privacidade$|instagram\/(?:retorno$|arte\/)|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
+  const daProposta = /^\/($|p\/|cotacao(?:\/|$)|avaliar\/|privacidade$|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
   app.use((req, res, next) => {
     if (daProposta.test(req.path)) return publica(req, res, next);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -66,7 +64,7 @@ export function criarAppExterna({ publica, cotador }) {
 
 // endereco: devolve o endereço público dos links (PUBLIC_URL), usado na imagem do cartão do WhatsApp.
 // espacoLivre: quantos bytes sobram no disco dos documentos (trocado nos testes).
-export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA, maxPedidosPorDia = MAX_PEDIDOS_POR_DIA, avisos = criarAvisos({ banco }), instagram = null }) {
+export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA, maxPedidosPorDia = MAX_PEDIDOS_POR_DIA, avisos = criarAvisos({ banco }) }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(comprimir());
@@ -261,27 +259,30 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   });
 
   /* ---------- página do site: o cliente pede a cotação ---------- */
-  const mostrarSite = (req, res, previa) => {
+  const mostrarSite = (req, res, { previa = false, soFormulario = false } = {}) => {
     const planos = banco.listarPlanos();
     res.setHeader("Cache-Control", "no-store");
     const avaliacoes = banco.avaliacoesDoSite().map((a) => ({ nota: a.nota, texto: a.texto, quem: quemAvaliou(a.nome, a.cidade) }));
-    res.type("html").send(paginaDoSite({ previa, cidades: cidadesDoSite(planos), planos, avaliacoes, empresa: banco.lerEmpresaDoSite(), endereco: endereco(), agente: req.get("user-agent") ?? "" }));
+    res.type("html").send(paginaDoSite({ previa, soFormulario, cidades: cidadesDoSite(planos), planos, avaliacoes, empresa: banco.lerEmpresaDoSite(), endereco: endereco(), agente: req.get("user-agent") ?? "" }));
   };
   // A página do site fica na raiz do endereço. Só ela aparece nos buscadores; as prévias e as propostas, não.
   // Fora do ar, a raiz leva ao painel (o login da equipe).
   app.get("/", (req, res) => {
     if (!banco.siteNoAr()) return res.redirect(302, "/painel");
-    // Link de post do Instagram: conta a visita no post (só com o código de um post que existe).
-    const post = typeof req.query.p === "string" ? banco.postPorCodigo(req.query.p.toLowerCase()) : null;
-    if (post) banco.contarVisitaDoPost(post.id);
+    // Link de post do Instagram: abre só o formulário, fora dos buscadores, mesmo que o post já tenha sido excluído.
+    if (typeof req.query.p === "string" && req.query.p) {
+      const post = banco.postPorCodigo(req.query.p.toLowerCase());
+      if (post) banco.contarVisitaDoPost(post.id);
+      return mostrarSite(req, res, { soFormulario: true });
+    }
     res.removeHeader("X-Robots-Tag");
-    mostrarSite(req, res, false);
+    mostrarSite(req, res);
   });
   // Endereço de antes: quem guardou ou divulgou o link /cotacao cai na página nova.
   app.get("/cotacao", (_req, res) => res.redirect(301, "/"));
   // Prévia para a equipe ver a página antes de pôr no ar (fora dos buscadores). As prévias de cada modelo, de antes,
   // levam a ela.
-  app.get("/cotacao/previa", (req, res) => mostrarSite(req, res, true));
+  app.get("/cotacao/previa", (req, res) => mostrarSite(req, res, { previa: true }));
   app.get("/cotacao/modelo/:n", (_req, res) => res.redirect(301, "/cotacao/previa"));
   const limitePorHora = limitarPedidos({ max: MAX_PEDIDOS_POR_HORA, janela: 60 * 60 * 1000 });
   app.post("/cotacao/pedir", limitePorHora, express.json({ limit: "8kb" }), (req, res) => {
@@ -300,34 +301,6 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const novo = banco.criarPedidoDoSite(pedido, new Date(), typeof req.body.post === "string" ? banco.postPorCodigo(req.body.post) : null);
     if (novo) avisos.pediu(novo);
     res.status(201).json({ ok: true });
-  });
-
-  /* ---------- Instagram: volta da autorização e arte do story ---------- */
-  // A Meta devolve a pessoa aqui depois que ela autoriza a conta. Não precisa de login: vale o código de segurança
-  // da conexão (state), que é de um login só, usado uma vez e por 15 minutos.
-  const paginaDoInstagram = (res, { ok, texto }) => {
-    res.setHeader("Cache-Control", "no-store");
-    res.status(ok ? 200 : 400).type("html").send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#f5f6f8;color:#111827}main{max-width:420px;margin:24px;padding:28px;border-radius:16px;background:#fff;box-shadow:0 10px 30px rgba(0,0,0,.08);text-align:center}h1{font-size:20px;margin:0 0 10px}p{margin:0;color:#5f6878;line-height:1.5}</style></head>
-<body><main><h1>${ok ? "Conta conectada" : "Não deu para conectar"}</h1><p>${escapar(texto)}</p></main></body></html>`);
-  };
-  app.get("/instagram/retorno", async (req, res) => {
-    if (!instagram) return res.status(404).end();
-    try {
-      const conta = await instagram.concluirConexao({ code: req.query.code, state: req.query.state, error: req.query.error });
-      paginaDoInstagram(res, { ok: true, texto: `A conta @${conta.username} está pronta para publicar stories. Pode fechar esta aba e voltar ao cotador.` });
-    } catch (e) {
-      if (!(e instanceof ErroInstagram)) console.error("Instagram: falha ao conectar a conta.", e);
-      paginaDoInstagram(res, { ok: false, texto: e instanceof ErroInstagram ? e.message : "Erro inesperado. Tente de novo pelo cotador." });
-    }
-  });
-  // A Meta baixa a arte por aqui, uma vez, enquanto prepara o story. O endereço é sorteado e vale 1 hora.
-  app.get(/^\/instagram\/arte\/([\w-]+)\.(jpg|mp4)$/, (req, res) => {
-    const a = instagram?.arte(req.params[0]);
-    if (!a) return res.status(404).end();
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.type(a.tipo).send(a.dados);
   });
 
   /* ---------- privacidade e avaliação do cliente ---------- */
