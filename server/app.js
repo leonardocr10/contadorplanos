@@ -1369,6 +1369,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     banco.marcarAvisosLidos(meuId(req), req.body.ate);
     res.status(204).end();
   });
+  app.post("/api/avisos/limpar", (req, res) => {
+    if (!Number.isInteger(req.body?.ate)) throw new ErroEntrada("Aviso inválido.");
+    banco.limparAvisos(meuId(req), req.body.ate);
+    res.status(204).end();
+  });
 
   /* ---------- documentos por plano ---------- */
   const documentoDaRota = (req) => {

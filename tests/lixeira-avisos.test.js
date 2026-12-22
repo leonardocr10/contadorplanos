@@ -151,6 +151,14 @@ test("avisos pela API são de cada um", async (t) => {
   assert.equal((await pedir(ana.cookie, "/api/avisos/lidos", "POST", { ate: "x" })).status, 400);
   assert.equal((await pedir(ana.cookie, "/api/avisos/lidos", "POST", { ate: dados.itens[0].id })).status, 204);
   assert.equal((await pedir(ana.cookie, "/api/avisos")).dados.novos, 0);
+  // Limpar: apaga só os da própria pessoa, até o mais novo que ela viu; o que chegou depois fica.
+  banco.criarAviso({ usuarioId: ana.id, tipo: "aceite", texto: "Pedro aceitou." });
+  await pedir(admin, "/api/avisos/limpar", "POST", { ate: 9999 });
+  assert.equal((await pedir(ana.cookie, "/api/avisos")).dados.itens.length, 2);
+  assert.equal((await pedir(ana.cookie, "/api/avisos/limpar", "POST", {})).status, 400);
+  assert.equal((await pedir(ana.cookie, "/api/avisos/limpar", "POST", { ate: dados.itens[0].id })).status, 204);
+  const resto = (await pedir(ana.cookie, "/api/avisos")).dados;
+  assert.deepEqual([resto.itens.map((a) => a.texto), resto.novos], [["Pedro aceitou."], 1]);
 });
 
 test("alertas: backup, disco e WhatsApp avisam uma vez por dia, e desconectar pelo botão não é queda", async (t) => {

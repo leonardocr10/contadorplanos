@@ -2024,6 +2024,8 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .onl-lista .onl-botao:hover :is(b,.avi-texto>span){text-decoration:underline}
 .avi-texto{flex:1;min-width:0;font-size:14px;line-height:1.4}
 .avi-texto small{display:block;font-size:12.5px;color:var(--muted)}
+.avi-limpar{margin-left:auto;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.avi-limpar:hover{border-color:var(--danger);color:var(--danger)}
 .avi-novo{flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent)}
 .onl-ico.avi-alerta{background:var(--danger-soft);color:var(--danger)}
 /* Lixeira e Registro de alterações (Configurações). */

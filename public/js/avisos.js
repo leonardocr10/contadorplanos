@@ -1,6 +1,7 @@
 // Sino no alto do menu: o cliente pediu uma cotação pelo site, abriu a proposta, respondeu, aceitou ou concluiu os
-// documentos, alguém pediu para não receber mensagens e, para o administrador, backup com falha, disco enchendo e WhatsApp que caiu. Abrir a lista marca os avisos como vistos.
-import { $, api, esc, pode, show, toast } from "./estado.js";
+// documentos, alguém pediu para não receber mensagens e, para o administrador, backup com falha, disco enchendo e WhatsApp que caiu. Abrir a lista marca os avisos como vistos; "Limpar tudo" apaga a lista.
+import { $, api, avisoCentral, esc, pode, show, toast } from "./estado.js";
+import { confirmar } from "./grade.js";
 import { abrirNosAceites, carregarAceites } from "./aceites.js";
 import { abrirNaBase } from "./base-clientes.js";
 import { abrirNoHistorico } from "./historico.js";
@@ -38,6 +39,7 @@ function desenhar(novos) {
   botao.title = texto;
   botao.querySelector(".sr").textContent = texto;
   $("#menu-avisos-n").textContent = novos > 99 ? "99+" : novos || "";
+  $("#avi-limpar").hidden = !itens.length;
   if ($("#painel-avisos").matches(":popover-open")) $("#avi-lista").innerHTML = itens.map(linha).join("") || '<li class="onl-vazio">Nenhum aviso por aqui.</li>';
 }
 
@@ -63,6 +65,21 @@ function posicionar() {
   painel.style.top = `${topo}px`;
   painel.style.left = `${Math.max(8, Math.min(b.left, document.documentElement.clientWidth - painel.offsetWidth - 8))}px`;
   painel.style.maxHeight = `${Math.min(560, innerHeight - topo - 12)}px`;
+}
+
+// O que chegar enquanto a pergunta está na tela continua na lista: só sai até o mais novo que a pessoa viu.
+async function limpar() {
+  const ate = itens[0]?.id;
+  if (!ate) return;
+  $("#painel-avisos").hidePopover();
+  if (!(await confirmar({ titulo: "Limpar os avisos?", texto: "Todos os avisos da sua lista são apagados e não voltam. Os leads, aceites e cotações continuam nas telas deles.", botao: "Limpar tudo", perigo: true }))) return;
+  try {
+    await api("/api/avisos/limpar", { metodo: "POST", json: { ate } });
+    avisoCentral("Avisos limpos");
+  } catch (e) {
+    toast(e.message, "erro");
+  }
+  await atualizarAvisos();
 }
 
 async function abrir(a) {
@@ -96,6 +113,7 @@ export function iniciarAvisos(eu) {
       // A lista aberta continua mostrando quais eram novos; o número do sino zera.
       try { await api("/api/avisos/lidos", { metodo: "POST", json: { ate: itens[0].id }, automatico: true }); desenhar(0); } catch { /* fica como novo */ }
     });
+    $("#avi-limpar").onclick = limpar;
     $("#avi-lista").onclick = (e) => {
       const a = itens.find((x) => String(x.id) === e.target.closest("button")?.dataset.id);
       if (a) abrir(a);

@@ -1968,6 +1968,11 @@ export class Banco {
     this.db.prepare("UPDATE avisos SET lido_em = ? WHERE usuario_id = ? AND id <= ? AND lido_em IS NULL").run(new Date().toISOString(), usuarioId, ate);
   }
 
+  // Limpa a lista da pessoa, também só até o mais novo que ela viu.
+  limparAvisos(usuarioId, ate) {
+    this.db.prepare("DELETE FROM avisos WHERE usuario_id = ? AND id <= ?").run(usuarioId, ate);
+  }
+
   // O registro fica 1 ano e os avisos, 60 dias.
   limparRegistroEAvisos(agora = new Date()) {
     const antes = (dias) => new Date(agora.getTime() - dias * 86_400_000).toISOString();
