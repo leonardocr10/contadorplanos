@@ -6,6 +6,7 @@ import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
 import { lerNascimento } from "./nascimento.js";
 import { hojeLocal } from "./mensalidade.js";
+import { atualizarSozinha } from "./atualizacao.js";
 import { normalizar } from "./filtro-select.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
@@ -64,10 +65,12 @@ function selo() {
   s.hidden = !n;
 }
 
-export async function carregarPosts() {
+export async function carregarPosts({ automatico = false, podeMostrar = () => true } = {}) {
   if (!pode("posts")) return;
   try {
-    dados = await api("/api/posts");
+    const novos = await api("/api/posts", { automatico });
+    if (!podeMostrar()) return;
+    dados = novos;
     erro = null;
   } catch (e) {
     erro = e.message;
@@ -276,4 +279,5 @@ export function iniciarPosts() {
   $("#pst-l-limpar").onclick = () => { $("#pst-l-busca").value = ""; doLead.filtro = doLead.origem = "todos"; doLead.pagina = 1; desenharLeads(); };
   $("#pst-novo").onclick = () => janelaDoPost();
   addEventListener("hashchange", () => { if (location.hash === "#posts") carregarPosts(); });
+  atualizarSozinha({ tela: "posts", carregar: (podeMostrar) => carregarPosts({ automatico: true, podeMostrar }) });
 }

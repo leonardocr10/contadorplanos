@@ -1,4 +1,4 @@
-// Telas que se atualizam sozinhas enquanto estão abertas (Resgate e Base de Clientes): a cada minuto, sem tirar da
+// Telas que se atualizam sozinhas enquanto estão abertas (Leads Site, Leads Instagram, Resgate e Base de Clientes): a cada minuto, sem tirar da
 // pessoa o que ela está fazendo.
 import { $ } from "./estado.js";
 
