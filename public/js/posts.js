@@ -4,18 +4,11 @@ import { fmtFone } from "./calculo.js";
 import { $, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
-import { lerNascimento } from "./nascimento.js";
-import { hojeLocal } from "./mensalidade.js";
+import { SITUACOES, cidade, contratacao, diaHora, dicaDaSituacao, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { normalizar } from "./filtro-select.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
-const SITUACOES = [
-  { chave: "novo", rotulo: "Novos", um: "Novo", classe: "st-neg" },
-  { chave: "atendimento", rotulo: "Em atendimento", um: "Em atendimento", classe: "st-env" },
-  { chave: "cotado", rotulo: "Cotados", um: "Cotado", classe: "st-ok" },
-  { chave: "vendido", rotulo: "Vendidos", um: "Vendido", classe: "st-vend" },
-];
 // O que mostrar na lista de links.
 const FILTROS = [
   { chave: "com-leads", rotulo: "Com leads", tem: (p) => p.leads > 0 },
@@ -30,10 +23,18 @@ const COLUNAS = [
   { campo: "vendas", rotulo: "Vendas", valor: (p) => p.vendidos, desc: true },
   { campo: "link", rotulo: "Link", valor: (p) => p.codigo },
 ];
+const COLUNAS_LEADS = [
+  { campo: "cliente", rotulo: "Cliente", valor: (l) => normalizar(l.cliente) },
+  { campo: "recebido", rotulo: "Recebido", valor: (l) => l.criadoEm, desc: true },
+  { campo: "origem", rotulo: "Veio de", valor: (l) => normalizar(origem(l)) },
+  { campo: "cidade", rotulo: "Cidade", valor: (l) => normalizar(cidade(l)) },
+  { campo: "pessoas", rotulo: "Idades", valor: (l) => l.nascimentos.length, desc: true },
+  { campo: "situacao", rotulo: "Situação", valor: (l) => SITUACOES.indexOf(situacao(l)) },
+];
 const PP_LINKS = "cotador.posts.porPagina", PP_LEADS = "cotador.posts.leads.porPagina";
 let dados = null, erro = null;
 const links = { filtro: "todos", mes: "todos", ordem: { campo: "criado", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LINKS) };
-const doLead = { filtro: "todos", origem: "todos", pagina: 1, porPagina: lerPorPagina(PP_LEADS) };
+const doLead = { filtro: "todos", origem: "todos", mes: "todos", ordem: { campo: "recebido", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LEADS) };
 // De onde veio o lead, para o filtro: um link, a bio ou um link que já foi excluído.
 const chaveDaOrigem = (l) => (l.postBio ? "bio" : l.postTitulo ? l.postId : "excluido");
 function opcoesDo(sel, html, valor) {
@@ -41,9 +42,7 @@ function opcoesDo(sel, html, valor) {
   sel.value = valor;
 }
 
-const diaHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const dia = (iso) => new Date(iso).toLocaleDateString("pt-BR");
-const cidade = (p) => (p.uf ? `${p.municipio} - ${p.uf}` : p.municipio);
 const origem = (l) => (l.postBio ? "Link da bio" : l.postTitulo || "Link excluído");
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
@@ -173,12 +172,16 @@ function linhaDoLink(p) {
 }
 
 function desenharLeads() {
-  const box = $("#pst-leads"), leads = dados.leads;
+  const box = $("#pst-leads"), total = dados.leads.length;
+  // O mês (de quando o lead chegou) vale para os cards, os filtros e a lista.
+  doLead.mes = desenharSeletorDeMes($("#pst-l-mes"), dados.leads.map((l) => mesLocal(l.criadoEm)), doLead.mes, "todos");
+  $("#pst-l-limpar-mes").disabled = doLead.mes === "todos";
+  const leads = dados.leads.filter((l) => doLead.mes === "todos" || mesLocal(l.criadoEm) === doLead.mes);
   const nav = $("#pst-l-paginas"), quantos = (chave) => leads.filter((l) => l.situacao === chave).length;
-  $("#pst-leads-conta").textContent = plural(leads.length, "lead", "leads");
+  $("#pst-leads-conta").textContent = `${doLead.mes === "todos" ? "" : `${leads.length} de `}${plural(total, "lead", "leads")}`;
   desenharCards($("#pst-cards"), SITUACOES.map((s) => ({ ...s, qtd: quantos(s.chave) })), doLead.filtro, (chave) => { doLead.filtro = chave; doLead.pagina = 1; desenharLeads(); });
-  $("#pst-l-filtros").hidden = !leads.length;
-  if (!leads.length) { nav.innerHTML = ""; box.innerHTML = `<div class="status">Nenhum lead ainda. Quando alguém pedir cotação pelo link de um post seu, o pedido aparece aqui.</div>`; return; }
+  $("#pst-l-filtros").hidden = !total;
+  if (!total) { nav.innerHTML = ""; box.innerHTML = `<div class="status">Nenhum lead ainda. Quando alguém pedir cotação pelo link de um post seu, o pedido aparece aqui.</div>`; return; }
   const origens = new Map();
   for (const l of leads) {
     const o = origens.get(chaveDaOrigem(l)) ?? { nome: origem(l), n: 0 };
@@ -193,23 +196,24 @@ function desenharLeads() {
   $("#pst-l-limpar").disabled = doLead.filtro === "todos" && doLead.origem === "todos" && !q;
   const filtrados = leads.filter((l) => (doLead.filtro === "todos" || l.situacao === doLead.filtro) && (doLead.origem === "todos" || chaveDaOrigem(l) === doLead.origem)
     && (!q || (qd.length >= 3 && l.fone.includes(qd)) || normalizar(`${l.cliente} ${cidade(l)}`).includes(qn)));
-  const pag = paginar(filtrados, doLead.pagina, doLead.porPagina), lista = pag.itens;
+  const pag = paginar(ordenarPor(filtrados, COLUNAS_LEADS, doLead.ordem, (a, b) => b.criadoEm.localeCompare(a.criadoEm)), doLead.pagina, doLead.porPagina), lista = pag.itens;
   doLead.pagina = pag.pagina;
   desenharPaginacao(nav, pag, ["lead", "leads"], (n) => { doLead.pagina = n; desenharLeads(); box.scrollIntoView({ block: "nearest" }); });
   if (!lista.length) { box.innerHTML = `<div class="status">Nenhum lead encontrado com esses filtros.</div>`; return; }
   const podeGerar = pode("posts", "editar") && pode("cotacao", "editar");
-  box.innerHTML = `<div class="grade-rolagem"><table class="grade-tabela pst-tabela"><thead><tr><th>Cliente</th><th>Recebido</th><th>Veio de</th><th>Cidade</th><th>Idades</th><th>Situação</th><th></th></tr></thead><tbody>${lista.map((l) => {
-    const s = SITUACOES.find((x) => x.chave === l.situacao);
-    const idades = l.nascimentos.map((d) => lerNascimento(d, hojeLocal()).idade).join(", ");
+  box.innerHTML = `<div class="grade-rolagem"><table class="grade-tabela grade-site pst-tabela">${cabecalho(COLUNAS_LEADS, doLead.ordem)}<tbody>${lista.map((l) => {
+    const s = situacao(l), ps = pessoas(l), vendido = l.situacao === "vendido";
     return `<tr class="grade-linha" data-id="${esc(l.id)}">
       <td><div class="site-cliente"><span class="grade-nome" title="${esc(l.cliente)}">${esc(doisNomes(l.cliente))}</span><small class="site-fone">${esc(fmtFone(l.fone))}</small></div></td>
       <td class="grade-data">${esc(diaHora(l.criadoEm))}</td>
-      <td>${esc(origem(l))}</td>
+      <td><span class="pst-origem" title="${esc(origem(l))}">${esc(origem(l))}</span></td>
       <td>${esc(cidade(l))}</td>
-      <td title="${esc(l.nascimentos.join("\n"))}">${esc(idades)}</td>
-      <td><span class="pill ${s.classe}">${s.um}</span></td>
+      <td title="${esc([contratacao(l), ...ps.map((x) => x.data)].join("\n"))}">${esc(ps.map((x) => x.idade).join(", "))}</td>
+      <td><span><span class="pill ${s.classe}" title="${esc(dicaDaSituacao(l))}">${s.um}</span></span></td>
       <td><div class="grade-acoes">
         ${podeGerar ? `<button type="button" class="btn primary site-gerar" data-gerar>${l.situacao === "novo" ? "Gerar cotação" : "Gerar de novo"}</button>` : ""}
+        ${podeVender() ? botaoIcone("contrato", vendido ? "Já vendido" : l.minhaCotacao ? "Vendeu? Marcar como vendido (cadastra em Contratos Vendidos)" : "Marcar como vendido: gere a cotação primeiro", { atributos: `data-vender${vendido ? " disabled" : ""}`, classe: vendido ? "feito" : "" }) : ""}
+        ${botaoIcone("ver", "Ver o pedido completo", { atributos: "data-ver" })}
         ${botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(l.fone, "", navigator.userAgent) })}
         ${pode("posts", "editar") ? botaoIcone("excluir", "Excluir o lead", { atributos: "data-excluir-lead" }) : ""}
       </div></td>
@@ -217,7 +221,10 @@ function desenharLeads() {
   }).join("")}</tbody></table></div>`;
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(leads.find((l) => l.id === b.closest("[data-id]").dataset.id))));
   cada("[data-gerar]", gerar);
+  cada("[data-ver]", (l) => ver(l, { nome: "Lead do Instagram", gerar: podeGerar ? gerar : null, origem: origem(l) }));
+  cada("[data-vender]", (l) => vender(l, () => carregarPosts()));
   cada("[data-excluir-lead]", excluirLead);
+  box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { doLead.ordem = proximaOrdem(doLead.ordem, b.dataset.ordem, COLUNAS_LEADS); doLead.pagina = 1; desenharLeads(); }));
 }
 
 function desenharLinks() {
@@ -273,6 +280,7 @@ export function iniciarPosts() {
   $("#pst-por-pagina").onchange = (e) => { links.porPagina = Number(e.target.value) || 10; guardarPorPagina(PP_LINKS, links.porPagina); links.pagina = 1; desenharLinks(); };
   $("#pst-limpar").onclick = () => { limparLinks(); desenharLinks(); };
   $("#pst-l-busca").addEventListener("input", () => { doLead.pagina = 1; desenharLeads(); });
+  $("#pst-l-mes").onchange = (e) => { doLead.mes = e.target.value; doLead.pagina = 1; desenharLeads(); };
   $("#pst-l-origem").onchange = (e) => { doLead.origem = e.target.value; doLead.pagina = 1; desenharLeads(); };
   $("#pst-l-filtro").onchange = (e) => { doLead.filtro = e.target.value; doLead.pagina = 1; desenharLeads(); };
   $("#pst-l-por-pagina").onchange = (e) => { doLead.porPagina = Number(e.target.value) || 10; guardarPorPagina(PP_LEADS, doLead.porPagina); doLead.pagina = 1; desenharLeads(); };

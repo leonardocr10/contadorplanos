@@ -98,6 +98,16 @@ test("posts: o vendedor gera o link, e o lead desse link é só dele", async (t)
   assert.equal(atendido.status, 200);
   assert.equal((await atendido.json()).situacao, "atendimento");
 
+  // Marcar como vendido usa a cotação que ela mesma salvou para este WhatsApp, nunca a de outro vendedor.
+  const meuLead = async () => (await (await pedir("/api/posts", { cookie: ana })).json()).leads[0];
+  const cotar = (login) => banco.salvarCotacao({ usuarioId: id(login), fone: lead.fone, cliente: lead.cliente, tipo: "PF", municipio: "Uberlândia", idades: "", vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "x", nome: "X", enf: 1, apto: 2 }], mensagem: "", status: "Enviada" }).cotacao;
+  cotar("bia");
+  assert.equal((await meuLead()).minhaCotacao, "");
+  const cotacao = cotar("ana");
+  assert.deepEqual([(await meuLead()).minhaCotacao, (await meuLead()).situacao], [cotacao.id, "cotado"]);
+  banco.mudarStatus(cotacao.id, "Vendida");
+  assert.equal((await meuLead()).situacao, "vendido");
+
   // Excluir o post: o lead continua com ela.
   assert.equal((await pedir(`/api/posts/${post.id}`, { cookie: ana, metodo: "DELETE" })).status, 204);
   const depois = await (await pedir("/api/posts", { cookie: ana })).json();

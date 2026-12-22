@@ -3,27 +3,13 @@
 import { fmtFone } from "./calculo.js";
 import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
-import { abrirVenda } from "./historico.js";
 import { linkConversaDireta } from "./mensagem.js";
 import { travarFone } from "./fone.js";
 import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
-import { hojeLocal } from "./mensalidade.js";
 import { carregarAvaliacoes, iniciarAvaliacoes } from "./site-avaliacoes.js";
-import { lerNascimento, textoDaIdade } from "./nascimento.js";
+import { SITUACOES, cidade, contratacao, diaHora, dicaDaSituacao, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
-
-const SITUACOES = [
-  { chave: "novo", rotulo: "Novos", um: "Novo", classe: "st-neg", explicacao: "Ninguém da equipe gerou a cotação ainda." },
-  { chave: "atendimento", rotulo: "Em atendimento", um: "Em atendimento", classe: "st-env", explicacao: "Alguém abriu o pedido para gerar a cotação, mas ela ainda não foi salva." },
-  { chave: "cotado", rotulo: "Cotados", um: "Cotado", classe: "st-ok", explicacao: "Quem atendeu já salvou a cotação deste cliente." },
-  { chave: "vendido", rotulo: "Vendidos", um: "Vendido", classe: "st-vend", explicacao: "Uma cotação deste WhatsApp, feita depois do pedido, ficou como Vendida." },
-];
-const situacao = (p) => SITUACOES.find((s) => s.chave === p.situacao);
-const cidade = (p) => (p.uf ? `${p.municipio} - ${p.uf}` : p.municipio);
-const contratacao = (p) => (p.tipo === "PF" ? "Pessoa física" : p.empresa === "MEI" ? "CNPJ (MEI)" : "CNPJ");
-const pessoas = (p) => p.nascimentos.map((data) => ({ data, idade: lerNascimento(data, hojeLocal()).idade }));
-const diaHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
 const COLUNAS = [
   { campo: "cliente", rotulo: "Cliente", valor: (p) => normalizar(p.cliente) },
@@ -78,45 +64,6 @@ async function excluir(p) {
     toast(e.message, "erro");
   }
   await carregarSite();
-}
-
-// Marcar como vendido: abre a mesma venda do Histórico com a última cotação do próprio login para este WhatsApp.
-// A cotação fica Vendida e o cliente entra em Contratos Vendidos; o pedido passa a Vendido por causa dela.
-const podeVender = () => pode("historico", "editar") && pode("contratos", "editar");
-async function vender(p) {
-  if (!p.minhaCotacao) {
-    toast("Gere a cotação deste cliente primeiro: a venda sai de uma cotação sua para este WhatsApp.", "erro");
-    return;
-  }
-  try {
-    const h = await api(`/api/cotacoes/${encodeURIComponent(p.minhaCotacao)}`);
-    if (h.emContratos) { toast("Este cliente já está em Contratos Vendidos. Marque a cotação como Vendida no Histórico.", "erro"); return; }
-    abrirVenda(h, () => {}, () => carregarSite());
-  } catch (e) {
-    toast(e.message, "erro");
-  }
-}
-
-function ver(p) {
-  const dlg = document.createElement("dialog");
-  dlg.className = "men-modal cli-editar";
-  dlg.setAttribute("aria-label", "Pedido do site");
-  const linhas = [
-    ["Recebido", diaHora(p.criadoEm)], ["WhatsApp", fmtFone(p.fone)], ["Cidade", `${cidade(p)}${p.uf ? "" : " (fora da lista de cidades com plano)"}`],
-    ["Contratação", p.tipo === "PF" ? "Pessoa física" : `CNPJ: ${p.empresa}`],
-    ["Pessoas", pessoas(p).map((x) => `${x.data} (${textoDaIdade(x.idade)})`).join("\n")],
-    ["Quarto", p.acomodacao], ["Profissão", p.profissao], ["Hospital ou operadora", p.preferencia],
-    ["Situação", `${situacao(p).um}${p.atendente ? `, com ${p.atendente} desde ${diaHora(p.atendidoEm)}` : ""}`],
-  ].filter(([, v]) => v);
-  dlg.innerHTML = `<header class="men-modal-topo"><h2>${esc(p.cliente)}</h2><button class="gaveta-fechar" type="button" data-nao aria-label="Fechar">×</button></header>
-    <div class="men-modal-corpo"><dl class="site-dados">${linhas.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
-    <footer class="men-modal-rodape"><button class="btn" type="button" data-nao>Fechar</button>${podeGerar() ? '<button class="btn primary" type="button" data-sim>Gerar cotação</button>' : ""}</footer>`;
-  const fechar = () => { if (dlg.open) dlg.close(); dlg.remove(); };
-  dlg.querySelectorAll("[data-nao]").forEach((b) => (b.onclick = fechar));
-  dlg.addEventListener("close", fechar);
-  if (podeGerar()) dlg.querySelector("[data-sim]").onclick = () => { fechar(); gerar(p); };
-  document.body.append(dlg);
-  dlg.showModal();
 }
 
 /* ---------- página do site (só o administrador põe no ar ou tira) ---------- */
@@ -188,7 +135,7 @@ function linha(p) {
     <td class="grade-data">${esc(diaHora(p.criadoEm))}</td>
     <td>${esc(cidade(p))}</td>
     <td title="${esc([contratacao(p), ...ps.map((x) => x.data)].join("\n"))}">${esc(idades)}</td>
-    <td><span><span class="pill ${s.classe}" title="${esc(p.atendente ? `Com ${p.atendente} desde ${diaHora(p.atendidoEm)}` : s.explicacao)}">${s.um}</span></span></td>
+    <td><span><span class="pill ${s.classe}" title="${esc(dicaDaSituacao(p))}">${s.um}</span></span></td>
     <td><div class="grade-acoes">${acoes}</div></td>
   </tr>`;
 }
@@ -225,8 +172,8 @@ function desenhar() {
   box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordem = proximaOrdem(ordem, b.dataset.ordem, COLUNAS); pagina = 1; desenhar(); }));
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((p) => p.id === b.closest("[data-id]").dataset.id))));
   cada("[data-gerar]", (p) => gerar(p));
-  cada("[data-ver]", ver);
-  cada("[data-vender]", vender);
+  cada("[data-ver]", (p) => ver(p, { nome: "Pedido do site", gerar: podeGerar() ? gerar : null }));
+  cada("[data-vender]", (p) => vender(p, () => carregarSite()));
   cada("[data-excluir]", excluir);
 }
 
