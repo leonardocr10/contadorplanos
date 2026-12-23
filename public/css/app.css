@@ -2291,6 +2291,8 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 @media (max-width:600px){.pst-resumo summary svg{order:1}.pst-resumo summary .note{order:2;flex-basis:100%}}
 .pst-numeros{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
 .pst-numeros .pst-n-leads{color:var(--ink);font-weight:600}
+.pst-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:0;font-size:13.5px}.pst-total .note{margin:0}
+#pst-zap .aval-envio{margin:0}#pst-zap-fora{margin:10px 0 0}
 .pst-link{display:flex;gap:8px;min-width:0}
 .pst-link input{flex:1;min-width:0;font-size:13px}
 .pst-link .btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -2347,6 +2349,28 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 /* Tela estreita: saem da lista primeiro a cidade, depois o link de origem; os dois continuam no pedido completo (botão Ver). */
 @media (min-width:901px) and (max-width:1320px){.pst-tabela :is(th,td):nth-child(4){display:none}.pst-tabela .grade-data{white-space:normal}}
 @media (min-width:901px) and (max-width:1160px){.pst-tabela :is(th,td):nth-child(3){display:none}}
+/* Leads Site: o mesmo ajuste, com sete colunas. Um pedido por linha; na tela estreita, o telefone vai para baixo do nome. */
+@media (min-width:901px){
+  .site-tabela :is(.pst-contratacao,.pst-idades){white-space:nowrap}
+  .site-tabela .site-cliente{flex-wrap:nowrap}.site-tabela .site-cliente>:not(.grade-nome){flex:none}
+  .site-tabela .grade-nome{max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media (min-width:901px) and (max-width:1600px){
+  .site-tabela{font-size:12.5px}.site-tabela :is(th,td){padding-left:5px;padding-right:5px}.site-tabela th{font-size:10.5px;letter-spacing:.03em}
+  .site-tabela .grade-ordem:not([data-ativa]) i{display:none}
+  .site-tabela .grade-data{font-size:12px}.site-tabela .site-fone{font-size:11.5px}.site-tabela .pill{padding:2px 7px;font-size:10.5px}
+  .site-tabela .grade-nome{max-width:150px}.site-tabela .pst-cidade{max-width:130px}
+  .site-tabela .grade-acoes{gap:3px}.site-tabela .grade-ico{width:28px;height:28px}.site-tabela .grade-ico svg{width:15px;height:15px}
+  .site-tabela .btn.site-gerar{padding:0 8px;font-size:12px}
+}
+@media (min-width:901px) and (max-width:1360px){.site-tabela .site-cliente{flex-wrap:wrap}.site-tabela .grade-nome{flex:0 0 100%;max-width:130px}}
+@media (min-width:901px) and (max-width:1230px){
+  .site-tabela .site-gerar i{display:none}.site-tabela :is(th,td){padding-left:4px;padding-right:4px}.site-tabela .grade-nome{max-width:110px}.site-tabela .pst-cidade{max-width:80px}
+  .site-tabela .pill{white-space:normal;border-radius:10px;text-align:center}.site-tabela .pst-idades{white-space:normal}.site-tabela .grade-ico{width:26px}
+}
+/* Ainda mais estreita: a cidade sai da lista e continua no pedido completo (botão Ver). */
+@media (min-width:901px) and (max-width:1020px){.site-tabela :is(th,td):nth-child(3){display:none}}
+@media (min-width:901px) and (max-width:950px){.site-tabela .grade-acoes{gap:2px}.site-tabela .grade-ico{width:24px}.site-tabela .grade-nome{max-width:95px}.site-tabela th{letter-spacing:0;font-size:10px}.site-tabela :is(th,td){padding-left:3px;padding-right:3px}}
 .site-gerar i{font-style:normal}
 /* Cinco cards: três e dois nas telas médias, e o último inteiro no celular, sem sobrar um sozinho na linha. */
 @media (min-width:601px) and (max-width:1200px){:is(#pst-cards,#site-cards){grid-template-columns:repeat(6,minmax(0,1fr))}:is(#pst-cards,#site-cards)>*{grid-column:span 2}:is(#pst-cards,#site-cards)>:nth-child(n+4){grid-column:span 3}}

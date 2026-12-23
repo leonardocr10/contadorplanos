@@ -1,16 +1,14 @@
 // Tela "Leads Instagram": o vendedor gera um link para cada post e publica por conta própria no Instagram. Quem pede
 // cotação por esse link vira lead dele, e só ele vê (LGPD). Também tem um link fixo para a bio.
 import { fmtFone } from "./calculo.js";
-import { fmtCnpj } from "./cnpj.js";
 import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
-import { SITUACOES, anotar, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcarSelo, mensagemDoLead, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
-import { pedeAtencao, temDadosNovos } from "./lead-regras.js";
-import { baixarXlsx, gerarXlsx } from "./xlsx.js";
+import { SITUACOES, anotar, avisoDeSeparados, baixarLeads, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcarSelo, mensagemDoLead, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
+import { HORARIO_DOS_LEADS, pedeAtencao, temDadosNovos } from "./lead-regras.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { normalizar } from "./filtro-select.js";
-import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, diaLocal, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, nomeDoMes, ordenarPor, paginar, proximaOrdem } from "./grade.js";
+import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, nomeDoMes, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 // O que mostrar na lista de links.
 const FILTROS = [
@@ -42,6 +40,7 @@ const COLUNAS_LEADS = [
 const PP_LINKS = "cotador.posts.porPagina", PP_LEADS = "cotador.posts.leads.porPagina";
 // alvo: o que abrir quando a lista chegar (o lead de um aviso). destaque: a linha que fica marcada.
 let dados = null, erro = null, vendoSeparados = false, naLista = [], alvo = "", destaque = "";
+// mes: os números de cada link naquele mês; "todos", os do período inteiro.
 const links = { filtro: "todos", mes: "todos", ordem: { campo: "criado", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LINKS) };
 const doLead = { filtro: "todos", origem: "todos", mes: "todos", ordem: { campo: "recebido", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LEADS) };
 // De onde veio o lead, para o filtro: um link, a bio, um lead repassado ou um link excluído de antes (sem o nome).
@@ -78,6 +77,7 @@ export async function carregarPosts({ automatico = false, podeMostrar = () => tr
   }
   desenhar();
   carregarResumo(automatico);
+  carregarAvisoNoZap(automatico);
   if (alvo && dados && !automatico) irAoAlvo();
 }
 
@@ -133,10 +133,42 @@ async function carregarResumo(automatico = false) {
   $("#pst-r-nota").textContent = mesDoResumo === "todos" || mesDoResumo > desde ? "" : `As visitas por mês são contadas desde ${dia(visitasDesde)}.`;
   const soma = (campo) => vendedores.reduce((s, v) => s + v[campo], 0), total = Object.fromEntries(["links", "visitas", "comecaram", "leads", "esperando", "vendidos", "respondidos", "segundos"].map((c) => [c, soma(c)]));
   const visitas = (v) => (semVisitas ? '<td data-rotulo="Visitas">—</td><td data-rotulo="Começaram">—</td>' : `<td data-rotulo="Visitas">${v.visitas}</td><td data-rotulo="Começaram">${v.comecaram}${pctComecaram(v)}</td>`);
-  const celulas = (v) => `<td data-rotulo="Links">${v.links}</td>${visitas(v)}<td data-rotulo="Leads">${v.leads}${semVisitas ? "" : pctLeads(v)}</td><td data-rotulo="Sem atendimento">${v.esperando}</td><td data-rotulo="1º atendimento" title="${v.respondidos ? `Média de ${plural(v.respondidos, "lead atendido", "leads atendidos")}` : "Contado a partir desta versão do sistema"}">${tempoMedio(v)}</td><td data-rotulo="Vendas">${v.vendidos}${pctVendas(v)}</td>`;
+  const celulas = (v) => `<td data-rotulo="Links">${v.links}</td>${visitas(v)}<td data-rotulo="Leads">${v.leads}${semVisitas ? "" : pctLeads(v)}</td><td data-rotulo="Sem atendimento">${v.esperando}</td><td data-rotulo="1º atendimento" title="${v.respondidos ? `Média de ${plural(v.respondidos, "lead atendido", "leads atendidos")}, só das ${HORARIO_DOS_LEADS.inicio}h às ${HORARIO_DOS_LEADS.fim}h` : "Nenhum lead atendido, ou atendido antes de o sistema contar o tempo"}">${tempoMedio(v)}</td><td data-rotulo="Vendas">${v.vendidos}${pctVendas(v)}</td>`;
   $("#pst-resumo-lista").innerHTML = vendedores.length ? `<table class="vcr-tabela pst-resumo-tabela"><thead><tr>${["Vendedor", "Links", "Visitas", "Começaram", "Leads", "Sem atendimento", "1º atendimento", "Vendas"].map((c) => `<th scope="col">${c}</th>`).join("")}</tr></thead>
     <tbody>${vendedores.map((v) => `<tr><td><b>${esc(v.nome)}</b>${v.atende ? "" : ' <span class="lead-marca" title="Login desativado, sem o menu ou só com visualização: os leads sem atendimento estão com o administrador, em Leads Site">não atende</span>'}</td>${celulas(v)}</tr>`).join("")}</tbody>
     ${vendedores.length > 1 ? `<tfoot><tr><td><b>Todos</b></td>${celulas(total)}</tr></tfoot>` : ""}</table>` : `<div class="status">${mesDoResumo === "todos" ? "Nenhum vendedor usou os links ainda." : "Nada neste mês."}</div>`;
+}
+
+/* ---------- aviso no WhatsApp dos vendedores (só o administrador liga) ---------- */
+let avisoNoZap = null;
+const POR_QUE_NAO = { "sem-telefone": "sem telefone no cadastro", "sem-whatsapp": "o telefone do cadastro não tem WhatsApp", desligou: "desligou o aviso no sino" };
+async function carregarAvisoNoZap(automatico = false) {
+  const caixa = $("#pst-zap");
+  caixa.hidden = !eAdmin();
+  if (caixa.hidden || (automatico && !caixa.open)) return;
+  try { avisoNoZap = await api("/api/posts/aviso-whatsapp", { automatico }); } catch { if (!avisoNoZap) caixa.hidden = true; return; }
+  desenharAvisoNoZap();
+}
+function desenharAvisoNoZap() {
+  const { configurado, ligado, remetente, fora } = avisoNoZap;
+  $("#pst-zap-resumo").textContent = !configurado ? "Falta configurar a Evolution API no servidor" : !ligado ? "Desligado" : remetente ? `Ligado, sai do WhatsApp de ${remetente}` : "Parado: quem ligou não é mais administrador. Ligue de novo com o seu WhatsApp.";
+  $("#pst-zap-ligar").hidden = !configurado || (ligado && !!remetente);
+  $("#pst-zap-desligar").hidden = !ligado;
+  $("#pst-zap-fora").hidden = !fora.length;
+  $("#pst-zap-fora").innerHTML = `<b>${ligado ? "Não recebem" : "Não vão receber"}:</b> ${fora.map((u) => `${esc(u.nome)} (${POR_QUE_NAO[u.motivo]})`).join(", ")}.`;
+}
+async function ligarAvisoNoZap(ligado) {
+  const botao = $(ligado ? "#pst-zap-ligar" : "#pst-zap-desligar");
+  botao.disabled = true;
+  try {
+    avisoNoZap = await api("/api/posts/aviso-whatsapp", { metodo: "PUT", json: { ligado } });
+    desenharAvisoNoZap();
+    avisoCentral(ligado ? "Aviso no WhatsApp ligado" : "Aviso no WhatsApp desligado");
+  } catch (e) {
+    toast(e.message, "erro");
+  } finally {
+    botao.disabled = false;
+  }
 }
 
 /* ---------- janela do link: novo ou editar (nome e para quem é) ---------- */
@@ -250,7 +282,7 @@ function verFunil(p) {
   dlg.className = "men-modal pst-janela";
   dlg.setAttribute("aria-label", "Onde as pessoas param");
   dlg.innerHTML = `<header class="men-modal-topo"><h2>Onde as pessoas param</h2><button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button></header>
-    <div class="men-modal-corpo pst-funil"><p class="note">${esc(p.bio ? "Link da bio" : p.titulo || "Post sem nome")}</p>
+    <div class="men-modal-corpo pst-funil"><p class="note">${esc(p.bio ? "Link da bio" : p.titulo || "Post sem nome")}${links.mes === "todos" ? "" : " · todo o período"}</p>
       ${passos[0].n ? `<table><thead class="sr"><tr><th scope="col">Passo</th><th scope="col">Pessoas</th></tr></thead><tbody>${passos.map((x) => {
         const parte = Math.round((x.n / passos[0].n) * 100);
         return `<tr title="${x.nome}: ${x.n} de ${passos[0].n} que abriram o link"><th scope="row">${x.nome}</th><td class="pst-barra" aria-hidden="true"><i style="width:${parte}%"></i></td><td><b>${x.n}</b> <span>${parte}%</span></td></tr>`;
@@ -271,26 +303,6 @@ async function chamou(l) {
   if (!pode("posts", "editar")) return;
   try { await api(`/api/posts/leads/${encodeURIComponent(l.id)}/chamou`, { metodo: "POST", json: {} }); } catch { return; /* a conversa abriu; a lista só não mudou */ }
   if (pedeAtencao(l)) await carregarPosts();
-}
-
-// A planilha leva os leads da lista, com os filtros escolhidos, em todas as páginas.
-// Tem dados de clientes: só baixa depois de ficar no registro de alterações quem baixou.
-async function gerarExcel() {
-  if (!naLista.length) return;
-  try {
-    await api("/api/posts/excel", { metodo: "POST", json: { quantos: naLista.length } });
-  } catch (e) {
-    toast(e.message, "erro");
-    return;
-  }
-  const mes = doLead.mes === "todos" ? "todos os meses" : nomeDoMes(doLead.mes);
-  baixarXlsx(`Leads do Instagram - ${mes}.xlsx`, gerarXlsx({
-    aba: "Leads do Instagram",
-    colunas: [["Recebido", "data", 12], ["Cliente", "texto", 30], ["WhatsApp", "texto", 17], ["Cidade", "texto", 24], ["Contratação", "texto", 16], ["CNPJ", "texto", 20], ["Idades", "texto", 16], ["Profissão", "texto", 20],
-      ["Hospital ou operadora", "texto", 26], ["Veio de", "texto", 24], ["Situação", "texto", 16], ["Motivo da perda", "texto", 24], ["Anotação", "texto", 40], ["Pedidos", "numero", 9]].map(([titulo, tipo, largura]) => ({ titulo, tipo, largura })),
-    linhas: naLista.map((l) => [diaLocal(l.recebidoEm), l.cliente, fmtFone(l.fone), cidade(l), contratacao(l), fmtCnpj(l.cnpj), pessoas(l).map((x) => x.idade).join(", "), l.profissao, l.preferencia, origem(l), situacao(l).um, l.motivoPerda, l.nota, l.repeticoes + 1]),
-  }));
-  avisoCentral("Excel gerado com sucesso");
 }
 
 const conferir = (l) => ver(l, { nome: "Lead do Instagram", gerar: pode("posts", "editar") && pode("cotacao", "editar") && !l.suspeito ? gerar : null, origem: origem(l), rota: pode("posts", "editar") ? "/api/posts/leads" : "", recarregar: carregarPosts });
@@ -317,13 +329,30 @@ async function excluirLead(l) {
   await carregarPosts();
 }
 
+/* ---------- o que cada link trouxe em um mês ---------- */
+const NADA = { visitas: 0, comecaram: 0, leads: 0, vendidos: 0 };
+// O link com os números do mês escolhido. As visitas só têm mês desde uma atualização do sistema: antes dela, não se sabe.
+const semVisitas = () => links.mes !== "todos" && links.mes < mesLocal(dados.visitasDesde || new Date().toISOString());
+const noMes = (p) => (links.mes === "todos" ? p : { ...p, ...(p.meses[links.mes] ?? NADA), visitasAntigas: 0, semVisitas: semVisitas() });
+// Os meses em que o link tem o que mostrar: os que tiveram movimento e o de quando ele foi criado.
+const mesesComMovimento = (p) => Object.keys(p.meses).filter((m) => Object.values(p.meses[m]).some(Boolean));
+const mesesDo = (p) => [...new Set([mesLocal(p.criadoEm), ...mesesComMovimento(p)])];
+function desenharTotalDoMes() {
+  const caixa = $("#pst-total"), todos = [dados.bio, ...dados.posts, ...dados.excluidos].map(noMes);
+  caixa.hidden = links.mes === "todos";
+  if (caixa.hidden) return;
+  const total = Object.fromEntries(Object.keys(NADA).map((c) => [c, todos.reduce((s, p) => s + p[c], 0)])), desde = dados.visitasDesde;
+  const nota = semVisitas() ? `As visitas por mês são contadas desde ${dia(desde)}.` : desde && mesLocal(desde) === links.mes ? `Visitas contadas desde ${dia(desde)}.` : "";
+  caixa.innerHTML = `<b title="Todos os seus links, com o da bio e os excluídos">${nomeDoMes(links.mes)}, em todos os links</b>${numeros({ ...total, semVisitas: semVisitas() })}${nota ? `<span class="note">${nota}</span>` : ""}`;
+}
+
 /* ---------- desenho ---------- */
 const dicaDasVisitas = (p) => `Aparelhos em que o formulário abriu. Cada um conta uma vez, inclusive o seu; robôs não contam.${p.visitasAntigas ? `\nContagem antiga, com repetições e robôs: ${p.visitasAntigas}` : ""}`;
-const DICA_COMECARAM = "Quantos começaram a preencher o formulário";
+const DICA_COMECARAM = "Quantos começaram a preencher o formulário", SEM_VISITAS = "Neste mês as visitas ainda não eram contadas";
 // Quanto por cento uma fase é da outra, ao lado do número. Sem base, ou com mais gente que a base (leads de antes da contagem), não aparece.
 const porCento = (n, base, de) => (n && base && n <= base ? ` <small class="pst-pct" title="${Math.round((n / base) * 100)}% ${de}">${Math.round((n / base) * 100)}%</small>` : "");
 const pctComecaram = (p) => porCento(p.comecaram, p.visitas, "das visitas"), pctLeads = (p) => porCento(p.leads, p.visitas, "das visitas"), pctVendas = (p) => porCento(p.vendidos, p.leads, "dos leads");
-const numeros = (p) => `<span class="pst-numeros"><span title="${dicaDasVisitas(p)}">${plural(p.visitas, "visita", "visitas")}</span><span title="${DICA_COMECARAM}">${plural(p.comecaram, "começou", "começaram")}${pctComecaram(p)}</span><span class="pst-n-leads">${plural(p.leads, "lead", "leads")}${pctLeads(p)}</span><span>${plural(p.vendidos, "venda", "vendas")}${pctVendas(p)}</span></span>`;
+const numeros = (p) => `<span class="pst-numeros">${p.semVisitas ? "" : `<span title="${dicaDasVisitas(p)}">${plural(p.visitas, "visita", "visitas")}</span><span title="${DICA_COMECARAM}">${plural(p.comecaram, "começou", "começaram")}${pctComecaram(p)}</span>`}<span class="pst-n-leads">${plural(p.leads, "lead", "leads")}${p.semVisitas ? "" : pctLeads(p)}</span><span>${plural(p.vendidos, "venda", "vendas")}${pctVendas(p)}</span></span>`;
 const botaoDoFunil = () => botaoIcone("funil", "Onde as pessoas param no formulário", { atributos: "data-funil" });
 const campoDoLink = (p) => (p.link
   ? `<div class="pst-link"><input type="text" readonly value="${esc(p.link)}" aria-label="Link do post"><button type="button" class="btn" data-copiar-link>${icone("link")}<span>Copiar link</span></button></div>`
@@ -339,9 +368,9 @@ function linhaDoLink(p) {
   return `<tr class="grade-linha" data-id="${esc(p.id)}">
     <td><div class="pst-nome"><span class="grade-nome" title="${esc(p.titulo)}">${esc(p.titulo || "Post sem nome")}</span><span class="pst-para" title="${PARA_QUEM[p.formulario].dica}">${PARA_QUEM[p.formulario].nome}</span>${p.pausado ? '<span class="lead-marca" title="Quem abre este link vê um aviso de que ele está pausado">Pausado</span>' : ""}</div></td>
     <td class="grade-data">${dia(p.criadoEm)}</td>
-    <td title="${dicaDasVisitas(p)}">${p.visitas}</td>
-    <td title="${DICA_COMECARAM}">${p.comecaram}${pctComecaram(p)}</td>
-    <td>${p.leads}${pctLeads(p)}</td>
+    ${p.semVisitas ? `<td title="${SEM_VISITAS}">—</td><td title="${SEM_VISITAS}">—</td>` : `<td title="${dicaDasVisitas(p)}">${p.visitas}</td>
+    <td title="${DICA_COMECARAM}">${p.comecaram}${pctComecaram(p)}</td>`}
+    <td>${p.leads}${p.semVisitas ? "" : pctLeads(p)}</td>
     <td>${p.vendidos}${pctVendas(p)}</td>
     <td><span class="pst-url" title="${esc(p.link)}">${esc(p.link || "Link da internet desligado")}</span></td>
     <td><div class="grade-acoes">
@@ -429,16 +458,23 @@ function desenharLinks() {
   const lista = $("#pst-lista"), nav = $("#pst-paginas");
   if (links.filtro === EXCLUIDOS && !dados.excluidos.length) links.filtro = "todos";
   const vendoExcluidos = links.filtro === EXCLUIDOS, posts = vendoExcluidos ? dados.excluidos : dados.posts;
-  $("#pst-filtros").hidden = !posts.length && !dados.excluidos.length;
-  if (!posts.length && !dados.excluidos.length) {
+  // O mês mostra o que cada link trouxe nele, e a lista fica com os links que tiveram movimento ou foram criados nele. O link da
+  // bio também entra: quem só usa ele escolhe o mês do mesmo jeito.
+  const semLinks = !posts.length && !dados.excluidos.length, daBio = mesesComMovimento(dados.bio);
+  $("#pst-filtros").hidden = semLinks && !daBio.length;
+  links.mes = desenharSeletorDeMes($("#pst-mes"), posts.flatMap(mesesDo), links.mes, "todos", daBio);
+  desenharBio();
+  desenharTotalDoMes();
+  if (semLinks) {
+    links.filtro = "todos";
+    opcoesDo($("#pst-filtro"), '<option value="todos" data-icone="todos">Todos os links</option>', "todos");
+    $("#pst-limpar").disabled = !$("#pst-busca").value.trim() && links.mes === "todos";
     nav.innerHTML = "";
     lista.innerHTML = `<div class="status">Nenhum link ainda. Clique em <b>Gerar link</b> para criar o link do post que você vai publicar.</div>`;
     return;
   }
-  // O mês (de quando o link foi criado) vale para a lista e para os números do filtro ao lado.
-  links.mes = desenharSeletorDeMes($("#pst-mes"), posts.map((p) => mesLocal(p.criadoEm)), links.mes, "todos");
-  const noMes = (p) => links.mes === "todos" || mesLocal(p.criadoEm) === links.mes, doMes = posts.filter(noMes), dosAtivos = dados.posts.filter(noMes);
-  const excluidos = dados.excluidos.length ? `<optgroup label="Fora da lista"><option value="${EXCLUIDOS}" data-selo="${dados.excluidos.filter(noMes).length}">Excluídos</option></optgroup>` : "";
+  const deste = (lista) => lista.filter((p) => links.mes === "todos" || mesesDo(p).includes(links.mes)).map(noMes), doMes = deste(posts), dosAtivos = deste(dados.posts);
+  const excluidos = dados.excluidos.length ? `<optgroup label="Fora da lista"><option value="${EXCLUIDOS}" data-selo="${deste(dados.excluidos).length}">Excluídos</option></optgroup>` : "";
   opcoesDo($("#pst-filtro"), `<option value="todos" data-icone="todos">Todos os links</option><optgroup label="Resultado">${FILTROS.map((f) => `<option value="${f.chave}" data-selo="${dosAtivos.filter(f.tem).length}">${f.rotulo}</option>`).join("")}</optgroup>${excluidos}`, links.filtro);
   $("#pst-por-pagina").value = String(links.porPagina);
   const q = normalizar($("#pst-busca").value.trim()), f = FILTROS.find((x) => x.chave === links.filtro);
@@ -468,13 +504,16 @@ function desenhar() {
     : !dados.noAr ? "A página do site está fora do ar: quem abre o link vê um aviso de que voltamos em breve. Peça ao administrador para colocar a página no ar em Leads Site."
       : !pode("posts", "editar") ? "O seu acesso a esta tela é só de visualização: os pedidos novos vão para o administrador atender." : "";
   aviso.hidden = !aviso.textContent;
+  desenharLinks();
+  desenharLeads();
+}
+
+function desenharBio() {
   const bio = dados.bio;
-  $("#pst-bio").innerHTML = `<b>Seu link para a bio do Instagram</b><span class="note" title="Os leads dele também são seus.">Fixo, vale para sempre</span>${numeros(bio)}<div class="pst-bio-fim">${botaoDoFunil()}${campoDoLink(bio)}</div>`;
+  $("#pst-bio").innerHTML = `<b>Seu link para a bio do Instagram</b><span class="note" title="Os leads dele também são seus.">${links.mes === "todos" ? "Fixo, vale para sempre" : `Em ${nomeDoMes(links.mes).toLowerCase()}`}</span>${numeros(noMes(bio))}<div class="pst-bio-fim">${botaoDoFunil()}${campoDoLink(bio)}</div>`;
   $("#pst-bio").querySelector("[data-funil]").onclick = () => verFunil(bio);
   $("#pst-bio").hidden = !bio.link;
   $("#pst-bio").querySelector("[data-copiar-link]")?.addEventListener("click", () => copiar(bio.link, "Link da bio copiado"));
-  desenharLinks();
-  desenharLeads();
 }
 
 const limparLeads = () => { $("#pst-l-busca").value = ""; doLead.filtro = doLead.origem = "todos"; doLead.pagina = 1; };
@@ -492,8 +531,10 @@ export function iniciarPosts() {
   $("#pst-l-filtro").onchange = (e) => { doLead.filtro = e.target.value; doLead.pagina = 1; desenharLeads(); };
   $("#pst-l-por-pagina").onchange = (e) => { doLead.porPagina = Number(e.target.value) || 10; guardarPorPagina(PP_LEADS, doLead.porPagina); doLead.pagina = 1; desenharLeads(); };
   $("#pst-l-limpar").onclick = () => { limparLeads(); desenharLeads(); };
-  $("#pst-l-excel").onclick = gerarExcel;
+  $("#pst-l-excel").onclick = () => baixarLeads({ leads: naLista, rota: "/api/posts", nome: "Leads do Instagram", mes: doLead.mes, origem });
   $("#pst-novo").onclick = () => janelaDoPost();
+  $("#pst-zap-ligar").onclick = () => ligarAvisoNoZap(true);
+  $("#pst-zap-desligar").onclick = () => ligarAvisoNoZap(false);
   $("#pst-resumo").addEventListener("toggle", () => carregarResumo());
   $("#pst-r-mes").onchange = (e) => { mesDoResumo = e.target.value; carregarResumo(); };
   addEventListener("hashchange", () => { if (location.hash === "#posts") carregarPosts(); });

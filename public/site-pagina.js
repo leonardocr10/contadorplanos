@@ -29,7 +29,8 @@ function numerar() {
   });
   $("#mais-pessoa").hidden = linhas.length >= MAX_PESSOAS;
 }
-let sequencia = 0;
+const MODELO_DE_PESSOA = $("#pessoas .pessoa").cloneNode(true);
+let sequencia = 1;
 function mostrarIdade(campo) {
   const lido = lerCampo(campo), idade = campo.closest(".pessoa").querySelector(".idade");
   idade.textContent = lido ? lido.erro ?? textoDaIdade(lido.idade) : "";
@@ -42,10 +43,8 @@ function completar(campo) {
   campo.value = inteira;
   mostrarIdade(campo);
 }
-function incluirPessoa(focar) {
-  const id = `nasc-${++sequencia}`, linha = document.createElement("div");
-  linha.className = "pessoa";
-  linha.innerHTML = `<label class="rotulo" for="${id}"><span class="quem"></span><span class="idade" aria-live="polite"></span></label><input id="${id}" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" autocomplete="off" aria-describedby="e-nascimentos"><button type="button" class="tirar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>`;
+// A primeira pessoa já está na página, talvez com a data digitada antes de o script chegar.
+function ligarPessoa(linha) {
   const campo = linha.querySelector("input");
   campo.addEventListener("input", () => {
     // Digitando no fim, as barras entram sozinhas; corrigindo no meio, o texto e o cursor ficam como estão.
@@ -54,8 +53,14 @@ function incluirPessoa(focar) {
   });
   campo.addEventListener("change", () => completar(campo));
   linha.querySelector(".tirar").onclick = () => { linha.remove(); numerar(); limparErro("nascimentos"); atualizar(); guardar(); camposDeData().at(-1).focus(); };
-  $("#pessoas").append(linha);
   numerar();
+}
+function incluirPessoa(focar) {
+  const linha = MODELO_DE_PESSOA.cloneNode(true), campo = linha.querySelector("input");
+  campo.value = "";
+  campo.id = linha.querySelector("label").htmlFor = `nasc-${++sequencia}`;
+  $("#pessoas").append(linha);
+  ligarPessoa(linha);
   if (focar) campo.focus();
 }
 
@@ -404,10 +409,19 @@ form.addEventListener("submit", async (e) => {
   enviar.hidden = true;
   if ($("#passo")) $("#passo").textContent = "Pronto";
   $("#pronto").hidden = false;
-  $("#pronto").focus({ preventScroll: true });
-  $("#pronto").scrollIntoView({ block: "center" });
+  mostrarPronto();
+  // O pedido já foi: volta ao começo do histórico, para um toque em voltar sair da página, e não passar pelas perguntas.
+  // O navegador põe a rolagem de volta onde ela estava no começo: a confirmação volta para o meio da tela.
+  if (fundo) {
+    addEventListener("popstate", () => requestAnimationFrame(mostrarPronto), { once: true });
+    history.go(-fundo);
+  }
   fecharPagina();
 });
+function mostrarPronto() {
+  $("#pronto").focus({ preventScroll: true });
+  $("#pronto").scrollIntoView({ block: "center" });
+}
 
 // Volta ao começo do histórico antes de recarregar, para o voltar do novo pedido não passar pelas perguntas deste.
 $("#novo-pedido").onclick = () => {
@@ -422,8 +436,12 @@ for (const evento of ["input", "change"]) {
 form.addEventListener("input", () => contar("comecou"));
 document.addEventListener("visibilitychange", contarAbertura);
 contarAbertura();
-form.reset();
-incluirPessoa(false);
+// Recarregada, a página começa limpa: o que vale são as respostas guardadas. Aberta agora, fica o que a pessoa respondeu
+// enquanto o script não chegava.
+if (performance.getEntriesByType("navigation")[0]?.type !== "navigate") form.reset();
+ligarPessoa($("#pessoas .pessoa"));
+camposDeData()[0].value = mascaraDeData(camposDeData()[0].value);
+mostrarIdade(camposDeData()[0]);
 travarFone($("#fone"));
 const continuarEm = retomar(), retomou = !$("#retomada").hidden;
 atualizar();
@@ -437,6 +455,9 @@ if (emPassos) {
   $("#retomada").hidden = !retomou;
 }
 pronta = true;
+// Daqui em diante o formulário funciona: o botão passa a valer, e o aviso de demora sai.
+enviar.disabled = false;
+$("#demora").remove();
 
 /* ---------- celular: com o pedido fora da tela, uma barra embaixo leva de volta a ele ---------- */
 const barra = $("#barra-pedir");

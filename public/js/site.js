@@ -1,7 +1,7 @@
 // Tela "Leads Site" (antes Cotações do Site): os pedidos que os clientes fizeram na página do site. A fila é da equipe: quem tem a tela vê
 // todos. O administrador vê também os leads do Instagram que ficaram sem vendedor. "Gerar cotação" abre a Nova Cotação já preenchida, e quem gerou fica com o pedido.
 import { fmtFone } from "./calculo.js";
-import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
+import { $, S, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
 import { travarFone } from "./fone.js";
@@ -9,13 +9,14 @@ import { pedeAtencao, temDadosNovos } from "./lead-regras.js";
 import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { carregarAvaliacoes, iniciarAvaliacoes } from "./site-avaliacoes.js";
-import { SITUACOES, anotar, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcaDoInstagram, marcarSelo, mensagemDoLead, origemSemVendedor, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
+import { SITUACOES, anotar, avisoDeSeparados, baixarLeads, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcaDoInstagram, marcarSelo, mensagemDoLead, origemSemVendedor, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const COLUNAS = [
   { campo: "cliente", rotulo: "Cliente", valor: (p) => normalizar(p.cliente) },
   { campo: "recebido", rotulo: "Recebido", valor: (p) => p.recebidoEm, desc: true },
   { campo: "cidade", rotulo: "Cidade", valor: (p) => normalizar(cidade(p)) },
+  { campo: "contratacao", rotulo: "Contratação", valor: (p) => normalizar(contratacao(p)) },
   { campo: "pessoas", rotulo: "Idades", valor: (p) => p.nascimentos.length, desc: true },
   { campo: "situacao", rotulo: "Situação", valor: (p) => SITUACOES.indexOf(situacao(p)) },
 ];
@@ -63,11 +64,38 @@ function irAoAlvo() {
 
 /* ---------- ações ---------- */
 const conferir = (p) => ver(p, { nome: "Pedido do site", origem: origemSemVendedor(p), gerar: podeGerar() && !p.suspeito ? (x) => gerar(x) : null, rota: pode("site", "editar") ? "/api/site" : "", recarregar: carregarSite });
-// Chamar já é atender: o pedido novo passa para Em atendimento, com quem chamou.
-async function chamou(p) {
-  if (!pode("site", "editar")) return;
-  try { await api(`/api/site/${encodeURIComponent(p.id)}/chamou`, { metodo: "POST", json: {} }); } catch { return; /* a conversa abriu; a lista só não mudou */ }
-  if (pedeAtencao(p)) await carregarSite();
+// Chamar já é atender: o pedido novo passa para Em atendimento, com quem chamou. Se outra pessoa já está com ele, o sistema avisa
+// antes de abrir a conversa, para o cliente não ser chamado por dois. A lista pode estar atrasada: quem confirma é o servidor.
+const registrarChamada = (p, mesmoAssim = false) => api(`/api/site/${encodeURIComponent(p.id)}/chamou`, { metodo: "POST", json: { mesmoAssim } });
+async function chamar(p, e) {
+  const edita = pode("site", "editar"), comOutro = !!p.atendidoPor && p.atendidoPor !== (S.eu?.id ?? "");
+  // Já é de quem clicou, ou quem clicou só vê a tela e ninguém está com o pedido: a conversa abre pelo próprio link.
+  if (!comOutro && (!edita || p.atendidoEm)) {
+    if (!edita) return;
+    try { await registrarChamada(p); } catch { return; /* a conversa abriu; a lista só não mudou */ }
+    if (pedeAtencao(p)) await carregarSite();
+    return;
+  }
+  e.preventDefault();
+  const link = e.currentTarget.href, abrir = () => { const aba = window.open(link, "_blank"); if (aba) aba.opener = null; return !!aba; };
+  let quem = comOutro ? `${p.atendente || "Outra pessoa"} já está com este pedido` : "";
+  if (!comOutro) {
+    try {
+      await registrarChamada(p);
+    } catch (falha) {
+      if (falha.status === 404) { toast(falha.message, "erro"); carregarSite(); return; }
+      if (falha.codigo === "em_atendimento") quem = falha.message.replace(/\.$/, "");
+      // Outro erro é falta de resposta do sistema: a conversa abre do mesmo jeito.
+    }
+  }
+  if (quem) {
+    const texto = `${esc(quem)}${p.atendidoEm ? ` desde ${esc(diaHora(p.atendidoEm))}` : ""}. Combine antes, para o cliente não receber duas conversas. O pedido continua com quem já atende${podeGerar() ? "; para ficar com ele, use <b>Gerar cotação</b>" : ""}.`;
+    if (await confirmar({ titulo: "Abrir a conversa mesmo assim?", texto, botao: "Abrir conversa" })) {
+      abrir();
+      if (edita) await registrarChamada(p, true).catch(() => { /* a conversa abriu */ });
+    }
+  } else if (!abrir() && await confirmar({ titulo: "Abrir a conversa?", texto: `O pedido de <b>${esc(p.cliente)}</b> está com você.`, botao: "Abrir conversa" })) abrir(); // o navegador barra a janela quando a resposta demora
+  await carregarSite();
 }
 async function gerar(p, assumir = false) {
   try {
@@ -163,7 +191,8 @@ function linha(p) {
     <td><div class="site-cliente"><span class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</span><small class="site-fone">${esc(fmtFone(p.fone))}</small>${marcaDeRepetido(p)}${marcaDoInstagram(p)}</div></td>
     <td class="grade-data">${esc(diaHora(p.recebidoEm))}</td>
     <td><span class="pst-cidade" title="${esc(cidade(p))}">${esc(cidade(p))}</span></td>
-    <td title="${esc([contratacao(p), ...ps.map((x) => x.data)].join("\n"))}">${esc(idadesCurtas(ps))}${marcaDeMenor(ps)}</td>
+    <td class="pst-contratacao">${contratacao(p)}</td>
+    <td class="pst-idades" title="${esc(ps.map((x) => x.data).join("\n"))}">${esc(idadesCurtas(ps))}${marcaDeMenor(ps)}</td>
     <td><span><span class="pill ${s.classe}" title="${esc(dicaDaSituacao(p))}">${s.um}</span></span></td>
     <td><div class="grade-acoes">${acoes}</div></td>
   </tr>`;
@@ -180,6 +209,7 @@ function desenhar() {
   avisoDeSeparados($("#site-separados"), { quantos: separados.length, vendo: vendoSeparados, edita: pode("site", "editar"), rota: "/api/site", recarregar: carregarSite,
     alternar: () => { vendoSeparados = !vendoSeparados; filtro = mes = "todos"; $("#site-busca").value = ""; pagina = 1; desenhar(); } });
   const base = vendoSeparados ? separados : dados.itens.filter((p) => !p.suspeito);
+  $("#site-excel").hidden = !base.length || vendoSeparados;
   // O mês (da última vez que o cliente pediu) vale para os cards e a lista.
   mes = desenharSeletorDeMes($("#site-mes"), base.map((p) => mesLocal(p.recebidoEm)), mes, "todos");
   $("#site-limpar-mes").disabled = mes === "todos";
@@ -204,14 +234,14 @@ function desenhar() {
   naLista = ordenarPor(filtrados, COLUNAS, ordem, (a, b) => b.recebidoEm.localeCompare(a.recebidoEm));
   const pag = paginar(naLista, pagina, porPagina);
   pagina = pag.pagina;
-  box.innerHTML = pag.quantos ? `<div class="grade-rolagem"><table class="grade-tabela grade-site">${cabecalho(COLUNAS, ordem)}<tbody>${pag.itens.map(linha).join("")}</tbody></table></div>` : `<div class="status">Nenhum pedido encontrado com esses filtros.</div>`;
+  box.innerHTML = pag.quantos ? `<div class="grade-rolagem"><table class="grade-tabela grade-site site-tabela">${cabecalho(COLUNAS, ordem)}<tbody>${pag.itens.map(linha).join("")}</tbody></table></div>` : `<div class="status">Nenhum pedido encontrado com esses filtros.</div>`;
   desenharPaginacao(nav, pag, ["pedido", "pedidos"], (n) => { pagina = n; desenhar(); box.scrollIntoView({ block: "nearest" }); });
   box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordem = proximaOrdem(ordem, b.dataset.ordem, COLUNAS); pagina = 1; desenhar(); }));
-  const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((p) => p.id === b.closest("[data-id]").dataset.id))));
+  const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = (e) => fazer(itens.find((p) => p.id === b.closest("[data-id]").dataset.id), e)));
   // Com dados novos para conferir, a janela abre antes, e a cotação sai de lá.
   cada("[data-gerar]", (p) => (temDadosNovos(p) ? conferir(p) : gerar(p)));
   cada("[data-ver]", conferir);
-  cada("[data-chamar]", chamou);
+  cada("[data-chamar]", chamar);
   cada("[data-anotar]", (p) => anotar(p, { rota: "/api/site", quemVe: "a equipe vê", recarregar: carregarSite }));
   cada("[data-liberar]", (p) => confirmarSeparado(p, "/api/site", carregarSite));
   cada("[data-vender]", (p) => vender(p, () => carregarSite()));
@@ -223,6 +253,7 @@ export function iniciarSite() {
   $("#site-mes").onchange = () => { mes = $("#site-mes").value; pagina = 1; desenhar(); };
   $("#site-filtro").onchange = () => { filtro = $("#site-filtro").value; pagina = 1; desenhar(); };
   $("#site-por-pagina").onchange = () => { porPagina = Number($("#site-por-pagina").value) || 10; guardarPorPagina(CHAVE_POR_PAGINA, porPagina); pagina = 1; desenhar(); };
+  $("#site-excel").onclick = () => baixarLeads({ leads: naLista, rota: "/api/site", nome: "Leads do site", mes, origem: (p) => origemSemVendedor(p) || "Página do site", equipe: true });
   $("#site-limpar").onclick = () => { $("#site-busca").value = ""; filtro = "todos"; pagina = 1; desenhar(); };
   travarFone($("#site-e-fone"));
   $("#site-empresa").addEventListener("input", () => { $("#site-empresa").dataset.alterado = "1"; });

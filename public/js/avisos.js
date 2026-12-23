@@ -76,6 +76,29 @@ function avisarNoComputador(a) {
   } catch { /* o navegador não deixou: o aviso continua no sino */ }
 }
 
+/* ---------- aviso de lead no WhatsApp do vendedor ---------- */
+// Só aparece quando o administrador ligou o aviso (em Leads Instagram): cada vendedor pode desligar o seu.
+let noWhatsApp = null;
+const RECADO_DO_ZAP = { "sem-telefone": "Para receber os avisos de lead no WhatsApp, cadastre o seu telefone em Configurações > Meus dados.", "sem-whatsapp": "O telefone do seu cadastro não tem WhatsApp. Acerte em Configurações > Meus dados para receber os avisos de lead." };
+function desenharEscolhaDoZap() {
+  $("#avi-whatsapp").hidden = !noWhatsApp;
+  if (!noWhatsApp) return;
+  const recado = RECADO_DO_ZAP[noWhatsApp.motivo];
+  $("#avi-zap").checked = noWhatsApp.recebe && !recado;
+  $("#avi-zap").disabled = !!recado;
+  $("#avi-zap-texto").textContent = recado ?? "Avisar no meu WhatsApp quando chegar lead, das 8h às 20h";
+}
+async function escolherZap() {
+  const recebe = $("#avi-zap").checked;
+  try {
+    await api("/api/avisos/whatsapp", { metodo: "PUT", json: { recebe } });
+    noWhatsApp = { recebe, motivo: recebe ? "" : "desligou" };
+  } catch (e) {
+    toast(e.message, "erro");
+  }
+  desenharEscolhaDoZap();
+}
+
 export async function atualizarAvisos() {
   if (!ligado) return;
   let r;
@@ -85,6 +108,8 @@ export async function atualizarAvisos() {
     return; // a próxima volta tenta de novo
   }
   itens = r.itens;
+  noWhatsApp = r.noWhatsApp;
+  desenharEscolhaDoZap();
   marcarSelo("#site-selo", r.siteNovos);
   marcarSelo("#posts-selo", r.postsNovos);
   // Chegou com a tela aberta: aparece também no canto, sem precisar abrir a lista.
@@ -151,6 +176,7 @@ export function iniciarAvisos(eu) {
     });
     $("#avi-limpar").onclick = limpar;
     $("#avi-ligar").onchange = escolherAviso;
+    $("#avi-zap").onchange = escolherZap;
     $("#avi-lista").onclick = (e) => {
       const a = itens.find((x) => String(x.id) === e.target.closest("button")?.dataset.id);
       if (a) abrir(a);

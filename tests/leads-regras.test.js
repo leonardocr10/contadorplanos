@@ -148,8 +148,9 @@ test("repasse: quem pede de novo pelo link de antes continua com quem recebeu, e
   assert.equal((await mandar(bia, `/api/lixeira/${naLixeira.id}/restaurar`)).status, 200);
   assert.deepEqual([(await resumo()).leads, (await resumo()).vendidos], [4, 1]);
 
-  // Por mês: só o que chegou nele, no horário de Brasília. O tempo até atender é a média de quem já respondeu.
-  banco.db.prepare("UPDATE pedidos_site SET criado_em = '2026-11-01T02:00:00.000Z', espera_desde = NULL, respondido_em = '2026-11-01T02:30:00.000Z' WHERE id = ?").run(vendido.id);
+  // Por mês: só o que chegou nele, no horário de Brasília. O tempo até atender é a média de quem já respondeu, só das 8h às 20h:
+  // o lead das 23h atendido às 8h30 esperou meia hora.
+  banco.db.prepare("UPDATE pedidos_site SET criado_em = '2026-11-01T02:00:00.000Z', espera_desde = NULL, respondido_em = '2026-11-01T11:30:00.000Z' WHERE id = ?").run(vendido.id);
   assert.deepEqual([(await resumo("2026-10")).leads, (await resumo("2026-10")).vendidos, (await resumo("2026-10")).visitas], [1, 1, 0]);
   const daQuemAtendeu = (await json(pedir("/api/posts/resumo?mes=2026-10", { cookie: chefe }))).vendedores.find((v) => v.nome === "bia");
   assert.deepEqual([daQuemAtendeu?.respondidos, daQuemAtendeu?.segundos], (await tela(bia)).bio ? [1, 1800] : [undefined, undefined]);

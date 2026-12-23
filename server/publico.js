@@ -18,7 +18,7 @@ import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
 import { cabecalhosDeSeguranca, contadorPorJanela, limitarPedidos } from "./protecao.js";
 import { AUTORIZACAO, ErroPedido, cidadesDoSite, quemAvaliou, validarAvaliacao, validarPedido } from "./site.js";
-import { paginaAvaliar, paginaDoSite, paginaIndisponivel, paginaPrivacidade } from "./site-html.js";
+import { MODULOS_DA_PAGINA, paginaAvaliar, paginaDoSite, paginaIndisponivel, paginaPrivacidade } from "./site-html.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
 import { codigoDoLink } from "../public/js/pedido.js";
 
@@ -393,7 +393,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     res.type("text/javascript").send(scriptMinificado(arquivo, "js"));
   };
   app.get("/cotacao/pagina.js", enviar(join(pastaPublica, "site-pagina.js")));
-  for (const modulo of ["calculo", "cnpj", "fone", "nascimento", "pedido"]) app.get(`/cotacao/${modulo}.js`, enviar(join(pastaPublica, "js", `${modulo}.js`)));
+  for (const modulo of MODULOS_DA_PAGINA) app.get(`/cotacao/${modulo}.js`, enviar(join(pastaPublica, "js", `${modulo}.js`)));
   app.get("/proposta-pagina.js", enviar(join(pastaPublica, "proposta-pagina.js")));
   app.get("/filtro-select.js", enviar(join(pastaPublica, "js", "filtro-select.js")));
   app.get("/documentos-pagina.js", enviar(join(pastaPublica, "documentos-pagina.js")));

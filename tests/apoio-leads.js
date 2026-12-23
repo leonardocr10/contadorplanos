@@ -12,13 +12,14 @@ export const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z
 export const PEDIDO = { tipo: "PF", empresa: "", nascimentos: ["03/05/1990"], cidade: "uberlandia - mg", nome: "Joana Lima", fone: "(34) 99999-0022", aceito: true, site: "" };
 const SENHA = gerarHash("senha-de-teste");
 
-export async function subir(t, limites = {}) {
+// extras: o que mais vai para o criarApp (recebe o banco), como um resgate com a Evolution falsa.
+export async function subir(t, limites = {}, extras = () => ({})) {
   const pasta = mkdtempSync(join(tmpdir(), "cotador-leads-")), banco = new Banco(join(pasta, "c.db"), join(raiz, "dados", "planos.json"));
   for (const [login, perfil] of [["chefe", "admin"], ["ana", "usuario"], ["bia", "usuario"]]) banco.criarUsuario({ login, senhaHash: SENHA, perfil, nome: login, permissoes: perfil === "admin" ? undefined : { site: "editar" }, email: `${login}@exemplo.test` });
   banco.gravarSiteNoAr(true);
   const emails = [], avisos = criarAvisos({ banco, enviarEmail: async (m) => { emails.push(m); } });
   const pastaPublica = join(raiz, "public"), pastaUploads = join(pasta, "uploads");
-  const cotador = criarApp({ banco, pastaPublica, pastaUploads, pastaBackups: join(pasta, "b"), env: {}, exigirLogin: true, linkPublico: () => ({ estado: "ativo", url: "https://exemplo.test" }) });
+  const cotador = criarApp({ banco, pastaPublica, pastaUploads, pastaBackups: join(pasta, "b"), env: {}, exigirLogin: true, linkPublico: () => ({ estado: "ativo", url: "https://exemplo.test" }), ...extras(banco) });
   const s = criarAppExterna({ publica: criarAppPublica({ banco, pastaPublica, pastaUploads, avisos, limites }), cotador }).listen(0, "127.0.0.1");
   await new Promise((r) => s.once("listening", r));
   t.after(() => new Promise((fim) => { s.closeAllConnections(); s.close(() => { banco.fechar(); rmSync(pasta, { recursive: true, force: true }); fim(); }); }));

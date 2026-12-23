@@ -3,18 +3,21 @@
 // Quem pediu de novo, e ninguém abriu, também espera: avisa no máximo a cada 2 horas.
 // Os pedidos separados para conferir avisam enquanto ninguém confere: uma vez por dia, ou a cada 2 horas se chegarem outros.
 // Lead que um vendedor não atendeu em 24 horas: o administrador fica sabendo quantos são, no máximo uma vez por dia.
-import { HORAS_PARA_O_ADMIN, MINUTOS_DE_ESPERA } from "../public/js/lead-regras.js";
+import { HORARIO_DOS_LEADS, HORAS_PARA_O_ADMIN, MINUTOS_DE_ESPERA } from "../public/js/lead-regras.js";
 
-const VOLTA = 5 * 60_000, INICIO = 8, FIM = 20;
+const VOLTA = 5 * 60_000;
 const UMA_HORA = 60 * 60_000, SEPARADOS_NOVOS = 2 * UMA_HORA, SEPARADOS_DE_ANTES = 24 * UMA_HORA, PEDIU_DE_NOVO = 2 * UMA_HORA;
-const horaEmBrasilia = (data) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }).format(data));
+export function noHorarioDosLeads(data) {
+  const hora = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }).format(data));
+  return hora >= HORARIO_DOS_LEADS.inicio && hora < HORARIO_DOS_LEADS.fim;
+}
 
 export function criarAvisoDeEspera({ banco, avisos, relogio = () => new Date() }) {
   let timer = null;
 
   function rodada() {
-    const agora = relogio(), hora = horaEmBrasilia(agora);
-    if (hora < INICIO || hora >= FIM) return;
+    const agora = relogio();
+    if (!noHorarioDosLeads(agora)) return;
     try {
       const ha = (ms) => new Date(agora.getTime() - ms).toISOString(), antes = ha(MINUTOS_DE_ESPERA * 60_000);
       for (const s of banco.separadosEsperando(antes)) {

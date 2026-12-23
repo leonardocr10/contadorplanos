@@ -221,9 +221,10 @@ export function mesDeHoje() {
 // Preenche o seletor de mês com o mês atual (mesmo sem itens) e os meses que têm itens, do mais recente para o mais
 // antigo, com a quantidade de cada um. Devolve o mês que continua valendo (o atual quando o escolhido sumiu da lista).
 // A borracha do seletor (data-limpa) volta ao mês atual, e não a todos os meses, a não ser que a tela peça outro padrão.
-export function desenharSeletorDeMes(sel, mesesDosItens, atual, padrao = mesDeHoje()) {
+// outros: meses que também dão para escolher, mesmo sem nenhum item na lista.
+export function desenharSeletorDeMes(sel, mesesDosItens, atual, padrao = mesDeHoje(), outros = []) {
   const hoje = mesDeHoje();
-  const contagem = new Map([[hoje, 0]]);
+  const contagem = new Map([hoje, ...outros].map((m) => [m, 0]));
   for (const m of mesesDosItens) if (m) contagem.set(m, (contagem.get(m) ?? 0) + 1);
   const meses = [...contagem.keys()].sort().reverse();
   const valido = atual === "todos" || contagem.has(atual) ? atual : hoje;

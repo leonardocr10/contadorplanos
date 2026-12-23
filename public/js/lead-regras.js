@@ -1,8 +1,11 @@
 // Regras dos leads usadas no servidor e nas telas.
 // Por que o lead não virou venda (em Anotar).
 export const MOTIVOS_DA_PERDA = ["Preço", "Fechou com outra pessoa", "Não respondeu", "Desistiu do plano", "Sem plano para a cidade ou a idade", "Telefone errado", "Outro motivo"];
-// Lead parado: depois deste tempo sem atendimento, o vendedor é avisado (das 8h às 20h).
+// Lead parado: depois deste tempo sem atendimento, o vendedor é avisado (só no horário de atendimento).
 export const MINUTOS_DE_ESPERA = 30;
+// Horário de atendimento dos leads, todos os dias, em Brasília: os avisos só saem nele, e o tempo até o primeiro atendimento
+// só conta nele.
+export const HORARIO_DOS_LEADS = { inicio: 8, fim: 20 };
 // O pedido sai do sistema depois deste tempo sem movimento. O mesmo prazo aparece na página de privacidade.
 export const MESES_DO_LEAD = 12;
 // Lead que o vendedor não atendeu em um dia: o administrador fica sabendo, só com a quantidade.

@@ -12,6 +12,7 @@ import { gzipSync } from "node:zlib";
 import { chaveDoFone, completarCarencias, lerArea, mesmoFone, normFone, planPrices, problemaNoFone, totalVidas } from "../public/js/calculo.js";
 import { ErroBackup, ErroLixeira, FILA_DA_EQUIPE, FILA_DO_ADMIN, STATUS, tipoImagem } from "./db.js";
 import { esquecerConexao } from "./alertas.js";
+import { motivoSemAviso, quemEnviaAviso } from "./aviso-whatsapp.js";
 import { ErroBackupDaAtualizacao } from "./sistema.js";
 import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
 import { completarCopiaSemTravar } from "./completar-copia.js";
@@ -931,12 +932,16 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(pedidoParaTela(banco.obterPedidoDoSite(atual.id)));
   });
 
-  // Chamar o cliente no WhatsApp já é atender: o pedido novo fica com quem chamou.
+  // Chamar o cliente no WhatsApp já é atender: o pedido novo fica com quem chamou. Se ele já está com outra pessoa, a tela pergunta
+  // antes de abrir a conversa; com mesmoAssim, a conversa abre e o pedido continua com quem estava.
   app.post("/api/site/:id/chamou", exige("site", "editar"), (req, res) => {
-    const p = pedidoDaFila(req);
+    const p = pedidoDaFila(req), eu = req.usuario?.id ?? "";
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
-    if (!p.atendidoEm) banco.atenderPedidoDoSite(p.id, req.usuario?.id ?? "", false, { daFila: true });
-    else banco.chamouLead(p.id, req.usuario?.id ?? "");
+    const ficou = !p.atendidoEm && banco.atenderPedidoDoSite(p.id, eu, false, { daFila: true });
+    if (!ficou && p.atendidoPor !== eu && req.body?.mesmoAssim !== true) {
+      return res.status(409).json({ erro: `${p.atendente || "Outra pessoa"} já está com este pedido.`, codigo: "em_atendimento" });
+    }
+    if (!ficou) banco.chamouLead(p.id, eu);
     res.status(204).end();
   });
 
@@ -947,6 +952,15 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     registrar(req, "Excluiu", `Leads Site: ${semExpor(p.cliente, p.fone)}`);
     res.status(204).end();
   });
+
+  // As planilhas dos leads são montadas no navegador; o registro guarda quem baixou e quantos leads, sem os dados deles.
+  const registrarExcel = (item) => (req, res) => {
+    const quantos = req.body?.quantos;
+    if (!Number.isInteger(quantos) || quantos < 1 || quantos > 1_000_000) throw new ErroEntrada("Não há leads para baixar.");
+    registrar(req, "Baixou", item, `${quantos} ${quantos === 1 ? "lead" : "leads"}`);
+    res.status(204).end();
+  };
+  app.post("/api/site/excel", exige("site", "ver"), registrarExcel("Excel dos Leads Site"));
 
   // Pedidos que chegaram fora do normal e ficaram separados: confirmar que um é de verdade, ou apagar todos.
   app.post("/api/site/:id/liberar", exige("site", "editar"), (req, res) => {
@@ -990,7 +1004,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     // Quem já era cliente deste login antes de pedir. Só os dados dele: o cliente de outro vendedor não aparece (LGPD).
     const clientes = banco.clientesDoLogin(dono);
     const jaEra = (p) => (clientes.get(chaveDoFone(p.fone)) ?? []).filter((c) => c.desde < p.criadoEm).map((c) => c.onde);
-    res.json({ noAr: banco.siteNoAr(), temLink: !!link, bio: postParaTela(link)(bio), posts: posts.map(postParaTela(link)), excluidos: excluidos.map(postParaTela(link)),
+    res.json({ noAr: banco.siteNoAr(), temLink: !!link, visitasDesde: banco.visitasPorMesDesde(), bio: postParaTela(link)(bio), posts: posts.map(postParaTela(link)), excluidos: excluidos.map(postParaTela(link)),
       leads: banco.listarPedidosDoSite(null, { dono, cotacaoDe: dono }).map((p) => ({ ...pedidoParaTela(p), jaCliente: jaEra(p) })) });
   });
 
@@ -1001,12 +1015,26 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json({ mes, ...banco.mesesDoResumo(), vendedores: banco.resumoDosVendedores(mes) });
   });
 
-  // A planilha é montada no navegador; o registro guarda quem baixou e quantos leads, sem os dados deles.
-  app.post("/api/posts/excel", exige("posts", "ver"), (req, res) => {
-    const quantos = req.body?.quantos;
-    if (!Number.isInteger(quantos) || quantos < 1 || quantos > 1_000_000) throw new ErroEntrada("Não há leads para baixar.");
-    registrar(req, "Baixou", "Excel dos Leads Instagram", `${quantos} ${quantos === 1 ? "lead" : "leads"}`);
-    res.status(204).end();
+  app.post("/api/posts/excel", exige("posts", "ver"), registrarExcel("Excel dos Leads Instagram"));
+
+  // Aviso no WhatsApp do vendedor quando chega lead dele (aviso-whatsapp.js). Quem liga é o administrador, e sai do número dele.
+  const avisoNoZapParaTela = () => {
+    const { ligado, de } = banco.lerAvisoNoWhatsApp(), dono = ligado ? quemEnviaAviso(banco) : null;
+    const fora = banco.listarUsuarios().filter((u) => atendeLeads(u) && u.id !== de).map((u) => ({ nome: u.nome || u.login, motivo: motivoSemAviso(banco, u) })).filter((u) => u.motivo);
+    return { configurado: !!resgate.evolution, ligado, remetente: dono ? dono.nome || dono.login : "", fora };
+  };
+  app.get("/api/posts/aviso-whatsapp", soAdmin, (_req, res) => res.json(avisoNoZapParaTela()));
+  app.put("/api/posts/aviso-whatsapp", soAdmin, async (req, res) => {
+    const ligado = req.body?.ligado, de = req.usuario?.id ?? "";
+    if (typeof ligado !== "boolean") throw new ErroEntrada("Diga se o aviso fica ligado ou desligado.");
+    if (ligado) {
+      if (!resgate.evolution) throw new ErroEntrada("O envio automático pelo WhatsApp ainda não foi configurado no servidor (Evolution API).");
+      const { estado } = await resgate.evolution.estado(instanciaDoLogin(banco, de));
+      if (estado !== "open") throw new ErroEntrada("Conecte o seu WhatsApp na tela Resgate antes de ligar o aviso.");
+    }
+    banco.gravarAvisoNoWhatsApp({ ligado, de: ligado ? de : "", desde: new Date().toISOString() });
+    registrar(req, "Alterou", "Aviso de lead no WhatsApp dos vendedores", ligado ? "ligado" : "desligado");
+    res.json(avisoNoZapParaTela());
   });
 
   app.post("/api/posts", exige("posts", "editar"), (req, res) => {
@@ -1546,7 +1574,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   const meuId = (req) => (req.contaReal ?? req.usuario)?.id ?? "";
   // Junto vem quantos leads pedem atenção em cada tela, para o número no menu, só para quem vê a tela.
   app.get("/api/avisos", (req, res) => res.json({ ...banco.listarAvisos(meuId(req)), siteNovos: pode(req, "site", "ver") ? banco.contarPedidosDoSiteNovos({ admin: eAdmin(req) }) : null,
-    postsNovos: pode(req, "posts", "ver") ? banco.contarLeadsNovos(quemPosta(req)) : null }));
+    postsNovos: pode(req, "posts", "ver") ? banco.contarLeadsNovos(quemPosta(req)) : null, noWhatsApp: meuAvisoNoZap(req) }));
+  // O aviso de lead no WhatsApp, para cada vendedor desligar o seu. null: não há o que escolher (o administrador não ligou, ou é ele quem envia).
+  const meuAvisoNoZap = (req) => {
+    const { ligado, de } = banco.lerAvisoNoWhatsApp(), id = meuId(req);
+    if (!ligado || !id || id === de || !pode(req, "posts", "editar")) return null;
+    const motivo = motivoSemAviso(banco, banco.obterUsuario(id));
+    return { recebe: motivo !== "desligou", motivo };
+  };
+  app.put("/api/avisos/whatsapp", (req, res) => {
+    if (typeof req.body?.recebe !== "boolean") throw new ErroEntrada("Diga se quer receber o aviso no WhatsApp.");
+    if (!meuAvisoNoZap(req)) throw new ErroEntrada("O aviso de lead no WhatsApp está desligado.");
+    banco.escolherAvisoNoWhatsApp(meuId(req), req.body.recebe);
+    res.status(204).end();
+  });
   app.post("/api/avisos/lidos", (req, res) => {
     if (!Number.isInteger(req.body?.ate)) throw new ErroEntrada("Aviso inválido.");
     banco.marcarAvisosLidos(meuId(req), req.body.ate);

@@ -13,7 +13,7 @@ import { BASE_DIAS_PADRAO, PRAZO_RESULTADO_PADRAO, REPETIR_MESES_PADRAO, RESGATE
 import { planejarImportacao } from "../public/js/ler-planilha.js";
 import { grupoDaMensagem, operadoraDoPlano } from "../public/js/mensagem.js";
 import { DIAS_DA_LIXEIRA } from "../public/js/lixeira-dias.js";
-import { MESES_DO_LEAD, mesmosDados } from "../public/js/lead-regras.js";
+import { HORARIO_DOS_LEADS, MESES_DO_LEAD, mesmosDados } from "../public/js/lead-regras.js";
 
 export const STATUS = ["Enviada", "Em Negociação", "Vendida", "Negativa"];
 // Dias sem cotar até o cliente entrar no resgate: o padrão e o intervalo que o corretor pode escolher.
@@ -996,6 +996,15 @@ const MIGRACOES = [
     // O pedido repetido passa a avisar depois de 30 minutos: os de antes não avisam todos de uma vez.
     db.prepare("UPDATE pedidos_site SET espera_avisada = ? WHERE rever = 1").run(new Date().toISOString());
   },
+  // Leads: quando saiu o aviso no WhatsApp do vendedor (zap_em). Links: as vendas que outra pessoa fechou, também por mês, porque
+  // o vendedor agora vê o resultado dele de cada mês.
+  (db) => {
+    const incluir = (tabela, coluna, tipo) => {
+      if (!db.prepare(`PRAGMA table_info(${tabela})`).all().some((c) => c.name === coluna)) db.exec(`ALTER TABLE ${tabela} ADD COLUMN ${coluna} ${tipo}`);
+    };
+    incluir("pedidos_site", "zap_em", "TEXT");
+    incluir("posts_mes", "vendas_fora", "INTEGER NOT NULL DEFAULT 0");
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -1329,6 +1338,11 @@ const LEAD_PEDE_ATENCAO = `(${LEAD_EM_ABERTO} AND (p.rever = 1 OR ${LEAD_SEM_ATE
 // Mês do pedido no horário de Brasília ("2026-12").
 const mesDoPedido = (em) => new Date(Date.parse(em) - 3 * 60 * 60_000).toISOString().slice(0, 7);
 const MES_DO_PEDIDO = "strftime('%Y-%m', p.criado_em, '-3 hours')";
+// Segundos de atendimento (HORARIO_DOS_LEADS, em Brasília) desde 1970 até a data. A espera de um lead é a diferença entre duas
+// datas: o que chega às 23h30 e é atendido às 8h05 esperou 5 minutos.
+const DIA_DE_LEADS = (HORARIO_DOS_LEADS.fim - HORARIO_DOS_LEADS.inicio) * 3600;
+const segundosDeAtendimento = (em) => `((unixepoch(${em}) - 10800) / 86400 * ${DIA_DE_LEADS} + MIN(${DIA_DE_LEADS}, MAX(0, (unixepoch(${em}) - 10800) % 86400 - ${HORARIO_DOS_LEADS.inicio * 3600})))`;
+const ESPERA_DO_LEAD = `MAX(0, ${segundosDeAtendimento("p.respondido_em")} - ${segundosDeAtendimento("COALESCE(p.espera_desde, p.criado_em)")})`;
 // Os leads que um link (po) trouxe: os que estão com o dono dele e os que passaram para outra pessoa atender.
 // O + faz a busca ir pelo link, e não por todos os leads do vendedor a cada link dele.
 const DO_DONO_DO_LINK = "(p.post_id = po.id AND +p.dono = po.usuario_id AND p.suspeito = 0)";
@@ -3323,7 +3337,7 @@ export class Banco {
 
   mudarConta({ post, venda, fora = 0, mes = "" }, n) {
     this.db.prepare("UPDATE posts_instagram SET leads_antigos = MAX(0, leads_antigos + ?), vendas_antigas = MAX(0, vendas_antigas + ?), vendas_fora = MAX(0, vendas_fora + ?) WHERE id = ?").run(n, fora ? 0 : n * venda, fora ? n * venda : 0, post);
-    if (mes) this.somarNoMes(post, mes, { leads: n, vendas: n * venda });
+    if (mes) this.somarNoMes(post, mes, { leads: n, vendas: n * venda, vendas_fora: fora ? n * venda : 0 });
   }
 
   // Números do link em cada mês. Os de antes de linksPorMesDesde só existem no total.
@@ -3394,7 +3408,7 @@ export class Banco {
 
   // Pedido separado que era de verdade: entra na lista, e o link dele conta a visita e as respostas de quem pediu.
   liberarPedidoDoSite(id) {
-    if (!this.db.prepare("UPDATE pedidos_site SET suspeito = 0, espera_avisada = NULL, espera_desde = ? WHERE id = ? AND suspeito = 1").run(new Date().toISOString(), id).changes) return false;
+    if (!this.db.prepare("UPDATE pedidos_site SET suspeito = 0, espera_avisada = NULL, espera_desde = @agora, zap_em = @agora WHERE id = @id AND suspeito = 1").run({ agora: new Date().toISOString(), id }).changes) return false;
     const leads = "(SELECT COUNT(*) FROM pedidos_site p WHERE p.post_id = posts_instagram.id AND p.suspeito = 0)";
     this.db.prepare(`UPDATE posts_instagram SET parte0 = MAX(parte0, ${leads}), parte1 = MAX(parte1, ${leads}), parte2 = MAX(parte2, ${leads}), parte3 = MAX(parte3, ${leads}), parte4 = MAX(parte4, ${leads}),
       comecaram = MAX(comecaram, ${leads}), abriram = MAX(abriram, comecaram, ${leads}) WHERE id = (SELECT post_id FROM pedidos_site WHERE id = ?)`).run(id);
@@ -3459,8 +3473,8 @@ export class Banco {
           this.juntarLeads(igual, l.id);
         } else {
           this.guardarOrigem(l.id);
-          this.db.prepare(`UPDATE pedidos_site SET dono = ?, post_id = '${REPASSADO}', atendido_por = '', atendido_em = NULL, respondido_em = NULL, nota = '', nota_em = NULL, motivo_perda = '', rever = 0, espera_avisada = NULL, parado_avisado = 0, espera_desde = ? WHERE id = ?`)
-            .run(paraId, agora.toISOString(), l.id);
+          this.db.prepare(`UPDATE pedidos_site SET dono = @paraId, post_id = '${REPASSADO}', atendido_por = '', atendido_em = NULL, respondido_em = NULL, nota = '', nota_em = NULL, motivo_perda = '', rever = 0, espera_avisada = NULL, parado_avisado = 0, espera_desde = @agora, zap_em = @agora WHERE id = @id`)
+            .run({ paraId, agora: agora.toISOString(), id: l.id });
         }
       }
       this.db.exec("COMMIT");
@@ -3469,6 +3483,31 @@ export class Banco {
       throw e;
     }
     return leads.length;
+  }
+
+  /* ---------- aviso de lead no WhatsApp do vendedor (aviso-whatsapp.js) ---------- */
+  // ligado: escolha do administrador. de: o login dele, de quem o aviso sai. desde: os leads de antes de ligar não avisam.
+  lerAvisoNoWhatsApp() { return { ligado: false, de: "", desde: "", ...this.lerValor("avisoZap", {}) }; }
+  gravarAvisoNoWhatsApp(cfg) { this.gravarValor("avisoZap", cfg); }
+
+  // Por que um vendedor não recebe: "desligou" (no sino dele) ou "sem-whatsapp" (o número do cadastro não tem; mudou o número, tenta de novo).
+  semAvisoNoWhatsApp(usuarioId, fone) {
+    if (this.lerValor("avisoZapDesligou", []).includes(usuarioId)) return "desligou";
+    return this.lerValor("avisoZapSemNumero", {})[usuarioId] === fone ? "sem-whatsapp" : "";
+  }
+  escolherAvisoNoWhatsApp(usuarioId, quer) {
+    const fora = this.lerValor("avisoZapDesligou", []).filter((id) => id !== usuarioId);
+    this.gravarValor("avisoZapDesligou", quer ? fora : [...fora, usuarioId]);
+  }
+  anotarSemWhatsApp(usuarioId, fone) { this.gravarValor("avisoZapSemNumero", { ...this.lerValor("avisoZapSemNumero", {}), [usuarioId]: fone }); }
+
+  // Leads que o vendedor ainda não atendeu nem soube pelo WhatsApp, do mais antigo ao mais novo.
+  leadsParaAvisarNoWhatsApp(desde) {
+    return this.db.prepare(`SELECT p.id, p.dono, p.cliente FROM pedidos_site p WHERE p.criado_em >= ? AND p.dono <> '' AND p.zap_em IS NULL AND p.suspeito = 0 AND ${LEAD_SEM_ATENDIMENTO} AND ${VENDEDOR_ATENDE} ORDER BY p.criado_em`).all(desde);
+  }
+  marcarAvisoNoWhatsApp(ids, em) {
+    const marcar = this.db.prepare("UPDATE pedidos_site SET zap_em = ? WHERE id = ?");
+    for (const id of ids) marcar.run(em, id);
   }
 
   marcarEsperaAvisada(ids, em = new Date().toISOString()) {
@@ -3556,14 +3595,31 @@ export class Banco {
     }
     const quantos = (quais) => `SELECT COUNT(*) FROM pedidos_site p WHERE ${quais}`;
     // Na tela do vendedor, as vendas são só as dele.
+    const meses = this.mesesDosLinks(usuarioId);
     const linhas = this.db.prepare(`SELECT po.*, (${quantos(DO_LINK)}) AS leads, (${quantos(DO_DONO_DO_LINK)} AND ${PEDIDO_VENDIDO}) AS vendidos
-      FROM posts_instagram po WHERE po.usuario_id = ? ORDER BY po.bio DESC, po.criado_em DESC, po.rowid DESC`).all(usuarioId).map((l) => this.linhaParaPost(l));
+      FROM posts_instagram po WHERE po.usuario_id = ? ORDER BY po.bio DESC, po.criado_em DESC, po.rowid DESC`).all(usuarioId).map((l) => ({ ...this.linhaParaPost(l), meses: meses.get(l.id) ?? {} }));
     return { bio: linhas.find((p) => p.bio), posts: linhas.filter((p) => !p.bio && !p.excluido), excluidos: linhas.filter((p) => p.excluido) };
+  }
+
+  // Os números de cada link do vendedor separados por mês: { "2026-12": { visitas, comecaram, leads, vendidos } }. O lead conta no mês em
+  // que chegou, e a venda, no mês do lead dela. As visitas só têm mês desde linksPorMesDesde.
+  mesesDosLinks(usuarioId) {
+    const links = new Map();
+    const somar = ({ post, mes, ...numeros }) => {
+      if (!links.has(post)) links.set(post, {});
+      const m = (links.get(post)[mes] ??= { visitas: 0, comecaram: 0, leads: 0, vendidos: 0 });
+      for (const [campo, n] of Object.entries(numeros)) m[campo] += n;
+    };
+    this.db.prepare(`SELECT pm.post_id AS post, pm.mes, pm.abriram AS visitas, pm.comecaram, pm.leads, MAX(0, pm.vendas - pm.vendas_fora) AS vendidos
+      FROM posts_mes pm JOIN posts_instagram po ON po.id = pm.post_id WHERE po.usuario_id = ?`).all(usuarioId).forEach(somar);
+    this.db.prepare(`SELECT po.id AS post, ${MES_DO_PEDIDO} AS mes, COUNT(*) AS leads, SUM(${DO_DONO_DO_LINK} AND ${PEDIDO_VENDIDO}) AS vendidos
+      FROM posts_instagram po CROSS JOIN pedidos_site p ON ${DO_LINK} WHERE po.usuario_id = ? GROUP BY po.id, mes`).all(usuarioId).forEach(somar);
+    return links;
   }
 
   // Resultado dos links de cada vendedor, para o administrador: só números, nenhum dado de cliente (LGPD). Conta também os
   // links já excluídos, e a venda do lead que passou para outra pessoa atender. esperando: leads que ele ainda não atendeu.
-  // respondidos e segundos: quantos ele atendeu e a soma do tempo até o primeiro atendimento de cada um.
+  // respondidos e segundos: quantos ele atendeu e a soma do tempo até o primeiro atendimento de cada um, só das 8h às 20h.
   // mes ("2026-12"): só os leads que chegaram nele e as visitas dele. Vazio: tudo.
   resumoDosVendedores(mes = "") {
     const doMes = mes ? ` AND ${MES_DO_PEDIDO} = @mes` : "", quantos = (quais) => `SELECT COUNT(*) FROM pedidos_site p WHERE ${quais}${doMes}`;
@@ -3572,16 +3628,19 @@ export class Banco {
         SUM(${guardado("po.abriram", "abriram")}) AS visitas, SUM(${guardado("po.comecaram", "comecaram")}) AS comecaram,
         SUM(${guardado("po.leads_antigos", "leads")} + (${quantos(DO_LINK)})) AS leads, SUM(${guardado("po.vendas_antigas + po.vendas_fora", "vendas")} + (${quantos(DO_LINK)} AND ${PEDIDO_VENDIDO})) AS vendidos,
         (${quantos(doDono)} AND ${LEAD_SEM_ATENDIMENTO}) AS esperando, (${quantos(doDono)} AND p.respondido_em IS NOT NULL) AS respondidos,
-        COALESCE((SELECT SUM(MAX(0, unixepoch(p.respondido_em) - unixepoch(COALESCE(p.espera_desde, p.criado_em)))) FROM pedidos_site p WHERE ${doDono}${doMes} AND p.respondido_em IS NOT NULL), 0) AS segundos,
+        COALESCE((SELECT SUM(${ESPERA_DO_LEAD}) FROM pedidos_site p WHERE ${doDono}${doMes} AND p.respondido_em IS NOT NULL), 0) AS segundos,
         (SELECT ${VENDEDOR_ATENDE} FROM (SELECT u.id AS dono) p) AS atende
       FROM usuarios u JOIN posts_instagram po ON po.usuario_id = u.id ${mes ? "LEFT JOIN posts_mes pm ON pm.post_id = po.id AND pm.mes = @mes" : ""} GROUP BY u.id ORDER BY leads DESC, visitas DESC, nome`).all(...(mes ? [{ mes }] : []))
       .filter((l) => l.links || l.visitas || l.leads || l.respondidos || l.esperando).map((l) => ({ ...l, atende: !!l.atende }));
   }
 
+  // Desde quando as visitas são contadas por mês.
+  visitasPorMesDesde() { return this.lerValor("linksPorMesDesde", ""); }
+
   // Meses que têm o que mostrar no resultado por vendedor, e desde quando as visitas são contadas por mês.
   mesesDoResumo() {
     const meses = this.db.prepare(`SELECT DISTINCT ${MES_DO_PEDIDO} AS mes FROM pedidos_site p WHERE p.post_id <> '' AND p.suspeito = 0 UNION SELECT DISTINCT mes FROM posts_mes ORDER BY mes DESC`).all().map((l) => l.mes);
-    return { meses, visitasDesde: this.lerValor("linksPorMesDesde", "") };
+    return { meses, visitasDesde: this.visitasPorMesDesde() };
   }
 
   obterPost(id) {

@@ -489,7 +489,7 @@ test("Leads Site: chamar atende sem perder o lead, o Excel fica no registro e a 
   const fila = async (cookie) => (await (await pedir("/api/site", { cookie })).json()).itens, [doLink, doSite] = await fila(chefe);
   assert.deepEqual([(await mandar(bia, `/api/site/${doLink.id}/chamou`)).status, (await mandar(bia, `/api/site/${doSite.id}/chamou`)).status, (await mandar(chefe, `/api/site/${doLink.id}/chamou`)).status], [404, 204, 204]);
   // Quem chama depois não toma o pedido de quem já atende.
-  assert.equal((await mandar(ana, `/api/site/${doSite.id}/chamou`)).status, 204);
+  assert.deepEqual([(await mandar(ana, `/api/site/${doSite.id}/chamou`)).status, (await mandar(ana, `/api/site/${doSite.id}/chamou`, "POST", { mesmoAssim: true })).status], [409, 204]);
   assert.deepEqual((await fila(chefe)).map((p) => [p.situacao, p.atendente]), [["atendimento", "chefe"], ["atendimento", "bia"]]);
   // O lead de quem perdeu o acesso continua com o administrador depois de chamado.
   await enviar(post, { fone: "(34) 98888-6103" });

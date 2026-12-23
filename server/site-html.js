@@ -34,6 +34,9 @@ const CAMPO_CNPJ = `<span class="campo-cnpj" id="campo-cnpj" hidden><input class
 const ESTILO_CNPJ = ".op:has(.cnpj){flex-wrap:wrap}.op:has(.cnpj)>span:not(.campo-cnpj){flex:1 1 0;min-width:0}.campo-cnpj{flex:0 0 100%}.op input.cnpj{width:100%;height:auto;min-height:46px;margin:0;padding:8px 12px;font-size:16px}.op input.cnpj:focus-visible{outline:3px solid var(--foco,#459d8f);outline-offset:1px}.op:has(.cnpj:focus-visible){outline:none}";
 const opcoesDeEmpresa = (nome) => `<div class="ops" role="radiogroup" ${nome}>${opcao("empresa", "mei", "MEI")}${opcao("empresa", "empresa", "Outra empresa", "LTDA, SA e outras")}</div>${CAMPO_CNPJ}${erro("empresa")}${erro("cnpj")}`;
 
+// A primeira pessoa já vem na página, para dar para digitar antes de o script chegar. As outras são cópias dela (site-pagina.js).
+const PESSOA = `<div class="pessoa"><label class="rotulo" for="nasc-1"><span class="quem">Data de nascimento</span><span class="idade" aria-live="polite"></span></label><input id="nasc-1" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" autocomplete="off" aria-describedby="e-nascimentos"><button type="button" class="tirar" hidden>${svg('<path d="m6 6 12 12M18 6 6 18"/>', 20)}</button></div>`;
+
 const montarPartes = (t) => [
   ["Para quem é o plano?", `
     <div class="ops" role="radiogroup" aria-label="Para quem é o plano">${opcao("tipo", "PF", "Para mim ou minha família", "Contratação no CPF")}${opcao("tipo", "CNPJ", "Para minha empresa", t.cnpj)}</div>${erro("tipo")}
@@ -41,7 +44,7 @@ const montarPartes = (t) => [
     ${opcoesDeEmpresa('aria-labelledby="r-empresa"')}</div>`],
   ["Quem vai entrar no plano?", `
     <p class="ajuda">${t.idades}</p>
-    <div id="pessoas"></div>${erro("nascimentos")}
+    <div id="pessoas">${PESSOA}</div>${erro("nascimentos")}
     <button type="button" class="mais" id="mais-pessoa">${svg('<path d="M12 5v14M5 12h14"/>', 18)}Incluir outra pessoa</button>`],
   [t.cidade, `
     <label class="rotulo" for="cidade">Cidade</label>
@@ -73,7 +76,16 @@ const partesPara = (para) => {
 };
 // O script da página conta com o campo do CNPJ: sem a pergunta da empresa, ele vai escondido.
 const tipoFixo = (para) => (para === "PF" || para === "CNPJ" ? `<input type="radio" name="tipo" value="${para}" checked hidden>${para === "PF" ? CAMPO_CNPJ : ""}` : "");
-const partes = (lista) => lista.map(({ nome, html, i }) => `<section class="parte" data-parte="${i}"><h2 class="pergunta" tabindex="-1">${nome}</h2>${html}</section>`).join("");
+const partes = (lista) => lista.map(({ nome, html, i }, n) => `<section class="parte" data-parte="${i}"${n ? " hidden" : ""}><h2 class="pergunta" tabindex="-1">${nome}</h2>${html}</section>`).join("");
+// Internet lenta: as perguntas aparecem antes de o script chegar. Até lá, o botão não envia: pelo navegador, o nome e o WhatsApp
+// iriam para o endereço da página, e o código do vendedor se perderia. Passado 1 segundo, ele diz que está carregando; depois
+// de 8, aparece como tentar de novo (o link vazio recarrega o mesmo endereço, com o código). É tudo por CSS, porque sem o
+// script não há quem avise. Quando ele chega, tira os dois.
+const BOTAO = '<button class="enviar" type="submit" disabled><span>Continuar</span><span>Carregando…</span></button>';
+const DEMORA = '<p class="demora" id="demora">A internet está lenta, ou a página não carregou inteira. <a href="">Tentar de novo</a></p>';
+const ESTILO_CARGA = "@keyframes surge{from{visibility:hidden;max-height:0;margin-top:0}}@keyframes some{to{visibility:hidden}}.enviar{position:relative}.enviar span:first-child{animation:some 0s 1s both}.enviar span+span{position:absolute;inset:0;display:grid;place-content:center;animation:surge 0s 1s both}.demora{max-height:9em;margin-top:16px;overflow:hidden;color:var(--suave);font-size:15px;animation:surge 0s 8s both}.demora a{display:inline-block;padding:6px 0;color:var(--cor);font-weight:650;text-underline-offset:3px}";
+// Os arquivos que o script da página usa, pedidos junto com ele: sem isto, só seriam pedidos depois de ele chegar.
+export const MODULOS_DA_PAGINA = ["calculo", "cnpj", "fone", "nascimento", "pedido"];
 const geral = `<p class="erro" data-erro="" role="alert" hidden></p>`;
 const pronto = `<div class="pronto" id="pronto" tabindex="-1" hidden>${svg('<circle cx="12" cy="12" r="10"/><path d="m7.5 12.3 3 3 6-6.3"/>', 56)}<h2>Pedido recebido<span id="pronto-nome"></span></h2><p>Nossa equipe vai montar as opções e chamar você no WhatsApp <b id="pronto-fone"></b> com os valores.</p><button type="button" class="mais" id="novo-pedido">Fazer outro pedido</button></div>`;
 
@@ -234,7 +246,7 @@ const BALAO = '<path d="M20.5 11.7a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.3a8.5 8
 const montarPagina = (d) => {
   const fone = normFone(d.empresa.fone ?? ""), prazo = String(d.empresa.prazo ?? "").trim();
   const lista = partesPara(d.para);
-  const pedido = `<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${RETOMADA}${tipoFixo(d.para)}${partes(lista)}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}`;
+  const pedido = `<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${RETOMADA}${tipoFixo(d.para)}${partes(lista)}${geral}<div class="passos">${BOTAO}<button class="voltar" type="button" id="voltar" hidden>Voltar</button></div>${DEMORA}</form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}`;
   const cartao = `<div id="formulario" class="quote-card"><div class="progress-top"><span>Seu pedido</span><span id="passo" aria-live="polite"><b>1</b> de ${lista.length}</span></div><div class="progress" aria-hidden="true">${lista.map(() => "<span></span>").join("")}</div>
 ${pedido}</div>`;
   const titulo = "Seu plano de saúde, sem complicação";
@@ -259,7 +271,7 @@ export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], p
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.titulo)} | HubSaúde</title>
 <meta name="description" content="${descricao}">${previa || soFormulario ? '<meta name="robots" content="noindex, nofollow">' : ""}<meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png">
 <meta property="og:title" content="${esc(m.titulo)}"><meta property="og:description" content="${descricao}"><meta property="og:image" content="${esc(endereco)}/img/previa-hubsaude.jpg">
-<style>${FONTES}${PREVIA}${soFormulario ? "" : ESTILO_SECOES}${m.estilo}${ESTILO_CNPJ}${ESTILO_FORMULARIO}</style><script type="module" src="/cotacao/pagina.js"></script></head>
+<style>${FONTES}${PREVIA}${soFormulario ? "" : ESTILO_SECOES}${m.estilo}${ESTILO_CNPJ}${ESTILO_FORMULARIO}${ESTILO_CARGA}</style><script type="module" src="/cotacao/pagina.js"></script>${MODULOS_DA_PAGINA.map((m) => `<link rel="modulepreload" href="/cotacao/${m}.js">`).join("")}</head>
 <body${previa ? ' data-previa="1"' : ""}>${previa ? `<p class="previa"><b>Prévia da página.</b> Pode preencher à vontade: nada é enviado.</p>` : ""}
 <noscript><p class="previa">Para pedir a cotação, ative o JavaScript do navegador.</p></noscript>${m.corpo}</body></html>`;
 }

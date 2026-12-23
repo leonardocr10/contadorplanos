@@ -3,11 +3,12 @@ import { fmtFone, locaisDosPlanos, normFone } from "./calculo.js";
 import { fmtCnpj } from "./cnpj.js";
 import { $, S, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { travarFone } from "./fone.js";
-import { confirmar, doisNomes } from "./grade.js";
+import { confirmar, diaLocal, doisNomes, nomeDoMes } from "./grade.js";
 import { MOTIVOS_DA_PERDA, mesmosDados, temDadosNovos } from "./lead-regras.js";
 import { abrirVenda } from "./historico.js";
 import { hojeLocal } from "./mensalidade.js";
 import { lerNascimento, textoDaIdade } from "./nascimento.js";
+import { baixarXlsx, gerarXlsx } from "./xlsx.js";
 
 export const SITUACOES = [
   { chave: "novo", rotulo: "Novos", um: "Novo", classe: "st-neg", explicacao: "A cotação deste cliente ainda não foi gerada." },
@@ -63,6 +64,27 @@ export async function vender(p, depois) {
   } catch (e) {
     toast(e.message, "erro");
   }
+}
+
+/* ---------- planilha ---------- */
+// Leva os leads da lista, com os filtros escolhidos, em todas as páginas. Tem dados de clientes: só baixa depois de ficar no
+// registro de alterações quem baixou. nome: do arquivo e da aba. origem: de onde o lead veio. equipe: com quem ele está (Leads Site).
+export async function baixarLeads({ leads, rota, nome, mes, origem, equipe = false }) {
+  if (!leads.length) return;
+  try {
+    await api(`${rota}/excel`, { metodo: "POST", json: { quantos: leads.length } });
+  } catch (e) {
+    toast(e.message, "erro");
+    return;
+  }
+  const colunas = [["Recebido", "data", 12, (l) => diaLocal(l.recebidoEm)], ["Cliente", "texto", 30, (l) => l.cliente], ["WhatsApp", "texto", 17, (l) => fmtFone(l.fone)], ["Cidade", "texto", 24, cidade],
+    ["Contratação", "texto", 16, contratacao], ["CNPJ", "texto", 20, (l) => fmtCnpj(l.cnpj)], ["Idades", "texto", 16, (l) => pessoas(l).map((x) => x.idade).join(", ")], ["Profissão", "texto", 20, (l) => l.profissao],
+    ["Hospital ou operadora", "texto", 26, (l) => l.preferencia], ["Veio de", "texto", 24, origem], ["Situação", "texto", 16, (l) => situacao(l).um], ...(equipe ? [["Atendido por", "texto", 22, (l) => l.atendente]] : []),
+    ["Motivo da perda", "texto", 24, (l) => l.motivoPerda], ["Anotação", "texto", 40, (l) => l.nota], ["Pedidos", "numero", 9, (l) => l.repeticoes + 1]];
+  baixarXlsx(`${nome} - ${mes === "todos" ? "todos os meses" : nomeDoMes(mes)}.xlsx`, gerarXlsx({
+    aba: nome, colunas: colunas.map(([titulo, tipo, largura]) => ({ titulo, tipo, largura })), linhas: leads.map((l) => colunas.map(([, , , valor]) => valor(l))),
+  }));
+  avisoCentral("Excel gerado com sucesso");
 }
 
 /* ---------- pedidos fora do normal, separados para conferir ---------- */

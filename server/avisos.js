@@ -5,7 +5,7 @@ import { atende } from "./permissoes.js";
 import { HORAS_PARA_O_ADMIN, MINUTOS_DE_ESPERA } from "../public/js/lead-regras.js";
 
 // Só letras: o nome é o cliente quem digita, e um link nele não pode chegar clicável no e-mail do vendedor.
-const primeiro = (nome) => (String(nome ?? "").trim().split(/\s+/)[0].match(/^[\p{L}\p{M}'’-]+/u)?.[0] ?? "").slice(0, 30) || "O cliente";
+export const primeiro = (nome) => (String(nome ?? "").trim().split(/\s+/)[0].match(/^[\p{L}\p{M}'’-]+/u)?.[0] ?? "").slice(0, 30) || "O cliente";
 const UMA_HORA = 60 * 60_000;
 
 export function criarAvisos({ banco, enviarEmail = null }) {

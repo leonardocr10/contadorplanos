@@ -14,6 +14,7 @@ import { criarEnviadorDeEmail } from "./email.js";
 import { criarAvisos } from "./avisos.js";
 import { criarAlertas } from "./alertas.js";
 import { criarAvisoDeEspera } from "./leads-esperando.js";
+import { criarAvisoNoWhatsApp } from "./aviso-whatsapp.js";
 import { MESES_DO_LEAD } from "../public/js/lead-regras.js";
 import { criarAppExterna, criarAppPublica, enderecoDosLinks } from "./publico.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
@@ -67,6 +68,7 @@ const avisos = criarAvisos({ banco, enviarEmail });
 const resgate = criarResgate({ banco, avisos });
 const alertas = criarAlertas({ banco, avisos, backup, evolution: resgate.evolution });
 const leadsEsperando = criarAvisoDeEspera({ banco, avisos });
+const avisoNoWhatsApp = criarAvisoNoWhatsApp({ banco, evolution: resgate.evolution });
 const opcoesCotador = {
   sistema,
   backup,
@@ -113,6 +115,7 @@ function iniciarMensalidades() {
   regua.iniciar();
   avaliacoes.iniciar();
   leadsEsperando.iniciar();
+  avisoNoWhatsApp.iniciar();
   iniciarValidadeDasPropostas();
 }
 
