@@ -931,6 +931,14 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(pedidoParaTela(banco.obterPedidoDoSite(atual.id)));
   });
 
+  // Chamar o cliente no WhatsApp já é atender: o pedido novo fica com quem chamou.
+  app.post("/api/site/:id/chamou", exige("site", "editar"), (req, res) => {
+    const p = pedidoDaFila(req);
+    if (!p) return res.status(404).json(PEDIDO_SUMIU);
+    if (!p.atendidoEm) banco.atenderPedidoDoSite(p.id, req.usuario?.id ?? "", false, { daFila: true });
+    res.status(204).end();
+  });
+
   app.delete("/api/site/:id", exige("site", "editar"), (req, res) => {
     const p = pedidoDaFila(req);
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
@@ -958,7 +966,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   const POST_SUMIU = { erro: "Este post não está mais na lista." };
   const meuPost = (req) => {
     const p = banco.obterPost(req.params.id);
-    return p && p.usuarioId === quemPosta(req) ? p : null;
+    return p && !p.excluido && p.usuarioId === quemPosta(req) ? p : null;
   };
   const postParaTela = (link) => ({ usuarioId, ...p }) => ({ ...p, link: link ? `${link}/?p=${p.codigo}` : "" });
   const meuLead = (req) => {
@@ -983,6 +991,17 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const jaEra = (p) => (clientes.get(chaveDoFone(p.fone)) ?? []).filter((c) => c.desde < p.criadoEm).map((c) => c.onde);
     res.json({ noAr: banco.siteNoAr(), temLink: !!link, bio: postParaTela(link)(bio), posts: posts.map(postParaTela(link)),
       leads: banco.listarPedidosDoSite(null, { dono, cotacaoDe: dono }).map((p) => ({ ...pedidoParaTela(p), jaCliente: jaEra(p) })) });
+  });
+
+  // Resultado por vendedor: só números, sem nenhum dado de cliente.
+  app.get("/api/posts/resumo", soAdmin, (_req, res) => res.json(banco.resumoDosVendedores()));
+
+  // A planilha é montada no navegador; o registro guarda quem baixou e quantos leads, sem os dados deles.
+  app.post("/api/posts/excel", exige("posts", "ver"), (req, res) => {
+    const quantos = req.body?.quantos;
+    if (!Number.isInteger(quantos) || quantos < 1 || quantos > 1_000_000) throw new ErroEntrada("Não há leads para baixar.");
+    registrar(req, "Baixou", "Excel dos Leads Instagram", `${quantos} ${quantos === 1 ? "lead" : "leads"}`);
+    res.status(204).end();
   });
 
   app.post("/api/posts", exige("posts", "editar"), (req, res) => {
@@ -1057,6 +1076,24 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (!p || !banco.liberarPedidoDoSite(p.id)) return res.status(404).json(PEDIDO_SUMIU);
     res.status(204).end();
   });
+
+  // Pedido repetido, nas duas telas: tirar o destaque (quem atende já abriu) e trocar os dados à mostra pelos de outro pedido.
+  // Em "Ver como", o destaque continua: quem precisa ver é o vendedor.
+  for (const [rota, tela, achar] of [["/api/posts/leads", "posts", meuLead], ["/api/site", "site", pedidoDaFila]]) {
+    app.post(`${rota}/:id/visto`, exige(tela, "editar"), (req, res) => {
+      const p = achar(req);
+      if (!p) return res.status(404).json(PEDIDO_SUMIU);
+      if (!req.usuario?.verComo) banco.marcarPedidoVisto(p.id);
+      res.status(204).end();
+    });
+    app.post(`${rota}/:id/usar`, exige(tela, "editar"), (req, res) => {
+      const p = achar(req);
+      if (!p) return res.status(404).json(PEDIDO_SUMIU);
+      if (typeof req.body?.em !== "string" || !banco.usarPedido(p.id, req.body.em)) throw new ErroEntrada("Este pedido não está mais guardado. Atualize a página.");
+      res.json(pedidoParaTela(banco.obterPedidoDoSite(p.id)));
+    });
+  }
+
   app.post("/api/posts/suspeitos/excluir", exige("posts", "editar"), (req, res) => {
     const quantos = banco.excluirSuspeitos(precisaDeLogin(req));
     if (quantos) registrar(req, "Excluiu", "Leads de post separados para conferir", String(quantos));
@@ -1442,9 +1479,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.get("/api/lixeira", (req, res) => res.json(lixeiraDoLogin(req).map(({ usuarioId, ...l }) => ({ ...l, podeMexer: pode(req, TELA_DA_LIXEIRA[l.tipo], "editar") }))));
   app.post("/api/lixeira/:id/restaurar", (req, res) => {
     const l = daLixeira(req);
-    banco.restaurarDaLixeira(l.id);
+    const { juntou = false } = banco.restaurarDaLixeira(l.id) ?? {};
     registrar(req, "Restaurou", `${NOME_NA_LIXEIRA[l.tipo]} de ${semExpor(l.titulo)}`);
-    res.json({ tipo: l.tipo });
+    res.json({ tipo: l.tipo, juntou });
   });
   app.delete("/api/lixeira/:id", (req, res) => {
     const l = daLixeira(req);
@@ -1641,7 +1678,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json(banco.listarUsuarios().map((u) => {
       const em = login?.ultimaAtividade?.(u.id) ?? null;
       // leads: só as quantidades, para o aviso de antes de desativar ou excluir.
-      return { ...u, leads: leads.get(u.id) ?? { novos: 0, atendidos: 0 }, vistoEm: em ? new Date(em).toISOString() : u.vistoEm, online: em != null && agora - em < ONLINE_POR };
+      return { ...u, leads: leads.get(u.id) ?? { novos: 0, atendidos: 0, abertos: 0 }, vistoEm: em ? new Date(em).toISOString() : u.vistoEm, online: em != null && agora - em < ONLINE_POR };
     }));
   });
 
@@ -1700,6 +1737,22 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const mudou = [hash !== undefined ? "senha" : "", camposMudados(alvo, depois, { nome: "nome", email: "e-mail", perfil: "perfil", permissoes: "permissões" }), alvo.ativo !== depois.ativo ? (depois.ativo ? "ativado" : "desativado") : ""].filter(Boolean).join(", ");
     if (mudou) registrar(req, "Alterou", `Usuário ${depois.nome || depois.login}`, mudou);
     res.json(depois);
+  });
+
+  // Leads do Instagram de quem não atende mais: o administrador passa os que estão em aberto para outro vendedor, sem ver os
+  // dados deles. Quem recebe é avisado no sino, e o aviso de espera começa a contar agora.
+  const atendeLeads = (u) => u.ativo && atende(u.permissoes.posts, "editar");
+  app.post("/api/usuarios/:id/repassar-leads", soAdmin, (req, res) => {
+    const de = banco.obterUsuario(req.params.id), para = banco.obterUsuario(typeof req.body?.para === "string" ? req.body.para : "");
+    if (!de) throw new ErroNaoEncontrado("Usuário não encontrado.");
+    if (atendeLeads(de)) throw new ErroEntrada("Este vendedor ainda atende os próprios leads. Desative o login ou tire o acesso a Leads Instagram antes.");
+    if (!para || para.id === de.id || !atendeLeads(para)) throw new ErroEntrada("Escolha um vendedor ativo que possa editar Leads Instagram.");
+    const quantos = banco.repassarLeads(de.id, para.id);
+    if (!quantos) throw new ErroEntrada("Este vendedor não tem leads em aberto.");
+    const texto = `${quantos} ${quantos === 1 ? "lead" : "leads"}`;
+    banco.criarAviso({ usuarioId: para.id, tipo: "post", alvo: "repassados", texto: `O administrador passou ${texto} do Instagram para você. Veja em Leads Instagram.` });
+    registrar(req, "Repassou", `Leads do Instagram de ${de.nome || de.login}`, `${texto} para ${para.nome || para.login}`);
+    res.json({ quantos });
   });
 
   /* ---------- mensalidades do sistema (só o administrador) ---------- */

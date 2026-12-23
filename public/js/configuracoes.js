@@ -135,7 +135,7 @@ export async function atualizarPresenca() {
     const nova = await api("/api/usuarios", { automatico: true });
     usuarios = usuarios.map((u) => {
       const n = nova.find((x) => x.id === u.id);
-      return n ? { ...u, online: n.online, vistoEm: n.vistoEm } : u;
+      return n ? { ...u, online: n.online, vistoEm: n.vistoEm, leads: n.leads } : u;
     });
   } catch {
     return;
@@ -217,18 +217,20 @@ function mostrarTelas(u, focar) {
   if (focar) document.querySelector(`#usr-lista tr[data-id="${CSS.escape(u.id)}"] [data-mais-telas]`)?.focus();
 }
 
-// O que acontece com os leads do Instagram de quem vai ser desativado ou perder o menu: quem muda fica sabendo antes.
-// Sem o menu, os leads novos já foram para o administrador, e não há o que avisar. volta: o que devolve os leads a ele.
-const avisoDosLeads = (u, volta) => (nivelNaTela(u, "posts") === "nenhum" ? "" : textoDosLeads(u.leads ?? {}, volta));
-const textoDosLeads = ({ novos = 0, atendidos = 0 }, volta) => [
+// O que acontece com os leads do Instagram de quem vai ser desativado, perder o menu ou ficar só com a visualização: quem muda
+// fica sabendo antes. Quem já não editava a tela não atende, e não há o que avisar. volta: o que devolve os leads a ele.
+const avisoDosLeads = (u, volta) => (nivelNaTela(u, "posts") !== "editar" ? "" : textoDosLeads(u.leads ?? {}, volta));
+const textoDosLeads = ({ novos = 0, atendidos = 0, abertos = 0 }, volta) => [
   novos ? `<b>${novos} ${novos === 1 ? "lead" : "leads"}</b> do Instagram ainda sem atendimento ${novos === 1 ? "passa" : "passam"} para a fila do administrador, em Leads Site.` : "",
-  atendidos ? `${atendidos === 1 ? "O lead já atendido fica guardado" : `Os ${atendidos} leads já atendidos ficam guardados`} e só ${atendidos === 1 ? "aparece" : "aparecem"} se ${volta}.` : "",
+  atendidos && !volta ? `${atendidos === 1 ? "O lead já atendido continua" : `Os ${atendidos} leads já atendidos continuam`} na tela dele, só para consulta.` : "",
+  atendidos && volta ? `${atendidos === 1 ? "O lead já atendido fica guardado" : `Os ${atendidos} leads já atendidos ficam guardados`} e só ${atendidos === 1 ? "aparece" : "aparecem"} se ${volta}.` : "",
   novos || atendidos ? "Os próximos pedidos feitos pelos links deste vendedor também vão para o administrador." : "",
+  abertos ? "Depois, em <b>Mais ações</b>, dá para repassar a outro vendedor os leads que ainda podem virar venda." : "",
 ].filter(Boolean).join(" ");
-// Pergunta antes de tirar o menu Leads Instagram de quem tem leads. Sem leads, ou sem mudança nesse menu, segue direto.
+// Pergunta antes de tirar o menu Leads Instagram de quem tem leads, ou de deixar só a visualização. Sem leads, ou sem mudança nesse menu, segue direto.
 async function podeTirarOMenu(u, nivelNovo) {
-  const texto = nivelNovo === "nenhum" ? avisoDosLeads(u, "o acesso for liberado de novo") : "";
-  return !texto || confirmar({ titulo: `Tirar o acesso de ${u.nome || u.login}?`, texto, botao: "Tirar o acesso", perigo: true });
+  const tira = nivelNovo === "nenhum", texto = tira || nivelNovo === "ver" ? avisoDosLeads(u, tira ? "o acesso for liberado de novo" : "") : "";
+  return !texto || confirmar({ titulo: `${tira ? "Tirar o acesso de" : "Deixar só a visualização para"} ${u.nome || u.login}?`, texto, botao: tira ? "Tirar o acesso" : "Só visualização", perigo: true });
 }
 // A resposta do servidor não traz o que só a lista tem (leads e quem está online).
 const juntarSalvo = (salvo) => ({ ...usuarios.find((x) => x.id === salvo.id), ...salvo });
@@ -244,12 +246,49 @@ async function trocarAtivo(u) {
   }
 }
 
+// Leads em aberto de quem não atende mais: o administrador escolhe quem fica com eles. Só as quantidades aparecem aqui.
+const atendeLeads = (u) => u.ativo && nivelNaTela(u, "posts") === "editar";
+const podeRepassar = (u) => !atendeLeads(u) && u.leads?.abertos > 0;
+function repassarLeads(u) {
+  const quantos = u.leads.abertos, um = quantos === 1, outros = usuarios.filter((x) => x.id !== u.id && atendeLeads(x));
+  if (!outros.length) { msgUsuarios("Nenhum outro vendedor ativo tem o menu Leads Instagram para receber os leads."); return; }
+  const dlg = document.createElement("dialog"), nome = (x) => esc(x.nome || x.login);
+  dlg.className = "men-modal pst-janela";
+  dlg.setAttribute("aria-label", "Repassar leads");
+  dlg.innerHTML = `<header class="men-modal-topo"><h2>Repassar leads</h2><button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button></header>
+    <form class="men-modal-corpo pst-form" id="usr-repassar">
+      <p style="margin:0"><b>${quantos} ${um ? "lead" : "leads"}</b> do Instagram de <b>${nome(u)}</b> ainda ${um ? "pode" : "podem"} virar venda. Escolha quem vai atender: ${um ? "ele chega" : "eles chegam"} como <b>Novo</b> na lista do vendedor, que é avisado na hora.</p>
+      <div class="field"><label for="usr-repassar-para">Quem recebe</label><select id="usr-repassar-para">${outros.map((x) => `<option value="${esc(x.id)}">${nome(x)}</option>`).join("")}</select></div>
+      <p class="note" style="margin:0">As anotações e as cotações de ${nome(u)} não vão junto. Os leads vendidos e perdidos ficam como estão.</p>
+    </form>
+    <footer class="men-modal-rodape"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary" type="submit" form="usr-repassar" data-salvar>Repassar ${um ? "o lead" : `os ${quantos} leads`}</button></footer>`;
+  const fechar = () => { if (dlg.open) dlg.close(); dlg.remove(); }, salvar = dlg.querySelector("[data-salvar]");
+  dlg.querySelectorAll("[data-fechar]").forEach((b) => (b.onclick = fechar));
+  dlg.addEventListener("close", fechar);
+  dlg.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    salvar.disabled = true;
+    try {
+      const r = await api(`/api/usuarios/${encodeURIComponent(u.id)}/repassar-leads`, { metodo: "POST", json: { para: dlg.querySelector("#usr-repassar-para").value } });
+      fechar();
+      avisoCentral(r.quantos === 1 ? "Lead repassado" : `${r.quantos} leads repassados`);
+      await carregarUsuarios();
+    } catch (erro) {
+      toast(erro.message, "erro");
+      salvar.disabled = false;
+    }
+  };
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 // Menu "…" da linha. Ninguém desativa o próprio login. Fecha ao clicar fora, com Esc ou ao rolar a página.
 function abrirMenuDoUsuario(u, botao) {
   const menu = $("#usr-menu");
   const itens = [
     ["Editar usuário", "", () => abrirGaveta(u)],
     [abertos.has(u.id) ? "Mostrar menos telas" : "Mostrar todas as telas", "", () => mostrarTelas(u, false)],
+    ...(podeRepassar(u) ? [["Repassar leads", `${u.leads.abertos} do Instagram em aberto: passa para outro vendedor atender`, () => repassarLeads(u)]] : []),
     ...(u.id === eu?.id ? [] : [[u.ativo ? "Desativar usuário" : "Ativar usuário", u.ativo ? "Bloqueia o login; cotações, contratos e documentos ficam guardados" : "Libera o login de novo", () => trocarAtivo(u), u.ativo]]),
   ];
   menu.innerHTML = itens.map(([nome, dica, , perigo]) => `<button type="button"${perigo ? ' class="perigo"' : ""}>${nome}${dica ? `<small>${dica}</small>` : ""}</button>`).join("");

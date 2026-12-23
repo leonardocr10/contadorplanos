@@ -88,6 +88,16 @@ export const enderecoDoPedido = (req) => {
   return isIP(ultimo) && !eDaMaquina(ultimo) ? ultimo : "";
 };
 
+// O mesmo endereço, para os limites de pedidos. Quem usa IPv6 recebe uma rede inteira (/64) e troca de endereço à vontade: a
+// rede toda conta como um endereço só.
+export function redeDoPedido(req) {
+  const ip = enderecoDoPedido(req);
+  if (isIP(ip) !== 6) return ip;
+  const [antes, depois] = ip.split("%")[0].split("::"), a = antes ? antes.split(":") : [], d = depois ? depois.split(":") : [];
+  const grupos = depois === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - d.length)).fill("0"), ...d];
+  return `${grupos.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
 export function contadorDeFalhas(agora = Date.now) {
   const falhas = new Map();
   const regras = (login, ip, aparelho) => aparelho ? [

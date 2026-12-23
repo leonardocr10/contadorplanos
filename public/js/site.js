@@ -8,7 +8,7 @@ import { travarFone } from "./fone.js";
 import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { carregarAvaliacoes, iniciarAvaliacoes } from "./site-avaliacoes.js";
-import { SITUACOES, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeRepetido, marcaDoInstagram, origemSemVendedor, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
+import { SITUACOES, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcaDoInstagram, mensagemDoLead, origemSemVendedor, pessoas, podeVender, situacao, temDadosNovos, vender, ver } from "./leads.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const COLUNAS = [
@@ -46,6 +46,13 @@ export async function carregarSite({ automatico = false, podeMostrar = () => tru
 }
 
 /* ---------- ações ---------- */
+const conferir = (p) => ver(p, { nome: "Pedido do site", origem: origemSemVendedor(p), gerar: podeGerar() && !p.suspeito ? (x) => gerar(x) : null, rota: pode("site", "editar") ? "/api/site" : "", recarregar: carregarSite });
+// Chamar já é atender: o pedido novo passa para Em atendimento, com quem chamou.
+async function chamou(p) {
+  if (p.situacao !== "novo" || !pode("site", "editar")) return;
+  try { await api(`/api/site/${encodeURIComponent(p.id)}/chamou`, { metodo: "POST", json: {} }); } catch { return; /* a conversa abriu; a lista só não mudou */ }
+  await carregarSite();
+}
 async function gerar(p, assumir = false) {
   try {
     const atual = await api(`/api/site/${encodeURIComponent(p.id)}/atender`, { metodo: "POST", json: { assumir } });
@@ -132,14 +139,14 @@ function linha(p) {
     podeVender() ? botaoIcone("contrato", p.situacao === "vendido" ? "Já vendido" : p.minhaCotacao ? "Vendeu? Marcar como vendido (cadastra em Contratos Vendidos)" : "Marcar como vendido: gere a cotação primeiro",
       { atributos: `data-vender${p.situacao === "vendido" ? " disabled" : ""}`, classe: p.situacao === "vendido" ? "feito" : "" }) : "",
     botaoIcone("ver", "Ver o pedido completo", { atributos: "data-ver" }),
-    botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(p.fone, "", navigator.userAgent) }),
+    botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(p.fone, mensagemDoLead(p), navigator.userAgent), atributos: "data-chamar" }),
     pode("site", "editar") ? botaoIcone("excluir", "Excluir o pedido", { atributos: "data-excluir" }) : "",
   ].join("");
-  return `<tr class="grade-linha" data-id="${esc(p.id)}">
+  return `<tr class="grade-linha${p.rever ? " lead-rever" : ""}" data-id="${esc(p.id)}">
     <td><div class="site-cliente"><span class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</span><small class="site-fone">${esc(fmtFone(p.fone))}</small>${marcaDeRepetido(p)}${marcaDoInstagram(p)}</div></td>
     <td class="grade-data">${esc(diaHora(p.recebidoEm))}</td>
     <td><span class="pst-cidade" title="${esc(cidade(p))}">${esc(cidade(p))}</span></td>
-    <td title="${esc([contratacao(p), ...ps.map((x) => x.data)].join("\n"))}">${esc(idadesCurtas(ps))}</td>
+    <td title="${esc([contratacao(p), ...ps.map((x) => x.data)].join("\n"))}">${esc(idadesCurtas(ps))}${marcaDeMenor(ps)}</td>
     <td><span><span class="pill ${s.classe}" title="${esc(dicaDaSituacao(p))}">${s.um}</span></span></td>
     <td><div class="grade-acoes">${acoes}</div></td>
   </tr>`;
@@ -182,8 +189,10 @@ function desenhar() {
   desenharPaginacao(nav, pag, ["pedido", "pedidos"], (n) => { pagina = n; desenhar(); box.scrollIntoView({ block: "nearest" }); });
   box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordem = proximaOrdem(ordem, b.dataset.ordem, COLUNAS); pagina = 1; desenhar(); }));
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((p) => p.id === b.closest("[data-id]").dataset.id))));
-  cada("[data-gerar]", (p) => gerar(p));
-  cada("[data-ver]", (p) => ver(p, { nome: "Pedido do site", origem: origemSemVendedor(p), gerar: podeGerar() && !p.suspeito ? gerar : null }));
+  // Com dados novos para conferir, a janela abre antes, e a cotação sai de lá.
+  cada("[data-gerar]", (p) => (temDadosNovos(p) ? conferir(p) : gerar(p)));
+  cada("[data-ver]", conferir);
+  cada("[data-chamar]", chamou);
   cada("[data-liberar]", (p) => confirmarSeparado(p, "/api/site", carregarSite));
   cada("[data-vender]", (p) => vender(p, () => carregarSite()));
   cada("[data-excluir]", excluir);

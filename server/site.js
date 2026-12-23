@@ -3,7 +3,7 @@
 import { locaisDosPlanos, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { cnpjValido, normCnpj } from "../public/js/cnpj.js";
 import { dataBR, lerNascimento } from "../public/js/nascimento.js";
-import { AVISO_FONE_INVENTADO, foneInventado, problemaNoNome } from "../public/js/pedido.js";
+import { AVISO_FONE_INVENTADO, foneInventado, problemaNaCidade, problemaNoNome } from "../public/js/pedido.js";
 
 export const MAX_PESSOAS = 30;
 export const ACOMODACOES = { enfermaria: "Enfermaria", apartamento: "Apartamento", tanto: "Tanto faz" };
@@ -49,8 +49,9 @@ export function validarPedido(b, { cidades, hoje }) {
     if (lido.erro) throw new ErroPedido("Confira as datas de nascimento. Use dia, mês e ano, como 03/05/1990.", "nascimentos");
     return lido.iso;
   });
-  const digitada = texto(b.cidade, 120);
-  if (digitada.length < 2) throw new ErroPedido("Informe a cidade de quem vai usar o plano.", "cidade");
+  const digitada = texto(b.cidade, 120), cidadeRuim = problemaNaCidade(digitada);
+  // Uma cidade da lista entra sempre, mesmo com um nome fora do comum.
+  if (cidadeRuim && !lerCidade(digitada, cidades).uf) throw new ErroPedido(cidadeRuim, "cidade");
   // A página não pergunta mais o quarto; quando vier, precisa ser um dos conhecidos.
   if (b.acomodacao && !conhecido(ACOMODACOES, b.acomodacao)) throw new ErroPedido("Escolha o tipo de quarto.", "acomodacao");
   const cliente = texto(b.nome, 120), nomeRuim = problemaNoNome(cliente);

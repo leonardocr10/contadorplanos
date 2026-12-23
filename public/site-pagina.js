@@ -4,7 +4,7 @@ import { fmtFone, normFone, problemaNoFone } from "./calculo.js";
 import { cnpjValido, fmtCnpj } from "./cnpj.js";
 import { travarFone } from "./fone.js";
 import { lerNascimento, mascaraDeData, textoDaIdade } from "./nascimento.js";
-import { AVISO_FONE_INVENTADO, foneInventado, problemaNoNome } from "./pedido.js";
+import { AVISO_FONE_INVENTADO, foneInventado, problemaNaCidade, problemaNoNome } from "./pedido.js";
 
 const MAX_PESSOAS = 30;
 const $ = (s) => document.querySelector(s);
@@ -77,7 +77,7 @@ const CONFERIR = [
     const ruim = camposDeData().find((c) => !lerCampo(c) || lerCampo(c).erro);
     return ruim ? { campo: "nascimentos", alvo: ruim, erro: ruim.value ? "Confira esta data. Use dia, mês e ano, como 03/05/1990." : "Informe a data de nascimento." } : null;
   },
-  () => ($("#cidade").value.trim().length < 2 ? { campo: "cidade", erro: "Informe a cidade de quem vai usar o plano." } : null),
+  () => { const erro = problemaNaCidade($("#cidade").value); return erro ? { campo: "cidade", erro } : null; },
   () => null,
   () => {
     const nomeRuim = problemaNoNome($("#nome").value), problema = erroNoFone();
@@ -96,7 +96,7 @@ const escrito = (id) => $(id).value.trim().length >= 2;
 const RESPONDIDO = [
   () => (marcado("tipo") === "CNPJ" ? (marcado("empresa") ? 1 : form.querySelector("[name=tipo][hidden]") ? 0 : 0.5) : marcado("tipo") ? 1 : 0),
   () => { const c = camposDeData(); return c.filter((x) => lerCampo(x) && !lerCampo(x).erro).length / c.length; },
-  () => (escrito("#cidade") ? 1 : 0),
+  () => (problemaNaCidade($("#cidade").value) ? 0 : 1),
   () => (escrito("#profissao") || escrito("#preferencia") ? 1 : 0),
   () => [!problemaNoNome($("#nome").value), !erroNoFone(), $("#aceito").checked].filter(Boolean).length / 3,
 ];

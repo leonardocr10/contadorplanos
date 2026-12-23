@@ -2,10 +2,10 @@
 // cotação por esse link vira lead dele, e só ele vê (LGPD). Também tem um link fixo para a bio.
 import { fmtFone } from "./calculo.js";
 import { fmtCnpj } from "./cnpj.js";
-import { $, S, api, avisoCentral, esc, pode, toast } from "./estado.js";
+import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
-import { SITUACOES_DO_LEAD, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeRepetido, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
+import { SITUACOES_DO_LEAD, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, mensagemDoLead, pessoas, podeVender, situacao, temDadosNovos, vender, ver } from "./leads.js";
 import { MOTIVOS_DA_PERDA } from "./lead-regras.js";
 import { baixarXlsx, gerarXlsx } from "./xlsx.js";
 import { atualizarSozinha } from "./atualizacao.js";
@@ -41,15 +41,15 @@ const PP_LINKS = "cotador.posts.porPagina", PP_LEADS = "cotador.posts.leads.porP
 let dados = null, erro = null, vendoSeparados = false, naLista = [];
 const links = { filtro: "todos", mes: "todos", ordem: { campo: "criado", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LINKS) };
 const doLead = { filtro: "todos", origem: "todos", mes: "todos", ordem: { campo: "recebido", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LEADS) };
-// De onde veio o lead, para o filtro: um link, a bio ou um link que já foi excluído.
-const chaveDaOrigem = (l) => (l.postBio ? "bio" : l.postTitulo ? l.postId : "excluido");
+// De onde veio o lead, para o filtro: um link, a bio, um lead repassado ou um link excluído de antes (sem o nome).
+const chaveDaOrigem = (l) => (l.postBio ? "bio" : l.repassado ? "repassado" : l.postTitulo ? l.postId : "excluido");
 function opcoesDo(sel, html, valor) {
   if (sel.dataset.opcoes !== html) { sel.innerHTML = html; sel.dataset.opcoes = html; }
   sel.value = valor;
 }
 
 const dia = (iso) => new Date(iso).toLocaleDateString("pt-BR");
-const origem = (l) => (l.postBio ? "Link da bio" : l.postTitulo || "Link excluído");
+const origem = (l) => (l.postBio ? "Link da bio" : l.repassado ? "Repassado pelo administrador" : l.postTitulo ? `${l.postTitulo}${l.postExcluido ? " (excluído)" : ""}` : "Link excluído");
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 async function copiar(texto, aviso) {
@@ -82,6 +82,26 @@ export async function carregarPosts({ automatico = false, podeMostrar = () => tr
   }
   selo();
   desenhar();
+  carregarResumo(automatico);
+}
+
+/* ---------- resultado por vendedor (só o administrador, só números) ---------- */
+let resumo = null;
+async function carregarResumo(automatico = false) {
+  const caixa = $("#pst-resumo");
+  caixa.hidden = !eAdmin();
+  if (caixa.hidden || !caixa.open) return;
+  try {
+    resumo = await api("/api/posts/resumo", { automatico });
+  } catch (e) {
+    if (!resumo) $("#pst-resumo-lista").innerHTML = `<div class="status">${esc(e.message)}</div>`;
+    return;
+  }
+  const soma = (campo) => resumo.reduce((s, v) => s + v[campo], 0), total = Object.fromEntries(["links", "visitas", "comecaram", "leads", "esperando", "vendidos"].map((c) => [c, soma(c)]));
+  const celulas = (v) => `<td data-rotulo="Links">${v.links}</td><td data-rotulo="Visitas">${v.visitas}</td><td data-rotulo="Começaram">${v.comecaram}${pctComecaram(v)}</td><td data-rotulo="Leads">${v.leads}${pctLeads(v)}</td><td data-rotulo="Sem atendimento">${v.esperando}</td><td data-rotulo="Vendas">${v.vendidos}${pctVendas(v)}</td>`;
+  $("#pst-resumo-lista").innerHTML = resumo.length ? `<table class="vcr-tabela pst-resumo-tabela"><thead><tr>${["Vendedor", "Links", "Visitas", "Começaram", "Leads", "Sem atendimento", "Vendas"].map((c) => `<th scope="col">${c}</th>`).join("")}</tr></thead>
+    <tbody>${resumo.map((v) => `<tr><td><b>${esc(v.nome)}</b>${v.atende ? "" : ' <span class="lead-marca" title="Login desativado, sem o menu ou só com visualização: os leads sem atendimento estão com o administrador, em Leads Site">não atende</span>'}</td>${celulas(v)}</tr>`).join("")}</tbody>
+    ${resumo.length > 1 ? `<tfoot><tr><td><b>Todos</b></td>${celulas(total)}</tr></tfoot>` : ""}</table>` : '<div class="status">Nenhum vendedor usou os links ainda.</div>';
 }
 
 /* ---------- janela do link: novo ou editar (nome e para quem é) ---------- */
@@ -136,7 +156,7 @@ function janelaDoPost(post = null) {
 }
 
 async function excluirPost(p) {
-  const texto = `O link <b>${esc(p.titulo || "sem nome")}</b> sai do sistema e para de mandar leads para você. Os leads que ele já trouxe continuam na sua lista.`;
+  const texto = `O link <b>${esc(p.titulo || "sem nome")}</b> sai da sua lista e não volta. ${p.pausado ? "Ele está pausado e continua sem receber pedidos." : "Quem abrir o endereço que você já publicou ainda consegue pedir, e o lead continua vindo para você. Para parar de receber, feche esta janela e use <b>Pausar</b>."} Os leads que ele já trouxe continuam aqui.`;
   if (!(await confirmar({ titulo: "Excluir o link?", texto, botao: "Excluir", perigo: true }))) return;
   try {
     await api(`/api/posts/${encodeURIComponent(p.id)}`, { metodo: "DELETE" });
@@ -148,7 +168,7 @@ async function excluirPost(p) {
 }
 
 async function pausar(p) {
-  const texto = `Quem abrir o link <b>${esc(p.titulo || "sem nome")}</b> vê um aviso de que ele está pausado, e não consegue pedir cotação. Você pode retomar quando quiser: o endereço continua o mesmo.`;
+  const texto = `Quem abrir o link <b>${esc(p.titulo || "sem nome")}</b> vê um aviso de que ele está pausado, e não consegue pedir cotação. Quem já está preenchendo tem 1 hora para enviar. Você pode retomar quando quiser: o endereço continua o mesmo.`;
   if (!p.pausado && !(await confirmar({ titulo: "Pausar o link?", texto, botao: "Pausar" }))) return;
   try {
     await api(`/api/posts/${encodeURIComponent(p.id)}/pausa`, { metodo: "PUT", json: { pausado: !p.pausado } });
@@ -196,15 +216,8 @@ function verFunil(p) {
 }
 
 /* ---------- leads ---------- */
-// A primeira conversa já abre escrita. Quem já recebeu a cotação está no meio de uma conversa: abre em branco.
 // O ano sai da lista nas telas menores; ele continua na dica.
 const dataNaLista = (iso) => esc(diaHora(iso)).replace(/(\/\d{4})/, '<span class="pst-ano">$1</span>');
-const nomeBonito = (nome) => { const n = String(nome ?? "").trim().split(/\s+/)[0] ?? ""; return n && n[0].toLocaleUpperCase("pt-BR") + n.slice(1).toLocaleLowerCase("pt-BR"); };
-function mensagemDoLead(l) {
-  if (!["novo", "atendimento"].includes(l.situacao)) return "";
-  const eu = nomeBonito(S.eu?.nome);
-  return `Olá, ${nomeBonito(l.cliente)}! Aqui é ${eu ? `${eu}, ` : ""}do HubSaúde. Recebi o seu pedido de cotação de plano de saúde${l.tipo === "CNPJ" ? " para a sua empresa" : ""} e já estou montando as opções. Posso enviar por aqui?`;
-}
 // Chamar já é atender: o lead novo passa para Em atendimento, e o aviso de lead esperando não sai.
 async function chamou(l) {
   if (l.situacao !== "novo" || !pode("posts", "editar")) return;
@@ -244,8 +257,15 @@ function anotar(l) {
 }
 
 // A planilha leva os leads da lista, com os filtros escolhidos, em todas as páginas.
-function gerarExcel() {
+// Tem dados de clientes: só baixa depois de ficar no registro de alterações quem baixou.
+async function gerarExcel() {
   if (!naLista.length) return;
+  try {
+    await api("/api/posts/excel", { metodo: "POST", json: { quantos: naLista.length } });
+  } catch (e) {
+    toast(e.message, "erro");
+    return;
+  }
   const mes = doLead.mes === "todos" ? "todos os meses" : nomeDoMes(doLead.mes);
   baixarXlsx(`Leads do Instagram - ${mes}.xlsx`, gerarXlsx({
     aba: "Leads do Instagram",
@@ -256,6 +276,9 @@ function gerarExcel() {
   avisoCentral("Excel gerado com sucesso");
 }
 
+const conferir = (l) => ver(l, { nome: "Lead do Instagram", gerar: pode("posts", "editar") && pode("cotacao", "editar") && !l.suspeito ? gerar : null, origem: origem(l), rota: pode("posts", "editar") ? "/api/posts/leads" : "", recarregar: carregarPosts });
+// O cliente pediu de novo com outros dados: antes de gerar, quem atende escolhe quais valem.
+const gerarOuConferir = (l) => (temDadosNovos(l) ? conferir(l) : gerar(l));
 async function gerar(l) {
   try {
     const atual = await api(`/api/posts/leads/${encodeURIComponent(l.id)}/atender`, { metodo: "POST", json: {} });
@@ -353,13 +376,13 @@ function desenharLeads() {
   const podeGerar = pode("posts", "editar") && pode("cotacao", "editar");
   box.innerHTML = `<div class="grade-rolagem"><table class="grade-tabela grade-site pst-tabela">${cabecalho(COLUNAS_LEADS, doLead.ordem)}<tbody>${lista.map((l) => {
     const s = situacao(l), ps = pessoas(l), vendido = l.situacao === "vendido";
-    return `<tr class="grade-linha" data-id="${esc(l.id)}">
+    return `<tr class="grade-linha${l.rever ? " lead-rever" : ""}" data-id="${esc(l.id)}">
       <td><div class="site-cliente"><span class="grade-nome" title="${esc(l.cliente)}">${esc(doisNomes(l.cliente))}</span><small class="site-fone">${esc(fmtFone(l.fone))}</small>${marcaDeRepetido(l)}${l.jaCliente.length ? `<span class="lead-marca" title="${l.jaCliente.includes("contrato") ? "Já está nos seus Contratos Vendidos" : "Já está na sua Base de Clientes"}">Cliente</span>` : ""}</div></td>
       <td class="grade-data" title="${esc(diaHora(l.recebidoEm))}">${dataNaLista(l.recebidoEm)}</td>
       <td><span class="pst-origem" title="${esc(origem(l))}">${esc(origem(l))}</span></td>
       <td><span class="pst-cidade" title="${esc(cidade(l))}">${esc(cidade(l))}</span></td>
       <td class="pst-contratacao">${contratacao(l)}</td>
-      <td class="pst-idades" title="${esc(ps.map((x) => x.data).join("\n"))}">${esc(idadesCurtas(ps))}</td>
+      <td class="pst-idades" title="${esc(ps.map((x) => x.data).join("\n"))}">${esc(idadesCurtas(ps))}${marcaDeMenor(ps)}</td>
       <td><span><span class="pill ${s.classe}" title="${esc(dicaDaSituacao(l))}">${s.um}</span></span></td>
       <td><div class="grade-acoes">${l.suspeito ? `
         ${edita ? '<button type="button" class="btn site-gerar" data-liberar title="O cliente é de verdade: colocar o lead na lista">É de verdade</button>' : ""}
@@ -374,8 +397,8 @@ function desenharLeads() {
     </tr>`;
   }).join("")}</tbody></table></div>`;
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(leads.find((l) => l.id === b.closest("[data-id]").dataset.id))));
-  cada("[data-gerar]", gerar);
-  cada("[data-ver]", (l) => ver(l, { nome: "Lead do Instagram", gerar: podeGerar && !l.suspeito ? gerar : null, origem: origem(l) }));
+  cada("[data-gerar]", gerarOuConferir);
+  cada("[data-ver]", conferir);
   cada("[data-liberar]", (l) => confirmarSeparado(l, "/api/posts/leads", carregarPosts));
   cada("[data-chamar]", chamou);
   cada("[data-anotar]", anotar);
@@ -420,7 +443,8 @@ function desenhar() {
   if (!dados) { lista.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando os links…"}</div>`; return; }
   const aviso = $("#pst-aviso");
   aviso.textContent = !dados.temLink ? "O link da internet do sistema não está ligado: os links dos posts só aparecem quando ele estiver. Fale com o administrador."
-    : !dados.noAr ? "A página do site está fora do ar: quem abre o link vê um aviso de que voltamos em breve. Peça ao administrador para colocar a página no ar em Leads Site." : "";
+    : !dados.noAr ? "A página do site está fora do ar: quem abre o link vê um aviso de que voltamos em breve. Peça ao administrador para colocar a página no ar em Leads Site."
+      : !pode("posts", "editar") ? "O seu acesso a esta tela é só de visualização: os pedidos novos vão para o administrador atender." : "";
   aviso.hidden = !aviso.textContent;
   const bio = dados.bio;
   $("#pst-bio").innerHTML = `<b>Seu link para a bio do Instagram</b><span class="note" title="Os leads dele também são seus.">Fixo, vale para sempre</span>${numeros(bio)}<div class="pst-bio-fim">${botaoDoFunil()}${campoDoLink(bio)}</div>`;
@@ -448,6 +472,7 @@ export function iniciarPosts() {
   $("#pst-l-limpar").onclick = () => { limparLeads(); desenharLeads(); };
   $("#pst-l-excel").onclick = gerarExcel;
   $("#pst-novo").onclick = () => janelaDoPost();
+  $("#pst-resumo").addEventListener("toggle", () => carregarResumo());
   addEventListener("hashchange", () => { if (location.hash === "#posts") carregarPosts(); });
   atualizarSozinha({ tela: "posts", carregar: (podeMostrar) => carregarPosts({ automatico: true, podeMostrar }) });
 }

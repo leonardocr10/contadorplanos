@@ -2251,6 +2251,15 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 
 /* Leads: marcas ao lado do telefone (pediu de novo, já é cliente), cidade cortada e os pedidos separados para conferir. */
 .lead-marca{flex:none;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--pine);font-size:11px;font-weight:700;line-height:1.55;white-space:nowrap}
+.lead-marca i{font-style:normal}
+/* Pediu de novo e ninguém abriu: a linha e a marca ficam em destaque até abrir. */
+.lead-pediu{background:#f59e0b;color:#1f1300}
+@media (min-width:901px) and (max-width:1800px){.lead-pediu i{display:none}}
+.grade-tabela tr.lead-rever>td{background:color-mix(in srgb,#f59e0b 11%,var(--surface))}
+.lead-menor{background:color-mix(in srgb,#f59e0b 22%,var(--surface));color:var(--ink)}
+.lead-novos-dados{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,#f59e0b 14%,var(--surface));color:var(--ink)}
+.site-dados .lead-outros{display:grid;gap:8px;white-space:normal}
+.lead-outros p{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0}.lead-outros p>span{flex:1 1 220px}.lead-outros .btn{flex:none;min-height:0;padding:6px 12px;font-size:13px}
 .pst-cidade{display:block;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lead-separados{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:0;padding:8px 8px 8px 14px;border-radius:10px;background:color-mix(in srgb,#f59e0b 14%,var(--surface));color:var(--ink)}
 .lead-separados[hidden]{display:none}.lead-separados>span:first-child{flex:1 1 320px}

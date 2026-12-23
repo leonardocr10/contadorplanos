@@ -110,12 +110,13 @@ test("posts: o vendedor gera o link, e o lead desse link é só dele", async (t)
   banco.mudarStatus(cotacao.id, "Vendida");
   assert.equal((await meuLead()).situacao, "vendido");
 
-  // Excluir o post: o lead continua com ela.
+  // Excluir o post: o lead continua com ela, com o nome do link, e o link excluído não se mexe mais.
   assert.equal((await pedir(`/api/posts/${post.id}`, { cookie: ana, metodo: "DELETE" })).status, 204);
   const depois = await (await pedir("/api/posts", { cookie: ana })).json();
   assert.deepEqual(depois.posts, []);
   assert.equal(depois.leads.length, 1);
-  assert.equal(depois.leads[0].postTitulo, "");
+  assert.deepEqual([depois.leads[0].postTitulo, depois.leads[0].postExcluido], [lead.postTitulo, true]);
+  assert.equal((await pedir(`/api/posts/${post.id}`, { cookie: ana, metodo: "DELETE" })).status, 404);
 });
 
 test("posts: lead da bio é do vendedor, e vai para o administrador se ele deixar de estar ativo", async (t) => {
@@ -262,7 +263,7 @@ test("posts: todo pedido enviado conta a visita e o preenchimento, e os leads de
   const arquivo = banco.db.prepare("PRAGMA database_list").get().file, copia = arquivo.replace(/c\.db$/, "antigo.db");
   banco.db.exec(`VACUUM INTO '${copia.replaceAll("'", "''")}'`);
   const antigo = new DatabaseSync(copia), versao = antigo.prepare("PRAGMA user_version").get().user_version;
-  antigo.exec(`PRAGMA user_version = ${versao - 2}`);
+  antigo.exec(`PRAGMA user_version = ${versao - 3}`);
   antigo.close();
   const novo = new Banco(copia, join(raiz, "dados", "planos.json"));
   try {

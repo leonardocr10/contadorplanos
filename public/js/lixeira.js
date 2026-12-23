@@ -50,8 +50,9 @@ function render() {
 async function restaurar(l, botao) {
   botao.disabled = true;
   try {
-    await api(`/api/lixeira/${encodeURIComponent(l.id)}/restaurar`, { metodo: "POST" });
-    avisoCentral(`${TIPOS[l.tipo][0]} de volta ${ONDE[l.tipo]}`);
+    const { juntou } = await api(`/api/lixeira/${encodeURIComponent(l.id)}/restaurar`, { metodo: "POST" });
+    // O cliente já tinha pedido de novo: o que voltou entrou no lead que está na lista.
+    avisoCentral(juntou ? "Lead de volta, junto com o pedido mais novo deste WhatsApp" : `${TIPOS[l.tipo][0]} de volta ${ONDE[l.tipo]}`);
     await Promise.all([carregarLixeira(), carregarHistorico(), carregarContratos(), carregarAceites().catch(() => {}), carregarFinanceiro(), carregarPosts()]);
   } catch (e) {
     botao.disabled = false;

@@ -1,6 +1,6 @@
 // Proteções de HTTP comuns às duas portas: cabeçalhos de segurança, recusa de envios feitos por outros sites
 // e limite de pedidos por endereço. São camadas a mais: o login e as permissões continuam valendo em cada rota.
-import { enderecoDoPedido, podar } from "./login.js";
+import { podar, redeDoPedido } from "./login.js";
 
 const UM_ANO = 365 * 24 * 60 * 60;
 export const eHttps = (req) => req.secure || String(req.get("x-forwarded-proto") || "").split(",")[0].trim() === "https";
@@ -46,11 +46,11 @@ export function contadorPorJanela({ janela, agora = Date.now }) {
 }
 
 // Limite de pedidos por endereço, numa janela de tempo. O próprio computador não tem limite, como no login; atrás de um
-// proxy na mesma máquina, conta o endereço que ele informa (ver enderecoDoPedido). Os limites são folgados: um escritório inteiro pode chegar pelo mesmo endereço.
+// proxy na mesma máquina, conta o endereço que ele informa (ver redeDoPedido). Os limites são folgados: um escritório inteiro pode chegar pelo mesmo endereço.
 export function limitarPedidos({ max, janela = 60 * 1000, so = () => true, agora = Date.now }) {
   const contar = contadorPorJanela({ janela, agora });
   return (req, res, next) => {
-    const ip = enderecoDoPedido(req);
+    const ip = redeDoPedido(req);
     if (!ip || !so(req)) return next();
     const c = contar(ip);
     if (c.n <= max) return next();

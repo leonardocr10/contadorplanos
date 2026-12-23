@@ -1,5 +1,6 @@
 // Avisos de cada login: aparecem no sino do alto do menu e, com o e-mail do servidor configurado, vão também por e-mail.
 // Um aviso nunca atrapalha o que o gerou: se falhar, só fica no log.
+import { FILA_DA_EQUIPE, FILA_DO_ADMIN } from "./db.js";
 import { atende } from "./permissoes.js";
 import { MINUTOS_DE_ESPERA } from "../public/js/lead-regras.js";
 
@@ -23,6 +24,13 @@ export function criarAvisos({ banco, enviarEmail = null }) {
     }
   }
   const admins = (aviso, menos = "") => { for (const u of banco.listarUsuarios()) if (u.perfil === "admin" && u.id !== menos) mandar(u.id, aviso); };
+  // Quem atende um pedido: o vendedor ou, nas filas de Leads Site, os administradores ou quem edita a tela.
+  const aQuemAtende = (quem, aviso) => {
+    if (quem === FILA_DO_ADMIN) admins(aviso);
+    else if (quem === FILA_DA_EQUIPE) { for (const u of banco.listarUsuarios()) if (atende(u.permissoes.site, "editar")) mandar(u.id, aviso); }
+    else mandar(quem, aviso);
+  };
+  const telaDosLeads = (quem) => ([FILA_DO_ADMIN, FILA_DA_EQUIPE].includes(quem) ? { tipo: "site", tela: "Leads Site" } : { tipo: "post", tela: "Leads Instagram" });
   // A proposta de antes dos logins não tem dono: ela aparece para os administradores.
   const aoCorretor = (p, aviso) => { const dono = p.dados.corretor?.usuarioId; if (dono) mandar(dono, aviso); else admins(aviso); };
   return {
@@ -38,15 +46,18 @@ export function criarAvisos({ banco, enviarEmail = null }) {
       if (!p.avisar) return;
       const novo = p.avisar === "novo", conferir = p.avisar === "suspeito", alvo = conferir ? "conferir" : p.id;
       const paraQuem = p.dono ? [p.dono] : banco.listarUsuarios().filter((u) => (p.postId ? u.perfil === "admin" : atende(u.permissoes.site, "ver"))).map((u) => u.id);
-      const tipo = p.dono ? "post" : "site", onde = p.dono ? "pelo link do seu post do Instagram" : !p.postId ? "pelo site" : p.vendedor ? `pelo link do Instagram de ${p.vendedor}, que está sem acesso` : "por um link do Instagram que foi excluído";
+      const tipo = p.dono ? "post" : "site", onde = p.dono ? "pelo link do seu post do Instagram" : !p.postId ? "pelo site" : p.vendedor ? `pelo link do Instagram de ${p.vendedor}, que não está atendendo` : "por um link do Instagram que não existe mais";
       const texto = conferir ? `Chegaram pedidos fora do ritmo normal ${onde}. Eles ficaram separados para você conferir.` : `${primeiro(p.cliente)} pediu ${novo ? "uma cotação" : "cotação de novo"} ${onde}.`;
       for (const id of paraQuem) {
         if (conferir && banco.avisouDesde(id, tipo, alvo, new Date(Date.now() - UMA_HORA).toISOString())) continue;
         mandar(id, { tipo, alvo, texto, assunto: "Novo lead do seu post", soNoSino: !p.dono || !novo });
       }
     },
-    esperando: (dono, leads) => mandar(dono, { tipo: "post", alvo: leads[0].id, assunto: "Lead esperando atendimento",
-      texto: `${leads.length === 1 ? `${primeiro(leads[0].cliente)} espera` : `${leads.length} leads esperam`} atendimento há mais de ${MINUTOS_DE_ESPERA} minutos em Leads Instagram.` }),
+    esperando: (quem, leads) => aQuemAtende(quem, { tipo: telaDosLeads(quem).tipo, alvo: leads[0].id, assunto: "Lead esperando atendimento",
+      texto: `${leads.length === 1 ? `${primeiro(leads[0].cliente)} espera` : `${leads.length} leads esperam`} atendimento há mais de ${MINUTOS_DE_ESPERA} minutos em ${telaDosLeads(quem).tela}.` }),
+    // Os separados podem ter um cliente de verdade no meio: enquanto ninguém confere, o aviso volta (ver leads-esperando.js).
+    separados: (quem, n) => aQuemAtende(quem, { tipo: telaDosLeads(quem).tipo, alvo: "conferir", assunto: "Pedidos separados para conferir",
+      texto: `${n === 1 ? "1 pedido separado espera" : `${n} pedidos separados esperam`} você conferir em ${telaDosLeads(quem).tela}. Pode ter cliente de verdade no meio.` }),
     aceitou: (p) => aoCorretor(p, { tipo: "aceite", alvo: p.token, assunto: "Proposta aceita", texto: `${primeiro(p.dados.cliente)} aceitou a proposta do plano ${p.dados.plano.nome}.` }),
     concluiu: (p) => aoCorretor(p, { tipo: "documentos", alvo: p.token, assunto: "Documentos enviados", texto: `${primeiro(p.docsNome || p.dados.cliente)} concluiu o envio dos documentos do plano ${p.dados.plano.nome}.` }),
   };

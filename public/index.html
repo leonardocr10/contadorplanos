@@ -303,6 +303,10 @@
       <div id="pst-lista"><div class="status">Carregando os links…</div></div>
       <nav class="grade-paginacao" id="pst-paginas" aria-label="Páginas dos links"></nav>
     </div>
+    <details class="panel cli-regras" id="pst-resumo" hidden>
+      <summary><h3 class="ctr-bloco-titulo">Resultado por vendedor</h3><span class="note">Só números, sem dados de clientes. Só o administrador vê.</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <div class="cli-regras-corpo" id="pst-resumo-lista"><div class="status">Carregando…</div></div>
+    </details>
     <div class="panel">
       <div class="pst-topo">
         <div class="tela-titulo" data-tela="posts-leads"><h2>Leads dos meus posts</h2><p>Pedidos de cotação que chegaram pelos seus links. Só você vê.</p></div>
@@ -1034,7 +1038,7 @@
       <p class="note" style="margin:0">Quem cadastrou, alterou, excluiu ou restaurou cada coisa. Aparecem os 1.000 registros mais recentes, e cada um fica guardado por 1 ano. Do cliente só aparecem o primeiro nome e o final do telefone.</p>
       <div class="reg-filtros">
         <div class="field"><label for="alt-busca">Buscar</label><input type="search" id="alt-busca" placeholder="Pessoa, cliente ou plano" autocomplete="off"></div>
-        <div class="field"><label for="alt-acao">Ação</label><select id="alt-acao"><option value="todas">Todas</option><option>Cadastrou</option><option>Alterou</option><option>Excluiu</option><option>Restaurou</option><option>Apagou de vez</option></select></div>
+        <div class="field"><label for="alt-acao">Ação</label><select id="alt-acao"><option value="todas">Todas</option><option>Cadastrou</option><option>Alterou</option><option>Excluiu</option><option>Restaurou</option><option>Apagou de vez</option><option>Baixou</option><option>Repassou</option></select></div>
       </div>
       <table class="vcr-tabela">
         <thead><tr><th scope="col">Quando</th><th scope="col">Quem</th><th scope="col">Ação</th><th scope="col">O quê</th></tr></thead>

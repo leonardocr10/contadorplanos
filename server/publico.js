@@ -10,7 +10,7 @@ import { mesmoFone, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { linkConversaDireta } from "../public/js/mensagem.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { OUTROS, paginaEntrada, paginaEnvio } from "./documentos-html.js";
-import { contadorDeFalhas, enderecoDoPedido, estaNoSistema } from "./login.js";
+import { contadorDeFalhas, enderecoDoPedido, estaNoSistema, redeDoPedido } from "./login.js";
 import { criarAvisos } from "./avisos.js";
 import { LINK_EXCLUIDO } from "./db.js";
 import { espacoLivreEm, faltaEspaco } from "./espaco.js";
@@ -33,7 +33,7 @@ const MAX_TOTAL_POR_PROPOSTA = 200 * 1024 * 1024;
 // um ataque a um link não fecha os outros.
 const LIMITES = {
   porEndereco: 10, porDestino: 30, // por hora; daí em diante, vai para conferir
-  porFone: 5, // pedidos por hora do mesmo WhatsApp para o mesmo destino
+  porFone: 5, // por hora, do mesmo WhatsApp para o mesmo destino; daí em diante, vai para conferir (recusar trancaria o dono do número)
   recusarPorEndereco: 100, // por hora; nem uma operadora de celular chega perto disso
   // Pedidos para conferir de cada destino num dia. Cheio, recusa primeiro só o endereço que passou do ritmo dele; quem chega
   // de outro endereço, que pode ser um cliente de verdade no meio de um ataque, continua entrando até o segundo número.
@@ -42,6 +42,9 @@ const LIMITES = {
   visitas: 30, // vezes por hora que um endereço soma na mesma etapa do mesmo link
 };
 const UMA_HORA = 60 * 60 * 1000;
+// Link pausado com o cliente no meio do formulário: por este tempo, o pedido dele ainda é aceito. Quem abre depois vê o aviso.
+const FOLGA_DA_PAUSA = UMA_HORA;
+const recebePedidos = (post) => !post?.pausado || Date.now() - Date.parse(post.pausadoEm) < FOLGA_DA_PAUSA;
 
 const paginaErro = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposta não encontrada</title><body style="font-family:system-ui,sans-serif;padding:32px"><h1>Proposta não encontrada</h1><p>Confira o link ou peça um novo ao seu corretor. Os links de proposta valem 30 dias.</p></body></html>`;
 
@@ -309,11 +312,11 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   const ETAPAS = ["abriu", "comecou", "parte0", "parte1", "parte2", "parte3"];
   const visitasDoEndereco = contadorPorJanela({ janela: UMA_HORA });
   app.post("/cotacao/visita", express.json({ limit: "1kb" }), (req, res) => {
-    const { post: codigo, etapa } = req.body ?? {}, ip = enderecoDoPedido(req);
+    const { post: codigo, etapa } = req.body ?? {}, ip = redeDoPedido(req);
     const vale = typeof codigo === "string" && ETAPAS.includes(etapa) && banco.siteNoAr() && !soMontaCartao(req.get("user-agent"))
       && (!ip || visitasDoEndereco(`${ip} ${codigo.slice(0, 50)} ${etapa}`).n <= max.visitas);
     const post = vale ? banco.postPorCodigo(codigo) : null;
-    if (post && !post.pausado) banco.contarNoPost(post.id, etapa);
+    if (post && recebePedidos(post)) banco.contarNoPost(post.id, etapa);
     res.json({ contou: vale });
   });
   const pedidosDoEndereco = contadorPorJanela({ janela: UMA_HORA }), pedidosDoDestino = contadorPorJanela({ janela: UMA_HORA }), pedidosDoFone = contadorPorJanela({ janela: UMA_HORA });
@@ -328,15 +331,15 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     }
     // Campo escondido da página: pessoa não preenche. O robô recebe a resposta de sempre, e nada é gravado.
     if (req.body.site) return res.status(201).json({ ok: true });
-    // Veio pelo link de um post: o pedido é do vendedor do post. Vendedor sem acesso ou link que não existe mais: vai para o
-    // administrador, em Leads Site.
+    // Veio pelo link de um post: o pedido é do vendedor do post, mesmo que ele já tenha excluído o link. Vendedor sem acesso ou
+    // link que não existe: vai para o administrador, em Leads Site.
     const doLink = typeof req.body.post === "string" && req.body.post ? req.body.post : "", post = doLink ? banco.postPorCodigo(doLink) : null;
-    if (post?.pausado) return res.status(409).json({ erro: "Este formulário não está recebendo pedidos no momento." });
-    const destino = post?.usuarioId ?? "", ip = enderecoDoPedido(req);
-    if (pedidosDoFone(`${destino} ${pedido.fone}`).n > max.porFone) return res.status(429).json({ erro: "Já recebemos os seus pedidos com este WhatsApp. Aguarde: vamos chamar você por ele." });
-    // As duas contas andam sempre, mesmo quando a primeira já passou do limite.
-    const doEndereco = ip ? pedidosDoEndereco(ip).n : 0, doDestino = pedidosDoDestino(destino).n;
-    const suspeito = doEndereco > max.porEndereco || doDestino > max.porDestino;
+    if (!recebePedidos(post)) return res.status(409).json({ erro: "Este formulário não está recebendo pedidos no momento." });
+    // Os links que não existem têm a própria conta: quem inventa códigos não atrapalha os clientes da página do site.
+    const destino = post?.usuarioId ?? (doLink ? LINK_EXCLUIDO.id : ""), ip = redeDoPedido(req);
+    // As contas andam sempre, mesmo quando a primeira já passou do limite.
+    const doEndereco = ip ? pedidosDoEndereco(ip).n : 0, doDestino = pedidosDoDestino(destino).n, doFone = pedidosDoFone(`${destino} ${pedido.fone}`).n;
+    const suspeito = doEndereco > max.porEndereco || doDestino > max.porDestino || doFone > max.porFone;
     const cabem = doEndereco > max.porEndereco ? max.separadosPorDia : max.separadosNoTotal;
     if (suspeito && banco.contarSuspeitos(destino, new Date(Date.now() - 24 * UMA_HORA).toISOString()) >= cabem) {
       return res.status(429).json({ erro: "Recebemos muitos pedidos por este link agora. Tente de novo mais tarde." });
@@ -344,7 +347,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const novo = banco.criarPedidoDoSite(pedido, new Date(), post ?? (doLink ? LINK_EXCLUIDO : null), { suspeito, autorizacao: AUTORIZACAO });
     if (novo) avisos.pediu(novo);
     // Quem envia o pedido abriu e preencheu: conta o que este aparelho ainda não tinha contado, mesmo sendo da equipe.
-    if (novo && !novo.suspeito && post && Array.isArray(req.body.contar)) for (const etapa of [...ETAPAS, "parte4"]) if (req.body.contar.includes(etapa)) banco.contarNoPost(post.id, etapa);
+    if (novo && !novo.suspeito && !suspeito && post && Array.isArray(req.body.contar)) for (const etapa of [...ETAPAS, "parte4"]) if (req.body.contar.includes(etapa)) banco.contarNoPost(post.id, etapa);
     res.status(201).json({ ok: true });
   });
 

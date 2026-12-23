@@ -11,6 +11,14 @@ export function problemaNoNome(nome) {
   return letras.length < 2 || new Set(letras.map((l) => l.toLowerCase())).size < 2 ? "Informe o seu nome." : "";
 }
 
+// Cidade: só o nome (e o estado, se a pessoa quiser), sem número nem endereço de site.
+const FIM_DE_SITE = /\.(?:com?|net|org|br|me|ly|io|app|site|online|link|xyz|info|shop|store|club|top|gg|tv|live|page|digital)\b/i;
+export function problemaNaCidade(cidade) {
+  const c = String(cidade ?? "").replace(/\s+/g, " ").trim();
+  if ((c.match(/\p{L}/gu) ?? []).length < 2 && !/\d/.test(c)) return "Informe a cidade de quem vai usar o plano.";
+  return !/^[\p{L}\p{M}'’`´.,()/ -]+$/u.test(c) || /\bwww\./i.test(c) || FIM_DE_SITE.test(c) ? "Escreva só o nome da cidade, sem números ou links." : "";
+}
+
 // Os 8 dígitos finais todos iguais (99999-9999) ou em sequência (91234-5678). Recebe o telefone já sem máscara.
 export function foneInventado(fone) {
   const fim = String(fone ?? "").slice(-8);

@@ -301,7 +301,7 @@ export function paginaPrivacidade(empresa = {}, agente = "") {
 <li>Se você contratar, preparar a proposta com a operadora escolhida.</li>
 <li>Mostrar a sua avaliação no site, só se você autorizar, com o primeiro nome, a inicial do sobrenome e a cidade.</li></ul>
 <h2>Quem vê o seu pedido</h2>
-<p>O pedido feito por esta página vai para a equipe do HubSaúde. O pedido feito pelo link de um vendedor, como os do Instagram, vai para esse vendedor. Se ele deixar de atender antes de falar com você, o pedido passa para a administração do HubSaúde.</p>
+<p>O pedido feito por esta página vai para a equipe do HubSaúde. O pedido feito pelo link de um vendedor, como os do Instagram, vai para esse vendedor. Se ele deixar de atender, o pedido passa para a administração ou para outro vendedor do HubSaúde.</p>
 <h2>Por quanto tempo guardamos</h2>
 <p>O pedido de cotação é apagado depois de ${MESES_DO_LEAD} meses sem contato entre nós. Se você contratar um plano, os dados do contrato ficam guardados enquanto forem necessários para atender você e cumprir a lei.</p>
 <p>Não vendemos seus dados e não usamos para outra finalidade. A página não mostra preço e não coleta dados de pagamento.</p>

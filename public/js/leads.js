@@ -1,7 +1,7 @@
 // O que Leads Site e Leads Instagram têm em comum: as situações, o pedido completo e a venda.
 import { fmtFone } from "./calculo.js";
 import { fmtCnpj } from "./cnpj.js";
-import { api, avisoCentral, esc, pode, toast } from "./estado.js";
+import { S, api, avisoCentral, esc, pode, toast } from "./estado.js";
 import { confirmar } from "./grade.js";
 import { abrirVenda } from "./historico.js";
 import { hojeLocal } from "./mensalidade.js";
@@ -22,10 +22,21 @@ export const pessoas = (p) => p.nascimentos.map((data) => ({ data, idade: lerNas
 export const diaHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 // Com mais de quatro pessoas no pedido, as três primeiras idades e quantas faltam. A lista inteira fica na dica e em Ver.
 export const idadesCurtas = (ps) => { const max = ps.length > 4 ? 3 : 4; return `${ps.slice(0, max).map((x) => x.idade).join(", ")}${ps.length > max ? ` +${ps.length - max}` : ""}`; };
-// Quantas vezes o mesmo WhatsApp pediu, ao lado do telefone.
-export const marcaDeRepetido = (p) => (p.repeticoes ? `<span class="lead-marca" title="Este WhatsApp pediu ${p.repeticoes + 1} vezes. O primeiro pedido foi em ${esc(diaHora(p.criadoEm))}. A lista mostra os dados do último; os de antes estão em Ver.">${p.repeticoes + 1}x</span>` : "");
+// Quantas vezes o mesmo WhatsApp pediu, ao lado do telefone. Com destaque enquanto ninguém abriu o último pedido.
+const primeiroPedido = (p) => [p.criadoEm, ...(p.anteriores ?? []).map((a) => a.em)].sort()[0];
+export const marcaDeRepetido = (p) => (p.repeticoes ? `<span class="lead-marca${p.rever ? " lead-pediu" : ""}" title="${p.rever ? `Pediu de novo em ${esc(diaHora(p.recebidoEm))}: abra em Ver para conferir.\n` : ""}Este WhatsApp pediu ${p.repeticoes + 1} vezes. O primeiro pedido foi em ${esc(diaHora(primeiroPedido(p)))}. Os outros pedidos estão em Ver.">${p.repeticoes + 1}x${p.rever ? "<i> pediu de novo</i>" : ""}</span>` : "");
+// Pedido só de menor de idade: quem contrata é o responsável, e nem todo plano aceita.
+export const soMenores = (ps) => ps.length > 0 && ps.every((x) => x.idade < 18);
+export const marcaDeMenor = (ps) => (soMenores(ps) ? ' <span class="lead-marca lead-menor" title="O pedido é só de menor de idade: confirme com o cliente quem é o responsável e se falta alguém.">menor</span>' : "");
+// A primeira conversa já abre escrita. Quem já recebeu a cotação está no meio de uma conversa: abre em branco.
+const nomeBonito = (nome) => { const n = String(nome ?? "").trim().split(/\s+/)[0] ?? ""; return n && n[0].toLocaleUpperCase("pt-BR") + n.slice(1).toLocaleLowerCase("pt-BR"); };
+export function mensagemDoLead(l) {
+  if (!["novo", "atendimento"].includes(l.situacao)) return "";
+  const eu = nomeBonito(S.eu?.nome);
+  return `Olá, ${nomeBonito(l.cliente)}! Aqui é ${eu ? `${eu}, ` : ""}do HubSaúde. Recebi o seu pedido de cotação de plano de saúde${l.tipo === "CNPJ" ? " para a sua empresa" : ""} e já estou montando as opções. Posso enviar por aqui?`;
+}
 // Só o administrador recebe: lead do Instagram que ficou sem vendedor, no meio dos pedidos do site.
-export const origemSemVendedor = (p) => (!p.postId ? "" : p.vendedor ? `Link do Instagram de ${p.vendedor}` : "Link do Instagram que foi excluído");
+export const origemSemVendedor = (p) => (!p.postId ? "" : p.repassado ? `Lead do Instagram repassado${p.vendedor ? ` a ${p.vendedor}` : ""}` : p.vendedor ? `Link do Instagram de ${p.vendedor}` : "Link do Instagram que não existe mais");
 export const marcaDoInstagram = (p) => (p.postId ? `<span class="lead-marca" title="${esc(origemSemVendedor(p))}. O vendedor não atende mais por ele, e só o administrador vê este lead.">Instagram</span>` : "");
 export const dicaDaSituacao = (p) => (p.situacao === "perdido" ? `Perdido: ${p.motivoPerda}` : p.atendente ? `Com ${p.atendente} desde ${diaHora(p.atendidoEm)}` : situacao(p).explicacao);
 
@@ -77,10 +88,19 @@ export async function confirmarSeparado(p, rota, recarregar) {
   recarregar();
 }
 
-const resumoDoPedido = (p) => [p.cliente, contratacao(p), pessoas(p).map((x) => x.idade).join(", "), cidade(p), p.profissao, p.preferencia].filter(Boolean).join(" · ");
+// Os campos que o cliente preenche e que podem mudar de um pedido para o outro (o WhatsApp e PF ou CNPJ são sempre os mesmos).
+const CAMPOS_DO_CLIENTE = ["cliente", "empresa", "uf", "municipio", "nascimentos", "acomodacao", "profissao", "preferencia", "cnpj"];
+const mesmosDados = (a, b) => CAMPOS_DO_CLIENTE.every((c) => String(a[c] ?? "") === String(b[c] ?? ""));
+// Chegou um pedido mais novo, com dados diferentes dos que estão à mostra, e ninguém conferiu ainda.
+export const temDadosNovos = (p) => !!p.rever && (p.anteriores ?? []).some((a) => a.em > p.dadosEm && !mesmosDados(a, p));
+
+const resumoDoPedido = (p) => [p.cliente, contratacao(p), `${pessoas(p).map((x) => x.idade).join(", ")} ${pessoas(p).length === 1 && pessoas(p)[0].idade === 1 ? "ano" : "anos"}`, cidade(p), p.profissao, p.preferencia].filter(Boolean).join(" · ");
 const JA_CLIENTE = { contrato: "Sim, está em Contratos Vendidos", base: "Está na sua Base de Clientes" };
 // gerar: o que o botão Gerar cotação faz (sem ele, o botão não aparece). origem: de qual link veio, no Leads Instagram.
-export function ver(p, { nome, gerar = null, origem = "" }) {
+// rota e recarregar: de quem pode editar. Abrir tira o destaque de "pediu de novo", e dá para usar os dados de outro pedido.
+export function ver(p, { nome, gerar = null, origem = "", rota = "", recarregar = () => {} }) {
+  const novos = temDadosNovos(p);
+  if (rota && p.rever) api(`${rota}/${encodeURIComponent(p.id)}/visto`, { metodo: "POST", json: {} }).then(() => recarregar(), () => { /* o destaque só continua na lista */ });
   const dlg = document.createElement("dialog");
   dlg.className = "men-modal cli-editar";
   dlg.setAttribute("aria-label", nome);
@@ -88,19 +108,31 @@ export function ver(p, { nome, gerar = null, origem = "" }) {
     ["Recebido", diaHora(p.criadoEm)], ["Pediu de novo", p.repeticoes ? `${diaHora(p.recebidoEm)} (${p.repeticoes + 1} pedidos ao todo)` : ""], ["Veio de", origem],
     ["Já é cliente", (p.jaCliente ?? []).map((x) => JA_CLIENTE[x]).join("\n")], ["WhatsApp", fmtFone(p.fone)], ["Cidade", `${cidade(p)}${p.uf ? "" : " (fora da lista de cidades com plano)"}`],
     ["Contratação", p.tipo === "PF" ? "Pessoa física" : `CNPJ: ${p.empresa}`], ["CNPJ", fmtCnpj(p.cnpj)],
-    ["Pessoas", pessoas(p).map((x) => `${x.data} (${textoDaIdade(x.idade)})`).join("\n")],
+    ["Pessoas", `${pessoas(p).map((x) => `${x.data} (${textoDaIdade(x.idade)})`).join("\n")}${soMenores(pessoas(p)) ? "\nSó menor de idade: confirme quem é o responsável." : ""}`],
     ["Quarto", p.acomodacao], ["Profissão", p.profissao], ["Hospital ou operadora", p.preferencia],
     ["Situação", `${situacao(p).um}${p.situacao === "perdido" ? ` (${p.motivoPerda})` : p.atendente ? `, com ${p.atendente} desde ${diaHora(p.atendidoEm)}` : ""}`], ["Anotação", p.nota],
-    ["Pedidos de antes", (p.anteriores ?? []).map((a) => `${diaHora(a.em)}: ${resumoDoPedido(a)}`).reverse().join("\n")],
     ["Autorização", p.autorizacao ? `${diaHora(p.autorizadoEm)}: “${p.autorizacao}”` : ""],
   ].filter(([, v]) => v);
   dlg.innerHTML = `<header class="men-modal-topo"><h2>${esc(p.cliente)}</h2><button class="gaveta-fechar" type="button" data-nao aria-label="Fechar">×</button></header>
-    <div class="men-modal-corpo"><dl class="site-dados">${linhas.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div>
+    <div class="men-modal-corpo">${novos ? `<p class="lead-novos-dados">Este cliente pediu de novo em ${esc(diaHora(p.recebidoEm))}, com dados diferentes. Aqui estão os dados que já valiam: confira os novos em <b>Outros pedidos</b>.</p>` : ""}
+      <dl class="site-dados">${linhas.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}${p.anteriores?.length ? `<div><dt>Outros pedidos</dt><dd class="lead-outros">${[...p.anteriores].reverse().map((a) => `<p><span><b>${esc(diaHora(a.em))}${a.suspeito ? " (fora do ritmo normal)" : ""}</b> ${esc(resumoDoPedido(a))}</span>${rota && !mesmosDados(a, p) ? `<button type="button" class="btn" data-usar="${esc(a.em)}">Usar estes dados</button>` : ""}</p>`).join("")}</dd></div>` : ""}</dl></div>
     <footer class="men-modal-rodape"><button class="btn" type="button" data-nao>Fechar</button>${gerar ? '<button class="btn primary" type="button" data-sim>Gerar cotação</button>' : ""}</footer>`;
   const fechar = () => { if (dlg.open) dlg.close(); dlg.remove(); };
   dlg.querySelectorAll("[data-nao]").forEach((b) => (b.onclick = fechar));
   dlg.addEventListener("close", fechar);
   if (gerar) dlg.querySelector("[data-sim]").onclick = () => { fechar(); gerar(p); };
+  dlg.querySelectorAll("[data-usar]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await api(`${rota}/${encodeURIComponent(p.id)}/usar`, { metodo: "POST", json: { em: b.dataset.usar } });
+      fechar();
+      avisoCentral("Dados do lead trocados");
+      recarregar();
+    } catch (e) {
+      b.disabled = false;
+      toast(e.message, "erro");
+    }
+  }));
   document.body.append(dlg);
   dlg.showModal();
 }
