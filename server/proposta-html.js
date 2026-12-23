@@ -1,6 +1,6 @@
 // Página HTML da proposta, aberta pelo cliente: layout com painel lateral, sem rolagem no computador.
 import { brl, carenciaDaColuna, FAIXAS, comIof, lines, normFone, parseBRL, percentual, planPrices, r2, redeDaCidade, totalVidas } from "../public/js/calculo.js";
-import { linkConversaDireta } from "../public/js/mensagem.js";
+import { linkConversaDireta, subtituloParaCliente } from "../public/js/mensagem.js";
 import { hex2rgb, lumRGB, mixRGB, toHex } from "../public/js/cores.js";
 
 export const FONTE = '@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(/fonts/manrope-latin-wght-normal.woff2) format("woff2")}';
@@ -804,7 +804,7 @@ ${cartaoDoLink(P.plano, endereco)}
         <span class="meta">Cotação de ${esc(P.cotacao)}</span>
         <span class="meta para-quem">Proposta para ${esc(P.cliente || "você")}${P.vidas ? ` · ${P.vidas} ${P.vidas === 1 ? "vida" : "vidas"}${P.faixaEtaria ? ` · ${P.faixaEtaria}` : ""}` : ""}</span>
         <h1>${esc(P.plano)}</h1>
-        ${P.subtitulo ? `<span class="sub">${esc(P.subtitulo)}</span>` : ""}
+        ${subtituloParaCliente(P.subtitulo) ? `<span class="sub">${esc(subtituloParaCliente(P.subtitulo))}</span>` : ""}
         ${P.taxa ? `<span class="taxa">${esc(P.taxa)}</span>` : ""}
         ${textoIof(P.iof) ? `<span class="taxa">${esc(textoIof(P.iof))}</span>` : ""}
       </div></div>

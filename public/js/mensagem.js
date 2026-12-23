@@ -67,7 +67,8 @@ export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = ""
   const indices = Object.fromEntries(notas.map((n) => [n.chave, n.indice]));
   items.forEach((p, k) => {
     L.push("", SEPARADOR, `🏥 *${p.nome}*`);
-    if (p.subtitulo) L.push(`_${p.subtitulo}_`);
+    const sub = subtituloParaCliente(p.subtitulo);
+    if (sub) L.push(`_${sub}_`);
     const v = precos[k];
     blocoValores(L, v, vidas, indices);
     // IOF, taxa e odonto ficam juntos, separados dos valores por uma linha em branco.
@@ -101,6 +102,15 @@ export function buildMsg({ items, vidas, over, nome, corretor, opts, cidade = ""
 export function textoDosLinks(links) {
   if (links.length === 1) return links[0].url;
   return links.map((l) => `*${l.nome}*\n${l.url}`).join("\n\n");
+}
+
+// Subtítulo como o cliente vê (texto, imagem e link da cotação). Nos planos Unimed ON PME ("Empresarial PME (2 a 99
+// vidas) – Atendimento em Uberlândia, com coparticipação"), o tipo, as vidas e o atendimento saem: fica só
+// "Com coparticipação". Os outros planos, e as telas da equipe, mostram o subtítulo inteiro.
+export function subtituloParaCliente(subtitulo) {
+  const s = String(subtitulo ?? "").trim();
+  const resto = s.match(/^Empresarial PME \(\d+ a \d+ vidas\) – Atendimento [^,–]+, (.+)$/)?.[1];
+  return resto ? resto.charAt(0).toLocaleUpperCase("pt-BR") + resto.slice(1) : s;
 }
 
 // Não usa wa.me: o redirecionamento dele troca os emojis do texto por "�".
