@@ -152,17 +152,21 @@ const postDoLink = (() => {
 })();
 // Conta quem abriu o link e quem começou a preencher, uma vez cada um por aparelho. O que já foi contado fica anotado só
 // neste navegador; o servidor recebe apenas o código do link e a etapa.
-const JA_CONTADO = "cotador.contado", contadoAgora = new Set();
+const CONTADOS = "cotador.contagem", avisadas = new Set(), contadas = new Set();
+const lerContados = () => { try { return JSON.parse(localStorage.getItem(CONTADOS)) ?? []; } catch { return []; } };
+const jaContou = (etapa) => contadas.has(etapa) || lerContados().includes(`${postDoLink}:${etapa}`);
+function anotarContada(etapa) {
+  if (jaContou(etapa)) return;
+  contadas.add(etapa);
+  try { localStorage.setItem(CONTADOS, JSON.stringify([...lerContados(), `${postDoLink}:${etapa}`].slice(-100))); } catch { /* sem lugar para anotar: vale só nesta página */ }
+}
 async function contar(etapa) {
-  const chave = `${postDoLink}:${etapa}`;
-  if (previa || !postDoLink || contadoAgora.has(chave)) return;
-  contadoAgora.add(chave);
-  const lerContados = () => { try { return JSON.parse(localStorage.getItem(JA_CONTADO)) ?? []; } catch { return []; } };
-  if (lerContados().includes(chave)) return;
+  if (previa || !postDoLink || avisadas.has(etapa) || jaContou(etapa)) return;
+  avisadas.add(etapa);
   try {
     const r = await fetch("/cotacao/visita", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ post: postDoLink, etapa }) });
-    if (r.ok) localStorage.setItem(JA_CONTADO, JSON.stringify([...lerContados(), chave].slice(-100)));
-  } catch { /* sem internet ou sem lugar para anotar: o formulário segue igual */ }
+    if (r.ok && (await r.json()).contou) anotarContada(etapa);
+  } catch { /* sem internet: o formulário segue igual, e a conta é feita no envio */ }
 }
 // Só com a página à vista: a aba carregada por trás espera.
 function contarAbertura() {
@@ -170,7 +174,8 @@ function contarAbertura() {
   document.removeEventListener("visibilitychange", contarAbertura);
   contar("abriu");
 }
-const dados = () => ({ post: postDoLink,
+// O pedido leva as etapas que ainda não foram contadas neste aparelho: todo lead tem a visita e o preenchimento dele.
+const dados = () => ({ post: postDoLink, contar: postDoLink ? ["abriu", "comecou"].filter((e) => !jaContou(e)) : [],
   tipo: marcado("tipo"), empresa: marcado("empresa"), cnpj: marcado("tipo") === "CNPJ" ? $("#cnpj").value : "", nascimentos: camposDeData().map((c) => c.value), cidade: $("#cidade").value,
   profissao: $("#profissao").value, preferencia: $("#preferencia").value, nome: $("#nome").value, fone: $("#fone").value, aceito: $("#aceito").checked, site: form.elements.site.value,
 });
@@ -219,6 +224,7 @@ form.addEventListener("submit", async (e) => {
   enviar.disabled = false;
   enviar.textContent = TEXTO_ENVIAR;
   if (problema) return mostrarErro(problema);
+  if (!previa) pedido.contar.forEach(anotarContada);
   $("#pronto-nome").textContent = `, ${pedido.nome.trim().split(/\s+/)[0]}`;
   $("#pronto-fone").textContent = fmtFone(normFone(pedido.fone));
   pintarBarras(true);

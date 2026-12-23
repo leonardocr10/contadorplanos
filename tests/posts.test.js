@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
 import { criarAppExterna, criarAppPublica } from "../server/publico.js";
@@ -209,14 +210,14 @@ test("posts: tudo o que o script do formulário procura existe em cada tipo de l
 test("posts: conta quem abriu e quem começou a preencher, sem robôs e sem a equipe", async (t) => {
   const { banco, entrar, pedir, gerarLink } = await subir(t);
   const ana = await entrar("ana"), post = await (await gerarLink(ana, "Campanha")).json();
-  const contar = async (json, extra = {}) => assert.equal((await pedir("/cotacao/visita", { metodo: "POST", json, ...extra })).status, 204);
+  const contar = async (json, extra = {}, contou = false) => assert.deepEqual(await (await pedir("/cotacao/visita", { metodo: "POST", json, ...extra })).json(), { contou });
   const numeros = async () => { const p = (await (await pedir("/api/posts", { cookie: ana })).json()).posts[0]; return [p.visitas, p.comecaram, p.visitasAntigas]; };
   // Só ler o endereço, como fazem os robôs, não conta.
   await pedir(`/?p=${post.codigo}`);
   assert.deepEqual(await numeros(), [0, 0, 0]);
-  await contar({ post: post.codigo, etapa: "abriu" });
-  await contar({ post: post.codigo, etapa: "abriu" });
-  await contar({ post: post.codigo, etapa: "comecou" });
+  await contar({ post: post.codigo, etapa: "abriu" }, {}, true);
+  await contar({ post: post.codigo, etapa: "abriu" }, {}, true);
+  await contar({ post: post.codigo, etapa: "comecou" }, {}, true);
   assert.deepEqual(await numeros(), [2, 1, 0]);
   // Vendedor com o sistema aberto, robô da prévia, etapa ou código que não existem: nada muda.
   await contar({ post: post.codigo, etapa: "abriu" }, { cookie: ana });
@@ -231,4 +232,40 @@ test("posts: conta quem abriu e quem começou a preencher, sem robôs e sem a eq
   // O número de antes fica à parte.
   banco.db.prepare("UPDATE posts_instagram SET visitas = 235 WHERE id = ?").run(post.id);
   assert.deepEqual(await numeros(), [2, 1, 235]);
+});
+
+test("posts: todo pedido enviado conta a visita e o preenchimento, e os leads de antes entram na conta", async (t) => {
+  const { banco, entrar, pedir, gerarLink } = await subir(t);
+  const ana = await entrar("ana"), post = await (await gerarLink(ana, "Campanha")).json();
+  const numeros = async () => { const p = (await (await pedir("/api/posts", { cookie: ana })).json()).posts[0]; return [p.visitas, p.comecaram, p.leads]; };
+  const enviar = async (fone, contar, cookie = "") => assert.equal((await pedir("/cotacao/pedir", { cookie, metodo: "POST", json: { ...PEDIDO, fone, post: post.codigo, contar } })).status, 201);
+  // Vendedor com o sistema aberto: só abrir não conta, mas o pedido enviado conta.
+  await pedir("/cotacao/visita", { cookie: ana, metodo: "POST", json: { post: post.codigo, etapa: "abriu" } });
+  assert.deepEqual(await numeros(), [0, 0, 0]);
+  await enviar("(34) 99999-0101", ["abriu", "comecou"], ana);
+  assert.deepEqual(await numeros(), [1, 1, 1]);
+  // O mesmo pedido mandado de novo (a resposta se perdeu) não vira outro lead nem conta outra vez.
+  await enviar("(34) 99999-0101", ["abriu", "comecou"], ana);
+  assert.deepEqual(await numeros(), [1, 1, 1]);
+  // Aparelho que já tinha contado a visita: soma só o que faltava. Lista estranha não atrapalha o pedido.
+  await enviar("(34) 99999-0102", ["comecou"]);
+  await enviar("(34) 99999-0103", []);
+  await enviar("(34) 99999-0104", "abriu");
+  await enviar("(34) 99999-0105", ["outra", 1, null]);
+  assert.deepEqual(await numeros(), [1, 2, 5]);
+
+  // Atualização: cada lead de antes vale ao menos uma visita e um preenchimento. Quem já tem mais fica como está.
+  const outro = await (await gerarLink(ana, "Com visitas")).json();
+  banco.db.prepare("UPDATE posts_instagram SET abriram = 9, comecaram = 4 WHERE id = ?").run(outro.id);
+  const arquivo = banco.db.prepare("PRAGMA database_list").get().file, copia = arquivo.replace(/c\.db$/, "antigo.db");
+  banco.db.exec(`VACUUM INTO '${copia.replaceAll("'", "''")}'`);
+  const antigo = new DatabaseSync(copia), versao = antigo.prepare("PRAGMA user_version").get().user_version;
+  antigo.exec(`PRAGMA user_version = ${versao - 1}`);
+  antigo.close();
+  const novo = new Banco(copia, join(raiz, "dados", "planos.json"));
+  try {
+    const ler = (id) => { const l = novo.db.prepare("SELECT abriram, comecaram FROM posts_instagram WHERE id = ?").get(id); return [l.abriram, l.comecaram]; };
+    assert.deepEqual(ler(post.id), [5, 5]);
+    assert.deepEqual(ler(outro.id), [9, 4]);
+  } finally { novo.fechar(); }
 });

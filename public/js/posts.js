@@ -166,7 +166,7 @@ async function excluirLead(l) {
 }
 
 /* ---------- desenho ---------- */
-const dicaDasVisitas = (p) => `Aparelhos em que o formulário abriu. Cada um conta uma vez; robôs e você, com o sistema aberto no navegador, não contam.${p.visitasAntigas ? `\nContagem antiga, com repetições e robôs: ${p.visitasAntigas}` : ""}`;
+const dicaDasVisitas = (p) => `Aparelhos em que o formulário abriu. Cada um conta uma vez; robôs não contam, nem quem está com o sistema aberto no navegador, a não ser que envie o pedido.${p.visitasAntigas ? `\nContagem antiga, com repetições e robôs: ${p.visitasAntigas}` : ""}`;
 const DICA_COMECARAM = "Quantos começaram a preencher o formulário";
 const numeros = (p) => `<span class="pst-numeros"><span title="${dicaDasVisitas(p)}">${plural(p.visitas, "visita", "visitas")}</span><span title="${DICA_COMECARAM}">${plural(p.comecaram, "começou", "começaram")}</span><span class="pst-n-leads">${plural(p.leads, "lead", "leads")}</span><span>${plural(p.vendidos, "venda", "vendas")}</span></span>`;
 const campoDoLink = (p) => (p.link

@@ -285,12 +285,14 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   app.get("/cotacao/modelo/:n", (_req, res) => res.redirect(301, "/cotacao/previa"));
   // A página do link avisa que abriu e que a pessoa começou a preencher, uma vez por aparelho (quem lembra é o navegador
   // dela). Robôs só leem o endereço e não chegam aqui; quem está com o sistema aberto é a equipe conferindo o link.
+  // A resposta diz se contou: o que não contou aqui entra na conta se a pessoa enviar o pedido.
+  const ETAPAS = ["abriu", "comecou"];
   app.post("/cotacao/visita", express.json({ limit: "1kb" }), (req, res) => {
-    res.status(204).end();
     const { post: codigo, etapa } = req.body ?? {};
-    if (!["abriu", "comecou"].includes(etapa) || !banco.siteNoAr() || estaNoSistema(req) || soMontaCartao(req.get("user-agent"))) return;
-    const post = banco.postPorCodigo(codigo);
+    const vale = ETAPAS.includes(etapa) && banco.siteNoAr() && !estaNoSistema(req) && !soMontaCartao(req.get("user-agent"));
+    const post = vale ? banco.postPorCodigo(codigo) : null;
     if (post) banco.contarNoPost(post.id, etapa);
+    res.json({ contou: !!post });
   });
   const limitePorHora = limitarPedidos({ max: MAX_PEDIDOS_POR_HORA, janela: 60 * 60 * 1000 });
   app.post("/cotacao/pedir", limitePorHora, express.json({ limit: "8kb" }), (req, res) => {
@@ -306,8 +308,11 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     if (req.body.site) return res.status(201).json({ ok: true });
     if (banco.contarPedidosDoSite(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) >= maxPedidosPorDia) return res.status(429).json({ erro: "Recebemos muitos pedidos hoje. Tente de novo amanhã." });
     // Veio pelo link de um post: o pedido é do vendedor do post. Código que não existe mais cai na fila da equipe.
-    const novo = banco.criarPedidoDoSite(pedido, new Date(), typeof req.body.post === "string" ? banco.postPorCodigo(req.body.post) : null);
+    const post = typeof req.body.post === "string" ? banco.postPorCodigo(req.body.post) : null;
+    const novo = banco.criarPedidoDoSite(pedido, new Date(), post);
     if (novo) avisos.pediu(novo);
+    // Quem envia o pedido abriu e preencheu: conta o que este aparelho ainda não tinha contado, mesmo sendo da equipe.
+    if (novo && post && Array.isArray(req.body.contar)) for (const etapa of ETAPAS) if (req.body.contar.includes(etapa)) banco.contarNoPost(post.id, etapa);
     res.status(201).json({ ok: true });
   });
 

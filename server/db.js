@@ -929,6 +929,9 @@ const MIGRACOES = [
     if (!colunas.includes("abriram")) db.exec("ALTER TABLE posts_instagram ADD COLUMN abriram INTEGER NOT NULL DEFAULT 0");
     if (!colunas.includes("comecaram")) db.exec("ALTER TABLE posts_instagram ADD COLUMN comecaram INTEGER NOT NULL DEFAULT 0");
   },
+  // Quem mandou um pedido abriu e preencheu o formulário: os leads de antes da contagem nova entram nela.
+  (db) => db.exec(`UPDATE posts_instagram SET comecaram = MAX(comecaram, (SELECT COUNT(*) FROM pedidos_site p WHERE p.post_id = posts_instagram.id));
+    UPDATE posts_instagram SET abriram = MAX(abriram, comecaram);`),
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
