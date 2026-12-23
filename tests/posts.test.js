@@ -74,7 +74,7 @@ test("posts: o vendedor gera o link, e o lead desse link é só dele", async (t)
   assert.match(inteira, /id="pedido"/);
   assert.match(inteira, /id="quem-somos"/);
   assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, post: codigo } })).status, 201);
-  // Código que não existe cai na fila da equipe.
+  // Código que não existe vai para o administrador.
   assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, fone: "(34) 99999-0033", post: "naoexiste" } })).status, 201);
 
   const daAna = await (await pedir("/api/posts", { cookie: ana })).json();
@@ -83,10 +83,11 @@ test("posts: o vendedor gera o link, e o lead desse link é só dele", async (t)
   const lead = daAna.leads[0];
   assert.deepEqual([lead.cliente, lead.postTitulo, lead.situacao], ["Joana Lima", "Promoção MEI", "novo"]);
   assert.equal((await (await pedir("/api/posts", { cookie: bia })).json()).leads.length, 0);
-  // Na fila da equipe (Leads Site) só fica o pedido sem post; o da Ana não aparece nem se mexe por lá.
+  // Na fila do administrador só fica o pedido do link que não existe; o da Ana não aparece nem se mexe por lá. A equipe não vê nenhum.
   const fila = (await (await pedir("/api/site", { cookie: bia })).json()).itens;
-  assert.deepEqual(fila.map((p) => p.fone), ["34999990033"]);
-  assert.equal(banco.contarPedidosDoSiteNovos(), 1);
+  assert.deepEqual(fila, []);
+  assert.deepEqual(banco.listarPedidosDoSite(null, { admin: true }).map((p) => p.fone), ["34999990033"]);
+  assert.deepEqual([banco.contarPedidosDoSiteNovos(), banco.contarPedidosDoSiteNovos({ admin: true })], [0, 1]);
   assert.equal((await pedir(`/api/site/${lead.id}/atender`, { cookie: bia, metodo: "POST", json: {} })).status, 404);
   assert.equal((await pedir(`/api/site/${lead.id}`, { cookie: bia, metodo: "DELETE" })).status, 404);
   assert.equal((await pedir(`/api/posts/leads/${lead.id}/atender`, { cookie: bia, metodo: "POST", json: {} })).status, 404);
@@ -117,17 +118,16 @@ test("posts: o vendedor gera o link, e o lead desse link é só dele", async (t)
   assert.equal(depois.leads[0].postTitulo, "");
 });
 
-test("posts: lead da bio é do vendedor, e volta para a equipe se ele deixar de estar ativo", async (t) => {
+test("posts: lead da bio é do vendedor, e vai para o administrador se ele deixar de estar ativo", async (t) => {
   const { banco, entrar, pedir, id } = await subir(t);
   const ana = await entrar("ana");
   const { bio } = await (await pedir("/api/posts", { cookie: ana })).json();
   assert.match(bio.link, /\?p=/);
   assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, post: bio.codigo } })).status, 201);
   assert.equal((await (await pedir("/api/posts", { cookie: ana })).json()).leads[0].postBio, true);
-  assert.equal(banco.listarPedidosDoSite().length, 0);
+  assert.equal(banco.listarPedidosDoSite(null, { admin: true }).length, 0);
   banco.db.prepare("UPDATE usuarios SET ativo = 0 WHERE id = ?").run(id("ana"));
-  assert.equal(banco.listarPedidosDoSite().length, 1);
-  assert.equal(banco.postPorCodigo(bio.codigo), null);
+  assert.deepEqual([banco.listarPedidosDoSite(null, { admin: true }).length, banco.listarPedidosDoSite().length], [1, 0]);
 });
 
 test("posts: o link abre o formulário para pessoa física, para CNPJ ou perguntando", async (t) => {

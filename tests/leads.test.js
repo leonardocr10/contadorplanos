@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Banco } from "../server/db.js";
+import { permissoesDoUsuario } from "../server/permissoes.js";
 import { criarApp } from "../server/app.js";
 import { criarAvisos } from "../server/avisos.js";
 import { criarAvisoDeEspera } from "../server/leads-esperando.js";
@@ -135,7 +136,7 @@ test("cliente de verdade no meio de um ataque: só o endereço do ataque é recu
   assert.deepEqual([p.visitas, p.comecaram, p.partes[1]], [2, 2, 2]);
 });
 
-test("vendedor desativado: só os leads sem atendimento passam para a equipe", async (t) => {
+test("vendedor desativado: só os leads sem atendimento passam, e só para o administrador", async (t) => {
   const { banco, entrar, pedir, mandar, criarLink, enviar, tela, id } = await subir(t);
   const ana = await entrar("ana"), bia = await entrar("bia"), chefe = await entrar("chefe"), post = await criarLink(ana);
   for (const n of [1, 2, 3, 4]) await enviar(post, { fone: `(34) 98888-500${n}` });
@@ -147,19 +148,90 @@ test("vendedor desativado: só os leads sem atendimento passam para a equipe", a
   const daLista = async () => (await (await pedir("/api/usuarios", { cookie: chefe })).json()).find((u) => u.login === "ana").leads;
   assert.deepEqual(await daLista(), { novos: 2, atendidos: 2 });
   assert.equal((await mandar(chefe, `/api/usuarios/${id("ana")}`, "PUT", { ativo: false })).status, 200);
-  const fila = await porFone(bia, "/api/site", "itens");
+  const fila = await porFone(chefe, "/api/site", "itens");
   assert.deepEqual(Object.keys(fila), ["3", "4"]);
-  assert.equal(fila[3].nota, "");
-  // Atendido pela equipe, fica com ela mesmo que o vendedor volte. O resto volta para ele, inclusive o que já tinha atendido.
-  assert.equal((await mandar(bia, `/api/site/${fila[3].id}/atender`)).status, 200);
+  assert.deepEqual([fila[3].nota, fila[3].vendedor], ["", "ana"]);
+  // Quem é da equipe e tem o Leads Site não vê nem mexe nesses leads.
+  assert.deepEqual(Object.keys(await porFone(bia, "/api/site", "itens")), []);
+  assert.deepEqual([(await mandar(bia, `/api/site/${fila[3].id}/atender`)).status, (await mandar(bia, `/api/site/${fila[3].id}/liberar`)).status, (await mandar(bia, `/api/site/${fila[3].id}`, "DELETE")).status], [404, 404, 404]);
+  // Atendido pelo administrador, fica com ele mesmo que o vendedor volte. O resto volta, inclusive o que ele já tinha atendido.
+  assert.equal((await mandar(chefe, `/api/site/${fila[3].id}/atender`)).status, 200);
   // Não dá para excluir o login com leads atendidos: eles não somem nem vão para a equipe.
   const recusa = await mandar(chefe, `/api/usuarios/${id("ana")}`, "DELETE");
   assert.equal(recusa.status, 409);
   assert.match((await recusa.json()).erro, /2 leads do Instagram atendidos/);
   await mandar(chefe, `/api/usuarios/${id("ana")}`, "PUT", { ativo: true });
   assert.deepEqual(Object.keys(await porFone(await entrar("ana"))), ["1", "2", "4"]);
-  assert.deepEqual(Object.keys(await porFone(bia, "/api/site", "itens")), ["3"]);
-  assert.equal(banco.obterPedidoDoSite(fila[3].id).atendente, "bia");
+  assert.deepEqual([Object.keys(await porFone(chefe, "/api/site", "itens")), Object.keys(await porFone(bia, "/api/site", "itens"))], [["3"], []]);
+  assert.equal(banco.obterPedidoDoSite(fila[3].id).atendente, "chefe");
+});
+
+test("vendedor sem o menu Leads Instagram: os leads novos vão só para o administrador e voltam com o acesso", async (t) => {
+  const { banco, avisos, entrar, pedir, mandar, criarLink, enviar, tela, id } = await subir(t);
+  const ana = await entrar("ana"), bia = await entrar("bia"), chefe = await entrar("chefe"), post = await criarLink(ana);
+  const acesso = (posts) => mandar(chefe, `/api/usuarios/${id("ana")}`, "PUT", { permissoes: { site: "nenhum", posts } });
+  const fila = async (cookie) => (await (await pedir("/api/site", { cookie })).json()).itens.map((l) => l.fone.slice(-1)).sort();
+  const sino = async (cookie) => (await (await pedir("/api/avisos", { cookie })).json());
+  await enviar(null, { fone: "(34) 98888-6109" });
+  for (const n of [1, 2]) await enviar(post, { fone: `(34) 98888-610${n}` });
+  assert.equal((await mandar(ana, `/api/posts/leads/${(await tela(ana)).leads.find((l) => l.fone.endsWith("1")).id}/chamou`)).status, 204);
+  assert.deepEqual([await fila(chefe), await fila(bia)], [["9"], ["9"]]);
+  // Só visualização ainda mostra os leads a ele: nada muda de lugar.
+  assert.equal((await acesso("ver")).status, 200);
+  assert.deepEqual([(await tela(ana)).leads.length, await fila(chefe)], [2, ["9"]]);
+
+  assert.equal((await acesso("nenhum")).status, 200);
+  assert.equal((await pedir("/api/posts", { cookie: ana })).status, 403);
+  assert.deepEqual([await fila(chefe), await fila(bia)], [["2", "9"], ["9"]]);
+  // O link continua recebendo, e só o administrador é avisado. O cliente que ele já tinha atendido e pede de novo não se perde.
+  const antes = (await sino(bia)).itens.length;
+  assert.equal((await enviar(post, { fone: "(34) 98888-6103", nome: "Rita Souza" })).status, 201);
+  assert.equal((await enviar(post, { fone: "(34) 98888-6101", nome: "Joana de Novo" })).status, 201);
+  assert.equal((await enviar(post, { fone: "(34) 98888-6101", nome: "Joana de Novo Mesmo" })).status, 201);
+  assert.deepEqual([await fila(chefe), await fila(bia)], [["1", "2", "3", "9"], ["9"]]);
+  const doChefe = await sino(chefe), daBia = await sino(bia);
+  assert.deepEqual([doChefe.siteNovos, daBia.siteNovos, daBia.itens.length], [4, 1, antes]);
+  assert.ok(doChefe.itens.some((a) => a.tipo === "site" && a.texto === "Rita pediu uma cotação pelo link do Instagram de ana, que está sem acesso."));
+  assert.equal(banco.leadsEsperando("2999-01-01T00:00:00.000Z").size, 0);
+  // Os separados para conferir seguem a mesma regra: a equipe não apaga os do administrador.
+  banco.db.prepare("UPDATE pedidos_site SET suspeito = 1 WHERE fone = '34988886103'").run();
+  assert.deepEqual([(await (await mandar(bia, "/api/site/suspeitos/excluir")).json()).quantos, (await (await mandar(chefe, "/api/site/suspeitos/excluir")).json()).quantos], [0, 1]);
+
+  assert.equal((await acesso("editar")).status, 200);
+  assert.deepEqual([(await tela(ana)).leads.map((l) => l.fone.slice(-1)).sort(), await fila(chefe)], [["1", "1", "2"], ["9"]]);
+});
+
+test("vendedor excluído ou bloqueado por mensalidade: os leads vão só para o administrador", async (t) => {
+  const { banco, entrar, pedir, mandar, criarLink, enviar, id } = await subir(t);
+  const ana = await entrar("ana"), bia = await entrar("bia"), chefe = await entrar("chefe"), post = await criarLink(ana);
+  const fila = async (cookie) => (await (await pedir("/api/site", { cookie })).json()).itens.map((l) => [l.fone.slice(-1), l.vendedor]).sort();
+  await enviar(post, { fone: "(34) 98888-6201" });
+  // Bloqueio automático: ninguém clicou, então o administrador recebe o aviso.
+  banco.db.prepare("INSERT INTO assinaturas (usuario_id, valor, dia, inicio, ativa, criado_em) VALUES (?, 50, 5, '2026-01', 1, '2026-01-01')").run(id("ana"));
+  banco.db.prepare("INSERT INTO mensalidades (id, usuario_id, competencia, vencimento, valor, criado_em) VALUES ('m1', ?, '2026-01', '2026-01-05', 50, '2026-01-01')").run(id("ana"));
+  banco.gravarConfigMensalidade({ diasBloqueio: 5 });
+  assert.deepEqual(banco.aplicarBloqueios("2026-12-23").bloqueados, [id("ana")]);
+  assert.ok(banco.listarAvisos(id("chefe")).itens.some((a) => /O login de ana foi bloqueado por mensalidade atrasada, e 1 lead do Instagram sem atendimento passou para você em Leads Site/.test(a.texto)));
+  assert.equal((await enviar(post, { fone: "(34) 98888-6202" })).status, 201);
+  assert.deepEqual([await fila(chefe), await fila(bia)], [[["1", "ana"], ["2", "ana"]], []]);
+
+  banco.db.prepare("DELETE FROM mensalidades").run();
+  banco.db.prepare("DELETE FROM assinaturas").run();
+  assert.equal((await mandar(chefe, `/api/usuarios/${id("ana")}`, "DELETE")).status, 204);
+  // O link que ficou publicado continua chegando ao administrador, e não se mistura com o pedido feito pela página do site.
+  assert.equal((await enviar(post, { fone: "(34) 98888-6203" })).status, 201);
+  assert.equal((await enviar(null, { fone: "(34) 98888-6203" })).status, 201);
+  assert.deepEqual([await fila(chefe), await fila(bia)], [[["1", ""], ["2", ""], ["3", ""], ["3", ""]], [["3", ""]]]);
+});
+
+test("a regra de acesso do banco é a mesma das telas", async (t) => {
+  const { banco, entrar, criarLink, enviar, id } = await subir(t);
+  await enviar(await criarLink(await entrar("ana")));
+  for (const [perfil, json] of [["usuario", ""], ["usuario", "{}"], ["usuario", "null"], ["usuario", "[]"], ["usuario", "quebrado"], ["usuario", '{"posts":"nenhum"}'], ["usuario", '{"posts":"ver"}'], ["usuario", '{"posts":"editar"}'], ["usuario", '{"posts":"outro"}'], ["admin", '{"posts":"nenhum"}']]) {
+    banco.db.prepare("UPDATE usuarios SET perfil = ?, permissoes = ? WHERE id = ?").run(perfil, json, id("ana"));
+    assert.equal(banco.listarPedidosDoSite(null, { admin: true }).length, permissoesDoUsuario(perfil, json).posts === "nenhum" ? 1 : 0, `${perfil} ${json}`);
+    assert.equal(banco.listarPedidosDoSite().length, 0);
+  }
 });
 
 test("anotação, perda e Lixeira do lead", async (t) => {
@@ -276,7 +348,7 @@ test("prazo: o pedido parado há mais de 12 meses sai, e os números do link con
   assert.equal(banco.limparLeadsAntigos(agora), 0);
   const { leads, posts } = await tela(ana);
   assert.deepEqual([leads.map((l) => l.fone), posts[0].leads, posts[0].vendidos], [["34988887003"], 3, 1]);
-  assert.equal(banco.listarPedidosDoSite().length, 0);
+  assert.equal(banco.listarPedidosDoSite(null, { admin: true }).length, 0);
   const pagina = await (await pedir("/privacidade")).text();
   for (const trecho of ["12 meses", "link de um vendedor", "aparelho", "texto da autorização"]) assert.ok(pagina.includes(trecho), trecho);
 });

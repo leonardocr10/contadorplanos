@@ -12,6 +12,7 @@ import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { OUTROS, paginaEntrada, paginaEnvio } from "./documentos-html.js";
 import { contadorDeFalhas, enderecoDoPedido, estaNoSistema } from "./login.js";
 import { criarAvisos } from "./avisos.js";
+import { LINK_EXCLUIDO } from "./db.js";
 import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
@@ -327,8 +328,9 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     }
     // Campo escondido da página: pessoa não preenche. O robô recebe a resposta de sempre, e nada é gravado.
     if (req.body.site) return res.status(201).json({ ok: true });
-    // Veio pelo link de um post: o pedido é do vendedor do post. Código que não existe mais cai na fila da equipe.
-    const post = typeof req.body.post === "string" ? banco.postPorCodigo(req.body.post) : null;
+    // Veio pelo link de um post: o pedido é do vendedor do post. Vendedor sem acesso ou link que não existe mais: vai para o
+    // administrador, em Leads Site.
+    const doLink = typeof req.body.post === "string" && req.body.post ? req.body.post : "", post = doLink ? banco.postPorCodigo(doLink) : null;
     if (post?.pausado) return res.status(409).json({ erro: "Este formulário não está recebendo pedidos no momento." });
     const destino = post?.usuarioId ?? "", ip = enderecoDoPedido(req);
     if (pedidosDoFone(`${destino} ${pedido.fone}`).n > max.porFone) return res.status(429).json({ erro: "Já recebemos os seus pedidos com este WhatsApp. Aguarde: vamos chamar você por ele." });
@@ -339,7 +341,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     if (suspeito && banco.contarSuspeitos(destino, new Date(Date.now() - 24 * UMA_HORA).toISOString()) >= cabem) {
       return res.status(429).json({ erro: "Recebemos muitos pedidos por este link agora. Tente de novo mais tarde." });
     }
-    const novo = banco.criarPedidoDoSite(pedido, new Date(), post, { suspeito, autorizacao: AUTORIZACAO });
+    const novo = banco.criarPedidoDoSite(pedido, new Date(), post ?? (doLink ? LINK_EXCLUIDO : null), { suspeito, autorizacao: AUTORIZACAO });
     if (novo) avisos.pediu(novo);
     // Quem envia o pedido abriu e preencheu: conta o que este aparelho ainda não tinha contado, mesmo sendo da equipe.
     if (novo && !novo.suspeito && post && Array.isArray(req.body.contar)) for (const etapa of [...ETAPAS, "parte4"]) if (req.body.contar.includes(etapa)) banco.contarNoPost(post.id, etapa);

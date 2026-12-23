@@ -193,10 +193,11 @@ function renderUsuarios() {
       const tela = chip.dataset.tela, nivel = PROXIMO_NIVEL[nivelNaTela(u, tela)];
       const permissoes = { ...Object.fromEntries(Object.keys(TELAS).map((t) => [t, nivelNaTela(u, t)])), [tela]: nivel };
       const peloTeclado = chip.matches(":focus-visible");
+      if (tela === "posts" && !(await podeTirarOMenu(u, nivel))) return;
       linha.querySelectorAll("[data-tela]").forEach((b) => (b.disabled = true));
       try {
         const salvo = await api(`/api/usuarios/${encodeURIComponent(u.id)}`, { metodo: "PUT", json: { permissoes } });
-        usuarios = usuarios.map((x) => (x.id === salvo.id ? salvo : x));
+        usuarios = usuarios.map((x) => (x.id === salvo.id ? juntarSalvo(salvo) : x));
         renderUsuarios();
         // Sem aviso: ele cobria as etiquetas e segurava o clique seguinte. Pelo teclado, o foco fica na mesma etiqueta.
         if (peloTeclado) document.querySelector(`#usr-lista tr[data-id="${CSS.escape(u.id)}"] [data-tela="${tela}"]`)?.focus();
@@ -216,13 +217,23 @@ function mostrarTelas(u, focar) {
   if (focar) document.querySelector(`#usr-lista tr[data-id="${CSS.escape(u.id)}"] [data-mais-telas]`)?.focus();
 }
 
-// O que acontece com os leads do Instagram de quem vai ser desativado: quem desativa fica sabendo antes.
-const avisoDosLeads = ({ novos, atendidos }) => [
-  novos ? `<b>${novos} ${novos === 1 ? "lead" : "leads"}</b> do Instagram ainda sem atendimento ${novos === 1 ? "passa" : "passam"} para a fila da equipe em Leads Site, com nome e WhatsApp.` : "",
-  atendidos ? `${atendidos === 1 ? "O lead já atendido fica guardado" : `Os ${atendidos} leads já atendidos ficam guardados`} e só ${atendidos === 1 ? "aparece" : "aparecem"} se o login for ativado de novo.` : "",
+// O que acontece com os leads do Instagram de quem vai ser desativado ou perder o menu: quem muda fica sabendo antes.
+// Sem o menu, os leads novos já foram para o administrador, e não há o que avisar. volta: o que devolve os leads a ele.
+const avisoDosLeads = (u, volta) => (nivelNaTela(u, "posts") === "nenhum" ? "" : textoDosLeads(u.leads ?? {}, volta));
+const textoDosLeads = ({ novos = 0, atendidos = 0 }, volta) => [
+  novos ? `<b>${novos} ${novos === 1 ? "lead" : "leads"}</b> do Instagram ainda sem atendimento ${novos === 1 ? "passa" : "passam"} para a fila do administrador, em Leads Site.` : "",
+  atendidos ? `${atendidos === 1 ? "O lead já atendido fica guardado" : `Os ${atendidos} leads já atendidos ficam guardados`} e só ${atendidos === 1 ? "aparece" : "aparecem"} se ${volta}.` : "",
+  novos || atendidos ? "Os próximos pedidos feitos pelos links deste vendedor também vão para o administrador." : "",
 ].filter(Boolean).join(" ");
+// Pergunta antes de tirar o menu Leads Instagram de quem tem leads. Sem leads, ou sem mudança nesse menu, segue direto.
+async function podeTirarOMenu(u, nivelNovo) {
+  const texto = nivelNovo === "nenhum" ? avisoDosLeads(u, "o acesso for liberado de novo") : "";
+  return !texto || confirmar({ titulo: `Tirar o acesso de ${u.nome || u.login}?`, texto, botao: "Tirar o acesso", perigo: true });
+}
+// A resposta do servidor não traz o que só a lista tem (leads e quem está online).
+const juntarSalvo = (salvo) => ({ ...usuarios.find((x) => x.id === salvo.id), ...salvo });
 async function trocarAtivo(u) {
-  const texto = u.ativo ? avisoDosLeads(u.leads ?? {}) : "";
+  const texto = u.ativo ? avisoDosLeads(u, "o login for ativado de novo") : "";
   if (texto && !(await confirmar({ titulo: `Desativar ${u.nome || u.login}?`, texto, botao: "Desativar", perigo: true }))) return;
   try {
     await api(`/api/usuarios/${encodeURIComponent(u.id)}`, { metodo: "PUT", json: { ativo: !u.ativo } });
@@ -292,6 +303,7 @@ async function salvarGaveta(e) {
     return;
   }
   const permissoes = perfil === "admin" ? {} : { permissoes: lerPermissoes() };
+  if (editando && !(await podeTirarOMenu(editando, permissoes.permissoes?.posts))) return;
   // Resposta imediata na tela enquanto o servidor grava.
   const botao = $("#usr-salvar"), rotulo = botao.textContent;
   botao.disabled = true;
@@ -311,7 +323,7 @@ async function salvarGaveta(e) {
       salvo = await api("/api/usuarios", { metodo: "POST", json: { nome, login: $("#usr-login").value, email, senha, perfil, ...permissoes } });
     }
     // O servidor já devolve o usuário salvo: a lista é atualizada sem pedir tudo de novo.
-    usuarios = [...usuarios.filter((u) => u.id !== salvo.id), salvo]
+    usuarios = [...usuarios.filter((u) => u.id !== salvo.id), juntarSalvo(salvo)]
       .sort((a, b) => a.login.localeCompare(b.login, "pt-BR", { sensitivity: "base" }));
     renderUsuarios();
     $("#usr-gaveta").close();

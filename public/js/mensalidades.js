@@ -196,7 +196,7 @@ function ligarLinhas(box) {
 async function excluirUsuario(c) {
   if (!c || !(await confirmar({
     titulo: "Excluir usuário?",
-    texto: `O login <b>${esc(c.login)}</b> de <b>${esc(nomeDe(c))}</b> é excluído de vez. Não há cotações, contratos nem mensalidades guardados nele. Leads do Instagram que ficaram sem atendimento continuam com a equipe, em Leads Site. Não dá para desfazer.`,
+    texto: `O login <b>${esc(c.login)}</b> de <b>${esc(nomeDe(c))}</b> é excluído de vez. Não há cotações, contratos nem mensalidades guardados nele. Leads do Instagram que ficaram sem atendimento vão para o administrador, em Leads Site. Não dá para desfazer.`,
     botao: "Excluir usuário", perigo: true,
   }))) return;
   try {

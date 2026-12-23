@@ -263,7 +263,7 @@ desse vendedor, e só ele vê. Cada link mostra as **visitas** (aparelhos em que
 - **Pedido repetido:** o mesmo WhatsApp, para o mesmo vendedor e tipo de contratação, em até 30 dias, atualiza o lead que já existe (marca **2x**). Os dados de antes ficam em **Ver**.
 - **Pedidos fora do ritmo normal** (`LIMITES` em `server/publico.js`): mais de 10 por hora do mesmo endereço ou 30 do mesmo link não são recusados, ficam separados para o vendedor confirmar ou apagar. O limite é de cada link: um ataque a um não fecha os outros.
 - **Atendimento:** chamar no WhatsApp ou gerar a cotação passa o lead para Em atendimento. Sem atendimento por 30 minutos, o vendedor recebe um aviso (uma vez por lead, das 8h às 20h). Anotação e motivo da perda são só dele. A marca **Cliente** olha só os contratos e a base do próprio vendedor.
-- **Vendedor desativado:** os leads sem atendimento vão para a fila da equipe, e os atendidos ficam guardados com ele. Quem tem leads atendidos não pode ser excluído.
+- **Vendedor sem acesso** (login desativado, excluído ou sem o menu Leads Instagram): os leads sem atendimento e os próximos pedidos pelos links dele vão para o administrador, em Leads Site, com a marca **Instagram**. A equipe não vê esses leads. Os já atendidos ficam guardados com o vendedor e voltam a aparecer com o acesso. A tela de usuários avisa antes. Quem tem leads atendidos não pode ser excluído.
 - **LGPD:** cada pedido guarda a data e o texto da autorização. O pedido sem movimento há 12 meses (`MESES_DO_LEAD` em `public/js/lead-regras.js`) é apagado, no Leads Instagram e no Leads Site; as quantidades de cada link continuam. Lead excluído pelo vendedor fica 30 dias na Lixeira.
 
 ## Financeiro

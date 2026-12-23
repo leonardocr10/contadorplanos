@@ -31,13 +31,14 @@ export function criarAvisos({ banco, enviarEmail = null }) {
     abriu: (p) => aoCorretor(p, { tipo: "abriu", alvo: p.fone, soNoSino: true, texto: `${primeiro(p.dados.cliente)} abriu a proposta do plano ${p.dados.plano.nome}.` }),
     respondeu: (usuarioId, { cliente, fone, tela }) => mandar(usuarioId, { tipo: tela === "resgate" ? "respondeu" : "respondeu-base", alvo: fone, soNoSino: true, texto: `${primeiro(cliente)} respondeu a mensagem ${tela === "resgate" ? "do Resgate" : "da Base de Clientes"}. Veja a conversa no seu WhatsApp.` }),
     // Pedido de cotação do site: avisa todos que têm a tela, porque a fila é da equipe.
+    // O do link de um vendedor sem acesso (ou já excluído) avisa os administradores: é na lista deles que o lead entra.
     // O que veio do post de um vendedor é só dele: avisa só ele, também por e-mail. Quem pede de novo avisa só no sino, e os
     // pedidos separados para conferir geram um aviso por hora, sem e-mail.
     pediu: (p) => {
       if (!p.avisar) return;
       const novo = p.avisar === "novo", conferir = p.avisar === "suspeito", alvo = conferir ? "conferir" : p.id;
-      const paraQuem = p.dono ? [p.dono] : banco.listarUsuarios().filter((u) => atende(u.permissoes.site, "ver")).map((u) => u.id);
-      const tipo = p.dono ? "post" : "site", onde = p.dono ? "pelo link do seu post do Instagram" : "pelo site";
+      const paraQuem = p.dono ? [p.dono] : banco.listarUsuarios().filter((u) => (p.postId ? u.perfil === "admin" : atende(u.permissoes.site, "ver"))).map((u) => u.id);
+      const tipo = p.dono ? "post" : "site", onde = p.dono ? "pelo link do seu post do Instagram" : !p.postId ? "pelo site" : p.vendedor ? `pelo link do Instagram de ${p.vendedor}, que está sem acesso` : "por um link do Instagram que foi excluído";
       const texto = conferir ? `Chegaram pedidos fora do ritmo normal ${onde}. Eles ficaram separados para você conferir.` : `${primeiro(p.cliente)} pediu ${novo ? "uma cotação" : "cotação de novo"} ${onde}.`;
       for (const id of paraQuem) {
         if (conferir && banco.avisouDesde(id, tipo, alvo, new Date(Date.now() - UMA_HORA).toISOString())) continue;

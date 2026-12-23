@@ -1,5 +1,5 @@
 // Tela "Leads Site" (antes Cotações do Site): os pedidos que os clientes fizeram na página do site. A fila é da equipe: quem tem a tela vê
-// todos. "Gerar cotação" abre a Nova Cotação já preenchida, e quem gerou fica com o pedido.
+// todos. O administrador vê também os leads do Instagram que ficaram sem vendedor. "Gerar cotação" abre a Nova Cotação já preenchida, e quem gerou fica com o pedido.
 import { fmtFone } from "./calculo.js";
 import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
@@ -8,7 +8,7 @@ import { travarFone } from "./fone.js";
 import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { carregarAvaliacoes, iniciarAvaliacoes } from "./site-avaliacoes.js";
-import { SITUACOES, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeRepetido, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
+import { SITUACOES, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeRepetido, marcaDoInstagram, origemSemVendedor, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const COLUNAS = [
@@ -57,7 +57,7 @@ async function gerar(p, assumir = false) {
 }
 
 async function excluir(p) {
-  if (!(await confirmar({ titulo: "Excluir o pedido?", texto: `O pedido de <b>${esc(p.cliente)}</b> sai da lista de toda a equipe e não volta. Uma cotação já feita continua no Histórico.`, botao: "Excluir", perigo: true }))) return;
+  if (!(await confirmar({ titulo: "Excluir o pedido?", texto: `O pedido de <b>${esc(p.cliente)}</b> sai da lista${p.postId ? "" : " de toda a equipe"} e não volta. Uma cotação já feita continua no Histórico.`, botao: "Excluir", perigo: true }))) return;
   try {
     await api(`/api/site/${encodeURIComponent(p.id)}`, { metodo: "DELETE" });
     avisoCentral("Pedido excluído");
@@ -136,7 +136,7 @@ function linha(p) {
     pode("site", "editar") ? botaoIcone("excluir", "Excluir o pedido", { atributos: "data-excluir" }) : "",
   ].join("");
   return `<tr class="grade-linha" data-id="${esc(p.id)}">
-    <td><div class="site-cliente"><span class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</span><small class="site-fone">${esc(fmtFone(p.fone))}</small>${marcaDeRepetido(p)}</div></td>
+    <td><div class="site-cliente"><span class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</span><small class="site-fone">${esc(fmtFone(p.fone))}</small>${marcaDeRepetido(p)}${marcaDoInstagram(p)}</div></td>
     <td class="grade-data">${esc(diaHora(p.recebidoEm))}</td>
     <td><span class="pst-cidade" title="${esc(cidade(p))}">${esc(cidade(p))}</span></td>
     <td title="${esc([contratacao(p), ...ps.map((x) => x.data)].join("\n"))}">${esc(idadesCurtas(ps))}</td>
@@ -183,7 +183,7 @@ function desenhar() {
   box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordem = proximaOrdem(ordem, b.dataset.ordem, COLUNAS); pagina = 1; desenhar(); }));
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((p) => p.id === b.closest("[data-id]").dataset.id))));
   cada("[data-gerar]", (p) => gerar(p));
-  cada("[data-ver]", (p) => ver(p, { nome: "Pedido do site", gerar: podeGerar() && !p.suspeito ? gerar : null }));
+  cada("[data-ver]", (p) => ver(p, { nome: "Pedido do site", origem: origemSemVendedor(p), gerar: podeGerar() && !p.suspeito ? gerar : null }));
   cada("[data-liberar]", (p) => confirmarSeparado(p, "/api/site", carregarSite));
   cada("[data-vender]", (p) => vender(p, () => carregarSite()));
   cada("[data-excluir]", excluir);

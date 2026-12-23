@@ -24,6 +24,9 @@ export const diaHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyl
 export const idadesCurtas = (ps) => { const max = ps.length > 4 ? 3 : 4; return `${ps.slice(0, max).map((x) => x.idade).join(", ")}${ps.length > max ? ` +${ps.length - max}` : ""}`; };
 // Quantas vezes o mesmo WhatsApp pediu, ao lado do telefone.
 export const marcaDeRepetido = (p) => (p.repeticoes ? `<span class="lead-marca" title="Este WhatsApp pediu ${p.repeticoes + 1} vezes. O primeiro pedido foi em ${esc(diaHora(p.criadoEm))}. A lista mostra os dados do último; os de antes estão em Ver.">${p.repeticoes + 1}x</span>` : "");
+// Só o administrador recebe: lead do Instagram que ficou sem vendedor, no meio dos pedidos do site.
+export const origemSemVendedor = (p) => (!p.postId ? "" : p.vendedor ? `Link do Instagram de ${p.vendedor}` : "Link do Instagram que foi excluído");
+export const marcaDoInstagram = (p) => (p.postId ? `<span class="lead-marca" title="${esc(origemSemVendedor(p))}. O vendedor não atende mais por ele, e só o administrador vê este lead.">Instagram</span>` : "");
 export const dicaDaSituacao = (p) => (p.situacao === "perdido" ? `Perdido: ${p.motivoPerda}` : p.atendente ? `Com ${p.atendente} desde ${diaHora(p.atendidoEm)}` : situacao(p).explicacao);
 
 // Marcar como vendido: abre a mesma venda do Histórico com a última cotação do próprio login para este WhatsApp.

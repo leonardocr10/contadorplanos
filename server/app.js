@@ -857,13 +857,14 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   /* ---------- cotações do site ---------- */
-  // Pedidos que o cliente fez na página do site. A fila é da equipe: quem tem a tela vê todos.
+  // Pedidos que o cliente fez na página do site. A fila é da equipe: quem tem a tela vê todos. O administrador vê também os
+  // leads do Instagram que ficaram sem vendedor (login desativado, excluído ou sem o menu); a equipe não vê esses.
   // Cada pedido traz a última cotação do próprio login para aquele WhatsApp, feita depois do pedido: é ela que
   // "Marcar como vendido" leva a Contratos Vendidos. Cotação de outro vendedor não aparece (LGPD).
   app.get("/api/site", exige("site", "ver"), (req, res) => {
     const { estado, url } = linkPublico();
     res.json({ noAr: banco.siteNoAr(), link: estado === "ativo" ? `${url}/` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() },
-      itens: banco.listarPedidosDoSite(null, { cotacaoDe: req.usuario?.id ?? "" }).map(pedidoParaTela) });
+      itens: banco.listarPedidosDoSite(null, { cotacaoDe: req.usuario?.id ?? "", admin: eAdmin(req) }).map(pedidoParaTela) });
   });
 
   app.put("/api/site/config", soAdmin, (req, res) => {
@@ -917,21 +918,21 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   const PEDIDO_SUMIU = { erro: "Este pedido não está mais na lista." };
   // Pedido que veio do post de um vendedor é só dele: não aparece nem se mexe pela fila da equipe.
-  const pedidoDaEquipe = (id) => {
-    const p = banco.obterPedidoDoSite(id);
-    return p && !p.dono ? p : null;
+  const pedidoDaFila = (req) => {
+    const p = banco.obterPedidoDoSite(req.params.id);
+    return p && !p.dono && (!p.postId || eAdmin(req)) ? p : null;
   };
   app.post("/api/site/:id/atender", exige("site", "editar"), exige("cotacao", "editar"), (req, res) => {
-    const atual = pedidoDaEquipe(req.params.id);
+    const atual = pedidoDaFila(req);
     if (!atual) return res.status(404).json(PEDIDO_SUMIU);
-    if (!banco.atenderPedidoDoSite(atual.id, req.usuario?.id ?? "", req.body?.assumir === true, { daEquipe: true })) {
+    if (!banco.atenderPedidoDoSite(atual.id, req.usuario?.id ?? "", req.body?.assumir === true, { daFila: true })) {
       return res.status(409).json({ erro: `${atual.atendente || "Outra pessoa"} já está com este pedido.`, codigo: "em_atendimento" });
     }
     res.json(pedidoParaTela(banco.obterPedidoDoSite(atual.id)));
   });
 
   app.delete("/api/site/:id", exige("site", "editar"), (req, res) => {
-    const p = pedidoDaEquipe(req.params.id);
+    const p = pedidoDaFila(req);
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
     banco.excluirPedidoDoSite(p.id);
     registrar(req, "Excluiu", `Leads Site: ${semExpor(p.cliente, p.fone)}`);
@@ -940,12 +941,12 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   // Pedidos que chegaram fora do ritmo normal e ficaram separados: confirmar que um é de verdade, ou apagar todos.
   app.post("/api/site/:id/liberar", exige("site", "editar"), (req, res) => {
-    const p = pedidoDaEquipe(req.params.id);
+    const p = pedidoDaFila(req);
     if (!p || !banco.liberarPedidoDoSite(p.id)) return res.status(404).json(PEDIDO_SUMIU);
     res.status(204).end();
   });
   app.post("/api/site/suspeitos/excluir", exige("site", "editar"), (req, res) => {
-    const quantos = banco.excluirSuspeitos();
+    const quantos = banco.excluirSuspeitos("", { admin: eAdmin(req) });
     if (quantos) registrar(req, "Excluiu", "Leads Site: pedidos separados para conferir", String(quantos));
     res.json({ quantos });
   });
@@ -1457,7 +1458,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // Os avisos são pessoais: valem os de quem entrou, e não os da conta que ele está vendo.
   const meuId = (req) => (req.contaReal ?? req.usuario)?.id ?? "";
   // Junto vem quantos pedidos do site aguardam atendimento, para o número no menu, só para quem vê a tela.
-  app.get("/api/avisos", (req, res) => res.json({ ...banco.listarAvisos(meuId(req)), siteNovos: pode(req, "site", "ver") ? banco.contarPedidosDoSiteNovos() : null }));
+  app.get("/api/avisos", (req, res) => res.json({ ...banco.listarAvisos(meuId(req)), siteNovos: pode(req, "site", "ver") ? banco.contarPedidosDoSiteNovos({ admin: eAdmin(req) }) : null }));
   app.post("/api/avisos/lidos", (req, res) => {
     if (!Number.isInteger(req.body?.ate)) throw new ErroEntrada("Aviso inválido.");
     banco.marcarAvisosLidos(meuId(req), req.body.ate);
