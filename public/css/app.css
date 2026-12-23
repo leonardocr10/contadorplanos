@@ -2278,6 +2278,10 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 @media (min-width:901px){.pst-bio-fim .pst-link :is(input,.btn){min-height:0;height:32px;padding-top:0;padding-bottom:0}.pst-bio-fim .grade-ico{flex:none;width:32px;height:32px}}
 @media (min-width:1201px) and (max-width:1400px){.pst-bio{column-gap:12px}.pst-bio .pst-numeros{column-gap:10px}}
 @media (min-width:1201px) and (max-width:1330px){.pst-bio .pst-pct{display:none}.pst-bio-fim{flex-basis:240px}}
+/* Resultado por vendedor: logo abaixo do link da bio, com a mesma moldura arredondada. */
+.pst-resumo{padding:11px 14px;border:1px solid var(--line);border-radius:12px}.pst-resumo .cli-regras-corpo{padding-top:4px}
+@media (min-width:601px) and (max-width:1200px){.pst-resumo-tabela :is(th,td){padding-left:7px;padding-right:7px}.pst-resumo-tabela th{font-size:10.5px;letter-spacing:.03em}}
+@media (max-width:600px){.pst-resumo summary svg{order:1}.pst-resumo summary .note{order:2;flex-basis:100%}}
 .pst-numeros{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
 .pst-numeros .pst-n-leads{color:var(--ink);font-weight:600}
 .pst-link{display:flex;gap:8px;min-width:0}
