@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { propostaTemFone, motivoDesatualizada, opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
 import { cacheDoArquivo, cacheDoEnvio } from "./cache.js";
 import { timingSafeEqual } from "node:crypto";
-import { mesmoFone, normFone, problemaNoFone } from "../public/js/calculo.js";
+import { chaveDoFone, mesmoFone, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { linkConversaDireta } from "../public/js/mensagem.js";
 import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { OUTROS, paginaEntrada, paginaEnvio } from "./documentos-html.js";
@@ -20,6 +20,7 @@ import { cabecalhosDeSeguranca, contadorPorJanela, limitarPedidos } from "./prot
 import { AUTORIZACAO, ErroPedido, cidadesDoSite, quemAvaliou, validarAvaliacao, validarPedido } from "./site.js";
 import { paginaAvaliar, paginaDoSite, paginaIndisponivel, paginaPrivacidade } from "./site-html.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
+import { codigoDoLink } from "../public/js/pedido.js";
 
 // Envio de documentos pelo cliente: o acesso dura 30 dias em cada aparelho e vale só para a proposta dele.
 const COOKIE_DOCS = "cotador_docs";
@@ -28,7 +29,7 @@ const MAX_ARQUIVOS_POR_PROPOSTA = 60;
 // Todos os documentos de uma proposta juntos: dá com folga uma família inteira e não deixa um link encher o disco.
 const MAX_TOTAL_POR_PROPOSTA = 200 * 1024 * 1024;
 
-// Pedidos de cotação. No 4G, muita gente sai pelo mesmo endereço: quem passa do ritmo normal numa hora não é recusado,
+// Pedidos de cotação. No 4G, muita gente sai pelo mesmo endereço: quem passa do normal numa hora não é recusado,
 // fica separado na lista para o vendedor conferir. Cada destino (um vendedor ou a fila da equipe) tem a própria conta, e
 // um ataque a um link não fecha os outros.
 const LIMITES = {
@@ -288,15 +289,21 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     res.type("html").send(paginaIndisponivel({ motivo, empresa: banco.lerEmpresaDoSite(), agente: req.get("user-agent") ?? "" }));
   };
   app.get("/", (req, res) => {
-    const doPost = typeof req.query.p === "string" && req.query.p;
+    // Vale o primeiro código que vier, em ?p= ou ?P=, mesmo com um ponto, uma barra ou um espaço colado no fim.
+    const doPost = codigoDoLink([req.query.p ?? req.query.P].flat()[0]);
     if (!banco.siteNoAr()) return doPost ? indisponivel(req, res.status(503), "fora") : res.redirect(302, "/painel");
     // Link de post do Instagram: abre só o formulário, fora dos buscadores, mesmo que o post já tenha sido excluído.
     if (doPost) {
-      const post = banco.postPorCodigo(doPost.toLowerCase());
+      const post = banco.postPorCodigo(doPost);
       return post?.pausado ? indisponivel(req, res, "pausado") : mostrarSite(req, res, { soFormulario: true, para: post?.formulario });
     }
     res.removeHeader("X-Robots-Tag");
     mostrarSite(req, res);
+  });
+  // Cidades com plano, para a página sugerir enquanto o cliente digita. Só os nomes, sem plano nem preço.
+  app.get("/cotacao/cidades", (_req, res) => {
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.json(cidadesDoSite(banco.listarPlanos()).map((c) => c.rotulo));
   });
   // Endereço de antes: quem guardou ou divulgou o link /cotacao cai na página nova.
   app.get("/cotacao", (_req, res) => res.redirect(301, "/"));
@@ -312,9 +319,9 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   const ETAPAS = ["abriu", "comecou", "parte0", "parte1", "parte2", "parte3"];
   const visitasDoEndereco = contadorPorJanela({ janela: UMA_HORA });
   app.post("/cotacao/visita", express.json({ limit: "1kb" }), (req, res) => {
-    const { post: codigo, etapa } = req.body ?? {}, ip = redeDoPedido(req);
-    const vale = typeof codigo === "string" && ETAPAS.includes(etapa) && banco.siteNoAr() && !soMontaCartao(req.get("user-agent"))
-      && (!ip || visitasDoEndereco(`${ip} ${codigo.slice(0, 50)} ${etapa}`).n <= max.visitas);
+    const { etapa } = req.body ?? {}, codigo = codigoDoLink(req.body?.post), ip = redeDoPedido(req);
+    const vale = !!codigo && ETAPAS.includes(etapa) && banco.siteNoAr() && !soMontaCartao(req.get("user-agent"))
+      && (!ip || visitasDoEndereco(`${ip} ${codigo} ${etapa}`).n <= max.visitas);
     const post = vale ? banco.postPorCodigo(codigo) : null;
     if (post && recebePedidos(post)) banco.contarNoPost(post.id, etapa);
     res.json({ contou: vale });
@@ -329,19 +336,21 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
       if (!(e instanceof ErroPedido)) throw e;
       return res.status(400).json({ erro: e.message, campo: e.campo });
     }
-    // Campo escondido da página: pessoa não preenche. O robô recebe a resposta de sempre, e nada é gravado.
-    if (req.body.site) return res.status(201).json({ ok: true });
     // Veio pelo link de um post: o pedido é do vendedor do post, mesmo que ele já tenha excluído o link. Vendedor sem acesso ou
     // link que não existe: vai para o administrador, em Leads Site.
-    const doLink = typeof req.body.post === "string" && req.body.post ? req.body.post : "", post = doLink ? banco.postPorCodigo(doLink) : null;
+    const doLink = codigoDoLink(req.body.post), post = doLink ? banco.postPorCodigo(doLink) : null;
     if (!recebePedidos(post)) return res.status(409).json({ erro: "Este formulário não está recebendo pedidos no momento." });
     // Os links que não existem têm a própria conta: quem inventa códigos não atrapalha os clientes da página do site.
     const destino = post?.usuarioId ?? (doLink ? LINK_EXCLUIDO.id : ""), ip = redeDoPedido(req);
     // As contas andam sempre, mesmo quando a primeira já passou do limite.
-    const doEndereco = ip ? pedidosDoEndereco(ip).n : 0, doDestino = pedidosDoDestino(destino).n, doFone = pedidosDoFone(`${destino} ${pedido.fone}`).n;
-    const suspeito = doEndereco > max.porEndereco || doDestino > max.porDestino || doFone > max.porFone;
-    const cabem = doEndereco > max.porEndereco ? max.separadosPorDia : max.separadosNoTotal;
+    const doEndereco = ip ? pedidosDoEndereco(ip).n : 0, doDestino = pedidosDoDestino(destino).n, doFone = pedidosDoFone(`${destino} ${chaveDoFone(pedido.fone)}`).n;
+    // Campo escondido da página: quem preenche é robô ou, às vezes, o preenchimento automático do navegador do cliente. O pedido
+    // não se perde: fica separado para conferir.
+    const isca = !!req.body.site, suspeito = isca || doEndereco > max.porEndereco || doDestino > max.porDestino || doFone > max.porFone;
+    const cabem = isca || doEndereco > max.porEndereco ? max.separadosPorDia : max.separadosNoTotal;
     if (suspeito && banco.contarSuspeitos(destino, new Date(Date.now() - 24 * UMA_HORA).toISOString()) >= cabem) {
+      // O robô recebe a resposta de sempre.
+      if (isca) return res.status(201).json({ ok: true });
       return res.status(429).json({ erro: "Recebemos muitos pedidos por este link agora. Tente de novo mais tarde." });
     }
     const novo = banco.criarPedidoDoSite(pedido, new Date(), post ?? (doLink ? LINK_EXCLUIDO : null), { suspeito, autorizacao: AUTORIZACAO });

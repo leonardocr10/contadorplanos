@@ -2,8 +2,8 @@
 // A página nunca recebe preços nem planos, só as cidades atendidas e as operadoras.
 import { locaisDosPlanos, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { cnpjValido, normCnpj } from "../public/js/cnpj.js";
-import { dataBR, lerNascimento } from "../public/js/nascimento.js";
-import { AVISO_FONE_INVENTADO, foneInventado, problemaNaCidade, problemaNoNome } from "../public/js/pedido.js";
+import { completarData, dataBR, lerNascimento } from "../public/js/nascimento.js";
+import { AVISO_FONE_INVENTADO, acharCidade, foneInventado, problemaNaCidade, problemaNoNome } from "../public/js/pedido.js";
 
 export const MAX_PESSOAS = 30;
 export const ACOMODACOES = { enfermaria: "Enfermaria", apartamento: "Apartamento", tanto: "Tanto faz" };
@@ -17,7 +17,6 @@ export class ErroPedido extends Error {
   constructor(mensagem, campo) { super(mensagem); this.campo = campo; }
 }
 
-const simples = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 // Uma linha só, sem caracteres de controle.
 const texto = (v, max) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max) : "");
 
@@ -28,10 +27,31 @@ export const cidadesDoSite = (planos) => locaisDosPlanos(planos.filter((p) => p.
 
 // Cidade da lista ganha o estado; outra cidade fica como a pessoa escreveu, sem estado, para a equipe conferir.
 function lerCidade(digitado, cidades) {
-  const alvo = simples(digitado);
-  const exata = cidades.find((c) => simples(c.rotulo) === alvo);
-  const iguais = exata ? [exata] : cidades.filter((c) => simples(c.cidade) === alvo);
-  return iguais.length === 1 ? { uf: iguais[0].uf, municipio: iguais[0].cidade } : { uf: "", municipio: digitado };
+  const achada = acharCidade(digitado, cidades);
+  return achada ? { uf: achada.uf, municipio: achada.cidade } : { uf: "", municipio: digitado };
+}
+function validarCidade(valor, cidades) {
+  const digitada = texto(valor, 120), lida = lerCidade(digitada, cidades), ruim = problemaNaCidade(digitada);
+  // Uma cidade da lista entra sempre, mesmo com um nome fora do comum.
+  if (ruim && !lida.uf) throw new ErroPedido(ruim, "cidade");
+  return lida;
+}
+function validarNome(valor) {
+  const cliente = texto(valor, 120), ruim = problemaNoNome(cliente);
+  if (ruim) throw new ErroPedido(ruim, "nome");
+  return cliente;
+}
+function validarFone(valor) {
+  const fone = normFone(typeof valor === "string" ? valor : ""), problema = problemaNoFone(fone) || (foneInventado(fone) ? AVISO_FONE_INVENTADO : "");
+  if (problema) throw new ErroPedido(problema, "fone");
+  return fone;
+}
+
+// Quem atende corrige o que o cliente digitou errado. O que não veio fica como está.
+export function validarCorrecao(b, atual, { cidades }) {
+  if (!b || typeof b !== "object" || Array.isArray(b)) throw new ErroPedido("Os dados não chegaram inteiros. Tente de novo.", "");
+  const lugar = b.cidade === undefined ? { uf: atual.uf, municipio: atual.municipio } : validarCidade(b.cidade, cidades);
+  return { cliente: b.nome === undefined ? atual.cliente : validarNome(b.nome), fone: b.fone === undefined ? atual.fone : validarFone(b.fone), ...lugar };
 }
 
 export function validarPedido(b, { cidades, hoje }) {
@@ -45,22 +65,17 @@ export function validarPedido(b, { cidades, hoje }) {
   if (!datas.length) throw new ErroPedido("Informe a data de nascimento de quem vai entrar no plano.", "nascimentos");
   if (datas.length > MAX_PESSOAS) throw new ErroPedido(`Informe até ${MAX_PESSOAS} pessoas por aqui. Com mais gente, conte no último campo.`, "nascimentos");
   const nascimentos = datas.map((d) => {
-    const lido = lerNascimento(d, hoje);
+    const lido = lerNascimento(completarData(d, hoje), hoje);
     if (lido.erro) throw new ErroPedido("Confira as datas de nascimento. Use dia, mês e ano, como 03/05/1990.", "nascimentos");
     return lido.iso;
   });
-  const digitada = texto(b.cidade, 120), cidadeRuim = problemaNaCidade(digitada);
-  // Uma cidade da lista entra sempre, mesmo com um nome fora do comum.
-  if (cidadeRuim && !lerCidade(digitada, cidades).uf) throw new ErroPedido(cidadeRuim, "cidade");
+  const lugar = validarCidade(b.cidade, cidades);
   // A página não pergunta mais o quarto; quando vier, precisa ser um dos conhecidos.
   if (b.acomodacao && !conhecido(ACOMODACOES, b.acomodacao)) throw new ErroPedido("Escolha o tipo de quarto.", "acomodacao");
-  const cliente = texto(b.nome, 120), nomeRuim = problemaNoNome(cliente);
-  if (nomeRuim) throw new ErroPedido(nomeRuim, "nome");
-  const fone = normFone(typeof b.fone === "string" ? b.fone : ""), problema = problemaNoFone(fone) || (foneInventado(fone) ? AVISO_FONE_INVENTADO : "");
-  if (problema) throw new ErroPedido(problema, "fone");
+  const cliente = validarNome(b.nome), fone = validarFone(b.fone);
   if (b.aceito !== true) throw new ErroPedido("Para receber a cotação, autorize o contato pelo WhatsApp.", "aceito");
   return {
-    cliente, fone, tipo: b.tipo, empresa, cnpj, ...lerCidade(digitada, cidades), nascimentos, acomodacao: b.acomodacao || "",
+    cliente, fone, tipo: b.tipo, empresa, cnpj, ...lugar, nascimentos, acomodacao: b.acomodacao || "",
     profissao: b.tipo === "PF" ? texto(b.profissao, 100) : "", preferencia: texto(b.preferencia, 300),
   };
 }

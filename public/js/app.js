@@ -414,9 +414,9 @@ iniciarAceites();
 renderAceites();
 render();
 carregar();
-// O link é conferido a cada 5 s com a aba à vista, e os aceites a cada 15 s (a lista é maior). Escondida, a aba não
-// consulta o servidor; fora do ar, o servidor é consultado cada vez mais devagar (até 40 s), em vez de encher o console de erros.
-let falhas = 0, voltas = 0;
+// O link é conferido a cada 5 s com a aba à vista, e os aceites a cada 15 s (a lista é maior). Escondida, a aba só
+// pergunta pelos avisos, uma vez por minuto; fora do ar, o servidor é consultado cada vez mais devagar (até 40 s), em vez de encher o console de erros.
+let falhas = 0, voltas = 0, avisosEm = Date.now();
 async function conferir() {
   conferirDiaDosContratos();
   if (!document.hidden) {
@@ -427,6 +427,10 @@ async function conferir() {
     // O contador de usuários online, no alto do menu, a cada 60 s.
     if (ok && voltas % 12 === 0) await atualizarOnline();
     falhas = ok ? 0 : falhas + 1;
+    avisosEm = Date.now();
+  } else if (Date.now() - avisosEm >= 60_000) {
+    avisosEm = Date.now();
+    await atualizarAvisos();
   }
   setTimeout(conferir, 5000 * 2 ** Math.min(falhas, 3));
 }

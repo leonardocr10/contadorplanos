@@ -7,6 +7,7 @@ import { abrirCotacoes, abrirVenda, carregarHistorico, grupos, mudarSituacao } f
 import { abrirNosAceites, aceitesAtuais, carregarAceites } from "./aceites.js";
 import { abrirNosContratos, carregarContratos, contratosAtuais } from "./contratos.js";
 import { carregarFinanceiro, comissoesAtuais } from "./financeiro.js";
+import { abrirNoLead } from "./posts.js";
 import { icone, mesDeHoje, nomeDoMes } from "./grade.js";
 import {
   ETAPAS, aceitesEsperando, comissaoDoMes, comissoesPorMes, cotacoesDoMesAnterior, diasEntre, etapasDoKanban, mesDe,
@@ -142,8 +143,8 @@ function desenharInicio({ ve, aceites, contratos }, agora) {
   if (pode("posts") && leads) {
     const r = resumoDosLeads(leads, agora), n = r.novos.length;
     const lead = (p) => {
-      const d = new Date(p.criadoEm), pessoas = p.nascimentos?.length || 0, cidade = p.uf ? `${p.municipio} - ${p.uf}` : p.municipio;
-      return `<li><span class="pn-dia"><b>${String(d.getDate()).padStart(2, "0")}</b>${MES_CURTO[d.getMonth()]}</span><span class="pn-texto"><button type="button" class="pn-nome" data-ir="posts" data-foco="ld-${esc(p.id)}">${esc(p.cliente)}</button><span>${esc([cidade, pessoas ? plural(pessoas, "pessoa", "pessoas") : ""].filter(Boolean).join(" · "))}</span></span></li>`;
+      const d = new Date(p.recebidoEm ?? p.criadoEm), pessoas = p.nascimentos?.length || 0, cidade = p.uf ? `${p.municipio} - ${p.uf}` : p.municipio;
+      return `<li><span class="pn-dia"><b>${String(d.getDate()).padStart(2, "0")}</b>${MES_CURTO[d.getMonth()]}</span><span class="pn-texto"><button type="button" class="pn-nome" data-lead="${esc(p.id)}" data-foco="ld-${esc(p.id)}">${esc(p.cliente)}</button><span>${esc([cidade, pessoas ? plural(pessoas, "pessoa", "pessoas") : ""].filter(Boolean).join(" · "))}</span></span></li>`;
     };
     const topo = n
       ? `<p class="pn-leads-espera"><b>${n}</b>${n === 1 ? "lead aguardando atendimento" : "leads aguardando atendimento"}</p><ul class="pn-ativacoes">${r.novos.slice(0, 3).map(lead).join("")}</ul>`
@@ -291,6 +292,7 @@ function aoClicar(e) {
   if (d.mais) { if (!abertas.delete(d.mais)) abertas.add(d.mais); desenhar(); }
   // O botão do menu abre a tela e busca os dados dela.
   else if (d.ir) { document.querySelector(`.tabs button[data-view="${d.ir}"]`)?.click(); scrollTo({ top: 0 }); if (d.ir === "posts") document.querySelector('.tela-titulo[data-tela="posts-leads"]').closest(".panel").scrollIntoView(); }
+  else if (d.lead) abrirNoLead(d.lead);
   else if (d.contrato) abrirNosContratos(d.contrato, { comMensagem: "mensagem" in d });
   else if (d.aceite) abrirNosAceites(d.aceite, d.janela);
   else if (d.tipo === "contrato") abrirNosContratos(d.id);

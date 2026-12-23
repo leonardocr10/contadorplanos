@@ -117,9 +117,9 @@ test("o pedido entra na fila conferido, uma vez só, e avisa quem tem a tela", a
   assert.deepEqual(avisos("chefe"), ["Maria pediu uma cotação pelo site."]);
   assert.equal(avisos("equipe").length, 1);
   assert.equal(avisos("fora").length, 0);
-  // Robô que preenche o campo escondido recebe a mesma resposta, e nada é gravado.
-  assert.equal((await enviar({ nome: "Robô", site: "http://x" })).status, 201);
-  assert.equal(banco.listarPedidosDoSite().length, 1);
+  // Campo escondido preenchido (robô, ou o navegador de um cliente de verdade): a mesma resposta, e o pedido fica separado.
+  assert.equal((await enviar({ nome: "Robô", fone: "(34) 98888-1234", site: "http://x" })).status, 201);
+  assert.deepEqual(banco.listarPedidosDoSite().map((x) => [x.cliente, x.suspeito]), [["Robô", true], ["Maria da Silva", false]]);
 });
 
 test("pedido incompleto volta com o campo que falta", async (t) => {
@@ -136,7 +136,7 @@ test("pedido incompleto volta com o campo que falta", async (t) => {
   assert.equal(banco.listarPedidosDoSite().length, 0);
 });
 
-test("fora do ritmo normal: o pedido entra separado para conferir, e a equipe confirma ou apaga", async (t) => {
+test("fora do normal: o pedido entra separado para conferir, e a equipe confirma ou apaga", async (t) => {
   const { banco, entrar, pedir, enviar, id } = await subir(t, { limites: { porDestino: 1, separadosNoTotal: 2 } });
   banco.gravarSiteNoAr(true);
   const equipe = await entrar("equipe"), fora = await entrar("fora"), fones = ["(34) 99999-0012", "(34) 99999-0013", "(34) 99999-0014"];

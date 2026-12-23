@@ -26,6 +26,9 @@ const MARCA = `<span class="marca"><img src="/img/icone-app-192.png" alt="" widt
 const erro = (campo) => `<p class="erro" id="e-${campo}" data-erro="${campo}" role="alert" hidden></p>`;
 const opcao = (nome, valor, titulo, texto = "") => `<label class="op"><input type="radio" name="${nome}" value="${valor}"><span><b>${titulo}</b>${texto ? `<small>${texto}</small>` : ""}</span></label>`;
 
+// Sugestões de cidade e o aviso de que as respostas foram guardadas, nas duas páginas (a do site e a do link do Instagram).
+const ESTILO_FORMULARIO = ".cidades{list-style:none;margin:8px 0 0;padding:5px;border:1.5px solid var(--linha);border-radius:var(--raio,11px);background:var(--campo,#fff)}.cidades li{padding:10px 11px;border-radius:8px;cursor:pointer;line-height:1.4}.cidades li:hover,.cidades li[aria-selected=true]{background:var(--marcado,#e9f7f2)}.cidades li[aria-selected=true]{box-shadow:inset 0 0 0 2px var(--cor)}.retomada{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;margin-bottom:14px;color:var(--suave);font-size:15px}.retomada button{min-height:44px;padding:0;border:0;background:none;color:var(--cor);font-weight:650;text-decoration:underline;text-underline-offset:3px}";
+const RETOMADA = '<p class="retomada" id="retomada" role="status" hidden><span>Continuamos de onde você parou.</span><button type="button" id="recomecar">Começar de novo</button></p>';
 // Vai para dentro da caixa marcada (site-pagina.js). O teclado é o de letras: o CNPJ novo pode ter letras.
 const CAMPO_CNPJ = `<span class="campo-cnpj" id="campo-cnpj" hidden><input class="cnpj" id="cnpj" name="cnpj" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CNPJ (opcional)" aria-label="CNPJ da empresa, opcional" aria-describedby="e-cnpj"></span>`;
 const ESTILO_CNPJ = ".op:has(.cnpj){flex-wrap:wrap}.op:has(.cnpj)>span:not(.campo-cnpj){flex:1 1 0;min-width:0}.campo-cnpj{flex:0 0 100%}.op input.cnpj{width:100%;height:auto;min-height:46px;margin:0;padding:8px 12px;font-size:16px}.op input.cnpj:focus-visible{outline:3px solid var(--foco,#459d8f);outline-offset:1px}.op:has(.cnpj:focus-visible){outline:none}";
@@ -42,7 +45,8 @@ const montarPartes = (t) => [
     <button type="button" class="mais" id="mais-pessoa">${svg('<path d="M12 5v14M5 12h14"/>', 18)}Incluir outra pessoa</button>`],
   [t.cidade, `
     <label class="rotulo" for="cidade">Cidade</label>
-    <input id="cidade" name="cidade" type="text" maxlength="120" autocomplete="off" placeholder="${t.digite}" aria-describedby="e-cidade">${erro("cidade")}`],
+    <input id="cidade" name="cidade" type="text" maxlength="120" autocomplete="off" placeholder="${t.digite}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cidades" aria-describedby="e-cidade">
+    <ul class="cidades" id="cidades" role="listbox" aria-label="Cidades sugeridas" hidden></ul>${erro("cidade")}`],
   [t.plano, `
     <div data-so="PF"><label class="rotulo" for="profissao">Profissão <i>opcional</i></label>
     <input id="profissao" name="profissao" type="text" maxlength="100" autocomplete="off" placeholder="Ex.: professora" aria-describedby="a-profissao">
@@ -55,7 +59,7 @@ const montarPartes = (t) => [
     <label class="rotulo" for="fone">Seu WhatsApp</label>
     <input id="fone" name="fone" type="tel" autocomplete="tel-national" placeholder="(34) 99999-0000" aria-describedby="e-fone">${erro("fone")}
     <label class="aceito"><input type="checkbox" id="aceito" name="aceito"><span>${AUTORIZACAO} <a href="/privacidade" target="_blank" rel="noopener">Como usamos seus dados</a></span></label>${erro("aceito")}
-    <label class="isca" aria-hidden="true">Site<input name="site" type="text" tabindex="-1" autocomplete="off"></label>`],
+    <label class="isca" aria-hidden="true">Não preencha<input name="nao-preencha" type="text" tabindex="-1" autocomplete="off"></label>`],
 ];
 const PARTES = montarPartes({ cnpj: "CNPJ, inclusive MEI", idades: "Informe a data de nascimento de cada pessoa.", cidade: "Em qual cidade?", digite: "Digite sua cidade", plano: "Preferências do plano",
   preferencia: "Hospital ou operadora de preferência", contato: "Informe seu nome e WhatsApp", exemplo: "Nome completo" });
@@ -230,7 +234,7 @@ const BALAO = '<path d="M20.5 11.7a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.3a8.5 8
 const montarPagina = (d) => {
   const fone = normFone(d.empresa.fone ?? ""), prazo = String(d.empresa.prazo ?? "").trim();
   const lista = partesPara(d.para);
-  const pedido = `<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${tipoFixo(d.para)}${partes(lista)}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}`;
+  const pedido = `<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${RETOMADA}${tipoFixo(d.para)}${partes(lista)}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}`;
   const cartao = `<div id="formulario" class="quote-card"><div class="progress-top"><span>Seu pedido</span><span id="passo" aria-live="polite"><b>1</b> de ${lista.length}</span></div><div class="progress" aria-hidden="true">${lista.map(() => "<span></span>").join("")}</div>
 ${pedido}</div>`;
   const titulo = "Seu plano de saúde, sem complicação";
@@ -255,7 +259,7 @@ export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], p
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.titulo)} | HubSaúde</title>
 <meta name="description" content="${descricao}">${previa || soFormulario ? '<meta name="robots" content="noindex, nofollow">' : ""}<meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png">
 <meta property="og:title" content="${esc(m.titulo)}"><meta property="og:description" content="${descricao}"><meta property="og:image" content="${esc(endereco)}/img/previa-hubsaude.jpg">
-<style>${FONTES}${PREVIA}${soFormulario ? "" : ESTILO_SECOES}${m.estilo}${ESTILO_CNPJ}</style><script type="module" src="/cotacao/pagina.js"></script></head>
+<style>${FONTES}${PREVIA}${soFormulario ? "" : ESTILO_SECOES}${m.estilo}${ESTILO_CNPJ}${ESTILO_FORMULARIO}</style><script type="module" src="/cotacao/pagina.js"></script></head>
 <body${previa ? ' data-previa="1"' : ""}>${previa ? `<p class="previa"><b>Prévia da página.</b> Pode preencher à vontade: nada é enviado.</p>` : ""}
 <noscript><p class="previa">Para pedir a cotação, ative o JavaScript do navegador.</p></noscript>${m.corpo}</body></html>`;
 }
@@ -295,6 +299,7 @@ export function paginaPrivacidade(empresa = {}, agente = "") {
 <h2>O que guardamos</h2>
 <ul><li><b>No pedido de cotação:</b> seu nome, o WhatsApp, a data de nascimento de cada pessoa, a cidade, o tipo de contratação e, se você informar, o CNPJ da empresa, a profissão e a preferência de hospital ou operadora. Guardamos também a data e o texto da autorização que você marcou.</li>
 <li><b>Ao abrir um link do Instagram:</b> somamos mais uma abertura e até qual pergunta o formulário foi respondido. É só um número, sem ligação com você. Para o seu aparelho não contar duas vezes, a anotação de que ele já abriu o link fica guardada nele mesmo.</li>
+<li><b>No seu aparelho, enquanto você preenche:</b> as respostas ficam guardadas no próprio navegador, para você continuar se a página fechar. Elas saem quando o pedido é enviado ou depois de 24 horas, e só chegam até nós se você enviar.</li>
 <li><b>Na avaliação, se você avaliar:</b> a nota, o comentário e a cidade.</li></ul>
 <h2>Para que usamos</h2>
 <ul><li>Montar a cotação e falar com você pelo WhatsApp sobre ela.</li>

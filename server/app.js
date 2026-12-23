@@ -1,5 +1,5 @@
 // Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o cotador.js.
-import { ErroPedido, pedidoParaTela, quemAvaliou, validarEmpresa } from "./site.js";
+import { ErroPedido, cidadesDoSite, pedidoParaTela, quemAvaliou, validarCorrecao, validarEmpresa } from "./site.js";
 import { MOTIVOS_DA_PERDA } from "../public/js/lead-regras.js";
 import { SOBRE_PADRAO } from "./site-html.js";
 import express from "express";
@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import { pipeline } from "node:stream/promises";
 import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { chaveDoFone, completarCarencias, lerArea, normFone, planPrices, problemaNoFone, totalVidas } from "../public/js/calculo.js";
-import { ErroBackup, ErroLixeira, STATUS, tipoImagem } from "./db.js";
+import { chaveDoFone, completarCarencias, lerArea, mesmoFone, normFone, planPrices, problemaNoFone, totalVidas } from "../public/js/calculo.js";
+import { ErroBackup, ErroLixeira, FILA_DA_EQUIPE, FILA_DO_ADMIN, STATUS, tipoImagem } from "./db.js";
 import { esquecerConexao } from "./alertas.js";
 import { ErroBackupDaAtualizacao } from "./sistema.js";
 import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
@@ -936,18 +936,19 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const p = pedidoDaFila(req);
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
     if (!p.atendidoEm) banco.atenderPedidoDoSite(p.id, req.usuario?.id ?? "", false, { daFila: true });
+    else banco.chamouLead(p.id, req.usuario?.id ?? "");
     res.status(204).end();
   });
 
   app.delete("/api/site/:id", exige("site", "editar"), (req, res) => {
     const p = pedidoDaFila(req);
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
-    banco.excluirPedidoDoSite(p.id);
+    banco.excluirLead(p.id, { autor: autorDe(req), daFila: true });
     registrar(req, "Excluiu", `Leads Site: ${semExpor(p.cliente, p.fone)}`);
     res.status(204).end();
   });
 
-  // Pedidos que chegaram fora do ritmo normal e ficaram separados: confirmar que um é de verdade, ou apagar todos.
+  // Pedidos que chegaram fora do normal e ficaram separados: confirmar que um é de verdade, ou apagar todos.
   app.post("/api/site/:id/liberar", exige("site", "editar"), (req, res) => {
     const p = pedidoDaFila(req);
     if (!p || !banco.liberarPedidoDoSite(p.id)) return res.status(404).json(PEDIDO_SUMIU);
@@ -964,9 +965,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // Quem pede cotação por esse link vira lead dele, e só ele vê. Também tem um link fixo, para a bio do Instagram.
   const quemPosta = (req) => req.usuario?.id ?? "";
   const POST_SUMIU = { erro: "Este post não está mais na lista." };
-  const meuPost = (req) => {
+  const meuPost = (req, { excluido = false } = {}) => {
     const p = banco.obterPost(req.params.id);
-    return p && !p.excluido && p.usuarioId === quemPosta(req) ? p : null;
+    return p && (excluido || !p.excluido) && p.usuarioId === quemPosta(req) ? p : null;
   };
   const postParaTela = (link) => ({ usuarioId, ...p }) => ({ ...p, link: link ? `${link}/?p=${p.codigo}` : "" });
   const meuLead = (req) => {
@@ -985,16 +986,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.get("/api/posts", exige("posts", "ver"), (req, res) => {
     const dono = quemPosta(req), { estado, url } = linkPublico();
     const link = estado === "ativo" ? url.replace(/\/$/, "") : "";
-    const { bio, posts } = banco.listarPosts(dono);
+    const { bio, posts, excluidos } = banco.listarPosts(dono);
     // Quem já era cliente deste login antes de pedir. Só os dados dele: o cliente de outro vendedor não aparece (LGPD).
     const clientes = banco.clientesDoLogin(dono);
     const jaEra = (p) => (clientes.get(chaveDoFone(p.fone)) ?? []).filter((c) => c.desde < p.criadoEm).map((c) => c.onde);
-    res.json({ noAr: banco.siteNoAr(), temLink: !!link, bio: postParaTela(link)(bio), posts: posts.map(postParaTela(link)),
+    res.json({ noAr: banco.siteNoAr(), temLink: !!link, bio: postParaTela(link)(bio), posts: posts.map(postParaTela(link)), excluidos: excluidos.map(postParaTela(link)),
       leads: banco.listarPedidosDoSite(null, { dono, cotacaoDe: dono }).map((p) => ({ ...pedidoParaTela(p), jaCliente: jaEra(p) })) });
   });
 
-  // Resultado por vendedor: só números, sem nenhum dado de cliente.
-  app.get("/api/posts/resumo", soAdmin, (_req, res) => res.json(banco.resumoDosVendedores()));
+  // Resultado por vendedor: só números, sem nenhum dado de cliente. mes (aaaa-mm): só o que chegou nele. Sem mes, tudo.
+  app.get("/api/posts/resumo", soAdmin, (req, res) => {
+    const mes = req.query.mes ?? "";
+    if (mes !== "" && !(typeof mes === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(mes))) throw new ErroEntrada("Mês inválido.");
+    res.json({ mes, ...banco.mesesDoResumo(), vendedores: banco.resumoDosVendedores(mes) });
+  });
 
   // A planilha é montada no navegador; o registro guarda quem baixou e quantos leads, sem os dados deles.
   app.post("/api/posts/excel", exige("posts", "ver"), (req, res) => {
@@ -1020,13 +1025,21 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   app.put("/api/posts/:id/pausa", exige("posts", "editar"), (req, res) => {
-    const p = meuPost(req), pausado = req.body?.pausado;
+    // O link excluído continua publicado por aí: dá para pausar sem trazer de volta para a lista.
+    const p = meuPost(req, { excluido: true }), pausado = req.body?.pausado;
     if (!p || p.bio) return res.status(404).json(POST_SUMIU);
     if (typeof pausado !== "boolean") throw new ErroEntrada("Diga se o link fica pausado ou não.");
     if (pausado !== p.pausado) {
       banco.pausarPost(p.id, pausado);
       registrar(req, "Alterou", `Link de post do Instagram ${p.codigo}`, pausado ? "pausado" : "voltou a receber pedidos");
     }
+    res.status(204).end();
+  });
+
+  app.post("/api/posts/:id/restaurar", exige("posts", "editar"), (req, res) => {
+    const p = meuPost(req, { excluido: true });
+    if (!p || !banco.restaurarPost(p.id)) return res.status(404).json(POST_SUMIU);
+    registrar(req, "Restaurou", `Link de post do Instagram ${p.codigo}`);
     res.status(204).end();
   });
 
@@ -1060,15 +1073,52 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.status(204).end();
   });
 
-  app.put("/api/posts/leads/:id/anotacao", exige("posts", "editar"), (req, res) => {
-    const p = meuLead(req);
+  // Anotação e motivo da perda, nas duas telas. Em Leads Site, a equipe toda vê a anotação.
+  const anotar = (achar, daFila) => (req, res) => {
+    const p = achar(req);
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
     const nota = req.body?.nota ?? "", motivo = req.body?.motivo ?? "";
     if (typeof nota !== "string" || nota.length > 1000) throw new ErroEntrada("A anotação pode ter até 1.000 letras.");
     if (motivo !== "" && !MOTIVOS_DA_PERDA.includes(motivo)) throw new ErroEntrada("Escolha o motivo da perda.");
     if (motivo && p.situacao === "vendido") throw new ErroEntrada("Este lead já foi vendido.");
-    banco.anotarLead(p.id, { nota: nota.trim(), motivo });
-    res.status(204).end();
+    res.json({ juntou: banco.anotarLead(p.id, { nota: nota.trim(), motivo, daFila: daFila ? req.usuario?.id ?? "" : "" }) });
+  };
+  app.put("/api/posts/leads/:id/anotacao", exige("posts", "editar"), anotar(meuLead, false));
+  app.put("/api/site/:id/anotacao", exige("site", "editar"), anotar(pedidoDaFila, true));
+
+  // Corrigir o que o cliente digitou errado (nome, WhatsApp e cidade), nas duas telas.
+  const corrigir = (achar, tela) => (req, res) => {
+    const p = achar(req);
+    if (!p) return res.status(404).json(PEDIDO_SUMIU);
+    let novo;
+    try {
+      novo = validarCorrecao(req.body, p, { cidades: cidadesDoSite(banco.listarPlanos()) });
+    } catch (e) {
+      throw e instanceof ErroPedido ? new ErroEntrada(e.message) : e;
+    }
+    if (p.situacao === "vendido" && !mesmoFone(novo.fone, p.fone)) throw new ErroEntrada("Este lead já foi vendido: a venda foi achada por este WhatsApp.");
+    const mudou = camposMudados(p, novo, { cliente: "nome", fone: "WhatsApp", municipio: "cidade", uf: "estado" }), juntou = !!mudou && banco.corrigirPedido(p.id, novo);
+    if (mudou) registrar(req, "Alterou", `${tela}: ${semExpor(p.cliente, p.fone)}`, mudou);
+    res.json({ juntou, pedido: pedidoParaTela(banco.obterPedidoDoSite(p.id)) });
+  };
+  app.put("/api/posts/leads/:id/dados", exige("posts", "editar"), corrigir(meuLead, "Lead de post"));
+  app.put("/api/site/:id/dados", exige("site", "editar"), corrigir(pedidoDaFila, "Leads Site"));
+
+  // Cliente que pede para apagar os dados (LGPD): o administrador acha pelo telefone os leads de todos os vendedores e recebe só
+  // as quantidades. Apagar é de vez, sem Lixeira. Cotações e contratos não entram: são de cada vendedor.
+  const foneDoCliente = (req) => {
+    const fone = normFone(req.body?.fone);
+    if (problemaNoFone(fone)) throw new ErroEntrada("Digite o WhatsApp do cliente com o DDD.");
+    return fone;
+  };
+  app.post("/api/leads/do-telefone", soAdmin, (req, res) => {
+    const { leads, lixeira } = banco.leadsDoFone(foneDoCliente(req));
+    res.json({ leads: leads.length, naLixeira: lixeira.length });
+  });
+  app.post("/api/leads/apagar-do-telefone", soAdmin, (req, res) => {
+    const fone = foneDoCliente(req), apagados = banco.apagarLeadsDoFone(fone), n = apagados.leads + apagados.naLixeira;
+    if (n) registrar(req, "Apagou de vez", `Leads do telefone com final ${fone.slice(-4)}`, `${n} ${n === 1 ? "lead" : "leads"}, a pedido do cliente`);
+    res.json(apagados);
   });
 
   app.post("/api/posts/leads/:id/liberar", exige("posts", "editar"), (req, res) => {
@@ -1466,10 +1516,10 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   /* ---------- lixeira ---------- */
   // Cada login vê e restaura só o que é dele, e só das telas que ele usa. O administrador também fica com o que é de antes
-  // dos logins (sem dono).
-  const TELA_DA_LIXEIRA = { cotacao: "historico", aceite: "aceites", contrato: "contratos", lead: "posts" };
-  const NOME_NA_LIXEIRA = { cotacao: "Cotação", aceite: "Aceite", contrato: "Contrato", lead: "Lead" };
-  const lixeiraDoLogin = (req) => banco.listarLixeira(req.usuario ? [req.usuario.id, ...(eAdmin(req) ? [""] : [])] : null).filter((l) => pode(req, TELA_DA_LIXEIRA[l.tipo], "ver"));
+  // dos logins (sem dono). O que saiu de Leads Site é da fila: a equipe que vê a tela, ou só o administrador.
+  const TELA_DA_LIXEIRA = { cotacao: "historico", aceite: "aceites", contrato: "contratos", lead: "posts", pedido: "site" };
+  const NOME_NA_LIXEIRA = { cotacao: "Cotação", aceite: "Aceite", contrato: "Contrato", lead: "Lead", pedido: "Lead do site" };
+  const lixeiraDoLogin = (req) => banco.listarLixeira(req.usuario ? [req.usuario.id, FILA_DA_EQUIPE, ...(eAdmin(req) ? ["", FILA_DO_ADMIN] : [])] : null).filter((l) => pode(req, TELA_DA_LIXEIRA[l.tipo], "ver"));
   const daLixeira = (req) => {
     const l = lixeiraDoLogin(req).find((x) => x.id === req.params.id);
     if (!l) throw new ErroNaoEncontrado("Este item não está mais na Lixeira.");
@@ -1494,8 +1544,9 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.get("/api/registro", soAdmin, (_req, res) => res.json(banco.listarRegistro()));
   // Os avisos são pessoais: valem os de quem entrou, e não os da conta que ele está vendo.
   const meuId = (req) => (req.contaReal ?? req.usuario)?.id ?? "";
-  // Junto vem quantos pedidos do site aguardam atendimento, para o número no menu, só para quem vê a tela.
-  app.get("/api/avisos", (req, res) => res.json({ ...banco.listarAvisos(meuId(req)), siteNovos: pode(req, "site", "ver") ? banco.contarPedidosDoSiteNovos({ admin: eAdmin(req) }) : null }));
+  // Junto vem quantos leads pedem atenção em cada tela, para o número no menu, só para quem vê a tela.
+  app.get("/api/avisos", (req, res) => res.json({ ...banco.listarAvisos(meuId(req)), siteNovos: pode(req, "site", "ver") ? banco.contarPedidosDoSiteNovos({ admin: eAdmin(req) }) : null,
+    postsNovos: pode(req, "posts", "ver") ? banco.contarLeadsNovos(quemPosta(req)) : null }));
   app.post("/api/avisos/lidos", (req, res) => {
     if (!Number.isInteger(req.body?.ate)) throw new ErroEntrada("Aviso inválido.");
     banco.marcarAvisosLidos(meuId(req), req.body.ate);

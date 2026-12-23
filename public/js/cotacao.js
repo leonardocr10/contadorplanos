@@ -1,7 +1,7 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
-import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, fmtFone, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
+import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, fmtFone, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, mesmoFone, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
 import { fmtCnpj } from "./cnpj.js";
-import { $, S, api, comNovaTentativa, esc, pode, render, show, toast } from "./estado.js";
+import { $, S, api, avisoCentral, comNovaTentativa, esc, pode, render, show, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
 import { paginaParaPng } from "./imagem-proposta.js";
 import { imagemParaPdf } from "./pdf-imagem.js";
@@ -11,6 +11,7 @@ import { travarFone } from "./fone.js";
 import { hojeLocal } from "./mensalidade.js";
 import { dataBR, lerNascimento, mascaraDeData, textoDaIdade, textoDosNascimentos } from "./nascimento.js";
 import { icone } from "./grade.js";
+import { normalizar } from "./filtro-select.js";
 
 const todosEscolhidos = () => S.selected.map((id) => S.plans.find((p) => p.id === id)).filter(Boolean);
 // Plano por adesão sem a entidade escolhida ainda não tem valor: fica fora da mensagem, das imagens e do link.
@@ -613,8 +614,9 @@ export async function novaCotacao() {
 }
 
 // Pedido feito na página do site: começa uma cotação nova com os dados que o cliente informou; faltam só os planos.
+// rota: a do lead ("/api/posts/leads" ou "/api/site"), para corrigir nele o telefone digitado errado.
 let pedidoDoSite = null;
-export async function abrirPedidoDoSite(p) {
+export async function abrirPedidoDoSite(p, rota) {
   await novaCotacao();
   S.tipo = p.tipo;
   for (const b of $("#tipo").children) b.setAttribute("aria-pressed", b.dataset.t === S.tipo);
@@ -629,7 +631,7 @@ export async function abrirPedidoDoSite(p) {
   // Cidade que não está na lista dos planos: mostra todas, e o recado diz qual foi pedida.
   S.uf = p.uf;
   S.municipio = p.uf ? p.municipio : "";
-  pedidoDoSite = p;
+  pedidoDoSite = { ...p, rota };
   S.recomecarHistorico = true;
   show("cotacao");
   render();
@@ -637,10 +639,26 @@ export async function abrirPedidoDoSite(p) {
   scrollTo({ top: 0, behavior: "auto" });
   document.activeElement?.blur();
 }
-// O que o cliente pediu e não tem campo na cotação. Some quando o telefone muda: já é outro cliente.
+// O que o cliente pediu e não tem campo na cotação. Some quando o telefone muda: já é outro cliente. Se o nome continua o
+// mesmo, o telefone é que foi corrigido: oferece corrigir também no lead, senão a venda não aparece nele.
+async function corrigirNoLead(fone) {
+  try {
+    const { pedido } = await api(`${pedidoDoSite.rota}/${encodeURIComponent(pedidoDoSite.id)}/dados`, { metodo: "PUT", json: { fone } });
+    pedidoDoSite = { ...pedidoDoSite, ...pedido };
+    avisoCentral("Telefone corrigido no lead");
+  } catch (e) {
+    toast(e.message, "erro");
+  }
+  renderPedidoDoSite();
+}
 function renderPedidoDoSite() {
-  const box = $("#cot-site"), p = pedidoDoSite && normFone($("#fone").value) === pedidoDoSite.fone ? pedidoDoSite : null;
-  box.hidden = !p;
+  const box = $("#cot-site"), fone = normFone($("#fone").value), p = pedidoDoSite && mesmoFone(fone, pedidoDoSite.fone) ? pedidoDoSite : null;
+  const trocou = !p && pedidoDoSite?.rota && !problemaNoFone(fone) && normalizar($("#cliente").value.trim()) === normalizar(pedidoDoSite.cliente);
+  box.hidden = !p && !trocou;
+  if (trocou) {
+    box.innerHTML = `<span>O lead de <b>${esc(pedidoDoSite.cliente)}</b> está com outro telefone: ${esc(fmtFone(pedidoDoSite.fone))}.</span><button type="button" class="btn">Corrigir no lead</button>`;
+    box.querySelector("button").onclick = (e) => { e.target.disabled = true; corrigirNoLead(fone); };
+  }
   if (!p) return;
   const itens = [["Cidade", p.uf ? "" : `${p.municipio} (fora da lista)`], ["Empresa", p.empresa], ["CNPJ", fmtCnpj(p.cnpj)], ["Quarto", p.acomodacao], ["Profissão", p.profissao], ["Hospital ou operadora", p.preferencia]].filter(([, v]) => v);
   box.innerHTML = `<b>Pedido do site</b>${itens.map(([n, v]) => `<span>${n}: <b>${esc(v)}</b></span>`).join("")}`;

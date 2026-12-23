@@ -1,49 +1,11 @@
 // Leads Instagram: dono de cada lead, pedidos repetidos e suspeitos, atendimento, anotação, Lixeira, prazo e links pausados.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { Banco } from "../server/db.js";
 import { permissoesDoUsuario } from "../server/permissoes.js";
-import { criarApp } from "../server/app.js";
-import { criarAvisos } from "../server/avisos.js";
 import { criarAvisoDeEspera } from "../server/leads-esperando.js";
-import { criarAppExterna, criarAppPublica } from "../server/publico.js";
-import { gerarHash } from "../server/senhas.js";
 import { AUTORIZACAO } from "../server/site.js";
 import { foneInventado, problemaNaCidade, problemaNoNome } from "../public/js/pedido.js";
-
-const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
-const PEDIDO = { tipo: "PF", empresa: "", nascimentos: ["03/05/1990"], cidade: "uberlandia - mg", nome: "Joana Lima", fone: "(34) 99999-0022", aceito: true, site: "" };
-const SENHA = gerarHash("senha-de-teste");
-
-async function subir(t, limites = {}) {
-  const pasta = mkdtempSync(join(tmpdir(), "cotador-leads-")), banco = new Banco(join(pasta, "c.db"), join(raiz, "dados", "planos.json"));
-  for (const [login, perfil] of [["chefe", "admin"], ["ana", "usuario"], ["bia", "usuario"]]) banco.criarUsuario({ login, senhaHash: SENHA, perfil, nome: login, permissoes: perfil === "admin" ? undefined : { site: "editar" }, email: `${login}@exemplo.test` });
-  banco.gravarSiteNoAr(true);
-  const emails = [], avisos = criarAvisos({ banco, enviarEmail: async (m) => { emails.push(m); } });
-  const pastaPublica = join(raiz, "public"), pastaUploads = join(pasta, "uploads");
-  const cotador = criarApp({ banco, pastaPublica, pastaUploads, pastaBackups: join(pasta, "b"), env: {}, exigirLogin: true, linkPublico: () => ({ estado: "ativo", url: "https://exemplo.test" }) });
-  const s = criarAppExterna({ publica: criarAppPublica({ banco, pastaPublica, pastaUploads, avisos, limites }), cotador }).listen(0, "127.0.0.1");
-  await new Promise((r) => s.once("listening", r));
-  t.after(() => new Promise((fim) => { s.closeAllConnections(); s.close(() => { banco.fechar(); rmSync(pasta, { recursive: true, force: true }); fim(); }); }));
-  const base = `http://127.0.0.1:${s.address().port}`;
-  const entrar = async (login) => (await fetch(`${base}/login`, { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ usuario: login, senha: "senha-de-teste" }) })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-  const pedir = (caminho, { cookie = "", metodo = "GET", json, corpo, ip = "" } = {}) => fetch(base + caminho, { method: metodo, redirect: "manual", body: json ? JSON.stringify(json) : corpo,
-    headers: { ...(cookie ? { cookie } : {}), ...(json || corpo ? { "Content-Type": "application/json" } : {}), ...(ip ? { "X-Forwarded-For": ip } : {}) } });
-  const mandar = (cookie, caminho, metodo = "POST", json = {}) => pedir(caminho, { cookie, metodo, json });
-  const criarLink = async (cookie, json = {}) => (await mandar(cookie, "/api/posts", "POST", { titulo: "Link", ...json })).json();
-  const enviar = (post, mudar = {}, ip = "") => pedir("/cotacao/pedir", { metodo: "POST", ip, json: { ...PEDIDO, post: post?.codigo, ...mudar } });
-  const tela = async (cookie) => (await pedir("/api/posts", { cookie })).json();
-  const id = (login) => banco.listarUsuarios().find((u) => u.login === login).id;
-  const cotar = (login, fone, status = "Enviada") => {
-    const { cotacao } = banco.salvarCotacao({ usuarioId: id(login), fone, cliente: "x", tipo: "PF", municipio: "Uberlândia", idades: "", vidas: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0], over: {}, planos: [{ id: "x", nome: "X", enf: 1, apto: 2 }], mensagem: login, status: "Enviada" });
-    if (status !== "Enviada") banco.mudarStatus(cotacao.id, status);
-    return cotacao;
-  };
-  return { banco, avisos, emails, entrar, pedir, mandar, criarLink, enviar, tela, id, cotar };
-}
+import { PEDIDO, subir } from "./apoio-leads.js";
 
 test("nome e telefone do pedido: recusa link, número e telefone de enfeite", () => {
   for (const certo of ["Joana Lima", "Dr.João", "Maria D’Ávila", "José A. Souza", "Ana-Clara (mãe)", "Li Yu"]) assert.equal(problemaNoNome(certo), "", certo);
@@ -145,8 +107,8 @@ test("vendedor desativado: só os leads sem atendimento passam, e só para o adm
   const porFone = async (cookie, rota = "/api/posts", lista = "leads") => Object.fromEntries((await (await pedir(rota, { cookie })).json())[lista].map((l) => [l.fone.slice(-1), l]));
   const leads = await porFone(ana);
   assert.equal((await mandar(ana, `/api/posts/leads/${leads[1].id}/chamou`)).status, 204);
-  assert.equal((await mandar(ana, `/api/posts/leads/${leads[2].id}/anotacao`, "PUT", { nota: "Achou caro", motivo: "Preço" })).status, 204);
-  assert.equal((await mandar(ana, `/api/posts/leads/${leads[3].id}/anotacao`, "PUT", { nota: "Só eu leio", motivo: "" })).status, 204);
+  assert.equal((await mandar(ana, `/api/posts/leads/${leads[2].id}/anotacao`, "PUT", { nota: "Achou caro", motivo: "Preço" })).status, 200);
+  assert.equal((await mandar(ana, `/api/posts/leads/${leads[3].id}/anotacao`, "PUT", { nota: "Só eu leio", motivo: "" })).status, 200);
   const daLista = async () => (await (await pedir("/api/usuarios", { cookie: chefe })).json()).find((u) => u.login === "ana").leads;
   assert.deepEqual(await daLista(), { novos: 2, atendidos: 2, abertos: 3 });
   assert.equal((await mandar(chefe, `/api/usuarios/${id("ana")}`, "PUT", { ativo: false })).status, 200);
@@ -244,9 +206,9 @@ test("anotação, perda e Lixeira do lead", async (t) => {
   const lead = async () => (await tela(ana)).leads[0], { id } = await lead();
   const anotar = (cookie, json) => mandar(cookie, `/api/posts/leads/${id}/anotacao`, "PUT", json).then((r) => r.status);
   assert.deepEqual([await anotar(bia, { nota: "x", motivo: "" }), await anotar(ana, { nota: "x".repeat(1001), motivo: "" }), await anotar(ana, { nota: ["x"], motivo: "" }), await anotar(ana, { nota: "", motivo: "Outro" })], [404, 400, 400, 400]);
-  assert.equal(await anotar(ana, { nota: " Ligar à tarde ", motivo: "Não respondeu" }), 204);
+  assert.equal(await anotar(ana, { nota: " Ligar à tarde ", motivo: "Não respondeu" }), 200);
   assert.deepEqual([(await lead()).nota, (await lead()).situacao, (await lead()).motivoPerda], ["Ligar à tarde", "perdido", "Não respondeu"]);
-  assert.equal(await anotar(ana, { nota: "Voltou", motivo: "" }), 204);
+  assert.equal(await anotar(ana, { nota: "Voltou", motivo: "" }), 200);
   assert.equal((await lead()).situacao, "novo");
   // Excluído, vai para a Lixeira só dela, e volta como estava.
   assert.equal((await pedir(`/api/posts/leads/${id}`, { cookie: ana, metodo: "DELETE" })).status, 204);
@@ -295,7 +257,8 @@ test("link: pausar, registrar as mudanças, aviso fora do ar e em qual pergunta 
   await visita("parte4", "203.0.113.1"); // a última é o próprio envio: só conta com o pedido
   await enviar(post, { contar: ["parte2", "parte3", "parte4"] });
   const p = (await tela(ana)).posts[0];
-  assert.deepEqual([p.visitas, p.comecaram, p.partes, p.leads], [3, 2, [0, 2, 2, 1, 1], 1]);
+  // Link só de pessoa física não faz a primeira pergunta: quem começou já passou dela.
+  assert.deepEqual([p.visitas, p.comecaram, p.partes, p.leads], [3, 2, [2, 2, 2, 1, 1], 1]);
 
   // Página fora do ar: o cliente do link não cai no login da equipe.
   banco.gravarSiteNoAr(false);
@@ -351,7 +314,7 @@ test("prazo: o pedido parado há mais de 12 meses sai, e os números do link con
   for (const n of [1, 2, 3]) await enviar(post, { fone: `(34) 98888-700${n}` });
   await enviar(null, { fone: "(34) 98888-7009" });
   cotar("ana", "34988887001", "Vendida");
-  banco.db.exec("UPDATE pedidos_site SET criado_em = '2025-01-10T12:00:00.000Z'; UPDATE pedidos_site SET repetido_em = '2026-11-10T12:00:00.000Z' WHERE fone = '34988887003'");
+  banco.db.exec("UPDATE pedidos_site SET criado_em = '2025-01-10T12:00:00.000Z', atendido_em = NULL, mexido_em = NULL; UPDATE pedidos_site SET repetido_em = '2026-11-10T12:00:00.000Z' WHERE fone = '34988887003'");
   const agora = new Date("2026-12-23T12:00:00Z");
   assert.equal(banco.limparLeadsAntigos(agora), 3);
   assert.equal(banco.limparLeadsAntigos(agora), 0);
@@ -383,7 +346,7 @@ test("pedido repetido não troca os dados do lead: quem atende abre, compara e e
   await enviar(post);
   const lead = async () => (await tela(ana)).leads[0], { id } = await lead(), rota = `/api/posts/leads/${id}`;
   assert.equal((await mandar(ana, `${rota}/chamou`)).status, 204);
-  // Alguém que sabe o telefone manda outros dados, até fora do ritmo normal: o lead fica como estava, em destaque.
+  // Alguém que sabe o telefone manda outros dados, até fora do normal: o lead fica como estava, em destaque.
   for (let i = 0; i < 12; i++) await enviar(post, { nome: `Falso ${"abcdefghijkl"[i]}b`, cidade: "Araguari - MG" }, `198.51.100.${i + 1}`);
   let l = await lead();
   assert.deepEqual([l.cliente, l.municipio, l.suspeito, l.situacao, l.rever, l.repeticoes, l.anteriores.length], ["Joana Lima", "Uberlândia", false, "atendimento", true, 12, 10]);
@@ -513,9 +476,9 @@ test("Lixeira e link excluído: o total do link não muda, os leads não se dupl
   assert.equal(banco.listarPedidosDoSite(null, { admin: true }).length, 0);
   // Resultado por vendedor: só o administrador, só números, com o link excluído na conta.
   assert.equal((await pedir("/api/posts/resumo", { cookie: ana })).status, 403);
-  const [resumo] = await (await pedir("/api/posts/resumo", { cookie: chefe })).json();
+  const { vendedores: [resumo] } = await (await pedir("/api/posts/resumo", { cookie: chefe })).json();
   assert.deepEqual([resumo.nome, resumo.links, resumo.leads, resumo.vendidos, resumo.esperando, resumo.atende], ["ana", 0, 3, 1, 2, true]);
-  assert.deepEqual(Object.keys(resumo).sort(), ["atende", "comecaram", "esperando", "id", "leads", "links", "nome", "vendidos", "visitas"]);
+  assert.deepEqual(Object.keys(resumo).sort(), ["atende", "comecaram", "esperando", "id", "leads", "links", "nome", "respondidos", "segundos", "vendidos", "visitas"]);
 });
 
 test("Leads Site: chamar atende sem perder o lead, o Excel fica no registro e a cidade é conferida", async (t) => {

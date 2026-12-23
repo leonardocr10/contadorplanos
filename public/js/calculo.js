@@ -316,9 +316,11 @@ function calcularLocais(planos) {
 }
 
 export function normFone(s) {
-  let d = (typeof s === "string" || typeof s === "number" ? String(s) : "").replace(/\D/g, "");
-  if (d.length > 11 && d.startsWith("55")) d = d.slice(2);
-  return d;
+  // O zero de antes do DDD ("034 99999-0000") não faz parte do número, e só sai se sobrar um telefone inteiro: o que foi gravado
+  // errado no passado continua igual, para a tela achar o cadastro. O do 0800 e o do 0300 ficam.
+  const semZero = (n) => { const resto = n.replace(/^0+/, ""); return /^0[38]00/.test(n) || resto.length < 10 ? n : resto; };
+  const d = semZero((typeof s === "string" || typeof s === "number" ? String(s) : "").replace(/\D/g, ""));
+  return d.length > 11 && d.startsWith("55") ? semZero(d.slice(2)) : d;
 }
 
 // Um cliente é o mesmo com ou sem o nono dígito: vale o DDD e os oito últimos dígitos.

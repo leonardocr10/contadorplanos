@@ -5,10 +5,21 @@ import { faixaDe } from "./calculo.js";
 // Até 120 anos: um ano digitado errado (ex.: 1099) não vira um beneficiário de 900 anos.
 const IDADE_MAXIMA = 120;
 
-// Só os números, com as barras no lugar: "03051990" vira "03/05/1990" enquanto a pessoa digita.
+// Só os números, com as barras no lugar: "03051990" vira "03/05/1990" enquanto a pessoa digita. Quem digita a barra, o ponto
+// ou o traço depois de um número só ("3/") ganha o zero na frente.
 export function mascaraDeData(texto) {
-  const d = String(texto ?? "").replace(/\D/g, "").slice(0, 8);
+  const [dia, mes, ...resto] = String(texto ?? "").trim().split(/\D+/), comZero = (n, acabou) => (acabou && n?.length === 1 ? `0${n}` : n ?? "");
+  const d = (comZero(dia, mes !== undefined) + comZero(mes, resto.length > 0) + resto.join("")).slice(0, 8);
   return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join("/");
+}
+
+// "3/5/90" e "03-05-1990" viram "03/05/1990". Com dois números no ano, vale o século que não fica no futuro. Só 19 e 20 ficam
+// como estão: podem ser um ano pela metade (1990, 2015). O que não parece uma data também volta como veio.
+export function completarData(texto, hojeIso) {
+  const m = typeof texto === "string" && /^\s*(\d{1,2})[/.\s-]+(\d{1,2})[/.\s-]+(\d{4}|\d{2})\s*$/.exec(texto);
+  if (!m || m[3] === "19" || m[3] === "20") return texto;
+  const ano = m[3].length === 4 ? m[3] : String(Number(m[3]) <= Number(hojeIso.slice(2, 4)) ? 2000 + Number(m[3]) : 1900 + Number(m[3]));
+  return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${ano}`;
 }
 
 // Anos completos em hojeIso (aaaa-mm-dd): a idade só sobe no dia do aniversário.

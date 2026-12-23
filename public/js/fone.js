@@ -3,7 +3,8 @@
 import { normFone } from "./calculo.js";
 
 export const MAX_DIGITOS_FONE = 11;
-const digitos = (s) => String(s ?? "").replace(/\D/g, "");
+// Nenhum DDD começa com zero: quem digita "034 99999-0000" fica com (34) 99999-0000.
+const digitos = (s) => { const d = String(s ?? "").replace(/\D/g, ""); return /^0(?:$|[38](?:0|$))/.test(d) ? d : d.replace(/^0+/, ""); };
 
 // Formato enquanto digita: (3 → (34) 9999 → (34) 9999-000 → (34) 99999-0000.
 export function mascaraFone(texto) {

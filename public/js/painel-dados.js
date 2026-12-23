@@ -1,6 +1,7 @@
 // Contas das telas Início e Kanban. Funções puras: recebem o que as outras telas já carregaram (só os dados
 // do próprio login) e a hora atual, e devolvem o que aparece. Usadas na tela e nos testes.
 import { operadoraDoPlano } from "./mensagem.js";
+import { pedeAtencao } from "./lead-regras.js";
 
 // Cotação ou aceite sem novidade há mais de tantos dias aparece como parado.
 export const DIAS_PARADA = 5;
@@ -88,10 +89,10 @@ export function retornoDoMes(envios, mes) {
   return { enviadas, cotaram, venderam, pctCotaram: parte(cotaram), pctVenderam: parte(venderam) };
 }
 
-// Leads: os que esperam atendimento (o mais novo primeiro) e o resultado dos recebidos no mês.
+// Leads: os que esperam atendimento, novos ou que pediram de novo (o mais recente primeiro), e o resultado dos recebidos no mês.
 export function resumoDosLeads(itens, agora) {
   const mes = mesDe(agora), doMes = itens.filter((p) => mesDe(p.criadoEm) === mes), recebidos = doMes.length;
-  const novos = itens.filter((p) => p.situacao === "novo").sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+  const quando = (p) => String(p.recebidoEm ?? p.criadoEm), novos = itens.filter(pedeAtencao).sort((a, b) => quando(b).localeCompare(quando(a)));
   const cotados = doMes.filter((p) => ["cotado", "vendido"].includes(p.situacao)).length, vendidos = doMes.filter((p) => p.situacao === "vendido").length;
   const parte = (n) => (recebidos ? Math.round((n / recebidos) * 100) : 0);
   return { novos, recebidos, cotados, vendidos, pctCotados: parte(cotados), pctVendidos: parte(vendidos) };

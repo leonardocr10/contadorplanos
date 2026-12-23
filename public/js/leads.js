@@ -1,8 +1,10 @@
-// O que Leads Site e Leads Instagram têm em comum: as situações, o pedido completo e a venda.
-import { fmtFone } from "./calculo.js";
+// O que Leads Site e Leads Instagram têm em comum: as situações, o pedido completo, a anotação, a correção dos dados e a venda.
+import { fmtFone, locaisDosPlanos, normFone } from "./calculo.js";
 import { fmtCnpj } from "./cnpj.js";
-import { S, api, avisoCentral, esc, pode, toast } from "./estado.js";
-import { confirmar } from "./grade.js";
+import { $, S, api, avisoCentral, esc, pode, toast } from "./estado.js";
+import { travarFone } from "./fone.js";
+import { confirmar, doisNomes } from "./grade.js";
+import { MOTIVOS_DA_PERDA, mesmosDados, temDadosNovos } from "./lead-regras.js";
 import { abrirVenda } from "./historico.js";
 import { hojeLocal } from "./mensalidade.js";
 import { lerNascimento, textoDaIdade } from "./nascimento.js";
@@ -12,10 +14,16 @@ export const SITUACOES = [
   { chave: "atendimento", rotulo: "Em atendimento", um: "Em atendimento", classe: "st-env", explicacao: "Alguém chamou o cliente ou abriu o pedido para gerar a cotação, mas ela ainda não foi salva." },
   { chave: "cotado", rotulo: "Cotados", um: "Cotado", classe: "st-ok", explicacao: "Quem atendeu já salvou a cotação deste cliente." },
   { chave: "vendido", rotulo: "Vendidos", um: "Vendido", classe: "st-vend", explicacao: "Uma cotação deste WhatsApp, feita depois do pedido, ficou como Vendida." },
+  { chave: "perdido", rotulo: "Perdidos", um: "Perdido", classe: "st-perd", explicacao: "Foi marcado, em Anotar, que este lead não vai virar venda. Uma cotação nova para ele tira a marca." },
 ];
-// Só no Leads Instagram: quem marca é o vendedor, em Anotar.
-export const SITUACOES_DO_LEAD = [...SITUACOES, { chave: "perdido", rotulo: "Perdidos", um: "Perdido", classe: "st-perd", explicacao: "Você marcou que este lead não vai virar venda." }];
-export const situacao = (p) => SITUACOES_DO_LEAD.find((s) => s.chave === p.situacao);
+export const situacao = (p) => SITUACOES.find((s) => s.chave === p.situacao);
+// Número ao lado do menu: leads que pedem atenção.
+export function marcarSelo(id, n) {
+  const s = $(id);
+  if (!s || !Number.isInteger(n)) return;
+  s.textContent = n > 99 ? "99+" : n;
+  s.hidden = !n;
+}
 export const cidade = (p) => (p.uf ? `${p.municipio} - ${p.uf}` : p.municipio);
 export const contratacao = (p) => (p.tipo === "PF" ? "Pessoa física" : p.empresa === "MEI" ? "CNPJ (MEI)" : "CNPJ");
 export const pessoas = (p) => p.nascimentos.map((data) => ({ data, idade: lerNascimento(data, hojeLocal()).idade }));
@@ -57,13 +65,13 @@ export async function vender(p, depois) {
   }
 }
 
-/* ---------- pedidos fora do ritmo normal, separados para conferir ---------- */
+/* ---------- pedidos fora do normal, separados para conferir ---------- */
 // Desenha o aviso com o botão que mostra só eles (ou volta para a lista). rota: de onde são ("/api/posts" ou "/api/site").
 export function avisoDeSeparados(caixa, { quantos, vendo, edita, rota, alternar, recarregar }) {
   caixa.hidden = !quantos;
   if (!quantos) return;
   const um = quantos === 1;
-  caixa.innerHTML = `<span>${um ? "<b>1 pedido</b> chegou" : `<b>${quantos} pedidos</b> chegaram`} fora do ritmo normal e ${um ? "ficou separado" : "ficaram separados"}. ${um ? "Pode ser" : "Podem ser"} de robô ou de cliente de verdade: confira.</span>
+  caixa.innerHTML = `<span>${um ? "<b>1 pedido</b> chegou" : `<b>${quantos} pedidos</b> chegaram`} fora do normal e ${um ? "ficou separado" : "ficaram separados"}. ${um ? "Pode ser" : "Podem ser"} de robô ou de cliente de verdade: confira.</span>
     <span class="lead-separados-acoes"><button type="button" class="btn" data-alternar>${vendo ? "Voltar para a lista" : "Conferir"}</button>${vendo && edita ? '<button type="button" class="btn danger" data-apagar-todos>Apagar todos</button>' : ""}</span>`;
   caixa.querySelector("[data-alternar]").onclick = alternar;
   caixa.querySelector("[data-apagar-todos]")?.addEventListener("click", async () => {
@@ -88,11 +96,66 @@ export async function confirmarSeparado(p, rota, recarregar) {
   recarregar();
 }
 
-// Os campos que o cliente preenche e que podem mudar de um pedido para o outro (o WhatsApp e PF ou CNPJ são sempre os mesmos).
-const CAMPOS_DO_CLIENTE = ["cliente", "empresa", "uf", "municipio", "nascimentos", "acomodacao", "profissao", "preferencia", "cnpj"];
-const mesmosDados = (a, b) => CAMPOS_DO_CLIENTE.every((c) => String(a[c] ?? "") === String(b[c] ?? ""));
-// Chegou um pedido mais novo, com dados diferentes dos que estão à mostra, e ninguém conferiu ainda.
-export const temDadosNovos = (p) => !!p.rever && (p.anteriores ?? []).some((a) => a.em > p.dadosEm && !mesmosDados(a, p));
+/* ---------- janelas: anotar e corrigir os dados ---------- */
+// Janela com um formulário só. enviar recebe a janela e devolve o recado; se falhar, a janela fica aberta com o que foi digitado.
+function janela({ titulo, nome, campos, botao = "Salvar", enviar }) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "men-modal pst-janela";
+  dlg.setAttribute("aria-label", nome);
+  dlg.innerHTML = `<header class="men-modal-topo"><h2>${esc(titulo)}</h2><button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button></header>
+    <form class="men-modal-corpo pst-form" id="lead-form" novalidate>${campos}</form>
+    <footer class="men-modal-rodape"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary" type="submit" form="lead-form" data-salvar>${botao}</button></footer>`;
+  const fechar = () => { if (dlg.open) dlg.close(); dlg.remove(); }, salvar = dlg.querySelector("[data-salvar]");
+  dlg.querySelectorAll("[data-fechar]").forEach((b) => (b.onclick = fechar));
+  dlg.addEventListener("close", fechar);
+  dlg.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    salvar.disabled = true;
+    try {
+      const recado = await enviar(dlg);
+      fechar();
+      if (recado) avisoCentral(recado);
+    } catch (falha) {
+      toast(falha.message, "erro");
+      salvar.disabled = false;
+    }
+  };
+  document.body.append(dlg);
+  dlg.showModal();
+  dlg.querySelector("form :is(input,textarea)").focus();
+  return dlg;
+}
+
+// quemVe: para quem a anotação aparece ("só você vê" ou "a equipe vê").
+export function anotar(p, { rota, quemVe, recarregar }) {
+  janela({ titulo: doisNomes(p.cliente), nome: "Anotar", campos: `
+      <div class="field"><label for="lead-nota">Anotação (${quemVe})</label><textarea id="lead-nota" rows="4" maxlength="1000" placeholder="Ex.: pediu para ligar depois das 18h">${esc(p.nota)}</textarea></div>
+      ${p.situacao === "vendido" ? "" : `<div class="field"><label for="lead-motivo">Este lead foi perdido?</label><select id="lead-motivo"><option value="">Não, ainda pode virar venda</option>${MOTIVOS_DA_PERDA.map((m) => `<option value="${esc(m)}"${p.motivoPerda === m ? " selected" : ""}>Sim: ${esc(m)}</option>`).join("")}</select></div>`}`,
+    enviar: async (dlg) => {
+      const { juntou } = await api(`${rota}/${encodeURIComponent(p.id)}/anotacao`, { metodo: "PUT", json: { nota: dlg.querySelector("#lead-nota").value, motivo: dlg.querySelector("#lead-motivo")?.value ?? "" } });
+      recarregar();
+      return juntou ? "Anotação salva. Este WhatsApp tinha outro pedido em aberto, e os dois viraram um só" : "Anotação salva";
+    } });
+}
+
+// O cliente digitou errado: quem atende acerta o nome, o WhatsApp ou a cidade no próprio lead.
+export function corrigirDados(p, { rota, recarregar }) {
+  const cidades = locaisDosPlanos(S.plans.filter((x) => x.ativo !== false)).flatMap((u) => u.cidades.map((c) => `${c} - ${u.uf}`));
+  const dlg = janela({ titulo: "Corrigir dados", nome: "Corrigir os dados do lead", campos: `
+      <div class="field"><label for="lead-nome">Nome</label><input id="lead-nome" type="text" maxlength="120" autocomplete="off" value="${esc(p.cliente)}"></div>
+      <div class="field"><label for="lead-fone">WhatsApp</label><input id="lead-fone" type="text" autocomplete="off" value="${esc(fmtFone(p.fone))}"></div>
+      <div class="field"><label for="lead-cidade">Cidade</label><input id="lead-cidade" type="text" maxlength="120" autocomplete="off" list="lead-cidades" value="${esc(cidade(p))}"><datalist id="lead-cidades">${cidades.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist></div>
+      <p class="note" style="margin:0">Com o WhatsApp certo, a cotação e a venda deste cliente aparecem no lead.</p>`,
+    enviar: async () => {
+      const nome = dlg.querySelector("#lead-nome").value.trim(), fone = normFone(dlg.querySelector("#lead-fone").value), lugar = dlg.querySelector("#lead-cidade").value.trim();
+      const json = { ...(nome !== p.cliente && { nome }), ...(fone !== p.fone && { fone }), ...(lugar !== cidade(p) && { cidade: lugar }) };
+      if (!Object.keys(json).length) return "";
+      const { juntou } = await api(`${rota}/${encodeURIComponent(p.id)}/dados`, { metodo: "PUT", json });
+      recarregar();
+      return juntou ? "Dados corrigidos. Este WhatsApp tinha outro pedido em aberto, e os dois viraram um só" : "Dados corrigidos";
+    } });
+  travarFone(dlg.querySelector("#lead-fone"));
+}
 
 const resumoDoPedido = (p) => [p.cliente, contratacao(p), `${pessoas(p).map((x) => x.idade).join(", ")} ${pessoas(p).length === 1 && pessoas(p)[0].idade === 1 ? "ano" : "anos"}`, cidade(p), p.profissao, p.preferencia].filter(Boolean).join(" · ");
 const JA_CLIENTE = { contrato: "Sim, está em Contratos Vendidos", base: "Está na sua Base de Clientes" };
@@ -115,12 +178,13 @@ export function ver(p, { nome, gerar = null, origem = "", rota = "", recarregar 
   ].filter(([, v]) => v);
   dlg.innerHTML = `<header class="men-modal-topo"><h2>${esc(p.cliente)}</h2><button class="gaveta-fechar" type="button" data-nao aria-label="Fechar">×</button></header>
     <div class="men-modal-corpo">${novos ? `<p class="lead-novos-dados">Este cliente pediu de novo em ${esc(diaHora(p.recebidoEm))}, com dados diferentes. Aqui estão os dados que já valiam: confira os novos em <b>Outros pedidos</b>.</p>` : ""}
-      <dl class="site-dados">${linhas.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}${p.anteriores?.length ? `<div><dt>Outros pedidos</dt><dd class="lead-outros">${[...p.anteriores].reverse().map((a) => `<p><span><b>${esc(diaHora(a.em))}${a.suspeito ? " (fora do ritmo normal)" : ""}</b> ${esc(resumoDoPedido(a))}</span>${rota && !mesmosDados(a, p) ? `<button type="button" class="btn" data-usar="${esc(a.em)}">Usar estes dados</button>` : ""}</p>`).join("")}</dd></div>` : ""}</dl></div>
-    <footer class="men-modal-rodape"><button class="btn" type="button" data-nao>Fechar</button>${gerar ? '<button class="btn primary" type="button" data-sim>Gerar cotação</button>' : ""}</footer>`;
+      <dl class="site-dados">${linhas.map(([n, v]) => `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>`).join("")}${p.anteriores?.length ? `<div><dt>Outros pedidos</dt><dd class="lead-outros">${[...p.anteriores].reverse().map((a) => `<p><span><b>${esc(diaHora(a.em))}${a.suspeito ? " (fora do normal)" : ""}</b> ${esc(resumoDoPedido(a))}</span>${rota && !mesmosDados(a, p) ? `<button type="button" class="btn" data-usar="${esc(a.em)}">Usar estes dados</button>` : ""}</p>`).join("")}</dd></div>` : ""}</dl></div>
+    <footer class="men-modal-rodape"><button class="btn" type="button" data-nao>Fechar</button>${rota ? '<button class="btn" type="button" data-corrigir>Corrigir dados</button>' : ""}${gerar ? '<button class="btn primary" type="button" data-sim>Gerar cotação</button>' : ""}</footer>`;
   const fechar = () => { if (dlg.open) dlg.close(); dlg.remove(); };
   dlg.querySelectorAll("[data-nao]").forEach((b) => (b.onclick = fechar));
   dlg.addEventListener("close", fechar);
   if (gerar) dlg.querySelector("[data-sim]").onclick = () => { fechar(); gerar(p); };
+  dlg.querySelector("[data-corrigir]")?.addEventListener("click", () => { fechar(); corrigirDados(p, { rota, recarregar }); });
   dlg.querySelectorAll("[data-usar]").forEach((b) => (b.onclick = async () => {
     b.disabled = true;
     try {

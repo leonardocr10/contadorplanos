@@ -5,7 +5,9 @@ import { confirmar } from "./grade.js";
 import { abrirNosAceites, carregarAceites } from "./aceites.js";
 import { abrirNaBase } from "./base-clientes.js";
 import { abrirNoHistorico } from "./historico.js";
-import { seloDoSite } from "./site.js";
+import { marcarSelo } from "./leads.js";
+import { abrirNoLead } from "./posts.js";
+import { abrirNoSite } from "./site.js";
 
 const ICONES = {
   aceite: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
@@ -19,6 +21,7 @@ const ICONES = {
 };
 const DO_SERVIDOR = ["backup", "disco", "whatsapp"];
 let ligado = false, itens = [], ultimo = null;
+const TITULO = document.title;
 
 const quando = (iso) => {
   const min = Math.round((Date.now() - new Date(iso)) / 60_000);
@@ -39,8 +42,38 @@ function desenhar(novos) {
   botao.title = texto;
   botao.querySelector(".sr").textContent = texto;
   $("#menu-avisos-n").textContent = novos > 99 ? "99+" : novos || "";
+  // Na aba do navegador também: dá para ver que chegou algo com o sistema em outra aba.
+  document.title = novos ? `(${novos > 99 ? "99+" : novos}) ${TITULO}` : TITULO;
   $("#avi-limpar").hidden = !itens.length;
   if ($("#painel-avisos").matches(":popover-open")) $("#avi-lista").innerHTML = itens.map(linha).join("") || '<li class="onl-vazio">Nenhum aviso por aqui.</li>';
+}
+
+/* ---------- aviso no computador, com o sistema em outra aba ---------- */
+// Só no computador: no celular, o navegador não mostra este tipo de aviso. A escolha vale para este navegador.
+const NO_COMPUTADOR = "cotador.avisarLead", celular = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+const querAvisar = () => { try { return localStorage.getItem(NO_COMPUTADOR) === "1"; } catch { return false; } };
+function guardarEscolha(sim) { try { if (sim) localStorage.setItem(NO_COMPUTADOR, "1"); else localStorage.removeItem(NO_COMPUTADOR); } catch { /* vale só até fechar */ } }
+function desenharEscolha() {
+  const caixa = $("#avi-navegador"), barrado = "Notification" in window && Notification.permission === "denied";
+  caixa.hidden = celular || !("Notification" in window) || !window.isSecureContext || (!pode("posts") && !pode("site"));
+  if (caixa.hidden) return;
+  $("#avi-ligar").checked = querAvisar() && Notification.permission === "granted";
+  $("#avi-ligar").disabled = barrado;
+  $("#avi-navegador-texto").textContent = barrado ? "O navegador está bloqueando os avisos deste site. Libere as notificações no cadeado ao lado do endereço." : "Avisar no computador quando chegar lead e o sistema estiver em outra aba";
+}
+async function escolherAviso() {
+  const sim = $("#avi-ligar").checked;
+  if (sim && Notification.permission === "default") await Notification.requestPermission();
+  guardarEscolha(sim && Notification.permission === "granted");
+  desenharEscolha();
+}
+function avisarNoComputador(a) {
+  if (celular || !querAvisar() || !("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    // tag: com o sistema aberto em duas abas, o mesmo aviso aparece uma vez só.
+    const n = new Notification("HubSaúde", { body: a.texto, tag: `cotador-${a.id}`, icon: "/img/icone-app-192.png" });
+    n.onclick = () => { window.focus(); n.close(); abrir(a); };
+  } catch { /* o navegador não deixou: o aviso continua no sino */ }
 }
 
 export async function atualizarAvisos() {
@@ -52,12 +85,14 @@ export async function atualizarAvisos() {
     return; // a próxima volta tenta de novo
   }
   itens = r.itens;
-  seloDoSite(r.siteNovos);
+  marcarSelo("#site-selo", r.siteNovos);
+  marcarSelo("#posts-selo", r.postsNovos);
   // Chegou com a tela aberta: aparece também no canto, sem precisar abrir a lista.
-  const chegou = ultimo !== null && itens.find((a) => a.id > ultimo && !a.lido);
+  const chegaram = ultimo === null ? [] : itens.filter((a) => a.id > ultimo && !a.lido), chegou = chegaram[0];
   ultimo = Math.max(ultimo ?? 0, itens[0]?.id ?? 0);
   desenhar(r.novos);
-  if (chegou) toast(chegou.texto);
+  if (chegou && !document.hidden) toast(chegou.texto);
+  if (document.hidden) chegaram.filter((a) => ["post", "site"].includes(a.tipo) && destino(a)).slice(0, 3).forEach(avisarNoComputador);
 }
 
 function posicionar() {
@@ -86,8 +121,8 @@ async function abrir(a) {
   $("#painel-avisos").hidePopover();
   const onde = destino(a);
   if (onde === "backup") { show("configuracoes"); document.querySelector('#cfg-menu [data-abre="backup"]').click(); return; }
-  if (onde === "site") { location.hash = "#site"; return; }
-  if (onde === "posts") { location.hash = "#posts"; return; }
+  if (onde === "site") { abrirNoSite(a.alvo); return; }
+  if (onde === "posts") { abrirNoLead(a.alvo); return; }
   if (onde === "resgate") { show("resgate"); return; }
   if (onde === "historico") { abrirNoHistorico(a.alvo); return; }
   if (onde === "clientes") { abrirNaBase(a.alvo); return; }
@@ -107,6 +142,7 @@ export function iniciarAvisos(eu) {
       const aberto = e.newState === "open";
       botao.setAttribute("aria-expanded", String(aberto));
       if (!aberto) return;
+      desenharEscolha();
       await atualizarAvisos();
       posicionar();
       if (!itens.some((a) => !a.lido)) return;
@@ -114,6 +150,7 @@ export function iniciarAvisos(eu) {
       try { await api("/api/avisos/lidos", { metodo: "POST", json: { ate: itens[0].id }, automatico: true }); desenhar(0); } catch { /* fica como novo */ }
     });
     $("#avi-limpar").onclick = limpar;
+    $("#avi-ligar").onchange = escolherAviso;
     $("#avi-lista").onclick = (e) => {
       const a = itens.find((x) => String(x.id) === e.target.closest("button")?.dataset.id);
       if (a) abrir(a);

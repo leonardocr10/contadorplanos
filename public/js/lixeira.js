@@ -1,6 +1,8 @@
-// Configurações > Lixeira: as cotações, os aceites, os contratos e os leads do Instagram que o login excluiu. Cada um volta com um clique por
-// 30 dias; depois sai de vez, com os documentos.
-import { $, api, avisoCentral, esc, toast } from "./estado.js";
+// Configurações > Lixeira: as cotações, os aceites, os contratos e os leads que o login excluiu, e os de Leads Site, que são da
+// equipe. Cada um volta com um clique por 30 dias; depois sai de vez, com os documentos. O administrador também apaga aqui os
+// leads de um cliente que pediu para sair (LGPD).
+import { $, api, avisoCentral, eAdmin, esc, toast } from "./estado.js";
+import { travarFone } from "./fone.js";
 import { botaoIcone, confirmar, desenharPaginacao, paginar } from "./grade.js";
 import { DIAS_DA_LIXEIRA } from "./lixeira-dias.js";
 import { normalizar } from "./filtro-select.js";
@@ -9,12 +11,14 @@ import { carregarContratos } from "./contratos.js";
 import { carregarAceites } from "./aceites.js";
 import { carregarFinanceiro } from "./financeiro.js";
 import { carregarPosts } from "./posts.js";
+import { carregarSite } from "./site.js";
 
-const TIPOS = { cotacao: ["Cotação", "st-neg"], aceite: ["Aceite", "st-ok"], contrato: ["Contrato", "st-env"], lead: ["Lead", "st-neg"] };
-const ONDE = { cotacao: "no Histórico", aceite: "em Aceites", contrato: "em Contratos Vendidos", lead: "em Leads Instagram" };
+const TIPOS = { cotacao: ["Cotação", "st-neg"], aceite: ["Aceite", "st-ok"], contrato: ["Contrato", "st-env"], lead: ["Lead", "st-neg"], pedido: ["Lead do site", "st-neg"] };
+const ONDE = { cotacao: "no Histórico", aceite: "em Aceites", contrato: "em Contratos Vendidos", lead: "em Leads Instagram", pedido: "em Leads Site" };
 let itens = null, pagina = 1;
 
 export async function carregarLixeira() {
+  $("#lix-lgpd").hidden = !eAdmin();
   try {
     itens = await api("/api/lixeira");
   } catch (e) {
@@ -53,7 +57,7 @@ async function restaurar(l, botao) {
     const { juntou } = await api(`/api/lixeira/${encodeURIComponent(l.id)}/restaurar`, { metodo: "POST" });
     // O cliente já tinha pedido de novo: o que voltou entrou no lead que está na lista.
     avisoCentral(juntou ? "Lead de volta, junto com o pedido mais novo deste WhatsApp" : `${TIPOS[l.tipo][0]} de volta ${ONDE[l.tipo]}`);
-    await Promise.all([carregarLixeira(), carregarHistorico(), carregarContratos(), carregarAceites().catch(() => {}), carregarFinanceiro(), carregarPosts()]);
+    await Promise.all([carregarLixeira(), carregarHistorico(), carregarContratos(), carregarAceites().catch(() => {}), carregarFinanceiro(), carregarPosts(), carregarSite()]);
   } catch (e) {
     botao.disabled = false;
     toast(e.message, "erro");
@@ -74,7 +78,36 @@ async function apagar(l) {
   }
 }
 
+/* ---------- o cliente pediu para apagar os dados (só o administrador) ---------- */
+const leads = (n) => `${n} ${n === 1 ? "lead" : "leads"}`;
+async function procurarDoCliente(e) {
+  e.preventDefault();
+  const campo = $("#lix-fone"), caixa = $("#lix-achou"), fone = campo.value;
+  caixa.innerHTML = "";
+  try {
+    const r = await api("/api/leads/do-telefone", { metodo: "POST", json: { fone } }), total = r.leads + r.naLixeira;
+    if (!total) { caixa.innerHTML = '<p class="note">Nenhum lead com este WhatsApp.</p>'; return; }
+    caixa.innerHTML = `<p>Com este WhatsApp: <b>${leads(r.leads)}</b> nas listas e <b>${r.naLixeira}</b> na Lixeira.</p><button type="button" class="btn danger">Apagar de vez</button>`;
+    caixa.querySelector("button").onclick = async () => {
+      if (!(await confirmar({ titulo: "Apagar os dados deste cliente?", texto: `${total === 1 ? "O lead sai" : `Os ${total} leads saem`} do sistema sem passar pela Lixeira, e não ${total === 1 ? "volta" : "voltam"}. Os números dos links continuam iguais.`, botao: "Apagar de vez", perigo: true }))) return;
+      try {
+        await api("/api/leads/apagar-do-telefone", { metodo: "POST", json: { fone } });
+        campo.value = "";
+        caixa.innerHTML = "";
+        avisoCentral("Dados do cliente apagados dos leads");
+        await Promise.all([carregarLixeira(), carregarPosts(), carregarSite()]);
+      } catch (falha) {
+        toast(falha.message, "erro");
+      }
+    };
+  } catch (falha) {
+    toast(falha.message, "erro");
+  }
+}
+
 export function iniciarLixeira() {
+  travarFone($("#lix-fone"));
+  $("#lix-lgpd").onsubmit = procurarDoCliente;
   $("#lix-dias").textContent = DIAS_DA_LIXEIRA;
   $("#lix-busca").oninput = () => { pagina = 1; render(); };
   $("#lix-tipo").onchange = () => { pagina = 1; render(); };

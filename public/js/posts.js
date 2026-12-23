@@ -5,8 +5,8 @@ import { fmtCnpj } from "./cnpj.js";
 import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
-import { SITUACOES_DO_LEAD, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, mensagemDoLead, pessoas, podeVender, situacao, temDadosNovos, vender, ver } from "./leads.js";
-import { MOTIVOS_DA_PERDA } from "./lead-regras.js";
+import { SITUACOES, anotar, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcarSelo, mensagemDoLead, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
+import { pedeAtencao, temDadosNovos } from "./lead-regras.js";
 import { baixarXlsx, gerarXlsx } from "./xlsx.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { normalizar } from "./filtro-select.js";
@@ -19,6 +19,8 @@ const FILTROS = [
   { chave: "com-vendas", rotulo: "Com vendas", tem: (p) => p.vendidos > 0 },
   { chave: "pausados", rotulo: "Pausados", tem: (p) => p.pausado },
 ];
+// Os excluídos ficam só neste filtro: de lá dá para pausar ou restaurar.
+const EXCLUIDOS = "excluidos";
 const COLUNAS = [
   { campo: "titulo", rotulo: "Post", valor: (p) => normalizar(p.titulo) },
   { campo: "criado", rotulo: "Criado em", valor: (p) => p.criadoEm, desc: true },
@@ -35,10 +37,11 @@ const COLUNAS_LEADS = [
   { campo: "cidade", rotulo: "Cidade", valor: (l) => normalizar(cidade(l)) },
   { campo: "contratacao", rotulo: "Contratação", valor: (l) => normalizar(contratacao(l)) },
   { campo: "pessoas", rotulo: "Idades", valor: (l) => l.nascimentos.length, desc: true },
-  { campo: "situacao", rotulo: "Situação", valor: (l) => SITUACOES_DO_LEAD.indexOf(situacao(l)) },
+  { campo: "situacao", rotulo: "Situação", valor: (l) => SITUACOES.indexOf(situacao(l)) },
 ];
 const PP_LINKS = "cotador.posts.porPagina", PP_LEADS = "cotador.posts.leads.porPagina";
-let dados = null, erro = null, vendoSeparados = false, naLista = [];
+// alvo: o que abrir quando a lista chegar (o lead de um aviso). destaque: a linha que fica marcada.
+let dados = null, erro = null, vendoSeparados = false, naLista = [], alvo = "", destaque = "";
 const links = { filtro: "todos", mes: "todos", ordem: { campo: "criado", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LINKS) };
 const doLead = { filtro: "todos", origem: "todos", mes: "todos", ordem: { campo: "recebido", dir: "desc" }, pagina: 1, porPagina: lerPorPagina(PP_LEADS) };
 // De onde veio o lead, para o filtro: um link, a bio, um lead repassado ou um link excluído de antes (sem o nome).
@@ -61,47 +64,79 @@ async function copiar(texto, aviso) {
   }
 }
 
-// Número ao lado do menu: leads dos posts que ninguém atendeu ainda.
-function selo() {
-  const s = $("#posts-selo");
-  if (!s || !dados) return;
-  const n = dados.leads.filter((l) => l.situacao === "novo" && !l.suspeito).length;
-  s.textContent = n > 99 ? "99+" : n;
-  s.hidden = !n;
-}
-
 export async function carregarPosts({ automatico = false, podeMostrar = () => true } = {}) {
   if (!pode("posts")) return;
   try {
     const novos = await api("/api/posts", { automatico });
     if (!podeMostrar()) return;
+    if (!automatico) destaque = "";
     dados = novos;
     erro = null;
+    marcarSelo("#posts-selo", dados.leads.filter(pedeAtencao).length);
   } catch (e) {
     erro = e.message;
   }
-  selo();
   desenhar();
   carregarResumo(automatico);
+  if (alvo && dados && !automatico) irAoAlvo();
+}
+
+// Do aviso no sino, ou do Início, direto para o lead, com a linha marcada. id: o do lead, "conferir" (os separados), "resumo" (o
+// resultado por vendedor) ou outro, que só abre a lista.
+export function abrirNoLead(id) {
+  alvo = id;
+  if (location.hash === "#posts") carregarPosts();
+  else location.hash = "#posts";
+}
+function irAoAlvo() {
+  const id = alvo, l = dados.leads.find((x) => x.id === id);
+  alvo = "";
+  if (id === "resumo") {
+    $("#pst-resumo").open = true;
+    $("#pst-resumo").scrollIntoView({ block: "start" });
+    return;
+  }
+  if (id === "conferir" || l) {
+    vendoSeparados = l ? l.suspeito : dados.leads.some((x) => x.suspeito);
+    limparLeads();
+    doLead.mes = "todos";
+    destaque = l?.id ?? "";
+    desenharLeads();
+    if (l) { doLead.pagina = Math.floor(naLista.findIndex((x) => x.id === id) / doLead.porPagina) + 1; desenharLeads(); }
+  } else if (id.startsWith("s")) toast("Este lead não está mais na lista.");
+  const linha = $("#pst-leads .grade-novo");
+  (linha ?? document.querySelector('.tela-titulo[data-tela="posts-leads"]').closest(".panel")).scrollIntoView({ block: linha ? "center" : "start" });
 }
 
 /* ---------- resultado por vendedor (só o administrador, só números) ---------- */
-let resumo = null;
+let resumo = null, mesDoResumo = "todos";
+// Do pedido até o primeiro atendimento, na média: "12 min", "3 h 20 min", "2 dias".
+function tempoMedio({ segundos, respondidos }) {
+  if (!respondidos) return "—";
+  const min = Math.round(segundos / respondidos / 60), h = Math.floor(min / 60);
+  return min < 1 ? "menos de 1 min" : min < 60 ? `${min} min` : h < 48 ? `${h} h${min % 60 ? ` ${min % 60} min` : ""}` : `${Math.round(h / 24)} dias`;
+}
 async function carregarResumo(automatico = false) {
   const caixa = $("#pst-resumo");
   caixa.hidden = !eAdmin();
   if (caixa.hidden || !caixa.open) return;
   try {
-    resumo = await api("/api/posts/resumo", { automatico });
+    resumo = await api(`/api/posts/resumo${mesDoResumo === "todos" ? "" : `?mes=${mesDoResumo}`}`, { automatico });
   } catch (e) {
     if (!resumo) $("#pst-resumo-lista").innerHTML = `<div class="status">${esc(e.message)}</div>`;
     return;
   }
-  const soma = (campo) => resumo.reduce((s, v) => s + v[campo], 0), total = Object.fromEntries(["links", "visitas", "comecaram", "leads", "esperando", "vendidos"].map((c) => [c, soma(c)]));
-  const celulas = (v) => `<td data-rotulo="Links">${v.links}</td><td data-rotulo="Visitas">${v.visitas}</td><td data-rotulo="Começaram">${v.comecaram}${pctComecaram(v)}</td><td data-rotulo="Leads">${v.leads}${pctLeads(v)}</td><td data-rotulo="Sem atendimento">${v.esperando}</td><td data-rotulo="Vendas">${v.vendidos}${pctVendas(v)}</td>`;
-  $("#pst-resumo-lista").innerHTML = resumo.length ? `<table class="vcr-tabela pst-resumo-tabela"><thead><tr>${["Vendedor", "Links", "Visitas", "Começaram", "Leads", "Sem atendimento", "Vendas"].map((c) => `<th scope="col">${c}</th>`).join("")}</tr></thead>
-    <tbody>${resumo.map((v) => `<tr><td><b>${esc(v.nome)}</b>${v.atende ? "" : ' <span class="lead-marca" title="Login desativado, sem o menu ou só com visualização: os leads sem atendimento estão com o administrador, em Leads Site">não atende</span>'}</td>${celulas(v)}</tr>`).join("")}</tbody>
-    ${resumo.length > 1 ? `<tfoot><tr><td><b>Todos</b></td>${celulas(total)}</tr></tfoot>` : ""}</table>` : '<div class="status">Nenhum vendedor usou os links ainda.</div>';
+  const { vendedores, visitasDesde } = resumo, hoje = mesLocal(new Date().toISOString()), desde = visitasDesde ? mesLocal(visitasDesde) : hoje;
+  opcoesDo($("#pst-r-mes"), `<option value="todos" data-icone="todos">Todo o período</option><optgroup label="Meses">${[...new Set([hoje, ...resumo.meses])].sort().reverse().map((m) => `<option value="${m}">${nomeDoMes(m)}${m === hoje ? " (atual)" : ""}</option>`).join("")}</optgroup>`, mesDoResumo);
+  // As visitas só são contadas por mês desde a atualização: antes dela, só existe o total.
+  const semVisitas = mesDoResumo !== "todos" && mesDoResumo < desde;
+  $("#pst-r-nota").textContent = mesDoResumo === "todos" || mesDoResumo > desde ? "" : `As visitas por mês são contadas desde ${dia(visitasDesde)}.`;
+  const soma = (campo) => vendedores.reduce((s, v) => s + v[campo], 0), total = Object.fromEntries(["links", "visitas", "comecaram", "leads", "esperando", "vendidos", "respondidos", "segundos"].map((c) => [c, soma(c)]));
+  const visitas = (v) => (semVisitas ? '<td data-rotulo="Visitas">—</td><td data-rotulo="Começaram">—</td>' : `<td data-rotulo="Visitas">${v.visitas}</td><td data-rotulo="Começaram">${v.comecaram}${pctComecaram(v)}</td>`);
+  const celulas = (v) => `<td data-rotulo="Links">${v.links}</td>${visitas(v)}<td data-rotulo="Leads">${v.leads}${semVisitas ? "" : pctLeads(v)}</td><td data-rotulo="Sem atendimento">${v.esperando}</td><td data-rotulo="1º atendimento" title="${v.respondidos ? `Média de ${plural(v.respondidos, "lead atendido", "leads atendidos")}` : "Contado a partir desta versão do sistema"}">${tempoMedio(v)}</td><td data-rotulo="Vendas">${v.vendidos}${pctVendas(v)}</td>`;
+  $("#pst-resumo-lista").innerHTML = vendedores.length ? `<table class="vcr-tabela pst-resumo-tabela"><thead><tr>${["Vendedor", "Links", "Visitas", "Começaram", "Leads", "Sem atendimento", "1º atendimento", "Vendas"].map((c) => `<th scope="col">${c}</th>`).join("")}</tr></thead>
+    <tbody>${vendedores.map((v) => `<tr><td><b>${esc(v.nome)}</b>${v.atende ? "" : ' <span class="lead-marca" title="Login desativado, sem o menu ou só com visualização: os leads sem atendimento estão com o administrador, em Leads Site">não atende</span>'}</td>${celulas(v)}</tr>`).join("")}</tbody>
+    ${vendedores.length > 1 ? `<tfoot><tr><td><b>Todos</b></td>${celulas(total)}</tr></tfoot>` : ""}</table>` : `<div class="status">${mesDoResumo === "todos" ? "Nenhum vendedor usou os links ainda." : "Nada neste mês."}</div>`;
 }
 
 /* ---------- janela do link: novo ou editar (nome e para quem é) ---------- */
@@ -156,11 +191,21 @@ function janelaDoPost(post = null) {
 }
 
 async function excluirPost(p) {
-  const texto = `O link <b>${esc(p.titulo || "sem nome")}</b> sai da sua lista e não volta. ${p.pausado ? "Ele está pausado e continua sem receber pedidos." : "Quem abrir o endereço que você já publicou ainda consegue pedir, e o lead continua vindo para você. Para parar de receber, feche esta janela e use <b>Pausar</b>."} Os leads que ele já trouxe continuam aqui.`;
+  const texto = `O link <b>${esc(p.titulo || "sem nome")}</b> sai da lista e fica no filtro <b>Excluídos</b>, de onde dá para restaurar. ${p.pausado ? "Ele está pausado e continua sem receber pedidos." : "Quem abrir o endereço que você já publicou ainda consegue pedir, e o lead continua vindo para você. Para parar de receber, use <b>Pausar</b>, antes ou depois de excluir."} Os leads que ele já trouxe continuam aqui.`;
   if (!(await confirmar({ titulo: "Excluir o link?", texto, botao: "Excluir", perigo: true }))) return;
   try {
     await api(`/api/posts/${encodeURIComponent(p.id)}`, { metodo: "DELETE" });
     avisoCentral("Link excluído");
+  } catch (e) {
+    toast(e.message, "erro");
+  }
+  await carregarPosts();
+}
+
+async function restaurar(p) {
+  try {
+    await api(`/api/posts/${encodeURIComponent(p.id)}/restaurar`, { metodo: "POST", json: {} });
+    avisoCentral("Link de volta na lista");
   } catch (e) {
     toast(e.message, "erro");
   }
@@ -181,15 +226,18 @@ async function pausar(p) {
 
 /* ---------- em qual pergunta as pessoas param ---------- */
 const PERGUNTAS = ["Para quem é o plano", "Datas de nascimento", "Cidade", "Preferências (opcional)", "Nome e WhatsApp"];
-// Cada passo com quantas pessoas chegaram ao fim dele. Um passo nunca mostra mais gente que o anterior.
+// Cada passo com quantas pessoas chegaram ao fim dele. Quem passou de uma pergunta passou das de antes: se a conta de uma delas
+// se perdeu no caminho, vale a da seguinte.
 function passosDoLink(p) {
-  const perguntas = PERGUNTAS.map((nome, i) => ({ nome: i === 0 && p.formulario === "CNPJ" ? "Tipo da empresa" : nome, n: p.partes[i], i })).filter((x) => x.i > 0 || p.formulario !== "PF");
-  let teto = p.visitas;
+  // Link só de pessoa física não faz a primeira pergunta. Ela só aparece se alguém parou nela quando o link ainda perguntava.
+  const naPrimeira = p.comecaram - p.semParte > Math.max(...p.partes);
+  const perguntas = PERGUNTAS.map((nome, i) => ({ nome: i === 0 && p.formulario === "CNPJ" ? "Tipo da empresa" : nome, n: p.partes[i], i })).filter((x) => x.i > 0 || p.formulario !== "PF" || naPrimeira);
+  let piso = 0;
   return [{ nome: "Abriram o link", n: p.visitas }, { nome: "Começaram a preencher", n: p.comecaram }, ...perguntas.map((x) => ({ ...x, nome: x.i === 4 ? `${x.nome}: enviaram` : x.nome, pergunta: x.nome }))]
-    .map((x) => ({ ...x, n: (teto = Math.min(teto, x.n)) }));
+    .reverse().map((x) => ({ ...x, n: (piso = Math.max(piso, x.n)) })).reverse();
 }
 function verFunil(p) {
-  const passos = passosDoLink(p), sabidos = Math.max(0, passos[1].n - p.semParte);
+  const passos = passosDoLink(p), sabidos = Math.max(passos[2].n, passos[1].n - p.semParte);
   // Quem parou em cada pergunta: chegou nela e não passou. Quem parou antes desta contagem existir fica à parte.
   const paradas = passos.slice(2).map((x, i) => ({ pergunta: x.pergunta, chegaram: i ? passos[i + 1].n : sabidos, pararam: Math.max(0, (i ? passos[i + 1].n : sabidos) - x.n) }));
   const pior = paradas.reduce((a, b) => (b.pararam > a.pararam ? b : a)), semComecar = passos[0].n - passos[1].n;
@@ -220,40 +268,9 @@ function verFunil(p) {
 const dataNaLista = (iso) => esc(diaHora(iso)).replace(/(\/\d{4})/, '<span class="pst-ano">$1</span>');
 // Chamar já é atender: o lead novo passa para Em atendimento, e o aviso de lead esperando não sai.
 async function chamou(l) {
-  if (l.situacao !== "novo" || !pode("posts", "editar")) return;
+  if (!pode("posts", "editar")) return;
   try { await api(`/api/posts/leads/${encodeURIComponent(l.id)}/chamou`, { metodo: "POST", json: {} }); } catch { return; /* a conversa abriu; a lista só não mudou */ }
-  await carregarPosts();
-}
-
-function anotar(l) {
-  const dlg = document.createElement("dialog"), vendido = l.situacao === "vendido";
-  dlg.className = "men-modal pst-janela";
-  dlg.setAttribute("aria-label", "Anotar");
-  dlg.innerHTML = `<header class="men-modal-topo"><h2>${esc(doisNomes(l.cliente))}</h2><button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button></header>
-    <form class="men-modal-corpo pst-form" id="pst-anotar" novalidate>
-      <div class="field"><label for="pst-nota">Anotação (só você vê)</label><textarea id="pst-nota" rows="4" maxlength="1000" placeholder="Ex.: pediu para ligar depois das 18h">${esc(l.nota)}</textarea></div>
-      ${vendido ? "" : `<div class="field"><label for="pst-motivo">Este lead foi perdido?</label><select id="pst-motivo"><option value="">Não, ainda pode virar venda</option>${MOTIVOS_DA_PERDA.map((m) => `<option value="${esc(m)}"${l.motivoPerda === m ? " selected" : ""}>Sim: ${esc(m)}</option>`).join("")}</select></div>`}
-    </form>
-    <footer class="men-modal-rodape"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary" type="submit" form="pst-anotar" data-salvar>Salvar</button></footer>`;
-  const fechar = () => { if (dlg.open) dlg.close(); dlg.remove(); }, salvar = dlg.querySelector("[data-salvar]");
-  dlg.querySelectorAll("[data-fechar]").forEach((b) => (b.onclick = fechar));
-  dlg.addEventListener("close", fechar);
-  dlg.querySelector("form").onsubmit = async (e) => {
-    e.preventDefault();
-    salvar.disabled = true;
-    try {
-      await api(`/api/posts/leads/${encodeURIComponent(l.id)}/anotacao`, { metodo: "PUT", json: { nota: dlg.querySelector("#pst-nota").value, motivo: dlg.querySelector("#pst-motivo")?.value ?? "" } });
-      fechar();
-      avisoCentral("Anotação salva");
-      await carregarPosts();
-    } catch (erroDoEnvio) {
-      toast(erroDoEnvio.message, "erro");
-      salvar.disabled = false;
-    }
-  };
-  document.body.append(dlg);
-  dlg.showModal();
-  dlg.querySelector("#pst-nota").focus();
+  if (pedeAtencao(l)) await carregarPosts();
 }
 
 // A planilha leva os leads da lista, com os filtros escolhidos, em todas as páginas.
@@ -282,7 +299,7 @@ const gerarOuConferir = (l) => (temDadosNovos(l) ? conferir(l) : gerar(l));
 async function gerar(l) {
   try {
     const atual = await api(`/api/posts/leads/${encodeURIComponent(l.id)}/atender`, { metodo: "POST", json: {} });
-    await abrirPedidoDoSite(atual);
+    await abrirPedidoDoSite(atual, "/api/posts/leads");
   } catch (e) {
     toast(e.message, "erro");
     carregarPosts();
@@ -330,7 +347,8 @@ function linhaDoLink(p) {
     <td><div class="grade-acoes">
       ${p.link ? `<button type="button" class="btn pst-copiar" data-copiar-link title="Copiar link" aria-label="Copiar link">${icone("link")}<span>Copiar link</span></button>` : ""}
       ${botaoDoFunil()}
-      ${edita ? botaoIcone("editar", "Editar link", { atributos: "data-editar" }) + botaoIcone(p.pausado ? "retomar" : "pausar", p.pausado ? "Voltar a receber pedidos por este link" : "Pausar o link", { atributos: "data-pausar" }) + botaoIcone("excluir", "Excluir o link", { atributos: "data-excluir" }) : ""}
+      ${edita ? (p.excluido ? "" : botaoIcone("editar", "Editar link", { atributos: "data-editar" })) + botaoIcone(p.pausado ? "retomar" : "pausar", p.pausado ? "Voltar a receber pedidos por este link" : "Pausar o link", { atributos: "data-pausar" })
+        + (p.excluido ? botaoIcone("desfazer", "Restaurar o link para a lista", { atributos: "data-restaurar-link" }) : botaoIcone("excluir", "Excluir o link", { atributos: "data-excluir" })) : ""}
     </div></td>
   </tr>`;
 }
@@ -351,7 +369,7 @@ function desenharLeads() {
   const leads = base.filter((l) => doLead.mes === "todos" || mesLocal(l.recebidoEm) === doLead.mes);
   const nav = $("#pst-l-paginas"), quantos = (chave) => leads.filter((l) => l.situacao === chave).length;
   $("#pst-leads-conta").textContent = `${doLead.mes === "todos" ? "" : `${leads.length} de `}${plural(total, "lead", "leads")}`;
-  desenharCards($("#pst-cards"), SITUACOES_DO_LEAD.map((s) => ({ ...s, qtd: quantos(s.chave) })), doLead.filtro, (chave) => { doLead.filtro = chave; doLead.pagina = 1; desenharLeads(); });
+  desenharCards($("#pst-cards"), SITUACOES.map((s) => ({ ...s, qtd: quantos(s.chave) })), doLead.filtro, (chave) => { doLead.filtro = chave; doLead.pagina = 1; desenharLeads(); });
   $("#pst-l-filtros").hidden = !total;
   if (!total) { nav.innerHTML = ""; box.innerHTML = `<div class="status">Nenhum lead ainda. Quando alguém pedir cotação pelo link de um post seu, o pedido aparece aqui.</div>`; return; }
   const origens = new Map();
@@ -362,7 +380,7 @@ function desenharLeads() {
   }
   if (!origens.has(doLead.origem)) doLead.origem = "todos";
   opcoesDo($("#pst-l-origem"), `<option value="todos" data-icone="todos">Todos os links</option><optgroup label="Links">${[...origens].map(([chave, o]) => `<option value="${esc(chave)}" data-selo="${o.n}">${esc(o.nome)}</option>`).join("")}</optgroup>`, doLead.origem);
-  opcoesDo($("#pst-l-filtro"), `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${SITUACOES_DO_LEAD.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`, doLead.filtro);
+  opcoesDo($("#pst-l-filtro"), `<option value="todos" data-icone="todos">Todas as situações</option><optgroup label="Situações">${SITUACOES.map((s) => `<option value="${s.chave}" data-selo="${quantos(s.chave)}">${s.rotulo}</option>`).join("")}</optgroup>`, doLead.filtro);
   $("#pst-l-por-pagina").value = String(doLead.porPagina);
   const q = $("#pst-l-busca").value.trim(), qn = normalizar(q), qd = q.replace(/\D/g, "");
   $("#pst-l-limpar").disabled = doLead.filtro === "todos" && doLead.origem === "todos" && !q;
@@ -376,7 +394,7 @@ function desenharLeads() {
   const podeGerar = pode("posts", "editar") && pode("cotacao", "editar");
   box.innerHTML = `<div class="grade-rolagem"><table class="grade-tabela grade-site pst-tabela">${cabecalho(COLUNAS_LEADS, doLead.ordem)}<tbody>${lista.map((l) => {
     const s = situacao(l), ps = pessoas(l), vendido = l.situacao === "vendido";
-    return `<tr class="grade-linha${l.rever ? " lead-rever" : ""}" data-id="${esc(l.id)}">
+    return `<tr class="grade-linha${l.rever ? " lead-rever" : ""}${l.id === destaque ? " grade-novo" : ""}" data-id="${esc(l.id)}">
       <td><div class="site-cliente"><span class="grade-nome" title="${esc(l.cliente)}">${esc(doisNomes(l.cliente))}</span><small class="site-fone">${esc(fmtFone(l.fone))}</small>${marcaDeRepetido(l)}${l.jaCliente.length ? `<span class="lead-marca" title="${l.jaCliente.includes("contrato") ? "Já está nos seus Contratos Vendidos" : "Já está na sua Base de Clientes"}">Cliente</span>` : ""}</div></td>
       <td class="grade-data" title="${esc(diaHora(l.recebidoEm))}">${dataNaLista(l.recebidoEm)}</td>
       <td><span class="pst-origem" title="${esc(origem(l))}">${esc(origem(l))}</span></td>
@@ -401,27 +419,30 @@ function desenharLeads() {
   cada("[data-ver]", conferir);
   cada("[data-liberar]", (l) => confirmarSeparado(l, "/api/posts/leads", carregarPosts));
   cada("[data-chamar]", chamou);
-  cada("[data-anotar]", anotar);
+  cada("[data-anotar]", (l) => anotar(l, { rota: "/api/posts/leads", quemVe: "só você vê", recarregar: carregarPosts }));
   cada("[data-vender]", (l) => vender(l, () => carregarPosts()));
   cada("[data-excluir-lead]", excluirLead);
   box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { doLead.ordem = proximaOrdem(doLead.ordem, b.dataset.ordem, COLUNAS_LEADS); doLead.pagina = 1; desenharLeads(); }));
 }
 
 function desenharLinks() {
-  const lista = $("#pst-lista"), nav = $("#pst-paginas"), posts = dados.posts;
-  $("#pst-filtros").hidden = !posts.length;
-  if (!posts.length) {
+  const lista = $("#pst-lista"), nav = $("#pst-paginas");
+  if (links.filtro === EXCLUIDOS && !dados.excluidos.length) links.filtro = "todos";
+  const vendoExcluidos = links.filtro === EXCLUIDOS, posts = vendoExcluidos ? dados.excluidos : dados.posts;
+  $("#pst-filtros").hidden = !posts.length && !dados.excluidos.length;
+  if (!posts.length && !dados.excluidos.length) {
     nav.innerHTML = "";
     lista.innerHTML = `<div class="status">Nenhum link ainda. Clique em <b>Gerar link</b> para criar o link do post que você vai publicar.</div>`;
     return;
   }
   // O mês (de quando o link foi criado) vale para a lista e para os números do filtro ao lado.
   links.mes = desenharSeletorDeMes($("#pst-mes"), posts.map((p) => mesLocal(p.criadoEm)), links.mes, "todos");
-  const doMes = posts.filter((p) => links.mes === "todos" || mesLocal(p.criadoEm) === links.mes);
-  opcoesDo($("#pst-filtro"), `<option value="todos" data-icone="todos">Todos os links</option><optgroup label="Resultado">${FILTROS.map((f) => `<option value="${f.chave}" data-selo="${doMes.filter(f.tem).length}">${f.rotulo}</option>`).join("")}</optgroup>`, links.filtro);
+  const noMes = (p) => links.mes === "todos" || mesLocal(p.criadoEm) === links.mes, doMes = posts.filter(noMes), dosAtivos = dados.posts.filter(noMes);
+  const excluidos = dados.excluidos.length ? `<optgroup label="Fora da lista"><option value="${EXCLUIDOS}" data-selo="${dados.excluidos.filter(noMes).length}">Excluídos</option></optgroup>` : "";
+  opcoesDo($("#pst-filtro"), `<option value="todos" data-icone="todos">Todos os links</option><optgroup label="Resultado">${FILTROS.map((f) => `<option value="${f.chave}" data-selo="${dosAtivos.filter(f.tem).length}">${f.rotulo}</option>`).join("")}</optgroup>${excluidos}`, links.filtro);
   $("#pst-por-pagina").value = String(links.porPagina);
   const q = normalizar($("#pst-busca").value.trim()), f = FILTROS.find((x) => x.chave === links.filtro);
-  $("#pst-limpar").disabled = !q && !f && links.mes === "todos";
+  $("#pst-limpar").disabled = !q && links.filtro === "todos" && links.mes === "todos";
   const filtrados = doMes.filter((p) => (!f || f.tem(p)) && (!q || normalizar(`${p.titulo} ${p.codigo}`).includes(q)));
   const pag = paginar(ordenarPor(filtrados, COLUNAS, links.ordem, (a, b) => b.criadoEm.localeCompare(a.criadoEm)), links.pagina, links.porPagina);
   links.pagina = pag.pagina;
@@ -435,6 +456,7 @@ function desenharLinks() {
     c.querySelector("[data-excluir]")?.addEventListener("click", () => excluirPost(p));
     c.querySelector("[data-funil]").addEventListener("click", () => verFunil(p));
     c.querySelector("[data-pausar]")?.addEventListener("click", () => pausar(p));
+    c.querySelector("[data-restaurar-link]")?.addEventListener("click", () => restaurar(p));
   });
 }
 
@@ -473,6 +495,7 @@ export function iniciarPosts() {
   $("#pst-l-excel").onclick = gerarExcel;
   $("#pst-novo").onclick = () => janelaDoPost();
   $("#pst-resumo").addEventListener("toggle", () => carregarResumo());
+  $("#pst-r-mes").onchange = (e) => { mesDoResumo = e.target.value; carregarResumo(); };
   addEventListener("hashchange", () => { if (location.hash === "#posts") carregarPosts(); });
   atualizarSozinha({ tela: "posts", carregar: (podeMostrar) => carregarPosts({ automatico: true, podeMostrar }) });
 }

@@ -5,10 +5,11 @@ import { $, api, avisoCentral, eAdmin, esc, pode, toast } from "./estado.js";
 import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
 import { travarFone } from "./fone.js";
+import { pedeAtencao, temDadosNovos } from "./lead-regras.js";
 import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { carregarAvaliacoes, iniciarAvaliacoes } from "./site-avaliacoes.js";
-import { SITUACOES, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcaDoInstagram, mensagemDoLead, origemSemVendedor, pessoas, podeVender, situacao, temDadosNovos, vender, ver } from "./leads.js";
+import { SITUACOES, anotar, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcaDoInstagram, marcarSelo, mensagemDoLead, origemSemVendedor, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const COLUNAS = [
@@ -19,44 +20,59 @@ const COLUNAS = [
   { campo: "situacao", rotulo: "Situação", valor: (p) => SITUACOES.indexOf(situacao(p)) },
 ];
 const CHAVE_POR_PAGINA = "cotador.site.porPagina";
-let vendoSeparados = false;
+// alvo: o que abrir quando a lista chegar (o lead de um aviso). destaque: a linha que fica marcada.
+let vendoSeparados = false, alvo = "", destaque = "", naLista = [];
 let dados = null, erro = null, filtro = "todos", mes = "todos", pagina = 1, ordem = { campo: "recebido", dir: "desc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
-
-// Número ao lado de Leads Site, no menu: pedidos que aguardam atendimento.
-export function seloDoSite(n) {
-  const selo = $("#site-selo");
-  if (!selo || !Number.isInteger(n)) return;
-  selo.textContent = n > 99 ? "99+" : n;
-  selo.hidden = !n;
-}
 
 export async function carregarSite({ automatico = false, podeMostrar = () => true } = {}) {
   if (!pode("site")) return;
   try {
     const novos = await api("/api/site", { automatico });
     if (!podeMostrar()) return;
+    if (!automatico) destaque = "";
     dados = novos;
     erro = null;
-    seloDoSite(dados.itens.filter((p) => p.situacao === "novo" && !p.suspeito).length);
+    marcarSelo("#site-selo", dados.itens.filter(pedeAtencao).length);
     carregarAvaliacoes({ automatico });
   } catch (e) {
     erro = e.message;
   }
   desenhar();
+  if (alvo && dados && !automatico) irAoAlvo();
+}
+
+// Do aviso no sino direto para o pedido, com a linha marcada. id: o do pedido, "conferir" (os separados) ou outro, que só abre a lista.
+export function abrirNoSite(id) {
+  alvo = id;
+  if (location.hash === "#site") carregarSite();
+  else location.hash = "#site";
+}
+function irAoAlvo() {
+  const id = alvo, p = dados.itens.find((x) => x.id === id);
+  alvo = "";
+  if (id === "conferir" || p) {
+    vendoSeparados = p ? p.suspeito : dados.itens.some((x) => x.suspeito);
+    filtro = mes = "todos";
+    $("#site-busca").value = "";
+    destaque = p?.id ?? "";
+    desenhar();
+    if (p) { pagina = Math.floor(naLista.findIndex((x) => x.id === id) / porPagina) + 1; desenhar(); }
+  } else if (id.startsWith("s")) toast("Este pedido não está mais na lista.");
+  ($("#site-list .grade-novo") ?? $("#site-list")).scrollIntoView({ block: p ? "center" : "start" });
 }
 
 /* ---------- ações ---------- */
 const conferir = (p) => ver(p, { nome: "Pedido do site", origem: origemSemVendedor(p), gerar: podeGerar() && !p.suspeito ? (x) => gerar(x) : null, rota: pode("site", "editar") ? "/api/site" : "", recarregar: carregarSite });
 // Chamar já é atender: o pedido novo passa para Em atendimento, com quem chamou.
 async function chamou(p) {
-  if (p.situacao !== "novo" || !pode("site", "editar")) return;
+  if (!pode("site", "editar")) return;
   try { await api(`/api/site/${encodeURIComponent(p.id)}/chamou`, { metodo: "POST", json: {} }); } catch { return; /* a conversa abriu; a lista só não mudou */ }
-  await carregarSite();
+  if (pedeAtencao(p)) await carregarSite();
 }
 async function gerar(p, assumir = false) {
   try {
     const atual = await api(`/api/site/${encodeURIComponent(p.id)}/atender`, { metodo: "POST", json: { assumir } });
-    await abrirPedidoDoSite(atual);
+    await abrirPedidoDoSite(atual, "/api/site");
   } catch (e) {
     if (e.codigo !== "em_atendimento") { toast(e.message, "erro"); carregarSite(); return; }
     if (await confirmar({ titulo: "Assumir este pedido?", texto: `${esc(e.message)} Se continuar, o pedido passa para você.`, botao: "Assumir pedido" })) await gerar(p, true);
@@ -64,7 +80,7 @@ async function gerar(p, assumir = false) {
 }
 
 async function excluir(p) {
-  if (!(await confirmar({ titulo: "Excluir o pedido?", texto: `O pedido de <b>${esc(p.cliente)}</b> sai da lista${p.postId ? "" : " de toda a equipe"} e não volta. Uma cotação já feita continua no Histórico.`, botao: "Excluir", perigo: true }))) return;
+  if (!(await confirmar({ titulo: "Excluir o pedido?", texto: `O pedido de <b>${esc(p.cliente)}</b> sai da lista${p.postId ? "" : " de toda a equipe"} e fica 30 dias em Configurações > Lixeira, de onde dá para restaurar. Uma cotação já feita continua no Histórico.`, botao: "Excluir", perigo: true }))) return;
   try {
     await api(`/api/site/${encodeURIComponent(p.id)}`, { metodo: "DELETE" });
     avisoCentral("Pedido excluído");
@@ -135,14 +151,15 @@ function linha(p) {
     botaoIcone("ver", "Ver o pedido completo", { atributos: "data-ver" }),
     pode("site", "editar") ? botaoIcone("excluir", "Excluir o pedido", { atributos: "data-excluir" }) : "",
   ].join("") : [
-    podeGerar() ? `<button type="button" class="btn primary site-gerar" data-gerar>${p.situacao === "novo" ? "Gerar cotação" : "Gerar de novo"}</button>` : "",
+    podeGerar() ? `<button type="button" class="btn primary site-gerar" data-gerar title="Abrir a Nova Cotação com os dados deste pedido"><span>Gerar <i>${p.situacao === "novo" ? "cotação" : "de novo"}</i></span></button>` : "",
     podeVender() ? botaoIcone("contrato", p.situacao === "vendido" ? "Já vendido" : p.minhaCotacao ? "Vendeu? Marcar como vendido (cadastra em Contratos Vendidos)" : "Marcar como vendido: gere a cotação primeiro",
       { atributos: `data-vender${p.situacao === "vendido" ? " disabled" : ""}`, classe: p.situacao === "vendido" ? "feito" : "" }) : "",
     botaoIcone("ver", "Ver o pedido completo", { atributos: "data-ver" }),
     botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(p.fone, mensagemDoLead(p), navigator.userAgent), atributos: "data-chamar" }),
+    pode("site", "editar") ? botaoIcone("anotar", p.nota ? `Anotação: ${p.nota}` : "Anotar ou marcar como perdido", { atributos: "data-anotar", classe: p.nota ? "feito" : "" }) : "",
     pode("site", "editar") ? botaoIcone("excluir", "Excluir o pedido", { atributos: "data-excluir" }) : "",
   ].join("");
-  return `<tr class="grade-linha${p.rever ? " lead-rever" : ""}" data-id="${esc(p.id)}">
+  return `<tr class="grade-linha${p.rever ? " lead-rever" : ""}${p.id === destaque ? " grade-novo" : ""}" data-id="${esc(p.id)}">
     <td><div class="site-cliente"><span class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</span><small class="site-fone">${esc(fmtFone(p.fone))}</small>${marcaDeRepetido(p)}${marcaDoInstagram(p)}</div></td>
     <td class="grade-data">${esc(diaHora(p.recebidoEm))}</td>
     <td><span class="pst-cidade" title="${esc(cidade(p))}">${esc(cidade(p))}</span></td>
@@ -154,6 +171,7 @@ function linha(p) {
 
 function desenhar() {
   const box = $("#site-list");
+  naLista = [];
   if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando os pedidos…"}</div>`; return; }
   desenharPagina();
   // Os separados para conferir ficam fora da lista e das contas até alguém confirmar.
@@ -182,8 +200,9 @@ function desenhar() {
     box.innerHTML = `<div class="status">${dados.noAr ? "Nenhum pedido ainda. Divulgue o link da página para começar a receber." : "Nenhum pedido ainda. A página do site está fora do ar."}</div>`;
     return;
   }
-  const filtrados = itens.filter((p) => (filtro === "todos" || p.situacao === filtro) && (!q || (qd.length >= 3 && p.fone.includes(qd)) || normalizar(`${p.cliente} ${cidade(p)}`).includes(qn)));
-  const pag = paginar(ordenarPor(filtrados, COLUNAS, ordem, (a, b) => b.recebidoEm.localeCompare(a.recebidoEm)), pagina, porPagina);
+  const filtrados = itens.filter((p) => (filtro === "todos" || p.situacao === filtro) && (!q || (qd.length >= 3 && p.fone.includes(qd)) || normalizar(`${p.cliente} ${cidade(p)} ${p.nota}`).includes(qn)));
+  naLista = ordenarPor(filtrados, COLUNAS, ordem, (a, b) => b.recebidoEm.localeCompare(a.recebidoEm));
+  const pag = paginar(naLista, pagina, porPagina);
   pagina = pag.pagina;
   box.innerHTML = pag.quantos ? `<div class="grade-rolagem"><table class="grade-tabela grade-site">${cabecalho(COLUNAS, ordem)}<tbody>${pag.itens.map(linha).join("")}</tbody></table></div>` : `<div class="status">Nenhum pedido encontrado com esses filtros.</div>`;
   desenharPaginacao(nav, pag, ["pedido", "pedidos"], (n) => { pagina = n; desenhar(); box.scrollIntoView({ block: "nearest" }); });
@@ -193,6 +212,7 @@ function desenhar() {
   cada("[data-gerar]", (p) => (temDadosNovos(p) ? conferir(p) : gerar(p)));
   cada("[data-ver]", conferir);
   cada("[data-chamar]", chamou);
+  cada("[data-anotar]", (p) => anotar(p, { rota: "/api/site", quemVe: "a equipe vê", recarregar: carregarSite }));
   cada("[data-liberar]", (p) => confirmarSeparado(p, "/api/site", carregarSite));
   cada("[data-vender]", (p) => vender(p, () => carregarSite()));
   cada("[data-excluir]", excluir);

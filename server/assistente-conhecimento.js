@@ -108,7 +108,7 @@ Enquanto isso, o contrato aparece no topo, em vermelho.`,
     fracos: [/aceit|contrat|cotac|plano|regra|corretora|documento/],
     resposta: `O que acontece ao excluir, em cada tela (sempre pela **lixeira**; eu não excluo nada):
 
-- **Cotação, aceite e contrato** vão para **Configurações > Lixeira** por **30 dias**, com os documentos. Lá, **Restaurar** devolve tudo para a tela de origem. Depois do prazo, saem de vez.
+- **Cotação, aceite, contrato e lead** vão para **Configurações > Lixeira** por **30 dias**, com os documentos. Lá, **Restaurar** devolve tudo para a tela de origem. Depois do prazo, saem de vez.
 - **Cotação**: no Histórico, abra o **olho** da linha e exclua a cotação na janela.
 - **Aceite**: enquanto está na Lixeira, o **link da proposta não abre** para o cliente.
 - **Plano**: o botão **Excluir plano** fica no editor. As cotações já enviadas não mudam.
@@ -379,7 +379,7 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
 2. Clique em **Gerar cotação**: a Nova Cotação abre com nome, WhatsApp, cidade e datas de nascimento preenchidos.
 3. Escolha os planos e envie pelo WhatsApp.
 
-A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (passe o mouse na situação para ver quem), **Cotado** aparece sozinho quando a cotação é salva, e **Vendido** quando uma cotação desse WhatsApp, feita depois do pedido, vira Vendida (no Histórico ou pelo aceite). O seletor **Mês**, no alto, filtra pelo mês em que o pedido chegou. A **maleta** (Marcar como vendido) abre o cadastro da venda com a sua última cotação daquele WhatsApp: a cotação fica Vendida e o cliente entra em Contratos Vendidos. Se o menu não aparecer, o seu login não tem essa tela.`,
+A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (passe o mouse na situação para ver quem), **Cotado** aparece sozinho quando a cotação é salva, e **Vendido** quando uma cotação desse WhatsApp, feita depois do pedido, vira Vendida (no Histórico ou pelo aceite). A **maleta** (Marcar como vendido) abre o cadastro da venda com a sua última cotação daquele WhatsApp. Em **Anotar** você guarda uma observação, que a equipe vê, ou marca o pedido como Perdido. O excluído fica 30 dias em **Configurações > Lixeira**. Se o menu não aparecer, o seu login não tem essa tela.`,
   },
   {
     id: "leads-instagram",
@@ -391,7 +391,7 @@ A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (
 2. **Copiar link** e publique no Instagram. O link da bio é fixo.
 3. Quando chegar um lead, o sino avisa. O **WhatsApp** abre a conversa com a primeira mensagem escrita, e **Gerar cotação** abre a Nova Cotação com os dados dele.
 
-O ícone do **gráfico** mostra em qual pergunta as pessoas param, e o de **pausa** para de receber pedidos sem perder o endereço. Em **Anotar** você guarda uma observação ou marca o lead como Perdido. O lead excluído fica 30 dias em **Configurações > Lixeira**.`,
+O ícone do **gráfico** mostra em qual pergunta as pessoas param, e o de **pausa** para de receber pedidos sem perder o endereço. O link excluído fica no filtro **Excluídos**, de onde dá para restaurar. Em **Anotar** você guarda uma observação ou marca o lead como Perdido. Se o cliente digitou o telefone errado, abra o **olho** e use **Corrigir dados**. O lead excluído fica 30 dias em **Configurações > Lixeira**.`,
   },
   {
     id: "kanban",
