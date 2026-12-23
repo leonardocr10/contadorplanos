@@ -259,11 +259,11 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   });
 
   /* ---------- página do site: o cliente pede a cotação ---------- */
-  const mostrarSite = (req, res, { previa = false, soFormulario = false } = {}) => {
+  const mostrarSite = (req, res, { previa = false, soFormulario = false, para = "" } = {}) => {
     const planos = banco.listarPlanos();
     res.setHeader("Cache-Control", "no-store");
     const avaliacoes = banco.avaliacoesDoSite().map((a) => ({ nota: a.nota, texto: a.texto, quem: quemAvaliou(a.nome, a.cidade) }));
-    res.type("html").send(paginaDoSite({ previa, soFormulario, cidades: cidadesDoSite(planos), planos, avaliacoes, empresa: banco.lerEmpresaDoSite(), endereco: endereco(), agente: req.get("user-agent") ?? "" }));
+    res.type("html").send(paginaDoSite({ previa, soFormulario, para, cidades: cidadesDoSite(planos), planos, avaliacoes, empresa: banco.lerEmpresaDoSite(), endereco: endereco(), agente: req.get("user-agent") ?? "" }));
   };
   // A página do site fica na raiz do endereço. Só ela aparece nos buscadores; as prévias e as propostas, não.
   // Fora do ar, a raiz leva ao painel (o login da equipe).
@@ -273,7 +273,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     if (typeof req.query.p === "string" && req.query.p) {
       const post = banco.postPorCodigo(req.query.p.toLowerCase());
       if (post) banco.contarVisitaDoPost(post.id);
-      return mostrarSite(req, res, { soFormulario: true });
+      return mostrarSite(req, res, { soFormulario: true, para: post?.formulario });
     }
     res.removeHeader("X-Robots-Tag");
     mostrarSite(req, res);

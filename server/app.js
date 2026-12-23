@@ -958,7 +958,10 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   const lerPost = (b) => {
     const titulo = textoOpc(b?.titulo, "nome", 120);
     if (!titulo) throw new ErroEntrada("Dê um nome para o link, para saber de onde veio cada lead.");
-    return { titulo };
+    // PF ou CNPJ: o formulário já abre para esse tipo. Vazio: o formulário pergunta ao cliente.
+    const formulario = b.formulario ?? "";
+    if (!["", "PF", "CNPJ"].includes(formulario)) throw new ErroEntrada("Escolha se o link é para pessoa física ou CNPJ.");
+    return { titulo, formulario };
   };
 
   app.get("/api/posts", exige("posts", "ver"), (req, res) => {

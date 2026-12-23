@@ -254,7 +254,8 @@ volumes:
 ## Leads Instagram
 
 O vendedor gera um link para cada post e publica por conta própria no Instagram. O link
-abre só o formulário de cotação, sem o resto da página do site. Quem pede cotação pelo link vira lead
+abre só o formulário de cotação, sem o resto da página do site. Ao gerar o link, ele escolhe se o
+formulário é para pessoa física, para CNPJ ou para os dois (aí o formulário pergunta). Quem pede cotação pelo link vira lead
 desse vendedor, e só ele vê. Também há um link fixo para a bio de cada um, com o nome dele (`/?p=diego-araujo`).
 
 ## Financeiro

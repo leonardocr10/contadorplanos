@@ -129,6 +129,38 @@ test("posts: lead da bio é do vendedor, e volta para a equipe se ele deixar de 
   assert.equal(banco.postPorCodigo(bio.codigo), null);
 });
 
+test("posts: o link abre o formulário para pessoa física, para CNPJ ou perguntando", async (t) => {
+  const { entrar, pedir } = await subir(t);
+  const ana = await entrar("ana");
+  const criar = (json) => pedir("/api/posts", { cookie: ana, metodo: "POST", json });
+  assert.equal((await criar({ titulo: "x", formulario: "outro" })).status, 400);
+  const abrir = async (post) => (await pedir(`/?p=${post.codigo}`)).text();
+  const barras = (html) => html.match(/<div class="progress"[^>]*>(.*?)<\/div>/)[1].match(/<span>/g).length;
+
+  const pf = await (await criar({ titulo: "Idoso", formulario: "PF" })).json(), paginaPf = await abrir(pf);
+  assert.ok(!paginaPf.includes("Para quem é o plano?"));
+  assert.ok(!paginaPf.includes('name="empresa"'));
+  assert.match(paginaPf, /name="tipo" value="PF" checked hidden/);
+  assert.equal(barras(paginaPf), 4);
+
+  const cnpj = await (await criar({ titulo: "PME", formulario: "CNPJ" })).json(), paginaCnpj = await abrir(cnpj);
+  assert.ok(!paginaCnpj.includes("Para quem é o plano?"));
+  assert.match(paginaCnpj, /Qual é o tipo da empresa\?/);
+  assert.match(paginaCnpj, /name="tipo" value="CNPJ" checked hidden/);
+  assert.equal(barras(paginaCnpj), 5);
+
+  // Sem escolha (os links de antes), a bio e a página do site continuam perguntando.
+  const { bio } = await (await pedir("/api/posts", { cookie: ana })).json();
+  for (const html of [await abrir(await (await criar({ titulo: "Dois" })).json()), await abrir(bio), await (await pedir("/")).text()]) {
+    assert.match(html, /Para quem é o plano\?/);
+    assert.ok(!html.includes("checked hidden"));
+  }
+
+  // Trocar a escolha vale para o link que já foi divulgado.
+  assert.equal((await pedir(`/api/posts/${pf.id}`, { cookie: ana, metodo: "PUT", json: { titulo: "Idoso", formulario: "CNPJ" } })).status, 204);
+  assert.match(await abrir(pf), /Qual é o tipo da empresa\?/);
+});
+
 test("posts: o link da bio leva o nome do vendedor, e o código de antes continua valendo", async (t) => {
   const { banco, entrar, pedir, id } = await subir(t);
   const nomear = (login, nome) => banco.db.prepare("UPDATE usuarios SET nome = ? WHERE id = ?").run(nome, id(login));

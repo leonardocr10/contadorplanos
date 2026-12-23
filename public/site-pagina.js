@@ -83,9 +83,32 @@ const CONFERIR = [
   },
 ];
 
+const conferirParte = (n) => CONFERIR[Number(partes[n].dataset.parte)]();
+
+/* ---------- barras de cima: cada parte enche a sua conforme é respondida ---------- */
+const barras = [...document.querySelectorAll(".progress span")];
+const escrito = (id) => $(id).value.trim().length >= 2;
+// Quanto de cada parte já foi respondido, de 0 a 1. A das preferências é opcional: enche ao escrever ou ao passar dela.
+const RESPONDIDO = [
+  () => (marcado("tipo") === "CNPJ" ? (marcado("empresa") ? 1 : form.querySelector("[name=tipo][hidden]") ? 0 : 0.5) : marcado("tipo") ? 1 : 0),
+  () => { const c = camposDeData(); return c.filter((x) => lerCampo(x) && !lerCampo(x).erro).length / c.length; },
+  () => (escrito("#cidade") ? 1 : 0),
+  () => (escrito("#profissao") || escrito("#preferencia") ? 1 : 0),
+  () => [escrito("#nome"), !problemaNoFone(normFone($("#fone").value)), $("#aceito").checked].filter(Boolean).length / 3,
+];
+let alcancado = 0;
+function pintarBarras(tudo = false) {
+  alcancado = Math.max(alcancado, passo);
+  barras.forEach((b, i) => {
+    const parte = Number(partes[i].dataset.parte), opcionalPassada = parte === 3 && i < alcancado;
+    b.style.setProperty("--cheio", `${tudo || opcionalPassada ? 100 : Math.round(RESPONDIDO[parte]() * 100)}%`);
+  });
+}
+
 /* ---------- uma parte por vez ---------- */
 function irPara(n, focar = true) {
   passo = n;
+  pintarBarras();
   partes.forEach((p, i) => (p.hidden = i !== n));
   $("#voltar").hidden = n === 0;
   enviar.textContent = n === partes.length - 1 ? TEXTO_ENVIAR : "Continuar";
@@ -101,6 +124,7 @@ function irPara(n, focar = true) {
 function atualizar() {
   const tipo = marcado("tipo");
   form.querySelectorAll("[data-so]").forEach((b) => (b.hidden = b.dataset.so === "CNPJ" ? tipo !== "CNPJ" : tipo === "CNPJ"));
+  pintarBarras();
 }
 
 /* ---------- envio ---------- */
@@ -137,8 +161,8 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (enviar.disabled) return;
   document.querySelectorAll("[data-erro]").forEach((c) => limparErro(c.dataset.erro));
-  for (const conferir of emPassos ? [CONFERIR[passo]] : CONFERIR) {
-    const problema = conferir();
+  for (const n of emPassos ? [passo] : partes.keys()) {
+    const problema = conferirParte(n);
     if (problema) return mostrarErro(problema);
   }
   if (emPassos && passo < partes.length - 1) return irPara(passo + 1);
@@ -150,6 +174,7 @@ form.addEventListener("submit", async (e) => {
   if (problema) return mostrarErro(problema);
   $("#pronto-nome").textContent = `, ${pedido.nome.trim().split(/\s+/)[0]}`;
   $("#pronto-fone").textContent = fmtFone(normFone(pedido.fone));
+  pintarBarras(true);
   form.hidden = true;
   enviar.hidden = true;
   if ($("#passo")) $("#passo").textContent = "Pronto";
@@ -159,7 +184,7 @@ form.addEventListener("submit", async (e) => {
 });
 
 $("#novo-pedido").onclick = () => location.reload();
-$("#mais-pessoa").onclick = () => incluirPessoa(true);
+$("#mais-pessoa").onclick = () => { incluirPessoa(true); pintarBarras(); };
 for (const evento of ["input", "change"]) {
   form.addEventListener(evento, (e) => { limparErro(e.target.closest("#pessoas") ? "nascimentos" : e.target.name || e.target.id); atualizar(); });
 }

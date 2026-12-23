@@ -78,15 +78,20 @@ export async function carregarPosts({ automatico = false, podeMostrar = () => tr
   desenhar();
 }
 
-/* ---------- janela do link: novo ou trocar o nome ---------- */
+/* ---------- janela do link: novo ou editar (nome e para quem é) ---------- */
 function janelaDoPost(post = null) {
-  const novo = !post, nome = novo ? "Gerar link" : "Editar nome";
+  const novo = !post, nome = novo ? "Gerar link" : "Editar link";
+  // Um link novo começa sem escolha, para a pessoa decidir. Os de antes perguntam ao cliente: valem para os dois.
+  const chave = (tipo, titulo, texto) => `<label class="ed-chave"><input type="checkbox" data-formulario="${tipo}" ${!novo && (!post.formulario || post.formulario === tipo) ? "checked" : ""}><span class="rg-trilho"></span><span class="ed-chave-texto"><b>${titulo}</b><small>${texto}</small></span></label>`;
   const dlg = document.createElement("dialog");
   dlg.className = "men-modal pst-janela";
   dlg.setAttribute("aria-label", nome);
   dlg.innerHTML = `<header class="men-modal-topo"><h2>${nome}</h2><button class="gaveta-fechar" type="button" data-fechar aria-label="Fechar">×</button></header>
     <form class="men-modal-corpo pst-form" id="pst-form" novalidate>
       <div class="field"><label for="pst-titulo">Nome do post (só para você)</label><input id="pst-titulo" type="text" maxlength="120" autocomplete="off" placeholder="Ex.: Promoção MEI de janeiro" value="${esc(post?.titulo ?? "")}"></div>
+      <div class="field" role="group" aria-labelledby="pst-para"><label id="pst-para">Para quem é o formulário</label>
+        <div class="pst-chaves">${chave("PF", "Pessoa física", "Contratação no CPF")}${chave("CNPJ", "CNPJ", "Empresa ou MEI")}</div>
+        <p class="note" id="pst-para-nota" aria-live="polite"></p></div>
       <p class="note" style="margin:0">Use o link no adesivo de link dos stories. Na legenda do feed o Instagram não deixa o link abrir: ali, use o link da bio.</p>
     </form>
     <footer class="men-modal-rodape"><button class="btn" type="button" data-fechar>Cancelar</button><button class="btn primary" type="submit" form="pst-form" data-salvar>${novo ? "Gerar link" : "Salvar"}</button></footer>`;
@@ -94,16 +99,25 @@ function janelaDoPost(post = null) {
   dlg.querySelectorAll("[data-fechar]").forEach((b) => (b.onclick = fechar));
   dlg.addEventListener("close", fechar);
   const salvar = dlg.querySelector("[data-salvar]"), campo = dlg.querySelector("#pst-titulo");
+  const chaves = [...dlg.querySelectorAll("[data-formulario]")], escolhidos = () => chaves.filter((c) => c.checked).map((c) => c.dataset.formulario);
+  const explicar = () => {
+    const e = escolhidos();
+    dlg.querySelector("#pst-para-nota").textContent = !e.length ? "Escolha uma das opções, ou as duas." : e.length === 2 ? "O formulário pergunta ao cliente se é para ele ou para a empresa." : e[0] === "PF" ? "O formulário já abre para pessoa física, sem perguntar." : "O formulário já abre para empresa, perguntando se é MEI ou outra.";
+  };
+  chaves.forEach((c) => (c.onchange = explicar));
+  explicar();
   dlg.querySelector("form").onsubmit = async (e) => {
     e.preventDefault();
     const titulo = campo.value.trim();
     if (!titulo) { toast("Dê um nome para o link, para saber de onde veio cada lead.", "erro"); campo.focus(); return; }
+    const para = escolhidos();
+    if (!para.length) { toast("Escolha se o link é para pessoa física ou CNPJ.", "erro"); chaves[0].focus(); return; }
     salvar.disabled = true;
     try {
-      await api(novo ? "/api/posts" : `/api/posts/${encodeURIComponent(post.id)}`, { metodo: novo ? "POST" : "PUT", json: { titulo } });
+      await api(novo ? "/api/posts" : `/api/posts/${encodeURIComponent(post.id)}`, { metodo: novo ? "POST" : "PUT", json: { titulo, formulario: para.length === 2 ? "" : para[0] } });
       fechar();
       if (novo) limparLinks(); // o link novo aparece mesmo que houvesse filtro
-      avisoCentral(novo ? "Link gerado: é só copiar" : "Nome salvo");
+      avisoCentral(novo ? "Link gerado: é só copiar" : "Link salvo");
       await carregarPosts();
     } catch (erroDoEnvio) {
       toast(erroDoEnvio.message, "erro");
@@ -155,10 +169,15 @@ const campoDoLink = (p) => (p.link
   ? `<div class="pst-link"><input type="text" readonly value="${esc(p.link)}" aria-label="Link do post"><button type="button" class="btn" data-copiar-link>${icone("link")}<span>Copiar link</span></button></div>`
   : "");
 
+const PARA_QUEM = {
+  PF: { nome: "PF", dica: "O formulário abre para pessoa física" },
+  CNPJ: { nome: "CNPJ", dica: "O formulário abre para empresa" },
+  "": { nome: "PF e CNPJ", dica: "O formulário pergunta se é para a pessoa ou para a empresa" },
+};
 function linhaDoLink(p) {
   const edita = pode("posts", "editar");
   return `<tr class="grade-linha" data-id="${esc(p.id)}">
-    <td><span class="grade-nome" title="${esc(p.titulo)}">${esc(p.titulo || "Post sem nome")}</span></td>
+    <td><div class="pst-nome"><span class="grade-nome" title="${esc(p.titulo)}">${esc(p.titulo || "Post sem nome")}</span><span class="pst-para" title="${PARA_QUEM[p.formulario].dica}">${PARA_QUEM[p.formulario].nome}</span></div></td>
     <td class="grade-data">${dia(p.criadoEm)}</td>
     <td title="Vezes que o link foi aberto">${p.visitas}</td>
     <td>${p.leads}</td>
@@ -166,7 +185,7 @@ function linhaDoLink(p) {
     <td><span class="pst-url" title="${esc(p.link)}">${esc(p.link || "Link da internet desligado")}</span></td>
     <td><div class="grade-acoes">
       ${p.link ? `<button type="button" class="btn pst-copiar" data-copiar-link>${icone("link")}<span>Copiar link</span></button>` : ""}
-      ${edita ? botaoIcone("editar", "Editar nome", { atributos: "data-editar" }) + botaoIcone("excluir", "Excluir o link", { atributos: "data-excluir" }) : ""}
+      ${edita ? botaoIcone("editar", "Editar link", { atributos: "data-editar" }) + botaoIcone("excluir", "Excluir o link", { atributos: "data-excluir" }) : ""}
     </div></td>
   </tr>`;
 }

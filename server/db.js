@@ -914,6 +914,10 @@ const MIGRACOES = [
     if (!db.prepare("PRAGMA table_info(comissao_regras)").all().some((c) => c.name === "vitalicio")) db.exec("ALTER TABLE comissao_regras ADD COLUMN vitalicio REAL NOT NULL DEFAULT 0");
     if (!db.prepare("PRAGMA table_info(contratos)").all().some((c) => c.name === "comissao_fim")) db.exec("ALTER TABLE contratos ADD COLUMN comissao_fim TEXT");
   },
+  // Para quem é o formulário que o link abre: PF, CNPJ ou vazio (pergunta ao cliente, como nos links de antes).
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(posts_instagram)").all().some((c) => c.name === "formulario")) db.exec("ALTER TABLE posts_instagram ADD COLUMN formulario TEXT NOT NULL DEFAULT ''");
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -3030,7 +3034,7 @@ export class Banco {
   }
 
   linhaParaPost(l) {
-    return { id: l.id, codigo: l.apelido || l.codigo, usuarioId: l.usuario_id, criadoEm: l.criado_em, bio: !!l.bio, titulo: l.titulo,
+    return { id: l.id, codigo: l.apelido || l.codigo, usuarioId: l.usuario_id, criadoEm: l.criado_em, bio: !!l.bio, titulo: l.titulo, formulario: l.formulario,
       visitas: l.visitas, leads: l.leads ?? 0, vendidos: l.vendidos ?? 0 };
   }
 
@@ -3066,15 +3070,15 @@ export class Banco {
     this.db.prepare("UPDATE posts_instagram SET visitas = visitas + 1 WHERE id = ?").run(id);
   }
 
-  criarPost(usuarioId, { titulo }) {
+  criarPost(usuarioId, { titulo, formulario = "" }) {
     const id = "i" + randomUUID();
-    this.db.prepare("INSERT INTO posts_instagram (id, codigo, usuario_id, criado_em, titulo) VALUES (?, ?, ?, ?, ?)")
-      .run(id, this.novoCodigoDePost(), usuarioId, new Date().toISOString(), titulo);
+    this.db.prepare("INSERT INTO posts_instagram (id, codigo, usuario_id, criado_em, titulo, formulario) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(id, this.novoCodigoDePost(), usuarioId, new Date().toISOString(), titulo, formulario);
     return this.listarPosts(usuarioId).posts.find((p) => p.id === id);
   }
 
-  alterarPost(id, { titulo }) {
-    this.db.prepare("UPDATE posts_instagram SET titulo = ? WHERE id = ? AND bio = 0").run(titulo, id);
+  alterarPost(id, { titulo, formulario = "" }) {
+    this.db.prepare("UPDATE posts_instagram SET titulo = ?, formulario = ? WHERE id = ? AND bio = 0").run(titulo, formulario, id);
   }
 
   // Os leads que o post trouxe continuam com o vendedor, sem o nome do post.
