@@ -1,8 +1,11 @@
 // Avisos de cada login: aparecem no sino do alto do menu e, com o e-mail do servidor configurado, vão também por e-mail.
 // Um aviso nunca atrapalha o que o gerou: se falhar, só fica no log.
 import { atende } from "./permissoes.js";
+import { MINUTOS_DE_ESPERA } from "../public/js/lead-regras.js";
 
-const primeiro = (nome) => String(nome ?? "").trim().split(/\s+/)[0] || "O cliente";
+// Só letras: o nome é o cliente quem digita, e um link nele não pode chegar clicável no e-mail do vendedor.
+const primeiro = (nome) => (String(nome ?? "").trim().split(/\s+/)[0].match(/^[\p{L}\p{M}'’-]+/u)?.[0] ?? "").slice(0, 30) || "O cliente";
+const UMA_HORA = 60 * 60_000;
 
 export function criarAvisos({ banco, enviarEmail = null }) {
   // soNoSino: avisos do dia a dia, que chegam muitos; por e-mail, encheriam a caixa.
@@ -28,11 +31,21 @@ export function criarAvisos({ banco, enviarEmail = null }) {
     abriu: (p) => aoCorretor(p, { tipo: "abriu", alvo: p.fone, soNoSino: true, texto: `${primeiro(p.dados.cliente)} abriu a proposta do plano ${p.dados.plano.nome}.` }),
     respondeu: (usuarioId, { cliente, fone, tela }) => mandar(usuarioId, { tipo: tela === "resgate" ? "respondeu" : "respondeu-base", alvo: fone, soNoSino: true, texto: `${primeiro(cliente)} respondeu a mensagem ${tela === "resgate" ? "do Resgate" : "da Base de Clientes"}. Veja a conversa no seu WhatsApp.` }),
     // Pedido de cotação do site: avisa todos que têm a tela, porque a fila é da equipe.
-    // O que veio do post de um vendedor é só dele: avisa só ele, também por e-mail.
+    // O que veio do post de um vendedor é só dele: avisa só ele, também por e-mail. Quem pede de novo avisa só no sino, e os
+    // pedidos separados para conferir geram um aviso por hora, sem e-mail.
     pediu: (p) => {
-      if (p.dono) return mandar(p.dono, { tipo: "post", alvo: p.id, assunto: "Novo lead do seu post", texto: `${primeiro(p.cliente)} pediu uma cotação pelo link do seu post do Instagram.` });
-      for (const u of banco.listarUsuarios()) if (atende(u.permissoes.site, "ver")) mandar(u.id, { tipo: "site", alvo: p.id, soNoSino: true, texto: `${primeiro(p.cliente)} pediu uma cotação pelo site.` });
+      if (!p.avisar) return;
+      const novo = p.avisar === "novo", conferir = p.avisar === "suspeito", alvo = conferir ? "conferir" : p.id;
+      const paraQuem = p.dono ? [p.dono] : banco.listarUsuarios().filter((u) => atende(u.permissoes.site, "ver")).map((u) => u.id);
+      const tipo = p.dono ? "post" : "site", onde = p.dono ? "pelo link do seu post do Instagram" : "pelo site";
+      const texto = conferir ? `Chegaram pedidos fora do ritmo normal ${onde}. Eles ficaram separados para você conferir.` : `${primeiro(p.cliente)} pediu ${novo ? "uma cotação" : "cotação de novo"} ${onde}.`;
+      for (const id of paraQuem) {
+        if (conferir && banco.avisouDesde(id, tipo, alvo, new Date(Date.now() - UMA_HORA).toISOString())) continue;
+        mandar(id, { tipo, alvo, texto, assunto: "Novo lead do seu post", soNoSino: !p.dono || !novo });
+      }
     },
+    esperando: (dono, leads) => mandar(dono, { tipo: "post", alvo: leads[0].id, assunto: "Lead esperando atendimento",
+      texto: `${leads.length === 1 ? `${primeiro(leads[0].cliente)} espera` : `${leads.length} leads esperam`} atendimento há mais de ${MINUTOS_DE_ESPERA} minutos em Leads Instagram.` }),
     aceitou: (p) => aoCorretor(p, { tipo: "aceite", alvo: p.token, assunto: "Proposta aceita", texto: `${primeiro(p.dados.cliente)} aceitou a proposta do plano ${p.dados.plano.nome}.` }),
     concluiu: (p) => aoCorretor(p, { tipo: "documentos", alvo: p.token, assunto: "Documentos enviados", texto: `${primeiro(p.docsNome || p.dados.cliente)} concluiu o envio dos documentos do plano ${p.dados.plano.nome}.` }),
   };

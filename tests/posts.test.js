@@ -223,7 +223,8 @@ test("posts: conta quem abriu e quem começou a preencher, sem robôs e sem a eq
   await contar({ post: post.codigo, etapa: "abriu" }, { cookie: ana });
   await contar({ post: post.codigo, etapa: "abriu" }, { cabecalhos: { "User-Agent": "facebookexternalhit/1.1" } });
   await contar({ post: post.codigo, etapa: "outra" });
-  await contar({ post: "naoexiste", etapa: "abriu" });
+  // Link que não existe: a resposta é a mesma de um que existe, para ninguém descobrir por ela os links dos vendedores.
+  await contar({ post: "naoexiste", etapa: "abriu" }, {}, true);
   await contar({ post: { a: 1 }, etapa: "comecou" });
   // Com a página fora do ar também não.
   banco.gravarSiteNoAr(false);
@@ -252,7 +253,8 @@ test("posts: todo pedido enviado conta a visita e o preenchimento, e os leads de
   await enviar("(34) 99999-0103", []);
   await enviar("(34) 99999-0104", "abriu");
   await enviar("(34) 99999-0105", ["outra", 1, null]);
-  assert.deepEqual(await numeros(), [1, 2, 5]);
+  // Quem começou também abriu: as visitas nunca ficam menores.
+  assert.deepEqual(await numeros(), [2, 2, 5]);
 
   // Atualização: cada lead de antes vale ao menos uma visita e um preenchimento. Quem já tem mais fica como está.
   const outro = await (await gerarLink(ana, "Com visitas")).json();
@@ -260,7 +262,7 @@ test("posts: todo pedido enviado conta a visita e o preenchimento, e os leads de
   const arquivo = banco.db.prepare("PRAGMA database_list").get().file, copia = arquivo.replace(/c\.db$/, "antigo.db");
   banco.db.exec(`VACUUM INTO '${copia.replaceAll("'", "''")}'`);
   const antigo = new DatabaseSync(copia), versao = antigo.prepare("PRAGMA user_version").get().user_version;
-  antigo.exec(`PRAGMA user_version = ${versao - 1}`);
+  antigo.exec(`PRAGMA user_version = ${versao - 2}`);
   antigo.close();
   const novo = new Banco(copia, join(raiz, "dados", "planos.json"));
   try {

@@ -3,10 +3,15 @@
 import { locaisDosPlanos, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { cnpjValido, normCnpj } from "../public/js/cnpj.js";
 import { dataBR, lerNascimento } from "../public/js/nascimento.js";
+import { AVISO_FONE_INVENTADO, foneInventado, problemaNoNome } from "../public/js/pedido.js";
 
 export const MAX_PESSOAS = 30;
 export const ACOMODACOES = { enfermaria: "Enfermaria", apartamento: "Apartamento", tanto: "Tanto faz" };
 export const EMPRESAS = { mei: "MEI", empresa: "Empresa (LTDA, SA e outras)" };
+
+// O que o cliente autoriza ao marcar a caixa do formulário. O texto fica guardado em cada pedido, com a data (LGPD): mudou
+// aqui, vale para os próximos.
+export const AUTORIZACAO = "Autorizo o HubSaúde a usar estes dados para montar a cotação e falar comigo pelo WhatsApp.";
 
 export class ErroPedido extends Error {
   constructor(mensagem, campo) { super(mensagem); this.campo = campo; }
@@ -32,9 +37,9 @@ function lerCidade(digitado, cidades) {
 export function validarPedido(b, { cidades, hoje }) {
   if (!b || typeof b !== "object" || Array.isArray(b)) throw new ErroPedido("O pedido não chegou inteiro. Tente de novo.", "");
   if (b.tipo !== "PF" && b.tipo !== "CNPJ") throw new ErroPedido("Escolha para quem é o plano.", "tipo");
-  const empresa = b.tipo === "CNPJ" ? b.empresa : "";
-  if (b.tipo === "CNPJ" && !Object.hasOwn(EMPRESAS, String(empresa))) throw new ErroPedido("Escolha o tipo da empresa.", "empresa");
-  const cnpj = b.tipo === "CNPJ" ? normCnpj(b.cnpj) : "";
+  const empresa = b.tipo === "CNPJ" ? b.empresa : "", conhecido = (lista, v) => typeof v === "string" && Object.hasOwn(lista, v);
+  if (b.tipo === "CNPJ" && !conhecido(EMPRESAS, empresa)) throw new ErroPedido("Escolha o tipo da empresa.", "empresa");
+  const cnpj = b.tipo === "CNPJ" && typeof b.cnpj === "string" ? normCnpj(b.cnpj) : "";
   if (cnpj && !cnpjValido(cnpj)) throw new ErroPedido("Confira o CNPJ ou deixe em branco.", "cnpj");
   const datas = Array.isArray(b.nascimentos) ? b.nascimentos : [];
   if (!datas.length) throw new ErroPedido("Informe a data de nascimento de quem vai entrar no plano.", "nascimentos");
@@ -47,10 +52,10 @@ export function validarPedido(b, { cidades, hoje }) {
   const digitada = texto(b.cidade, 120);
   if (digitada.length < 2) throw new ErroPedido("Informe a cidade de quem vai usar o plano.", "cidade");
   // A página não pergunta mais o quarto; quando vier, precisa ser um dos conhecidos.
-  if (b.acomodacao && !Object.hasOwn(ACOMODACOES, String(b.acomodacao))) throw new ErroPedido("Escolha o tipo de quarto.", "acomodacao");
-  const cliente = texto(b.nome, 120);
-  if (cliente.length < 2) throw new ErroPedido("Informe o seu nome.", "nome");
-  const fone = normFone(b.fone), problema = problemaNoFone(fone);
+  if (b.acomodacao && !conhecido(ACOMODACOES, b.acomodacao)) throw new ErroPedido("Escolha o tipo de quarto.", "acomodacao");
+  const cliente = texto(b.nome, 120), nomeRuim = problemaNoNome(cliente);
+  if (nomeRuim) throw new ErroPedido(nomeRuim, "nome");
+  const fone = normFone(typeof b.fone === "string" ? b.fone : ""), problema = problemaNoFone(fone) || (foneInventado(fone) ? AVISO_FONE_INVENTADO : "");
   if (problema) throw new ErroPedido(problema, "fone");
   if (b.aceito !== true) throw new ErroPedido("Para receber a cotação, autorize o contato pelo WhatsApp.", "aceito");
   return {
@@ -78,10 +83,9 @@ export function validarEmpresa(b) {
   return e;
 }
 
-// O pedido como a tela da equipe mostra.
-export const pedidoParaTela = (p) => ({
-  ...p, nascimentos: p.nascimentos.map(dataBR), empresa: EMPRESAS[p.empresa] ?? "", acomodacao: ACOMODACOES[p.acomodacao] ?? "",
-});
+// O pedido como a tela da equipe mostra, com os de antes do mesmo cliente.
+const comNomes = (p) => ({ ...p, nascimentos: p.nascimentos.map(dataBR), empresa: EMPRESAS[p.empresa] ?? "", acomodacao: ACOMODACOES[p.acomodacao] ?? "" });
+export const pedidoParaTela = ({ dono, ...p }) => ({ ...comNomes(p), anteriores: (p.anteriores ?? []).map(comNomes) });
 
 /* ---------- avaliações dos clientes ---------- */
 // Como o nome aparece no site: primeiro nome, inicial do último sobrenome e a cidade ("Maria S., Uberlândia - MG").

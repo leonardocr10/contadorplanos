@@ -29,22 +29,32 @@ export function recusarEnviosDeOutrosSites(req, res, next) {
   res.status(403).type("text").send("Pedido recusado: ele veio de outro site.");
 }
 
-// Limite de pedidos por endereço, numa janela de tempo. O próprio computador não tem limite, como no login; atrás de um
-// proxy na mesma máquina, conta o endereço que ele informa (ver enderecoDoPedido). Os limites são folgados: um escritório inteiro pode chegar pelo mesmo endereço.
-export function limitarPedidos({ max, janela = 60 * 1000, so = () => true, agora = Date.now }) {
+// Quantas vezes cada chave (um endereço, um telefone, um link) apareceu na janela de tempo, contando esta. Fica só na memória.
+export function contadorPorJanela({ janela, agora = Date.now }) {
   const contagem = new Map();
-  return (req, res, next) => {
-    const ip = enderecoDoPedido(req);
-    if (!ip || !so(req)) return next();
+  return (chave) => {
     const t = agora();
-    let c = contagem.get(ip);
+    let c = contagem.get(chave);
     if (!c || t - c.desde >= janela) {
       podar(contagem, (x) => t - x.desde < janela, 50_000);
       c = { desde: t, n: 0 };
-      contagem.set(ip, c);
+      contagem.set(chave, c);
     }
-    if (++c.n <= max) return next();
-    const espera = Math.max(1, Math.ceil((c.desde + janela - t) / 1000));
+    c.n++;
+    return c;
+  };
+}
+
+// Limite de pedidos por endereço, numa janela de tempo. O próprio computador não tem limite, como no login; atrás de um
+// proxy na mesma máquina, conta o endereço que ele informa (ver enderecoDoPedido). Os limites são folgados: um escritório inteiro pode chegar pelo mesmo endereço.
+export function limitarPedidos({ max, janela = 60 * 1000, so = () => true, agora = Date.now }) {
+  const contar = contadorPorJanela({ janela, agora });
+  return (req, res, next) => {
+    const ip = enderecoDoPedido(req);
+    if (!ip || !so(req)) return next();
+    const c = contar(ip);
+    if (c.n <= max) return next();
+    const espera = Math.max(1, Math.ceil((c.desde + janela - agora()) / 1000));
     res.setHeader("Retry-After", String(espera));
     const aviso = "Muitos pedidos seguidos deste endereço. Aguarde um minuto e tente de novo.";
     if (req.path.startsWith("/api/") || req.path.includes("/documentos/")) return res.status(429).json({ erro: aviso });

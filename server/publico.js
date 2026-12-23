@@ -15,9 +15,9 @@ import { criarAvisos } from "./avisos.js";
 import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
-import { cabecalhosDeSeguranca, limitarPedidos } from "./protecao.js";
-import { ErroPedido, cidadesDoSite, quemAvaliou, validarAvaliacao, validarPedido } from "./site.js";
-import { paginaAvaliar, paginaDoSite, paginaPrivacidade } from "./site-html.js";
+import { cabecalhosDeSeguranca, contadorPorJanela, limitarPedidos } from "./protecao.js";
+import { AUTORIZACAO, ErroPedido, cidadesDoSite, quemAvaliou, validarAvaliacao, validarPedido } from "./site.js";
+import { paginaAvaliar, paginaDoSite, paginaIndisponivel, paginaPrivacidade } from "./site-html.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
 
 // Envio de documentos pelo cliente: o acesso dura 30 dias em cada aparelho e vale só para a proposta dele.
@@ -27,9 +27,20 @@ const MAX_ARQUIVOS_POR_PROPOSTA = 60;
 // Todos os documentos de uma proposta juntos: dá com folga uma família inteira e não deixa um link encher o disco.
 const MAX_TOTAL_POR_PROPOSTA = 200 * 1024 * 1024;
 
-// Pedidos de cotação pelo site: por endereço, numa hora (um escritório ou uma família cabem), e no dia inteiro.
-const MAX_PEDIDOS_POR_HORA = 10;
-const MAX_PEDIDOS_POR_DIA = 300;
+// Pedidos de cotação. No 4G, muita gente sai pelo mesmo endereço: quem passa do ritmo normal numa hora não é recusado,
+// fica separado na lista para o vendedor conferir. Cada destino (um vendedor ou a fila da equipe) tem a própria conta, e
+// um ataque a um link não fecha os outros.
+const LIMITES = {
+  porEndereco: 10, porDestino: 30, // por hora; daí em diante, vai para conferir
+  porFone: 5, // pedidos por hora do mesmo WhatsApp para o mesmo destino
+  recusarPorEndereco: 100, // por hora; nem uma operadora de celular chega perto disso
+  // Pedidos para conferir de cada destino num dia. Cheio, recusa primeiro só o endereço que passou do ritmo dele; quem chega
+  // de outro endereço, que pode ser um cliente de verdade no meio de um ataque, continua entrando até o segundo número.
+  separadosPorDia: 300,
+  separadosNoTotal: 3000,
+  visitas: 30, // vezes por hora que um endereço soma na mesma etapa do mesmo link
+};
+const UMA_HORA = 60 * 60 * 1000;
 
 const paginaErro = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Proposta não encontrada</title><body style="font-family:system-ui,sans-serif;padding:32px"><h1>Proposta não encontrada</h1><p>Confira o link ou peça um novo ao seu corretor. Os links de proposta valem 30 dias.</p></body></html>`;
 
@@ -64,7 +75,8 @@ export function criarAppExterna({ publica, cotador }) {
 
 // endereco: devolve o endereço público dos links (PUBLIC_URL), usado na imagem do cartão do WhatsApp.
 // espacoLivre: quantos bytes sobram no disco dos documentos (trocado nos testes).
-export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA, maxPedidosPorDia = MAX_PEDIDOS_POR_DIA, avisos = criarAvisos({ banco }) }) {
+export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA, limites = {}, avisos = criarAvisos({ banco }) }) {
+  const max = { ...LIMITES, ...limites };
   const app = express();
   app.disable("x-powered-by");
   app.use(comprimir());
@@ -266,13 +278,18 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     res.type("html").send(paginaDoSite({ previa, soFormulario, para, cidades: cidadesDoSite(planos), planos, avaliacoes, empresa: banco.lerEmpresaDoSite(), endereco: endereco(), agente: req.get("user-agent") ?? "" }));
   };
   // A página do site fica na raiz do endereço. Só ela aparece nos buscadores; as prévias e as propostas, não.
-  // Fora do ar, a raiz leva ao painel (o login da equipe).
+  // Fora do ar, a raiz leva ao painel (o login da equipe), e os links do Instagram avisam o cliente que voltam em breve.
+  const indisponivel = (req, res, motivo) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(paginaIndisponivel({ motivo, empresa: banco.lerEmpresaDoSite(), agente: req.get("user-agent") ?? "" }));
+  };
   app.get("/", (req, res) => {
-    if (!banco.siteNoAr()) return res.redirect(302, "/painel");
+    const doPost = typeof req.query.p === "string" && req.query.p;
+    if (!banco.siteNoAr()) return doPost ? indisponivel(req, res.status(503), "fora") : res.redirect(302, "/painel");
     // Link de post do Instagram: abre só o formulário, fora dos buscadores, mesmo que o post já tenha sido excluído.
-    if (typeof req.query.p === "string" && req.query.p) {
-      const post = banco.postPorCodigo(req.query.p.toLowerCase());
-      return mostrarSite(req, res, { soFormulario: true, para: post?.formulario });
+    if (doPost) {
+      const post = banco.postPorCodigo(doPost.toLowerCase());
+      return post?.pausado ? indisponivel(req, res, "pausado") : mostrarSite(req, res, { soFormulario: true, para: post?.formulario });
     }
     res.removeHeader("X-Robots-Tag");
     mostrarSite(req, res);
@@ -285,17 +302,21 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   app.get("/cotacao/modelo/:n", (_req, res) => res.redirect(301, "/cotacao/previa"));
   // A página do link avisa que abriu e que a pessoa começou a preencher, uma vez por aparelho (quem lembra é o navegador
   // dela). Robôs só leem o endereço e não chegam aqui; quem está com o sistema aberto é a equipe conferindo o link.
-  // A resposta diz se contou: o que não contou aqui entra na conta se a pessoa enviar o pedido.
-  const ETAPAS = ["abriu", "comecou"];
+  // A resposta diz se este aparelho entra na conta (o que não entrou aqui entra se a pessoa enviar o pedido). Ela é a mesma
+  // para um link que não existe: ninguém descobre por ela os links ou os nomes dos vendedores.
+  // A última parte do formulário (parte4) é o próprio envio: só conta em /cotacao/pedir.
+  const ETAPAS = ["abriu", "comecou", "parte0", "parte1", "parte2", "parte3"];
+  const visitasDoEndereco = contadorPorJanela({ janela: UMA_HORA });
   app.post("/cotacao/visita", express.json({ limit: "1kb" }), (req, res) => {
-    const { post: codigo, etapa } = req.body ?? {};
-    const vale = ETAPAS.includes(etapa) && banco.siteNoAr() && !estaNoSistema(req) && !soMontaCartao(req.get("user-agent"));
+    const { post: codigo, etapa } = req.body ?? {}, ip = enderecoDoPedido(req);
+    const vale = typeof codigo === "string" && ETAPAS.includes(etapa) && banco.siteNoAr() && !estaNoSistema(req) && !soMontaCartao(req.get("user-agent"))
+      && (!ip || visitasDoEndereco(`${ip} ${codigo.slice(0, 50)} ${etapa}`).n <= max.visitas);
     const post = vale ? banco.postPorCodigo(codigo) : null;
-    if (post) banco.contarNoPost(post.id, etapa);
-    res.json({ contou: !!post });
+    if (post && !post.pausado) banco.contarNoPost(post.id, etapa);
+    res.json({ contou: vale });
   });
-  const limitePorHora = limitarPedidos({ max: MAX_PEDIDOS_POR_HORA, janela: 60 * 60 * 1000 });
-  app.post("/cotacao/pedir", limitePorHora, express.json({ limit: "8kb" }), (req, res) => {
+  const pedidosDoEndereco = contadorPorJanela({ janela: UMA_HORA }), pedidosDoDestino = contadorPorJanela({ janela: UMA_HORA }), pedidosDoFone = contadorPorJanela({ janela: UMA_HORA });
+  app.post("/cotacao/pedir", limitarPedidos({ max: max.recusarPorEndereco, janela: UMA_HORA }), express.json({ limit: "8kb" }), (req, res) => {
     if (!banco.siteNoAr()) return res.status(404).json({ erro: "Os pedidos pelo site estão fechados no momento." });
     let pedido;
     try {
@@ -306,13 +327,22 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     }
     // Campo escondido da página: pessoa não preenche. O robô recebe a resposta de sempre, e nada é gravado.
     if (req.body.site) return res.status(201).json({ ok: true });
-    if (banco.contarPedidosDoSite(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()) >= maxPedidosPorDia) return res.status(429).json({ erro: "Recebemos muitos pedidos hoje. Tente de novo amanhã." });
     // Veio pelo link de um post: o pedido é do vendedor do post. Código que não existe mais cai na fila da equipe.
     const post = typeof req.body.post === "string" ? banco.postPorCodigo(req.body.post) : null;
-    const novo = banco.criarPedidoDoSite(pedido, new Date(), post);
+    if (post?.pausado) return res.status(409).json({ erro: "Este formulário não está recebendo pedidos no momento." });
+    const destino = post?.usuarioId ?? "", ip = enderecoDoPedido(req);
+    if (pedidosDoFone(`${destino} ${pedido.fone}`).n > max.porFone) return res.status(429).json({ erro: "Já recebemos os seus pedidos com este WhatsApp. Aguarde: vamos chamar você por ele." });
+    // As duas contas andam sempre, mesmo quando a primeira já passou do limite.
+    const doEndereco = ip ? pedidosDoEndereco(ip).n : 0, doDestino = pedidosDoDestino(destino).n;
+    const suspeito = doEndereco > max.porEndereco || doDestino > max.porDestino;
+    const cabem = doEndereco > max.porEndereco ? max.separadosPorDia : max.separadosNoTotal;
+    if (suspeito && banco.contarSuspeitos(destino, new Date(Date.now() - 24 * UMA_HORA).toISOString()) >= cabem) {
+      return res.status(429).json({ erro: "Recebemos muitos pedidos por este link agora. Tente de novo mais tarde." });
+    }
+    const novo = banco.criarPedidoDoSite(pedido, new Date(), post, { suspeito, autorizacao: AUTORIZACAO });
     if (novo) avisos.pediu(novo);
     // Quem envia o pedido abriu e preencheu: conta o que este aparelho ainda não tinha contado, mesmo sendo da equipe.
-    if (novo && post && Array.isArray(req.body.contar)) for (const etapa of ETAPAS) if (req.body.contar.includes(etapa)) banco.contarNoPost(post.id, etapa);
+    if (novo && !novo.suspeito && post && Array.isArray(req.body.contar)) for (const etapa of [...ETAPAS, "parte4"]) if (req.body.contar.includes(etapa)) banco.contarNoPost(post.id, etapa);
     res.status(201).json({ ok: true });
   });
 
@@ -349,7 +379,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     res.type("text/javascript").send(scriptMinificado(arquivo, "js"));
   };
   app.get("/cotacao/pagina.js", enviar(join(pastaPublica, "site-pagina.js")));
-  for (const modulo of ["calculo", "cnpj", "fone", "nascimento"]) app.get(`/cotacao/${modulo}.js`, enviar(join(pastaPublica, "js", `${modulo}.js`)));
+  for (const modulo of ["calculo", "cnpj", "fone", "nascimento", "pedido"]) app.get(`/cotacao/${modulo}.js`, enviar(join(pastaPublica, "js", `${modulo}.js`)));
   app.get("/proposta-pagina.js", enviar(join(pastaPublica, "proposta-pagina.js")));
   app.get("/filtro-select.js", enviar(join(pastaPublica, "js", "filtro-select.js")));
   app.get("/documentos-pagina.js", enviar(join(pastaPublica, "documentos-pagina.js")));
@@ -378,7 +408,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
       console.error(err);
       return res.status(500).json({ erro: "Não deu para concluir agora. Tente de novo em instantes." });
     }
-    if (req.path === "/cotacao/pedir") {
+    if (req.path === "/cotacao/pedir" || req.path === "/cotacao/visita") {
       if (!(err.status >= 400 && err.status < 500)) console.error(err);
       return res.status(err.status >= 400 && err.status < 500 ? err.status : 500).json({ erro: "Não deu para enviar agora. Tente de novo em instantes." });
     }

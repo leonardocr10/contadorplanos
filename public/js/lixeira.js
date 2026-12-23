@@ -1,4 +1,4 @@
-// Configurações > Lixeira: as cotações, os aceites e os contratos que o login excluiu. Cada um volta com um clique por
+// Configurações > Lixeira: as cotações, os aceites, os contratos e os leads do Instagram que o login excluiu. Cada um volta com um clique por
 // 30 dias; depois sai de vez, com os documentos.
 import { $, api, avisoCentral, esc, toast } from "./estado.js";
 import { botaoIcone, confirmar, desenharPaginacao, paginar } from "./grade.js";
@@ -8,9 +8,10 @@ import { carregarHistorico } from "./historico.js";
 import { carregarContratos } from "./contratos.js";
 import { carregarAceites } from "./aceites.js";
 import { carregarFinanceiro } from "./financeiro.js";
+import { carregarPosts } from "./posts.js";
 
-const TIPOS = { cotacao: ["Cotação", "st-neg"], aceite: ["Aceite", "st-ok"], contrato: ["Contrato", "st-env"] };
-const ONDE = { cotacao: "no Histórico", aceite: "em Aceites", contrato: "em Contratos Vendidos" };
+const TIPOS = { cotacao: ["Cotação", "st-neg"], aceite: ["Aceite", "st-ok"], contrato: ["Contrato", "st-env"], lead: ["Lead", "st-neg"] };
+const ONDE = { cotacao: "no Histórico", aceite: "em Aceites", contrato: "em Contratos Vendidos", lead: "em Leads Instagram" };
 let itens = null, pagina = 1;
 
 export async function carregarLixeira() {
@@ -51,7 +52,7 @@ async function restaurar(l, botao) {
   try {
     await api(`/api/lixeira/${encodeURIComponent(l.id)}/restaurar`, { metodo: "POST" });
     avisoCentral(`${TIPOS[l.tipo][0]} de volta ${ONDE[l.tipo]}`);
-    await Promise.all([carregarLixeira(), carregarHistorico(), carregarContratos(), carregarAceites().catch(() => {}), carregarFinanceiro()]);
+    await Promise.all([carregarLixeira(), carregarHistorico(), carregarContratos(), carregarAceites().catch(() => {}), carregarFinanceiro(), carregarPosts()]);
   } catch (e) {
     botao.disabled = false;
     toast(e.message, "erro");

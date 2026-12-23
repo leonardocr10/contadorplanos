@@ -66,6 +66,17 @@ function celula(valor, tipo, ref) {
   return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xml(valor)}</t></is></c>`;
 }
 
+// Entrega a planilha pronta como download.
+export function baixarXlsx(nome, bytes) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  link.download = nome.replace(/[\\/:*?"<>|]/g, "-");
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 export function gerarXlsx({ aba = "Planilha", colunas, linhas }) {
   const cabecalho = `<row r="1">${colunas.map((c, i) => `<c r="${letra(i)}1" t="inlineStr" s="1"><is><t>${xml(c.titulo)}</t></is></c>`).join("")}</row>`;
   const corpo = linhas.map((l, n) => `<row r="${n + 2}">${colunas.map((c, i) => celula(l[i], c.tipo, `${letra(i)}${n + 2}`)).join("")}</row>`).join("");

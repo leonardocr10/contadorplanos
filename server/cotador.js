@@ -13,6 +13,8 @@ import { criarEnvioDeAvaliacoes } from "./avaliacoes.js";
 import { criarEnviadorDeEmail } from "./email.js";
 import { criarAvisos } from "./avisos.js";
 import { criarAlertas } from "./alertas.js";
+import { criarAvisoDeEspera } from "./leads-esperando.js";
+import { MESES_DO_LEAD } from "../public/js/lead-regras.js";
 import { criarAppExterna, criarAppPublica, enderecoDosLinks } from "./publico.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
 
@@ -64,6 +66,7 @@ const avisos = criarAvisos({ banco, enviarEmail });
 // O resgate é um só para as duas portas: a fila de envio e o intervalo entre as mensagens ficam juntos.
 const resgate = criarResgate({ banco, avisos });
 const alertas = criarAlertas({ banco, avisos, backup, evolution: resgate.evolution });
+const leadsEsperando = criarAvisoDeEspera({ banco, avisos });
 const opcoesCotador = {
   sistema,
   backup,
@@ -109,6 +112,7 @@ function iniciarMensalidades() {
   setInterval(rodar, 60 * 60 * 1000).unref();
   regua.iniciar();
   avaliacoes.iniciar();
+  leadsEsperando.iniciar();
   iniciarValidadeDasPropostas();
 }
 
@@ -128,6 +132,12 @@ function iniciarValidadeDasPropostas() {
       banco.limparRegistroEAvisos();
     } catch (e) {
       console.error("Lixeira: não deu para limpar agora.", e.message);
+    }
+    try {
+      const n = banco.limparLeadsAntigos();
+      if (n) console.log(`Leads: ${n} pedido(s) sem movimento há mais de ${MESES_DO_LEAD} meses apagado(s).`);
+    } catch (e) {
+      console.error("Leads: não deu para apagar os antigos agora.", e.message);
     }
   };
   rodar();

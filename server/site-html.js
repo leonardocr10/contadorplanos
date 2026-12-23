@@ -3,6 +3,8 @@
 import { esc } from "../public/js/html.js";
 import { fmtFone, normFone } from "../public/js/calculo.js";
 import { linkConversaDireta } from "../public/js/mensagem.js";
+import { MESES_DO_LEAD } from "../public/js/lead-regras.js";
+import { AUTORIZACAO } from "./site.js";
 
 // Quem chama pelo WhatsApp a partir da página já chega com esta mensagem escrita. O link abre a conversa direto,
 // como no resto do sistema: no computador, o WhatsApp Web; no celular, o aplicativo.
@@ -52,7 +54,7 @@ const montarPartes = (t) => [
     <input id="nome" name="nome" type="text" maxlength="120" autocomplete="name"${t.exemplo ? ` placeholder="${t.exemplo}"` : ""} aria-describedby="e-nome">${erro("nome")}
     <label class="rotulo" for="fone">Seu WhatsApp</label>
     <input id="fone" name="fone" type="tel" autocomplete="tel-national" placeholder="(34) 99999-0000" aria-describedby="e-fone">${erro("fone")}
-    <label class="aceito"><input type="checkbox" id="aceito" name="aceito"><span>Autorizo o HubSaúde a usar estes dados para montar a cotação e falar comigo pelo WhatsApp. <a href="/privacidade" target="_blank" rel="noopener">Como usamos seus dados</a></span></label>${erro("aceito")}
+    <label class="aceito"><input type="checkbox" id="aceito" name="aceito"><span>${AUTORIZACAO} <a href="/privacidade" target="_blank" rel="noopener">Como usamos seus dados</a></span></label>${erro("aceito")}
     <label class="isca" aria-hidden="true">Site<input name="site" type="text" tabindex="-1" autocomplete="off"></label>`],
 ];
 const PARTES = montarPartes({ cnpj: "CNPJ, inclusive MEI", idades: "Informe a data de nascimento de cada pessoa.", cidade: "Em qual cidade?", digite: "Digite sua cidade", plano: "Preferências do plano",
@@ -214,7 +216,8 @@ input[type=text],input[type=tel]{min-height:58px;font-size:19px}
 .anel{position:relative}.anel svg{display:block;width:100%;height:auto}.anel path{fill:none;stroke:#27458f;stroke-width:26;stroke-linecap:round}.anel path[data-arco]{stroke:var(--c);stroke-dasharray:0 200;opacity:0;transition:stroke-dasharray .35s,opacity .2s}
 .anel p{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font:700 clamp(17px,2vw,22px)/1.25 "Bricolage Grotesque",sans-serif}.anel p b{display:block;font-size:2.6em;line-height:1}
 @media (max-width:860px){.palco{grid-template-columns:104px minmax(0,478px);align-content:start;gap:24px 18px;padding-top:4px}.palco>div:first-child{display:contents}.palco>div:first-child>*{grid-column:1/-1}.palco>div:first-child>h1{grid-area:1/2;margin:0;line-height:1.35}.palco .anel{grid-area:1/1;width:104px}.palco .prazo,.palco .fechar{margin-top:0}.anel p{font-size:14px;line-height:1.1}.anel p b{font-size:26px}}
-.aceito a{color:inherit}.fechar{margin-top:20px;font-weight:650}.prazo{display:flex;align-items:center;gap:8px;margin-top:24px;color:var(--suave);font-size:15px}.prazo svg{flex:none}`;
+.aceito a{color:inherit}.fechar{margin-top:20px;font-weight:650}.prazo{display:flex;align-items:center;gap:8px;margin-top:24px;color:var(--suave);font-size:15px}.prazo svg{flex:none}
+.recado{flex:1;display:grid;align-content:center;justify-items:start;gap:18px;width:min(100%,680px);margin:0 auto;padding:20px clamp(20px,5vw,64px) 96px}.recado h1{font:700 clamp(32px,4.6vw,48px)/1.08 "Bricolage Grotesque",sans-serif;letter-spacing:-.025em}.recado p{font-size:19px;color:var(--suave)}.recado .enviar{margin-top:8px;text-decoration:none}`;
 // Um arco por parte do pedido, com o mesmo espaço entre eles: o fundo e, por cima, o que enche conforme as respostas.
 const CORES_DO_ANEL = ["#8fd14f", "#8fd14f", "#2cc7b0", "#2cc7b0"], ULTIMA_COR = "#5b9bff";
 const anel = (total) => {
@@ -257,6 +260,19 @@ export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], p
 <noscript><p class="previa">Para pedir a cotação, ative o JavaScript do navegador.</p></noscript>${m.corpo}</body></html>`;
 }
 
+// O que o cliente vê ao abrir um link do Instagram que não está recebendo pedidos: "fora" (a página inteira está fora do
+// ar) ou "pausado" (só este link).
+const INDISPONIVEL = {
+  fora: ["Voltamos em breve", "O formulário de cotação está fora do ar por um momento. Tente de novo mais tarde."],
+  pausado: ["Este formulário está pausado", "No momento, não estamos recebendo pedidos por este link."],
+};
+export function paginaIndisponivel({ motivo, empresa = {}, agente = "" }) {
+  const [titulo, texto] = INDISPONIVEL[motivo], fone = normFone(empresa.fone ?? "");
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${titulo} | HubSaúde</title>
+<meta name="robots" content="noindex, nofollow"><meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png"><style>${FONTES}${ESTILO_LINK}</style></head>
+<body><div class="abre"><header class="topo">${MARCA}</header><main class="recado"><h1>${titulo}</h1><p>${texto}${fone ? " Se preferir, chame a nossa equipe." : ""}</p>${fone ? `<a class="enviar" href="${esc(linkDoZap(fone, agente))}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : ""}</main></div></body></html>`;
+}
+
 /* ---------- páginas simples: privacidade e avaliação ---------- */
 const ESTILO_SIMPLES = `${FONTES}
 *{box-sizing:border-box}body{margin:0;background:#f6faf7;color:#18342e;font:400 16.5px/1.6 Figtree,system-ui,sans-serif}
@@ -277,12 +293,17 @@ export function paginaPrivacidade(empresa = {}, agente = "") {
   return simples("Privacidade", `<h1>Como usamos os seus dados</h1>
 <p class="suave">Seguimos a Lei Geral de Proteção de Dados (LGPD). Aqui está, em poucas palavras, o que guardamos e para quê.</p>
 <h2>O que guardamos</h2>
-<ul><li><b>No pedido de cotação:</b> seu nome, o WhatsApp, a data de nascimento de cada pessoa, a cidade, o tipo de contratação e, se você informar, o CNPJ da empresa, a profissão e a preferência de hospital ou operadora.</li>
+<ul><li><b>No pedido de cotação:</b> seu nome, o WhatsApp, a data de nascimento de cada pessoa, a cidade, o tipo de contratação e, se você informar, o CNPJ da empresa, a profissão e a preferência de hospital ou operadora. Guardamos também a data e o texto da autorização que você marcou.</li>
+<li><b>Ao abrir um link do Instagram:</b> somamos mais uma abertura e até qual pergunta o formulário foi respondido. É só um número, sem ligação com você. Para o seu aparelho não contar duas vezes, a anotação de que ele já abriu o link fica guardada nele mesmo.</li>
 <li><b>Na avaliação, se você avaliar:</b> a nota, o comentário e a cidade.</li></ul>
 <h2>Para que usamos</h2>
 <ul><li>Montar a cotação e falar com você pelo WhatsApp sobre ela.</li>
 <li>Se você contratar, preparar a proposta com a operadora escolhida.</li>
 <li>Mostrar a sua avaliação no site, só se você autorizar, com o primeiro nome, a inicial do sobrenome e a cidade.</li></ul>
+<h2>Quem vê o seu pedido</h2>
+<p>O pedido feito por esta página vai para a equipe do HubSaúde. O pedido feito pelo link de um vendedor, como os do Instagram, vai para esse vendedor. Se ele deixar de atender antes de falar com você, o pedido passa para a equipe.</p>
+<h2>Por quanto tempo guardamos</h2>
+<p>O pedido de cotação é apagado depois de ${MESES_DO_LEAD} meses sem contato entre nós. Se você contratar um plano, os dados do contrato ficam guardados enquanto forem necessários para atender você e cumprir a lei.</p>
 <p>Não vendemos seus dados e não usamos para outra finalidade. A página não mostra preço e não coleta dados de pagamento.</p>
 <h2>Seus direitos</h2>
 <p>Você pode pedir para ver, corrigir ou apagar seus dados, e retirar a autorização de mostrar sua avaliação, a qualquer momento: ${falar}.</p>

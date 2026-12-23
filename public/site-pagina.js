@@ -4,6 +4,7 @@ import { fmtFone, normFone, problemaNoFone } from "./calculo.js";
 import { cnpjValido, fmtCnpj } from "./cnpj.js";
 import { travarFone } from "./fone.js";
 import { lerNascimento, mascaraDeData, textoDaIdade } from "./nascimento.js";
+import { AVISO_FONE_INVENTADO, foneInventado, problemaNoNome } from "./pedido.js";
 
 const MAX_PESSOAS = 30;
 const $ = (s) => document.querySelector(s);
@@ -67,6 +68,7 @@ function mostrarErro({ campo, erro, alvo }) {
   foco.focus({ preventScroll: true });
   foco.scrollIntoView({ block: "center" });
 }
+const erroNoFone = () => { const fone = normFone($("#fone").value); return problemaNoFone(fone) || (foneInventado(fone) ? AVISO_FONE_INVENTADO : ""); };
 // O primeiro problema de cada parte; as mesmas regras do servidor, que confere tudo de novo.
 const CONFERIR = [
   () => (!marcado("tipo") ? { campo: "tipo", erro: "Escolha para quem é o plano." } : marcado("tipo") === "CNPJ" && !marcado("empresa") ? { campo: "empresa", erro: "Escolha o tipo da empresa." }
@@ -78,8 +80,8 @@ const CONFERIR = [
   () => ($("#cidade").value.trim().length < 2 ? { campo: "cidade", erro: "Informe a cidade de quem vai usar o plano." } : null),
   () => null,
   () => {
-    if ($("#nome").value.trim().length < 2) return { campo: "nome", erro: "Informe o seu nome." };
-    const problema = problemaNoFone(normFone($("#fone").value));
+    const nomeRuim = problemaNoNome($("#nome").value), problema = erroNoFone();
+    if (nomeRuim) return { campo: "nome", erro: nomeRuim };
     if (problema) return { campo: "fone", erro: problema };
     return $("#aceito").checked ? null : { campo: "aceito", erro: "Para receber a cotação, autorize o contato pelo WhatsApp." };
   },
@@ -96,7 +98,7 @@ const RESPONDIDO = [
   () => { const c = camposDeData(); return c.filter((x) => lerCampo(x) && !lerCampo(x).erro).length / c.length; },
   () => (escrito("#cidade") ? 1 : 0),
   () => (escrito("#profissao") || escrito("#preferencia") ? 1 : 0),
-  () => [escrito("#nome"), !problemaNoFone(normFone($("#fone").value)), $("#aceito").checked].filter(Boolean).length / 3,
+  () => [!problemaNoNome($("#nome").value), !erroNoFone(), $("#aceito").checked].filter(Boolean).length / 3,
 ];
 let alcancado = 0;
 function pintarBarras(tudo = false) {
@@ -150,7 +152,7 @@ const postDoLink = (() => {
     return codigo;
   }
 })();
-// Conta quem abriu o link e quem começou a preencher, uma vez cada um por aparelho. O que já foi contado fica anotado só
+// Conta quem abriu o link, quem começou a preencher e quem passou de cada pergunta, uma vez cada um por aparelho. O que já foi contado fica anotado só
 // neste navegador; o servidor recebe apenas o código do link e a etapa.
 const CONTADOS = "cotador.contagem", avisadas = new Set(), contadas = new Set();
 const lerContados = () => { try { return JSON.parse(localStorage.getItem(CONTADOS)) ?? []; } catch { return []; } };
@@ -158,7 +160,7 @@ const jaContou = (etapa) => contadas.has(etapa) || lerContados().includes(`${pos
 function anotarContada(etapa) {
   if (jaContou(etapa)) return;
   contadas.add(etapa);
-  try { localStorage.setItem(CONTADOS, JSON.stringify([...lerContados(), `${postDoLink}:${etapa}`].slice(-100))); } catch { /* sem lugar para anotar: vale só nesta página */ }
+  try { localStorage.setItem(CONTADOS, JSON.stringify([...lerContados(), `${postDoLink}:${etapa}`].slice(-300))); } catch { /* sem lugar para anotar: vale só nesta página */ }
 }
 async function contar(etapa) {
   if (previa || !postDoLink || avisadas.has(etapa) || jaContou(etapa)) return;
@@ -174,8 +176,10 @@ function contarAbertura() {
   document.removeEventListener("visibilitychange", contarAbertura);
   contar("abriu");
 }
-// O pedido leva as etapas que ainda não foram contadas neste aparelho: todo lead tem a visita e o preenchimento dele.
-const dados = () => ({ post: postDoLink, contar: postDoLink ? ["abriu", "comecou"].filter((e) => !jaContou(e)) : [],
+// O pedido leva as etapas que ainda não foram contadas neste aparelho: todo lead tem a visita e as respostas dele. A última
+// parte (o contato) só conta aqui, com o envio.
+const etapaDaParte = (parte) => `parte${parte.dataset.parte}`;
+const dados = () => ({ post: postDoLink, contar: postDoLink ? ["abriu", "comecou", ...partes.map(etapaDaParte)].filter((e) => !jaContou(e)) : [],
   tipo: marcado("tipo"), empresa: marcado("empresa"), cnpj: marcado("tipo") === "CNPJ" ? $("#cnpj").value : "", nascimentos: camposDeData().map((c) => c.value), cidade: $("#cidade").value,
   profissao: $("#profissao").value, preferencia: $("#preferencia").value, nome: $("#nome").value, fone: $("#fone").value, aceito: $("#aceito").checked, site: form.elements.site.value,
 });
@@ -217,7 +221,10 @@ form.addEventListener("submit", async (e) => {
     const problema = conferirParte(n);
     if (problema) return mostrarErro(problema);
   }
-  if (emPassos && passo < partes.length - 1) return irPara(passo + 1);
+  if (emPassos && passo < partes.length - 1) {
+    contar(etapaDaParte(partes[passo]));
+    return irPara(passo + 1);
+  }
   enviar.disabled = true;
   enviar.textContent = "Enviando…";
   const pedido = dados(), problema = await mandar(pedido);

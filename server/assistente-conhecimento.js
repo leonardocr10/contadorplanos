@@ -382,6 +382,18 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
 A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (passe o mouse na situação para ver quem), **Cotado** aparece sozinho quando a cotação é salva, e **Vendido** quando uma cotação desse WhatsApp, feita depois do pedido, vira Vendida (no Histórico ou pelo aceite). O seletor **Mês**, no alto, filtra pelo mês em que o pedido chegou. A **maleta** (Marcar como vendido) abre o cadastro da venda com a sua última cotação daquele WhatsApp: a cotação fica Vendida e o cliente entra em Contratos Vendidos. Se o menu não aparecer, o seu login não tem essa tela.`,
   },
   {
+    id: "leads-instagram",
+    fortes: [/leads?( do)? insta\w*|(link|post|formulario|bio) (do|no|para o|pro) insta\w*|insta(gram)?\b/],
+    fracos: [/\bleads?\b|\bposts?\b|\blink\b/],
+    resposta: `**Leads Instagram** gera um link para cada post seu. Você publica o link no Instagram, e quem pedir cotação por ele vira lead só seu.
+
+1. Clique em **Gerar link**, dê um nome ao post e escolha se o formulário é para pessoa física, CNPJ ou os dois.
+2. **Copiar link** e publique no Instagram. O link da bio é fixo.
+3. Quando chegar um lead, o sino avisa. O **WhatsApp** abre a conversa com a primeira mensagem escrita, e **Gerar cotação** abre a Nova Cotação com os dados dele.
+
+O ícone do **gráfico** mostra em qual pergunta as pessoas param, e o de **pausa** para de receber pedidos sem perder o endereço. Em **Anotar** você guarda uma observação ou marca o lead como Perdido. O lead excluído fica 30 dias em **Configurações > Lixeira**.`,
+  },
+  {
     id: "kanban",
     fortes: [/kanban|funil|(arrast|mov)\w* (o |os |um )?(cart(ao|oes)|card|cliente)|etapas? da venda|negociac(ao|oes) parad|colunas? (aceitou|vendida|documentos)/],
     fracos: [/etapa|cartao|coluna|cotac/],

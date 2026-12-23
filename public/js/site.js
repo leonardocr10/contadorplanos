@@ -8,17 +8,18 @@ import { travarFone } from "./fone.js";
 import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { carregarAvaliacoes, iniciarAvaliacoes } from "./site-avaliacoes.js";
-import { SITUACOES, cidade, contratacao, diaHora, dicaDaSituacao, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
+import { SITUACOES, avisoDeSeparados, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeRepetido, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
 const COLUNAS = [
   { campo: "cliente", rotulo: "Cliente", valor: (p) => normalizar(p.cliente) },
-  { campo: "recebido", rotulo: "Recebido", valor: (p) => p.criadoEm, desc: true },
+  { campo: "recebido", rotulo: "Recebido", valor: (p) => p.recebidoEm, desc: true },
   { campo: "cidade", rotulo: "Cidade", valor: (p) => normalizar(cidade(p)) },
   { campo: "pessoas", rotulo: "Idades", valor: (p) => p.nascimentos.length, desc: true },
   { campo: "situacao", rotulo: "Situação", valor: (p) => SITUACOES.indexOf(situacao(p)) },
 ];
 const CHAVE_POR_PAGINA = "cotador.site.porPagina";
+let vendoSeparados = false;
 let dados = null, erro = null, filtro = "todos", mes = "todos", pagina = 1, ordem = { campo: "recebido", dir: "desc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
 // Número ao lado de Leads Site, no menu: pedidos que aguardam atendimento.
@@ -36,7 +37,7 @@ export async function carregarSite({ automatico = false, podeMostrar = () => tru
     if (!podeMostrar()) return;
     dados = novos;
     erro = null;
-    seloDoSite(dados.itens.filter((p) => p.situacao === "novo").length);
+    seloDoSite(dados.itens.filter((p) => p.situacao === "novo" && !p.suspeito).length);
     carregarAvaliacoes({ automatico });
   } catch (e) {
     erro = e.message;
@@ -121,8 +122,12 @@ async function salvarEmpresa(e) {
 /* ---------- lista ---------- */
 const podeGerar = () => pode("site", "editar") && pode("cotacao", "editar");
 function linha(p) {
-  const s = situacao(p), ps = pessoas(p), idades = ps.map((x) => x.idade).join(", ");
-  const acoes = [
+  const s = situacao(p), ps = pessoas(p);
+  const acoes = p.suspeito ? [
+    pode("site", "editar") ? `<button type="button" class="btn site-gerar" data-liberar title="O cliente é de verdade: colocar o pedido na lista">É de verdade</button>` : "",
+    botaoIcone("ver", "Ver o pedido completo", { atributos: "data-ver" }),
+    pode("site", "editar") ? botaoIcone("excluir", "Excluir o pedido", { atributos: "data-excluir" }) : "",
+  ].join("") : [
     podeGerar() ? `<button type="button" class="btn primary site-gerar" data-gerar>${p.situacao === "novo" ? "Gerar cotação" : "Gerar de novo"}</button>` : "",
     podeVender() ? botaoIcone("contrato", p.situacao === "vendido" ? "Já vendido" : p.minhaCotacao ? "Vendeu? Marcar como vendido (cadastra em Contratos Vendidos)" : "Marcar como vendido: gere a cotação primeiro",
       { atributos: `data-vender${p.situacao === "vendido" ? " disabled" : ""}`, classe: p.situacao === "vendido" ? "feito" : "" }) : "",
@@ -131,10 +136,10 @@ function linha(p) {
     pode("site", "editar") ? botaoIcone("excluir", "Excluir o pedido", { atributos: "data-excluir" }) : "",
   ].join("");
   return `<tr class="grade-linha" data-id="${esc(p.id)}">
-    <td><div class="site-cliente"><span class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</span><small class="site-fone">${esc(fmtFone(p.fone))}</small></div></td>
-    <td class="grade-data">${esc(diaHora(p.criadoEm))}</td>
-    <td>${esc(cidade(p))}</td>
-    <td title="${esc([contratacao(p), ...ps.map((x) => x.data)].join("\n"))}">${esc(idades)}</td>
+    <td><div class="site-cliente"><span class="grade-nome" title="${esc(p.cliente)}">${esc(doisNomes(p.cliente))}</span><small class="site-fone">${esc(fmtFone(p.fone))}</small>${marcaDeRepetido(p)}</div></td>
+    <td class="grade-data">${esc(diaHora(p.recebidoEm))}</td>
+    <td><span class="pst-cidade" title="${esc(cidade(p))}">${esc(cidade(p))}</span></td>
+    <td title="${esc([contratacao(p), ...ps.map((x) => x.data)].join("\n"))}">${esc(idadesCurtas(ps))}</td>
     <td><span><span class="pill ${s.classe}" title="${esc(dicaDaSituacao(p))}">${s.um}</span></span></td>
     <td><div class="grade-acoes">${acoes}</div></td>
   </tr>`;
@@ -144,11 +149,17 @@ function desenhar() {
   const box = $("#site-list");
   if (!dados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando os pedidos…"}</div>`; return; }
   desenharPagina();
-  // O mês (de quando o pedido chegou) vale para os cards e a lista.
-  mes = desenharSeletorDeMes($("#site-mes"), dados.itens.map((p) => mesLocal(p.criadoEm)), mes, "todos");
+  // Os separados para conferir ficam fora da lista e das contas até alguém confirmar.
+  const separados = dados.itens.filter((p) => p.suspeito);
+  if (!separados.length) vendoSeparados = false;
+  avisoDeSeparados($("#site-separados"), { quantos: separados.length, vendo: vendoSeparados, edita: pode("site", "editar"), rota: "/api/site", recarregar: carregarSite,
+    alternar: () => { vendoSeparados = !vendoSeparados; filtro = mes = "todos"; $("#site-busca").value = ""; pagina = 1; desenhar(); } });
+  const base = vendoSeparados ? separados : dados.itens.filter((p) => !p.suspeito);
+  // O mês (da última vez que o cliente pediu) vale para os cards e a lista.
+  mes = desenharSeletorDeMes($("#site-mes"), base.map((p) => mesLocal(p.recebidoEm)), mes, "todos");
   $("#site-limpar-mes").disabled = mes === "todos";
-  const itens = dados.itens.filter((p) => mes === "todos" || mesLocal(p.criadoEm) === mes), quantos = (chave) => itens.filter((p) => p.situacao === chave).length;
-  const total = dados.itens.length;
+  const itens = base.filter((p) => mes === "todos" || mesLocal(p.recebidoEm) === mes), quantos = (chave) => itens.filter((p) => p.situacao === chave).length;
+  const total = base.length;
   $("#site-count").textContent = `${mes === "todos" ? "" : `${itens.length} de `}${total} ${total === 1 ? "pedido" : "pedidos"}`;
   desenharCards($("#site-cards"), SITUACOES.map((s) => ({ ...s, qtd: quantos(s.chave) })), filtro, (chave) => { filtro = chave; pagina = 1; desenhar(); });
   const sel = $("#site-filtro");
@@ -165,14 +176,15 @@ function desenhar() {
     return;
   }
   const filtrados = itens.filter((p) => (filtro === "todos" || p.situacao === filtro) && (!q || (qd.length >= 3 && p.fone.includes(qd)) || normalizar(`${p.cliente} ${cidade(p)}`).includes(qn)));
-  const pag = paginar(ordenarPor(filtrados, COLUNAS, ordem, (a, b) => b.criadoEm.localeCompare(a.criadoEm)), pagina, porPagina);
+  const pag = paginar(ordenarPor(filtrados, COLUNAS, ordem, (a, b) => b.recebidoEm.localeCompare(a.recebidoEm)), pagina, porPagina);
   pagina = pag.pagina;
   box.innerHTML = pag.quantos ? `<div class="grade-rolagem"><table class="grade-tabela grade-site">${cabecalho(COLUNAS, ordem)}<tbody>${pag.itens.map(linha).join("")}</tbody></table></div>` : `<div class="status">Nenhum pedido encontrado com esses filtros.</div>`;
   desenharPaginacao(nav, pag, ["pedido", "pedidos"], (n) => { pagina = n; desenhar(); box.scrollIntoView({ block: "nearest" }); });
   box.querySelectorAll("[data-ordem]").forEach((b) => (b.onclick = () => { ordem = proximaOrdem(ordem, b.dataset.ordem, COLUNAS); pagina = 1; desenhar(); }));
   const cada = (seletor, fazer) => box.querySelectorAll(seletor).forEach((b) => (b.onclick = () => fazer(itens.find((p) => p.id === b.closest("[data-id]").dataset.id))));
   cada("[data-gerar]", (p) => gerar(p));
-  cada("[data-ver]", (p) => ver(p, { nome: "Pedido do site", gerar: podeGerar() ? gerar : null }));
+  cada("[data-ver]", (p) => ver(p, { nome: "Pedido do site", gerar: podeGerar() && !p.suspeito ? gerar : null }));
+  cada("[data-liberar]", (p) => confirmarSeparado(p, "/api/site", carregarSite));
   cada("[data-vender]", (p) => vender(p, () => carregarSite()));
   cada("[data-excluir]", excluir);
 }

@@ -3,7 +3,7 @@ import { $, api, avisoCentral, esc, pode, abreView, toast } from "./estado.js";
 import { cotadorVoltou } from "./reinicio.js";
 import { carregarMensalidades, iniciarMensalidades } from "./mensalidades.js";
 import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-painel.js";
-import { botaoIcone, desenharCards, desenharPaginacao, esconderSenha, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
+import { botaoIcone, confirmar, desenharCards, desenharPaginacao, esconderSenha, guardarPorPagina, lerPorPagina, paginar } from "./grade.js";
 import { normalizar } from "./filtro-select.js";
 import { TELAS_DO_SISTEMA } from "./telas.js";
 import { carregarLixeira, iniciarLixeira } from "./lixeira.js";
@@ -216,7 +216,14 @@ function mostrarTelas(u, focar) {
   if (focar) document.querySelector(`#usr-lista tr[data-id="${CSS.escape(u.id)}"] [data-mais-telas]`)?.focus();
 }
 
+// O que acontece com os leads do Instagram de quem vai ser desativado: quem desativa fica sabendo antes.
+const avisoDosLeads = ({ novos, atendidos }) => [
+  novos ? `<b>${novos} ${novos === 1 ? "lead" : "leads"}</b> do Instagram ainda sem atendimento ${novos === 1 ? "passa" : "passam"} para a fila da equipe em Leads Site, com nome e WhatsApp.` : "",
+  atendidos ? `${atendidos === 1 ? "O lead já atendido fica guardado" : `Os ${atendidos} leads já atendidos ficam guardados`} e só ${atendidos === 1 ? "aparece" : "aparecem"} se o login for ativado de novo.` : "",
+].filter(Boolean).join(" ");
 async function trocarAtivo(u) {
+  const texto = u.ativo ? avisoDosLeads(u.leads ?? {}) : "";
+  if (texto && !(await confirmar({ titulo: `Desativar ${u.nome || u.login}?`, texto, botao: "Desativar", perigo: true }))) return;
   try {
     await api(`/api/usuarios/${encodeURIComponent(u.id)}`, { metodo: "PUT", json: { ativo: !u.ativo } });
     avisoCentral(u.ativo ? "Usuário desativado com sucesso" : "Usuário ativado com sucesso");

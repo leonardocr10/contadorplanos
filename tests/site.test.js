@@ -136,11 +136,24 @@ test("pedido incompleto volta com o campo que falta", async (t) => {
   assert.equal(banco.listarPedidosDoSite().length, 0);
 });
 
-test("limite de pedidos por dia", async (t) => {
-  const { banco, enviar } = await subir(t, { maxPedidosPorDia: 1 });
+test("fora do ritmo normal: o pedido entra separado para conferir, e a equipe confirma ou apaga", async (t) => {
+  const { banco, entrar, pedir, enviar, id } = await subir(t, { limites: { porDestino: 1, separadosNoTotal: 2 } });
   banco.gravarSiteNoAr(true);
-  assert.equal((await enviar()).status, 201);
-  assert.equal((await enviar({ nome: "João" })).status, 429);
+  const equipe = await entrar("equipe"), fora = await entrar("fora"), fones = ["(34) 99999-0012", "(34) 99999-0013", "(34) 99999-0014"];
+  const enviados = [await enviar()];
+  for (const fone of fones) enviados.push(await enviar({ fone }));
+  assert.deepEqual(enviados.map((r) => r.status), [201, 201, 201, 429]);
+  const lista = async () => (await (await pedir("/api/site", { cookie: equipe })).json()).itens;
+  assert.deepEqual((await lista()).map((p) => p.suspeito), [true, true, false]);
+  // O número do menu e os avisos não crescem com eles: um aviso só, sem um para cada pedido.
+  assert.equal(banco.contarPedidosDoSiteNovos(), 1);
+  assert.equal(banco.listarAvisos(id("equipe")).itens.length, 2);
+  const [separado] = await lista();
+  assert.equal((await pedir(`/api/site/${separado.id}/liberar`, { cookie: fora, metodo: "POST", json: {} })).status, 403);
+  assert.equal((await pedir(`/api/site/${separado.id}/liberar`, { cookie: equipe, metodo: "POST", json: {} })).status, 204);
+  assert.equal(banco.contarPedidosDoSiteNovos(), 2);
+  assert.deepEqual(await (await pedir("/api/site/suspeitos/excluir", { cookie: equipe, metodo: "POST", json: {} })).json(), { quantos: 1 });
+  assert.equal((await lista()).length, 2);
 });
 
 test("cidade fora da lista fica como o cliente escreveu, sem estado", () => {

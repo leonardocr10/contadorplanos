@@ -35,7 +35,7 @@ async function carregarMensagens() {
 }
 async function carregarLeads() {
   if (!pode("posts")) return;
-  try { leads = (await api("/api/posts")).leads; } catch { leads = null; }
+  try { leads = (await api("/api/posts")).leads.filter((l) => !l.suspeito); } catch { leads = null; }
   dadosMudaram();
 }
 // Conferir a conexão fala com o WhatsApp, o que pode demorar: a tela aparece antes.

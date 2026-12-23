@@ -258,6 +258,14 @@ abre só o formulário de cotação, sem o resto da página do site. Ao gerar o 
 formulário é para pessoa física, para CNPJ ou para os dois (aí o formulário pergunta). Com o pedido enviado, a página se fecha sozinha onde o navegador deixa; onde não deixa, avisa como sair. No pedido de empresa, o cliente pode informar o CNPJ (opcional), que aparece nos dados do lead. Quem pede cotação pelo link vira lead
 desse vendedor, e só ele vê. Cada link mostra as **visitas** (aparelhos em que o formulário abriu, uma vez cada um), quantos **começaram** a preencher, os leads e as vendas. Robôs não contam, nem quem está com o sistema aberto no navegador, a não ser que envie o pedido: todo lead soma a visita e o preenchimento dele, uma vez por aparelho, e nada sobre a pessoa é guardado. A contagem anterior, com repetições, fica na dica do número de visitas. Também há um link fixo para a bio de cada um, com o nome dele (`/?p=diego-araujo`).
 
+- **Onde as pessoas param** (ícone do gráfico, em cada link): quantos abriram, começaram, responderam cada pergunta e enviaram.
+- **Pausar o link:** quem abre vê um aviso, e o endereço continua o mesmo para quando voltar. Com a página fora do ar, o cliente vê "Voltamos em breve".
+- **Pedido repetido:** o mesmo WhatsApp, para o mesmo vendedor e tipo de contratação, em até 30 dias, atualiza o lead que já existe (marca **2x**). Os dados de antes ficam em **Ver**.
+- **Pedidos fora do ritmo normal** (`LIMITES` em `server/publico.js`): mais de 10 por hora do mesmo endereço ou 30 do mesmo link não são recusados, ficam separados para o vendedor confirmar ou apagar. O limite é de cada link: um ataque a um não fecha os outros.
+- **Atendimento:** chamar no WhatsApp ou gerar a cotação passa o lead para Em atendimento. Sem atendimento por 30 minutos, o vendedor recebe um aviso (uma vez por lead, das 8h às 20h). Anotação e motivo da perda são só dele. A marca **Cliente** olha só os contratos e a base do próprio vendedor.
+- **Vendedor desativado:** os leads sem atendimento vão para a fila da equipe, e os atendidos ficam guardados com ele. Quem tem leads atendidos não pode ser excluído.
+- **LGPD:** cada pedido guarda a data e o texto da autorização. O pedido sem movimento há 12 meses (`MESES_DO_LEAD` em `public/js/lead-regras.js`) é apagado, no Leads Instagram e no Leads Site; as quantidades de cada link continuam. Lead excluído pelo vendedor fica 30 dias na Lixeira.
+
 ## Financeiro
 
 O menu **Financeiro** abre dois itens ao ser clicado. Quem não é administrador começa sem acesso: libere em **Configurações > Usuários**. Cada login vê e altera só as próprias corretoras, regras e comissões, inclusive o administrador. As corretoras de antes dessa separação ficam com o primeiro administrador que abrir o Financeiro.
@@ -295,9 +303,9 @@ Sem a chave, todo o resto funciona normalmente, inclusive sem internet. Para atu
 
 ## Lixeira, registro e avisos
 
-- **Lixeira** (Configurações): cotações, aceites e contratos excluídos ficam 30 dias com os documentos, só para quem é dono deles. Para atender um pedido de exclusão do cliente (LGPD), apague também da Lixeira.
+- **Lixeira** (Configurações): cotações, aceites, contratos e leads do Instagram excluídos ficam 30 dias com os documentos, só para quem é dono deles. Para atender um pedido de exclusão do cliente (LGPD), apague também da Lixeira.
 - **Registro** (Configurações, só o administrador): quem cadastrou, alterou, excluiu ou restaurou, por 1 ano. O cliente aparece só com o primeiro nome e o final do telefone.
-- **Avisos** (sino no alto do menu): aceite, documentos concluídos e pedido para não receber mensagens, para o corretor; backup com falha, disco com menos de 2 GB e WhatsApp desconectado, para o administrador. Com o e-mail do servidor configurado no `.env`, vão também por e-mail. Ficam 60 dias.
+- **Avisos** (sino no alto do menu): aceite, documentos concluídos, lead do Instagram (novo ou esperando atendimento) e pedido para não receber mensagens, para o corretor; backup com falha, disco com menos de 2 GB e WhatsApp desconectado, para o administrador. Com o e-mail do servidor configurado no `.env`, vão também por e-mail. Ficam 60 dias.
 - **SAIR**: o cliente que responde só "SAIR" a uma mensagem automática sai das filas do Resgate e da Base de Clientes. O cotador lê as respostas pela Evolution API e não guarda a conversa. A frase que ensina isso no fim da mensagem vem desligada.
 
 ## Backup

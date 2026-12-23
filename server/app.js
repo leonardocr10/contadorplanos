@@ -1,5 +1,6 @@
 // Aplicação Express: API REST e arquivos estáticos. Não abre porta; quem faz isso é o cotador.js.
 import { ErroPedido, pedidoParaTela, quemAvaliou, validarEmpresa } from "./site.js";
+import { MOTIVOS_DA_PERDA } from "../public/js/lead-regras.js";
 import { SOBRE_PADRAO } from "./site-html.js";
 import express from "express";
 import { createHash, randomUUID } from "node:crypto";
@@ -861,12 +862,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // "Marcar como vendido" leva a Contratos Vendidos. Cotação de outro vendedor não aparece (LGPD).
   app.get("/api/site", exige("site", "ver"), (req, res) => {
     const { estado, url } = linkPublico();
-    const minhaCotacaoDoPedido = (p) => {
-      const [c] = banco.listarCotacoes({ fone: p.fone, usuarioId: req.usuario?.id, resumo: true, limite: 1 });
-      return c && c.criadoEm >= p.criadoEm ? c.id : "";
-    };
     res.json({ noAr: banco.siteNoAr(), link: estado === "ativo" ? `${url}/` : "", empresa: { sobre: SOBRE_PADRAO, ...banco.lerEmpresaDoSite() },
-      itens: banco.listarPedidosDoSite().map((p) => ({ ...pedidoParaTela(p), minhaCotacao: minhaCotacaoDoPedido(p) })) });
+      itens: banco.listarPedidosDoSite(null, { cotacaoDe: req.usuario?.id ?? "" }).map(pedidoParaTela) });
   });
 
   app.put("/api/site/config", soAdmin, (req, res) => {
@@ -927,7 +924,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.post("/api/site/:id/atender", exige("site", "editar"), exige("cotacao", "editar"), (req, res) => {
     const atual = pedidoDaEquipe(req.params.id);
     if (!atual) return res.status(404).json(PEDIDO_SUMIU);
-    if (!banco.atenderPedidoDoSite(atual.id, req.usuario?.id ?? "", req.body?.assumir === true)) {
+    if (!banco.atenderPedidoDoSite(atual.id, req.usuario?.id ?? "", req.body?.assumir === true, { daEquipe: true })) {
       return res.status(409).json({ erro: `${atual.atendente || "Outra pessoa"} já está com este pedido.`, codigo: "em_atendimento" });
     }
     res.json(pedidoParaTela(banco.obterPedidoDoSite(atual.id)));
@@ -939,6 +936,18 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     banco.excluirPedidoDoSite(p.id);
     registrar(req, "Excluiu", `Leads Site: ${semExpor(p.cliente, p.fone)}`);
     res.status(204).end();
+  });
+
+  // Pedidos que chegaram fora do ritmo normal e ficaram separados: confirmar que um é de verdade, ou apagar todos.
+  app.post("/api/site/:id/liberar", exige("site", "editar"), (req, res) => {
+    const p = pedidoDaEquipe(req.params.id);
+    if (!p || !banco.liberarPedidoDoSite(p.id)) return res.status(404).json(PEDIDO_SUMIU);
+    res.status(204).end();
+  });
+  app.post("/api/site/suspeitos/excluir", exige("site", "editar"), (req, res) => {
+    const quantos = banco.excluirSuspeitos();
+    if (quantos) registrar(req, "Excluiu", "Leads Site: pedidos separados para conferir", String(quantos));
+    res.json({ quantos });
   });
 
   /* ---------- posts do Instagram ---------- */
@@ -968,12 +977,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const dono = quemPosta(req), { estado, url } = linkPublico();
     const link = estado === "ativo" ? url.replace(/\/$/, "") : "";
     const { bio, posts } = banco.listarPosts(dono);
-    const minhaCotacao = (p) => {
-      const [c] = banco.listarCotacoes({ fone: p.fone, usuarioId: dono, resumo: true, limite: 1 });
-      return c && c.criadoEm >= p.criadoEm ? c.id : "";
-    };
+    // Quem já era cliente deste login antes de pedir. Só os dados dele: o cliente de outro vendedor não aparece (LGPD).
+    const clientes = banco.clientesDoLogin(dono);
+    const jaEra = (p) => (clientes.get(chaveDoFone(p.fone)) ?? []).filter((c) => c.desde < p.criadoEm).map((c) => c.onde);
     res.json({ noAr: banco.siteNoAr(), temLink: !!link, bio: postParaTela(link)(bio), posts: posts.map(postParaTela(link)),
-      leads: banco.listarPedidosDoSite(null, { dono }).map((p) => ({ ...pedidoParaTela(p), minhaCotacao: minhaCotacao(p) })) });
+      leads: banco.listarPedidosDoSite(null, { dono, cotacaoDe: dono }).map((p) => ({ ...pedidoParaTela(p), jaCliente: jaEra(p) })) });
   });
 
   app.post("/api/posts", exige("posts", "editar"), (req, res) => {
@@ -985,7 +993,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.put("/api/posts/:id", exige("posts", "editar"), (req, res) => {
     const p = meuPost(req);
     if (!p || p.bio) return res.status(404).json(POST_SUMIU);
-    banco.alterarPost(p.id, lerPost(req.body));
+    const novo = lerPost(req.body), mudou = camposMudados(p, novo, { titulo: "nome", formulario: "para quem é o formulário" });
+    banco.alterarPost(p.id, novo);
+    if (mudou) registrar(req, "Alterou", `Link de post do Instagram ${p.codigo}`, mudou);
+    res.status(204).end();
+  });
+
+  app.put("/api/posts/:id/pausa", exige("posts", "editar"), (req, res) => {
+    const p = meuPost(req), pausado = req.body?.pausado;
+    if (!p || p.bio) return res.status(404).json(POST_SUMIU);
+    if (typeof pausado !== "boolean") throw new ErroEntrada("Diga se o link fica pausado ou não.");
+    if (pausado !== p.pausado) {
+      banco.pausarPost(p.id, pausado);
+      registrar(req, "Alterou", `Link de post do Instagram ${p.codigo}`, pausado ? "pausado" : "voltou a receber pedidos");
+    }
     res.status(204).end();
   });
 
@@ -1006,9 +1027,39 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   app.delete("/api/posts/leads/:id", exige("posts", "editar"), (req, res) => {
     const p = meuLead(req);
     if (!p) return res.status(404).json(PEDIDO_SUMIU);
-    banco.excluirPedidoDoSite(p.id);
+    banco.excluirLead(p.id, { autor: autorDe(req) });
     registrar(req, "Excluiu", `Lead de post: ${semExpor(p.cliente, p.fone)}`);
     res.status(204).end();
+  });
+
+  // Chamar o cliente no WhatsApp já é atender: o lead novo passa para Em atendimento.
+  app.post("/api/posts/leads/:id/chamou", exige("posts", "editar"), (req, res) => {
+    const p = meuLead(req);
+    if (!p) return res.status(404).json(PEDIDO_SUMIU);
+    banco.chamouLead(p.id, quemPosta(req));
+    res.status(204).end();
+  });
+
+  app.put("/api/posts/leads/:id/anotacao", exige("posts", "editar"), (req, res) => {
+    const p = meuLead(req);
+    if (!p) return res.status(404).json(PEDIDO_SUMIU);
+    const nota = req.body?.nota ?? "", motivo = req.body?.motivo ?? "";
+    if (typeof nota !== "string" || nota.length > 1000) throw new ErroEntrada("A anotação pode ter até 1.000 letras.");
+    if (motivo !== "" && !MOTIVOS_DA_PERDA.includes(motivo)) throw new ErroEntrada("Escolha o motivo da perda.");
+    if (motivo && p.situacao === "vendido") throw new ErroEntrada("Este lead já foi vendido.");
+    banco.anotarLead(p.id, { nota: nota.trim(), motivo });
+    res.status(204).end();
+  });
+
+  app.post("/api/posts/leads/:id/liberar", exige("posts", "editar"), (req, res) => {
+    const p = meuLead(req);
+    if (!p || !banco.liberarPedidoDoSite(p.id)) return res.status(404).json(PEDIDO_SUMIU);
+    res.status(204).end();
+  });
+  app.post("/api/posts/suspeitos/excluir", exige("posts", "editar"), (req, res) => {
+    const quantos = banco.excluirSuspeitos(precisaDeLogin(req));
+    if (quantos) registrar(req, "Excluiu", "Leads de post separados para conferir", String(quantos));
+    res.json({ quantos });
   });
 
   /* ---------- contratos vendidos ---------- */
@@ -1378,8 +1429,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   /* ---------- lixeira ---------- */
   // Cada login vê e restaura só o que é dele, e só das telas que ele usa. O administrador também fica com o que é de antes
   // dos logins (sem dono).
-  const TELA_DA_LIXEIRA = { cotacao: "historico", aceite: "aceites", contrato: "contratos" };
-  const NOME_NA_LIXEIRA = { cotacao: "Cotação", aceite: "Aceite", contrato: "Contrato" };
+  const TELA_DA_LIXEIRA = { cotacao: "historico", aceite: "aceites", contrato: "contratos", lead: "posts" };
+  const NOME_NA_LIXEIRA = { cotacao: "Cotação", aceite: "Aceite", contrato: "Contrato", lead: "Lead" };
   const lixeiraDoLogin = (req) => banco.listarLixeira(req.usuario ? [req.usuario.id, ...(eAdmin(req) ? [""] : [])] : null).filter((l) => pode(req, TELA_DA_LIXEIRA[l.tipo], "ver"));
   const daLixeira = (req) => {
     const l = lixeiraDoLogin(req).find((x) => x.id === req.params.id);
@@ -1585,10 +1636,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // Online: usou o sistema nos últimos 90 segundos (com a tela aberta e à vista, o navegador conversa com o servidor
   // a cada 5). A conta é feita aqui, com o relógio do servidor, para não depender do relógio de quem olha.
   app.get("/api/usuarios", soAdmin, (_req, res) => {
-    const agora = Date.now();
+    const agora = Date.now(), leads = banco.leadsPorVendedor();
     res.json(banco.listarUsuarios().map((u) => {
       const em = login?.ultimaAtividade?.(u.id) ?? null;
-      return { ...u, vistoEm: em ? new Date(em).toISOString() : u.vistoEm, online: em != null && agora - em < ONLINE_POR };
+      // leads: só as quantidades, para o aviso de antes de desativar ou excluir.
+      return { ...u, leads: leads.get(u.id) ?? { novos: 0, atendidos: 0 }, vistoEm: em ? new Date(em).toISOString() : u.vistoEm, online: em != null && agora - em < ONLINE_POR };
     }));
   });
 
@@ -1661,7 +1713,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   const motivoParaNaoExcluir = (id) => {
     const d = banco.dadosDoUsuario(id);
     const partes = [[d.cotacoes, "cotação", "cotações"], [d.contratos, "contrato", "contratos"], [d.comissoes, "corretora de comissão", "corretoras de comissão"],
-      [d.resgates, "resgate", "resgates"], [d.baseClientes, "cliente na base", "clientes na base"], [d.mensalidades, "mensalidade", "mensalidades"]].filter(([n]) => n > 0).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`);
+      [d.resgates, "resgate", "resgates"], [d.baseClientes, "cliente na base", "clientes na base"], [d.mensalidades, "mensalidade", "mensalidades"], [d.leads, "lead do Instagram atendido", "leads do Instagram atendidos"]].filter(([n]) => n > 0).map(([n, um, varios]) => `${n} ${n === 1 ? um : varios}`);
     return partes.length ? `tem ${partes.length > 1 ? `${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}` : partes[0]}` : "";
   };
   const fichaDoCorretor = (u, dia) => {
