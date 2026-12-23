@@ -157,8 +157,8 @@ test("aviso no WhatsApp: só o administrador liga, com o WhatsApp dele conectado
   assert.equal((await mandar(ana, "/api/avisos/whatsapp", "PUT", { recebe: false })).status, 400);
   zap.situacao = "open";
   const ligado = await json(mandar(chefe, rota, "PUT", { ligado: true }));
-  assert.deepEqual(ligado, { configurado: true, ligado: true, remetente: "chefe", fora: [{ nome: "bia", motivo: "sem-telefone" }] });
-  assert.equal(banco.lerAvisoNoWhatsApp().de, id("chefe"));
+  assert.deepEqual(ligado, { configurado: true, ligado: true, remetente: "chefe", recebem: ["ana"], fora: [{ nome: "bia", motivo: "sem-telefone" }] });
+  assert.equal(banco.lerAvisoNoWhatsApp("posts").de, id("chefe"));
   // Cada vendedor desliga o seu; quem envia não tem o que escolher.
   assert.deepEqual([(await json(pedir("/api/avisos", { cookie: ana }))).noWhatsApp, (await json(pedir("/api/avisos", { cookie: chefe }))).noWhatsApp], [{ recebe: true, motivo: "" }, null]);
   assert.equal((await mandar(ana, "/api/avisos/whatsapp", "PUT", { recebe: false })).status, 204);
@@ -170,7 +170,7 @@ test("aviso no WhatsApp: só o administrador liga, com o WhatsApp dele conectado
 
 test("aviso no WhatsApp: sai uma vez por lead, com o primeiro nome, e junta os que chegam juntos", async (t) => {
   const { zap, banco, id, aviso, passar, chegar, entrar, criarLink, mandar, relogio } = await comZap(t);
-  const ana = await entrar("ana"), bia = await entrar("bia"), post = await criarLink(ana), daBia = await criarLink(bia), ligar = (ligado = true) => banco.gravarAvisoNoWhatsApp({ ligado, de: id("chefe"), desde: relogio.agora.toISOString() });
+  const ana = await entrar("ana"), bia = await entrar("bia"), post = await criarLink(ana), daBia = await criarLink(bia), ligar = (ligado = true) => banco.gravarAvisoNoWhatsApp("posts", { ligado, de: id("chefe"), desde: relogio.agora.toISOString() });
   await chegar(post, { fone: "(34) 98888-8301" });
   // Desligado, nada sai; e o lead de antes de ligar não avisa.
   await aviso.rodada();
@@ -220,7 +220,7 @@ test("aviso no WhatsApp: à noite espera as 8h, e falha não perde nem repete o 
   const { zap, banco, id, aviso, passar, chegar, entrar, criarLink, relogio } = await comZap(t);
   const ana = await entrar("ana"), post = await criarLink(ana), chefe = await entrar("chefe"), doChefe = await criarLink(chefe);
   relogio.agora = new Date(relogio.agora.getTime() + 11 * 3600_000); // 23h
-  banco.gravarAvisoNoWhatsApp({ ligado: true, de: id("chefe"), desde: relogio.agora.toISOString() });
+  banco.gravarAvisoNoWhatsApp("posts", { ligado: true, de: id("chefe"), desde: relogio.agora.toISOString() });
   await chegar(post, { fone: "(34) 98888-8401" });
   await aviso.rodada();
   passar(8 * 60 + 59);
@@ -285,4 +285,93 @@ test("aviso no WhatsApp: o texto nunca leva sobrenome, telefone nem link", () =>
   assert.match(mensagemDeLead(["golpe.com/x Silva"]), /\*golpe\* pediu/);
   assert.match(mensagemDeLead(["123"]), /\*O cliente\* pediu/);
   assert.match(mensagemDeLead(["Ana Lima", "Bia Reis", "Caio Luz", "Davi Sá", "Eva Paz", "Fred Só", "Gil Rey"]), /chegaram 7 leads .*\*Ana\*, \*Bia\*, \*Caio\*, \*Davi\*, \*Eva\* e mais 2\./);
+});
+
+test("aviso no WhatsApp em Leads Site: chave própria, avisa quem atende a tela, até alguém atender", async (t) => {
+  const { zap, banco, id, aviso, passar, chegar, entrar, criarLink, pedir, mandar, relogio } = await comZap(t);
+  const ana = await entrar("ana"), bia = await entrar("bia"), chefe = await entrar("chefe"), rota = "/api/site/aviso-whatsapp", post = await criarLink(ana);
+  banco.atualizarDadosDoUsuario(id("bia"), { fone: "(34) 98888-0002" });
+  const para = () => zap.enviados.splice(0).map((e) => e.para.slice(-4)).sort();
+  assert.deepEqual([(await pedir(rota, { cookie: ana })).status, (await mandar(ana, rota, "PUT", { ligado: true })).status], [403, 403]);
+  // Desligado, mostra quem receberia; quem está vendo é quem envia, e não entra na conta.
+  assert.deepEqual(await json(pedir(rota, { cookie: chefe })), { configurado: true, ligado: false, remetente: "", recebem: ["ana", "bia"], fora: [] });
+  assert.equal((await json(mandar(chefe, rota, "PUT", { ligado: true }))).remetente, "chefe");
+  // Ligar no site não liga em Leads Instagram.
+  assert.equal((await json(pedir("/api/posts/aviso-whatsapp", { cookie: chefe }))).ligado, false);
+  assert.deepEqual((await json(pedir("/api/registro", { cookie: chefe }))).filter((r) => r.item === "Aviso no WhatsApp dos pedidos de Leads Site").map((r) => r.detalhe), ["ligado"]);
+  banco.gravarAvisoNoWhatsApp("site", { ligado: true, de: id("chefe"), desde: relogio.agora.toISOString() });
+  await chegar(post, { fone: "(34) 98888-8501" });
+  await aviso.rodada();
+  assert.deepEqual(para(), []);
+  const primeiroPedido = await chegar(null, { fone: "(34) 98888-8502", nome: "Rita Lima" });
+  await aviso.rodada();
+  assert.match(zap.enviados[0].texto, /pedido em Leads Site\. \*Rita\* pediu/);
+  assert.doesNotMatch(zap.enviados[0].texto, /Lima|8502|http/);
+  assert.deepEqual(para(), ["0001", "0002"]);
+  passar(6);
+  await aviso.rodada();
+  assert.deepEqual(para(), []);
+  // Só quem pode editar a tela, e quem desligou no sino fica de fora.
+  await mandar(ana, "/api/avisos/whatsapp", "PUT", { recebe: false });
+  await chegar(null, { fone: "(34) 98888-8503" });
+  await aviso.rodada();
+  assert.deepEqual(para(), ["0002"]);
+  await mandar(ana, "/api/avisos/whatsapp", "PUT", { recebe: true });
+  banco.alterarAcessoDoUsuario(id("bia"), { perfil: "usuario", ativo: true, permissoes: { site: "ver", posts: "nenhum" } });
+  assert.equal((await json(pedir("/api/avisos", { cookie: bia }))).noWhatsApp, null);
+  passar(6);
+  await chegar(null, { fone: "(34) 98888-8504" });
+  await aviso.rodada();
+  assert.deepEqual(para(), ["0001"]);
+  banco.alterarAcessoDoUsuario(id("bia"), { perfil: "usuario", ativo: true, permissoes: { site: "editar", posts: "editar" } });
+  // Alguém atendeu entre uma mensagem e outra: os próximos não recebem.
+  passar(6);
+  await chegar(null, { fone: "(34) 98888-8505" }).then((novo) => {
+    zap.resposta = () => { banco.atenderPedidoDoSite(novo, id("ana"), false, { daFila: true }); return { ok: true }; };
+  });
+  for (const l of banco.db.prepare("SELECT id FROM pedidos_site WHERE dono = '' AND fone NOT LIKE '%8505'").all()) banco.atenderPedidoDoSite(l.id, id("ana"), false, { daFila: true });
+  await aviso.rodada();
+  assert.equal(para().length, 1);
+  // Falhou só para uma pessoa: só ela recebe de novo.
+  let vez = 0;
+  zap.resposta = () => (++vez === 1 ? { ok: false, erro: "fora do ar" } : { ok: true });
+  passar(6);
+  await chegar(null, { fone: "(34) 98888-8506" });
+  await aviso.rodada();
+  const [falhou, deuCerto] = zap.enviados.splice(0).map((e) => e.para);
+  assert.notEqual(falhou, deuCerto);
+  passar(15);
+  await aviso.rodada();
+  assert.deepEqual(zap.enviados.splice(0).map((e) => e.para), [falhou]);
+  // O lead do vendedor sem acesso cai em Leads Site só para os administradores: a equipe não fica sabendo.
+  banco.alterarAcessoDoUsuario(id("ana"), { perfil: "usuario", ativo: false, permissoes: {} });
+  passar(6);
+  await chegar(post, { fone: "(34) 98888-8507" });
+  await aviso.rodada();
+  assert.deepEqual(para(), []);
+  banco.alterarAcessoDoUsuario(id("bia"), { perfil: "admin", ativo: true, permissoes: {} });
+  await aviso.rodada();
+  assert.deepEqual(para(), ["0002"]);
+  assert.ok(primeiroPedido);
+});
+
+test("aviso no WhatsApp em Leads Site: o separado que alguém conferiu não avisa, e o pedido volta da Lixeira sem avisar de novo", async (t) => {
+  const { zap, banco, id, aviso, passar, chegar, entrar, mandar, pedir, relogio } = await comZap(t);
+  const ana = await entrar("ana");
+  banco.gravarAvisoNoWhatsApp("site", { ligado: true, de: id("chefe"), desde: relogio.agora.toISOString() });
+  const separado = await chegar(null, { fone: "(34) 98888-8601" });
+  banco.db.prepare("UPDATE pedidos_site SET suspeito = 1 WHERE id = ?").run(separado);
+  await aviso.rodada();
+  await mandar(ana, `/api/site/${separado}/liberar`);
+  await aviso.rodada();
+  assert.equal(zap.enviados.length, 0);
+  const pedido = await chegar(null, { fone: "(34) 98888-8602" });
+  await aviso.rodada();
+  assert.equal(zap.enviados.length, 1);
+  await mandar(ana, `/api/site/${pedido}`, "DELETE");
+  const naLixeira = (await json(pedir("/api/lixeira", { cookie: ana }))), item = (naLixeira.itens ?? naLixeira)[0];
+  assert.ok((await mandar(ana, `/api/lixeira/${item.id}/restaurar`)).ok);
+  passar(6);
+  await aviso.rodada();
+  assert.equal(zap.enviados.length, 1);
 });

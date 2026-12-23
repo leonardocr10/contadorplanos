@@ -6,6 +6,7 @@ import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
 import { SITUACOES, anotar, avisoDeSeparados, baixarLeads, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcarSelo, mensagemDoLead, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { HORARIO_DOS_LEADS, pedeAtencao, temDadosNovos } from "./lead-regras.js";
+import { quadroDoAviso } from "./aviso-whatsapp.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { normalizar } from "./filtro-select.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, nomeDoMes, ordenarPor, paginar, proximaOrdem } from "./grade.js";
@@ -77,7 +78,7 @@ export async function carregarPosts({ automatico = false, podeMostrar = () => tr
   }
   desenhar();
   carregarResumo(automatico);
-  carregarAvisoNoZap(automatico);
+  avisoNoZap.carregar(automatico);
   if (alvo && dados && !automatico) irAoAlvo();
 }
 
@@ -139,37 +140,8 @@ async function carregarResumo(automatico = false) {
     ${vendedores.length > 1 ? `<tfoot><tr><td><b>Todos</b></td>${celulas(total)}</tr></tfoot>` : ""}</table>` : `<div class="status">${mesDoResumo === "todos" ? "Nenhum vendedor usou os links ainda." : "Nada neste mês."}</div>`;
 }
 
-/* ---------- aviso no WhatsApp dos vendedores (só o administrador liga) ---------- */
-let avisoNoZap = null;
-const POR_QUE_NAO = { "sem-telefone": "sem telefone no cadastro", "sem-whatsapp": "o telefone do cadastro não tem WhatsApp", desligou: "desligou o aviso no sino" };
-async function carregarAvisoNoZap(automatico = false) {
-  const caixa = $("#pst-zap");
-  caixa.hidden = !eAdmin();
-  if (caixa.hidden || (automatico && !caixa.open)) return;
-  try { avisoNoZap = await api("/api/posts/aviso-whatsapp", { automatico }); } catch { if (!avisoNoZap) caixa.hidden = true; return; }
-  desenharAvisoNoZap();
-}
-function desenharAvisoNoZap() {
-  const { configurado, ligado, remetente, fora } = avisoNoZap;
-  $("#pst-zap-resumo").textContent = !configurado ? "Falta configurar a Evolution API no servidor" : !ligado ? "Desligado" : remetente ? `Ligado, sai do WhatsApp de ${remetente}` : "Parado: quem ligou não é mais administrador. Ligue de novo com o seu WhatsApp.";
-  $("#pst-zap-ligar").hidden = !configurado || (ligado && !!remetente);
-  $("#pst-zap-desligar").hidden = !ligado;
-  $("#pst-zap-fora").hidden = !fora.length;
-  $("#pst-zap-fora").innerHTML = `<b>${ligado ? "Não recebem" : "Não vão receber"}:</b> ${fora.map((u) => `${esc(u.nome)} (${POR_QUE_NAO[u.motivo]})`).join(", ")}.`;
-}
-async function ligarAvisoNoZap(ligado) {
-  const botao = $(ligado ? "#pst-zap-ligar" : "#pst-zap-desligar");
-  botao.disabled = true;
-  try {
-    avisoNoZap = await api("/api/posts/aviso-whatsapp", { metodo: "PUT", json: { ligado } });
-    desenharAvisoNoZap();
-    avisoCentral(ligado ? "Aviso no WhatsApp ligado" : "Aviso no WhatsApp desligado");
-  } catch (e) {
-    toast(e.message, "erro");
-  } finally {
-    botao.disabled = false;
-  }
-}
+const avisoNoZap = quadroDoAviso({ caixa: "#pst-zap", rota: "/api/posts", titulo: "Aviso no WhatsApp dos vendedores",
+  texto: "Quando chega um lead pelo link de um vendedor, ele recebe uma mensagem no telefone do cadastro dele, só com o primeiro nome do cliente, das 8h às 20h." });
 
 /* ---------- janela do link: novo ou editar (nome e para quem é) ---------- */
 function janelaDoPost(post = null) {
@@ -533,8 +505,7 @@ export function iniciarPosts() {
   $("#pst-l-limpar").onclick = () => { limparLeads(); desenharLeads(); };
   $("#pst-l-excel").onclick = () => baixarLeads({ leads: naLista, rota: "/api/posts", nome: "Leads do Instagram", mes: doLead.mes, origem });
   $("#pst-novo").onclick = () => janelaDoPost();
-  $("#pst-zap-ligar").onclick = () => ligarAvisoNoZap(true);
-  $("#pst-zap-desligar").onclick = () => ligarAvisoNoZap(false);
+  avisoNoZap.iniciar();
   $("#pst-resumo").addEventListener("toggle", () => carregarResumo());
   $("#pst-r-mes").onchange = (e) => { mesDoResumo = e.target.value; carregarResumo(); };
   addEventListener("hashchange", () => { if (location.hash === "#posts") carregarPosts(); });

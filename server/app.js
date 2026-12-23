@@ -12,7 +12,7 @@ import { gzipSync } from "node:zlib";
 import { chaveDoFone, completarCarencias, lerArea, mesmoFone, normFone, planPrices, problemaNoFone, totalVidas } from "../public/js/calculo.js";
 import { ErroBackup, ErroLixeira, FILA_DA_EQUIPE, FILA_DO_ADMIN, STATUS, tipoImagem } from "./db.js";
 import { esquecerConexao } from "./alertas.js";
-import { motivoSemAviso, quemEnviaAviso } from "./aviso-whatsapp.js";
+import { TELAS_DO_AVISO, atendeTela, motivoSemAviso, quemEnviaAviso } from "./aviso-whatsapp.js";
 import { ErroBackupDaAtualizacao } from "./sistema.js";
 import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
 import { completarCopiaSemTravar } from "./completar-copia.js";
@@ -1017,25 +1017,28 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   app.post("/api/posts/excel", exige("posts", "ver"), registrarExcel("Excel dos Leads Instagram"));
 
-  // Aviso no WhatsApp do vendedor quando chega lead dele (aviso-whatsapp.js). Quem liga é o administrador, e sai do número dele.
-  const avisoNoZapParaTela = () => {
-    const { ligado, de } = banco.lerAvisoNoWhatsApp(), dono = ligado ? quemEnviaAviso(banco) : null;
-    const fora = banco.listarUsuarios().filter((u) => atendeLeads(u) && u.id !== de).map((u) => ({ nome: u.nome || u.login, motivo: motivoSemAviso(banco, u) })).filter((u) => u.motivo);
-    return { configurado: !!resgate.evolution, ligado, remetente: dono ? dono.nome || dono.login : "", fora };
+  // Aviso de lead no WhatsApp de quem atende cada tela (aviso-whatsapp.js). Quem liga é o administrador, e sai do número dele.
+  // Desligado, quem vê a tela é quem vai enviar se ligar: por isso, ele também fica fora das duas listas.
+  const avisoNoZapParaTela = (tela, req) => {
+    const { ligado, de } = banco.lerAvisoNoWhatsApp(tela), dono = ligado ? quemEnviaAviso(banco, tela) : null, envia = dono?.id ?? req.usuario?.id ?? "";
+    const pessoas = banco.listarUsuarios().filter((u) => atendeTela(tela, u) && u.id !== envia).map((u) => ({ nome: u.nome || u.login, motivo: motivoSemAviso(banco, u) }));
+    return { configurado: !!resgate.evolution, ligado, remetente: dono ? dono.nome || dono.login : "", recebem: pessoas.filter((u) => !u.motivo).map((u) => u.nome), fora: pessoas.filter((u) => u.motivo) };
   };
-  app.get("/api/posts/aviso-whatsapp", soAdmin, (_req, res) => res.json(avisoNoZapParaTela()));
-  app.put("/api/posts/aviso-whatsapp", soAdmin, async (req, res) => {
-    const ligado = req.body?.ligado, de = req.usuario?.id ?? "";
-    if (typeof ligado !== "boolean") throw new ErroEntrada("Diga se o aviso fica ligado ou desligado.");
-    if (ligado) {
-      if (!resgate.evolution) throw new ErroEntrada("O envio automático pelo WhatsApp ainda não foi configurado no servidor (Evolution API).");
-      const { estado } = await resgate.evolution.estado(instanciaDoLogin(banco, de));
-      if (estado !== "open") throw new ErroEntrada("Conecte o seu WhatsApp na tela Resgate antes de ligar o aviso.");
-    }
-    banco.gravarAvisoNoWhatsApp({ ligado, de: ligado ? de : "", desde: new Date().toISOString() });
-    registrar(req, "Alterou", "Aviso de lead no WhatsApp dos vendedores", ligado ? "ligado" : "desligado");
-    res.json(avisoNoZapParaTela());
-  });
+  for (const tela of TELAS_DO_AVISO) {
+    app.get(`/api/${tela}/aviso-whatsapp`, soAdmin, (req, res) => res.json(avisoNoZapParaTela(tela, req)));
+    app.put(`/api/${tela}/aviso-whatsapp`, soAdmin, async (req, res) => {
+      const ligado = req.body?.ligado, de = req.usuario?.id ?? "";
+      if (typeof ligado !== "boolean") throw new ErroEntrada("Diga se o aviso fica ligado ou desligado.");
+      if (ligado) {
+        if (!resgate.evolution) throw new ErroEntrada("O envio automático pelo WhatsApp ainda não foi configurado no servidor (Evolution API).");
+        const { estado } = await resgate.evolution.estado(instanciaDoLogin(banco, de));
+        if (estado !== "open") throw new ErroEntrada("Conecte o seu WhatsApp na tela Resgate antes de ligar o aviso.");
+      }
+      banco.gravarAvisoNoWhatsApp(tela, { ligado, de: ligado ? de : "", desde: new Date().toISOString() });
+      registrar(req, "Alterou", tela === "site" ? "Aviso no WhatsApp dos pedidos de Leads Site" : "Aviso de lead no WhatsApp dos vendedores", ligado ? "ligado" : "desligado");
+      res.json(avisoNoZapParaTela(tela, req));
+    });
+  }
 
   app.post("/api/posts", exige("posts", "editar"), (req, res) => {
     const post = banco.criarPost(quemPosta(req), lerPost(req.body)), { estado, url } = linkPublico();
@@ -1575,10 +1578,10 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // Junto vem quantos leads pedem atenção em cada tela, para o número no menu, só para quem vê a tela.
   app.get("/api/avisos", (req, res) => res.json({ ...banco.listarAvisos(meuId(req)), siteNovos: pode(req, "site", "ver") ? banco.contarPedidosDoSiteNovos({ admin: eAdmin(req) }) : null,
     postsNovos: pode(req, "posts", "ver") ? banco.contarLeadsNovos(quemPosta(req)) : null, noWhatsApp: meuAvisoNoZap(req) }));
-  // O aviso de lead no WhatsApp, para cada vendedor desligar o seu. null: não há o que escolher (o administrador não ligou, ou é ele quem envia).
+  // O aviso de lead no WhatsApp, para cada um desligar o seu (vale para as duas telas). null: não há o que escolher (o administrador não ligou, ou é ele quem envia).
   const meuAvisoNoZap = (req) => {
-    const { ligado, de } = banco.lerAvisoNoWhatsApp(), id = meuId(req);
-    if (!ligado || !id || id === de || !pode(req, "posts", "editar")) return null;
+    const id = meuId(req), vale = (tela) => { const { ligado, de } = banco.lerAvisoNoWhatsApp(tela); return ligado && id !== de && pode(req, tela, "editar"); };
+    if (!id || !TELAS_DO_AVISO.some(vale)) return null;
     const motivo = motivoSemAviso(banco, banco.obterUsuario(id));
     return { recebe: motivo !== "desligou", motivo };
   };
@@ -1833,7 +1836,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   // Leads do Instagram de quem não atende mais: o administrador passa os que estão em aberto para outro vendedor, sem ver os
   // dados deles. Quem recebe é avisado no sino, e o aviso de espera começa a contar agora.
-  const atendeLeads = (u) => u.ativo && atende(u.permissoes.posts, "editar");
+  const atendeLeads = (u) => atendeTela("posts", u);
   app.post("/api/usuarios/:id/repassar-leads", soAdmin, (req, res) => {
     const de = banco.obterUsuario(req.params.id), para = banco.obterUsuario(typeof req.body?.para === "string" ? req.body.para : "");
     if (!de) throw new ErroNaoEncontrado("Usuário não encontrado.");

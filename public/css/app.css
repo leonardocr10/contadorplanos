@@ -2292,7 +2292,7 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .pst-numeros{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
 .pst-numeros .pst-n-leads{color:var(--ink);font-weight:600}
 .pst-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:0;font-size:13.5px}.pst-total .note{margin:0}
-#pst-zap .aval-envio{margin:0}#pst-zap-fora{margin:10px 0 0}
+.cli-regras-corpo.quadro-zap{display:grid;gap:10px}.quadro-zap :is(.aval-envio,[data-zap="quem"]){margin:0}
 .pst-link{display:flex;gap:8px;min-width:0}
 .pst-link input{flex:1;min-width:0;font-size:13px}
 .pst-link .btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}

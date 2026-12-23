@@ -61,6 +61,7 @@
 <link rel="modulepreload" href="js/assistente-painel.js">
 <link rel="modulepreload" href="js/usuarios-online.js">
 <link rel="modulepreload" href="js/ver-como.js">
+<link rel="modulepreload" href="js/aviso-whatsapp.js">
 <link rel="modulepreload" href="js/avisos.js">
 <link rel="modulepreload" href="js/lixeira.js">
 <link rel="modulepreload" href="js/lead-regras.js">
@@ -264,6 +265,7 @@
         <div id="aval-lista"></div>
       </div>
     </details>
+    <details class="panel cli-regras" id="site-zap" hidden></details>
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
         <div class="tela-titulo" data-tela="site"><h2>Leads Site</h2><p>Pedidos que os clientes fizeram na página do site, com os dados prontos para gerar a cotação</p></div>
@@ -303,17 +305,7 @@
           <div id="pst-resumo-lista"><div class="status">Carregando…</div></div>
         </div>
       </details>
-      <details class="cli-regras pst-resumo" id="pst-zap" hidden>
-        <summary><h3 class="ctr-bloco-titulo">Aviso no WhatsApp dos vendedores</h3><span class="note" id="pst-zap-resumo"></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-        <div class="cli-regras-corpo">
-          <div class="aval-envio">
-            <p class="note">Quando chega um lead pelo link de um vendedor, ele recebe uma mensagem no telefone do cadastro dele, só com o primeiro nome do cliente, das 8h às 20h. A mensagem sai do seu WhatsApp, conectado na tela Resgate, por uma ligação que não é oficial do WhatsApp. O cliente não recebe nada.</p>
-            <button type="button" class="btn" id="pst-zap-desligar" hidden>Desligar aviso</button>
-            <button type="button" class="btn primary" id="pst-zap-ligar" hidden>Ligar aviso</button>
-          </div>
-          <p class="note" id="pst-zap-fora" hidden></p>
-        </div>
-      </details>
+      <details class="cli-regras pst-resumo" id="pst-zap" hidden></details>
       <div class="hist-filtros grade-filtros pst-filtros-cinco" id="pst-filtros" hidden>
         <div class="field"><label for="pst-busca">Buscar</label><input id="pst-busca" type="search" placeholder="Nome do post ou código do link" autocomplete="off"></div>
         <div class="field"><label for="pst-mes" title="O que cada link trouxe no mês: visitas, leads e vendas. O lead conta no mês em que chegou.">Mês</label><select id="pst-mes" data-icone="calendario" data-contagem="mês|meses"></select></div>

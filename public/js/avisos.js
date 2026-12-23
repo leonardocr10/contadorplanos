@@ -77,7 +77,7 @@ function avisarNoComputador(a) {
 }
 
 /* ---------- aviso de lead no WhatsApp do vendedor ---------- */
-// Só aparece quando o administrador ligou o aviso (em Leads Instagram): cada vendedor pode desligar o seu.
+// Só aparece para quem recebe: o administrador liga em Leads Instagram e em Leads Site, e cada um pode desligar o seu (vale para os dois).
 let noWhatsApp = null;
 const RECADO_DO_ZAP = { "sem-telefone": "Para receber os avisos de lead no WhatsApp, cadastre o seu telefone em Configurações > Meus dados.", "sem-whatsapp": "O telefone do seu cadastro não tem WhatsApp. Acerte em Configurações > Meus dados para receber os avisos de lead." };
 function desenharEscolhaDoZap() {

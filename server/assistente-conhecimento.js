@@ -375,11 +375,11 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
     fracos: [/\bsite\b|pagina/],
     resposta: `**Leads Site** traz os pedidos que os clientes fazem na página do site. O cliente só informa os dados e não vê preço: você gera os valores e faz o contato.
 
-1. Abra **Leads Site** no menu. O número ao lado do nome mostra quantos pedidos aguardam atendimento, e o sino avisa quando chega um.
+1. Abra **Leads Site** no menu. O número ao lado do nome mostra quantos pedidos aguardam atendimento, e o sino avisa quando chega um (e o seu WhatsApp, se o aviso estiver ligado no sistema).
 2. Clique em **Gerar cotação**: a Nova Cotação abre com nome, WhatsApp, cidade e datas de nascimento preenchidos.
 3. Escolha os planos e envie pelo WhatsApp.
 
-A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (passe o mouse na situação para ver quem; o **WhatsApp** pergunta antes de abrir), **Cotado** aparece sozinho quando a cotação é salva, e **Vendido** quando uma cotação desse WhatsApp, feita depois do pedido, vira Vendida (no Histórico ou pelo aceite). A **maleta** (Marcar como vendido) abre o cadastro da venda com a sua última cotação daquele WhatsApp. Em **Anotar** você guarda uma observação, que a equipe vê, ou marca o pedido como Perdido. O excluído fica 30 dias em **Configurações > Lixeira**. Se o menu não aparecer, o seu login não tem essa tela.`,
+A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (passe o mouse na situação para ver quem; o **WhatsApp** pergunta antes de abrir), **Cotado** aparece sozinho quando a cotação é salva, e **Vendido** quando uma cotação desse WhatsApp vira Vendida. A **maleta** (Marcar como vendido) abre o cadastro da venda com a sua última cotação daquele WhatsApp. Em **Anotar** você guarda uma observação, que a equipe vê, ou marca o pedido como Perdido. O excluído fica 30 dias em **Configurações > Lixeira**. Se o menu não aparecer, o seu login não tem essa tela.`,
   },
   {
     id: "leads-instagram",

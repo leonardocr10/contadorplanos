@@ -1005,6 +1005,10 @@ const MIGRACOES = [
     incluir("pedidos_site", "zap_em", "TEXT");
     incluir("posts_mes", "vendas_fora", "INTEGER NOT NULL DEFAULT 0");
   },
+  // Leads Site: o pedido é da equipe, e o aviso no WhatsApp vai para cada um. zap_para: os logins que já foram avisados (JSON).
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(pedidos_site)").all().some((c) => c.name === "zap_para")) db.exec("ALTER TABLE pedidos_site ADD COLUMN zap_para TEXT");
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -1331,6 +1335,8 @@ const aFila = (admin) => (admin ? PEDIDO_NA_FILA : PEDIDO_DA_EQUIPE);
 // Quem atende o pedido: o vendedor (o id dele) ou uma das duas filas.
 export const FILA_DO_ADMIN = "admin", FILA_DA_EQUIPE = "equipe";
 const QUEM_ATENDE = `(CASE WHEN ${PEDIDO_DA_EQUIPE} THEN '${FILA_DA_EQUIPE}' WHEN ${PEDIDO_NA_FILA} THEN '${FILA_DO_ADMIN}' ELSE p.dono END)`;
+// Onde fica a escolha do aviso de lead no WhatsApp de cada tela.
+const CHAVE_DO_AVISO = { posts: "avisoZap", site: "avisoZapSite" };
 // Lead que ainda pode virar venda.
 const LEAD_EM_ABERTO = `(p.suspeito = 0 AND p.perdido_em IS NULL AND NOT ${PEDIDO_VENDIDO})`;
 // O que o número do menu conta: ninguém atendeu, ou o cliente pediu de novo e ninguém abriu.
@@ -3485,12 +3491,13 @@ export class Banco {
     return leads.length;
   }
 
-  /* ---------- aviso de lead no WhatsApp do vendedor (aviso-whatsapp.js) ---------- */
+  /* ---------- aviso de lead no WhatsApp de quem atende (aviso-whatsapp.js) ---------- */
+  // tela: "posts" (Leads Instagram) ou "site" (Leads Site), cada uma com a sua chave.
   // ligado: escolha do administrador. de: o login dele, de quem o aviso sai. desde: os leads de antes de ligar não avisam.
-  lerAvisoNoWhatsApp() { return { ligado: false, de: "", desde: "", ...this.lerValor("avisoZap", {}) }; }
-  gravarAvisoNoWhatsApp(cfg) { this.gravarValor("avisoZap", cfg); }
+  lerAvisoNoWhatsApp(tela) { return { ligado: false, de: "", desde: "", ...this.lerValor(CHAVE_DO_AVISO[tela], {}) }; }
+  gravarAvisoNoWhatsApp(tela, cfg) { this.gravarValor(CHAVE_DO_AVISO[tela], cfg); }
 
-  // Por que um vendedor não recebe: "desligou" (no sino dele) ou "sem-whatsapp" (o número do cadastro não tem; mudou o número, tenta de novo).
+  // Por que alguém não recebe: "desligou" (no sino dele) ou "sem-whatsapp" (o número do cadastro não tem; mudou o número, tenta de novo).
   semAvisoNoWhatsApp(usuarioId, fone) {
     if (this.lerValor("avisoZapDesligou", []).includes(usuarioId)) return "desligou";
     return this.lerValor("avisoZapSemNumero", {})[usuarioId] === fone ? "sem-whatsapp" : "";
@@ -3508,6 +3515,19 @@ export class Banco {
   marcarAvisoNoWhatsApp(ids, em) {
     const marcar = this.db.prepare("UPDATE pedidos_site SET zap_em = ? WHERE id = ?");
     for (const id of ids) marcar.run(em, id);
+  }
+  // O mesmo em Leads Site. daEquipe: o da página do site, de quem atende a tela; os outros são só dos administradores.
+  // avisados: quem já soube. O separado que alguém conferiu (zap_em) não avisa: já está na mão de quem conferiu.
+  pedidosParaAvisarNoWhatsApp(desde) {
+    return this.db.prepare(`SELECT p.id, p.cliente, p.zap_para, ${PEDIDO_DA_EQUIPE} AS da_equipe FROM pedidos_site p WHERE p.criado_em >= ? AND p.zap_em IS NULL AND p.suspeito = 0 AND ${LEAD_SEM_ATENDIMENTO} AND ${PEDIDO_NA_FILA} ORDER BY p.criado_em`).all(desde)
+      .map((l) => ({ id: l.id, cliente: l.cliente, daEquipe: !!l.da_equipe, avisados: JSON.parse(l.zap_para ?? "[]") }));
+  }
+  marcarPedidoAvisado(ids, usuarioId, avisado) {
+    const ler = this.db.prepare("SELECT zap_para FROM pedidos_site WHERE id = ?"), gravar = this.db.prepare("UPDATE pedidos_site SET zap_para = ? WHERE id = ?");
+    for (const id of ids) {
+      const outros = JSON.parse(ler.get(id)?.zap_para ?? "[]").filter((u) => u !== usuarioId);
+      gravar.run(JSON.stringify(avisado ? [...outros, usuarioId] : outros), id);
+    }
   }
 
   marcarEsperaAvisada(ids, em = new Date().toISOString()) {
