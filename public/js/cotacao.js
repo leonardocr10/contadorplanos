@@ -1,5 +1,6 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
 import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, fmtFone, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
+import { fmtCnpj } from "./cnpj.js";
 import { $, S, api, comNovaTentativa, esc, pode, render, show, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
 import { paginaParaPng } from "./imagem-proposta.js";
@@ -641,7 +642,7 @@ function renderPedidoDoSite() {
   const box = $("#cot-site"), p = pedidoDoSite && normFone($("#fone").value) === pedidoDoSite.fone ? pedidoDoSite : null;
   box.hidden = !p;
   if (!p) return;
-  const itens = [["Cidade", p.uf ? "" : `${p.municipio} (fora da lista)`], ["Empresa", p.empresa], ["Quarto", p.acomodacao], ["Profissão", p.profissao], ["Hospital ou operadora", p.preferencia]].filter(([, v]) => v);
+  const itens = [["Cidade", p.uf ? "" : `${p.municipio} (fora da lista)`], ["Empresa", p.empresa], ["CNPJ", fmtCnpj(p.cnpj)], ["Quarto", p.acomodacao], ["Profissão", p.profissao], ["Hospital ou operadora", p.preferencia]].filter(([, v]) => v);
   box.innerHTML = `<b>Pedido do site</b>${itens.map(([n, v]) => `<span>${n}: <b>${esc(v)}</b></span>`).join("")}`;
 }
 

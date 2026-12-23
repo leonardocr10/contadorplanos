@@ -24,7 +24,10 @@ const MARCA = `<span class="marca"><img src="/img/icone-app-192.png" alt="" widt
 const erro = (campo) => `<p class="erro" id="e-${campo}" data-erro="${campo}" role="alert" hidden></p>`;
 const opcao = (nome, valor, titulo, texto = "") => `<label class="op"><input type="radio" name="${nome}" value="${valor}"><span><b>${titulo}</b>${texto ? `<small>${texto}</small>` : ""}</span></label>`;
 
-const opcoesDeEmpresa = (nome) => `<div class="ops" role="radiogroup" ${nome}>${opcao("empresa", "mei", "MEI")}${opcao("empresa", "empresa", "Outra empresa", "LTDA, SA e outras")}</div>${erro("empresa")}`;
+// Vai para dentro da caixa marcada (site-pagina.js). O teclado é o de letras: o CNPJ novo pode ter letras.
+const CAMPO_CNPJ = `<span class="campo-cnpj" id="campo-cnpj" hidden><input class="cnpj" id="cnpj" name="cnpj" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CNPJ (opcional)" aria-label="CNPJ da empresa, opcional" aria-describedby="e-cnpj"></span>`;
+const ESTILO_CNPJ = ".op:has(.cnpj){flex-wrap:wrap}.op:has(.cnpj)>span:not(.campo-cnpj){flex:1 1 0;min-width:0}.campo-cnpj{flex:0 0 100%}.op input.cnpj{width:100%;height:auto;min-height:46px;margin:0;padding:8px 12px;font-size:16px}.op input.cnpj:focus-visible{outline:3px solid var(--foco,#459d8f);outline-offset:1px}.op:has(.cnpj:focus-visible){outline:none}";
+const opcoesDeEmpresa = (nome) => `<div class="ops" role="radiogroup" ${nome}>${opcao("empresa", "mei", "MEI")}${opcao("empresa", "empresa", "Outra empresa", "LTDA, SA e outras")}</div>${CAMPO_CNPJ}${erro("empresa")}${erro("cnpj")}`;
 
 const montarPartes = (t) => [
   ["Para quem é o plano?", `
@@ -248,7 +251,7 @@ export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], p
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.titulo)} | HubSaúde</title>
 <meta name="description" content="${descricao}">${previa || soFormulario ? '<meta name="robots" content="noindex, nofollow">' : ""}<meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png">
 <meta property="og:title" content="${esc(m.titulo)}"><meta property="og:description" content="${descricao}"><meta property="og:image" content="${esc(endereco)}/img/previa-hubsaude.jpg">
-<style>${FONTES}${PREVIA}${soFormulario ? "" : ESTILO_SECOES}${m.estilo}</style><script type="module" src="/cotacao/pagina.js"></script></head>
+<style>${FONTES}${PREVIA}${soFormulario ? "" : ESTILO_SECOES}${m.estilo}${ESTILO_CNPJ}</style><script type="module" src="/cotacao/pagina.js"></script></head>
 <body${previa ? ' data-previa="1"' : ""}>${previa ? `<p class="previa"><b>Prévia da página.</b> Pode preencher à vontade: nada é enviado.</p>` : ""}
 <noscript><p class="previa">Para pedir a cotação, ative o JavaScript do navegador.</p></noscript>${m.corpo}</body></html>`;
 }
@@ -273,7 +276,7 @@ export function paginaPrivacidade(empresa = {}, agente = "") {
   return simples("Privacidade", `<h1>Como usamos os seus dados</h1>
 <p class="suave">Seguimos a Lei Geral de Proteção de Dados (LGPD). Aqui está, em poucas palavras, o que guardamos e para quê.</p>
 <h2>O que guardamos</h2>
-<ul><li><b>No pedido de cotação:</b> seu nome, o WhatsApp, a data de nascimento de cada pessoa, a cidade, o tipo de contratação e, se você informar, a profissão e a preferência de hospital ou operadora.</li>
+<ul><li><b>No pedido de cotação:</b> seu nome, o WhatsApp, a data de nascimento de cada pessoa, a cidade, o tipo de contratação e, se você informar, o CNPJ da empresa, a profissão e a preferência de hospital ou operadora.</li>
 <li><b>Na avaliação, se você avaliar:</b> a nota, o comentário e a cidade.</li></ul>
 <h2>Para que usamos</h2>
 <ul><li>Montar a cotação e falar com você pelo WhatsApp sobre ela.</li>

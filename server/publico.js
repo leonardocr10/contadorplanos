@@ -336,7 +336,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     res.type("text/javascript").send(scriptMinificado(arquivo, "js"));
   };
   app.get("/cotacao/pagina.js", enviar(join(pastaPublica, "site-pagina.js")));
-  for (const modulo of ["calculo", "fone", "nascimento"]) app.get(`/cotacao/${modulo}.js`, enviar(join(pastaPublica, "js", `${modulo}.js`)));
+  for (const modulo of ["calculo", "cnpj", "fone", "nascimento"]) app.get(`/cotacao/${modulo}.js`, enviar(join(pastaPublica, "js", `${modulo}.js`)));
   app.get("/proposta-pagina.js", enviar(join(pastaPublica, "proposta-pagina.js")));
   app.get("/filtro-select.js", enviar(join(pastaPublica, "js", "filtro-select.js")));
   app.get("/documentos-pagina.js", enviar(join(pastaPublica, "documentos-pagina.js")));

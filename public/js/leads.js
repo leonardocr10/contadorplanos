@@ -1,5 +1,6 @@
 // O que Leads Site e Leads Instagram têm em comum: as situações, o pedido completo e a venda.
 import { fmtFone } from "./calculo.js";
+import { fmtCnpj } from "./cnpj.js";
 import { api, esc, pode, toast } from "./estado.js";
 import { abrirVenda } from "./historico.js";
 import { hojeLocal } from "./mensalidade.js";
@@ -42,7 +43,7 @@ export function ver(p, { nome, gerar = null, origem = "" }) {
   dlg.setAttribute("aria-label", nome);
   const linhas = [
     ["Recebido", diaHora(p.criadoEm)], ["Veio de", origem], ["WhatsApp", fmtFone(p.fone)], ["Cidade", `${cidade(p)}${p.uf ? "" : " (fora da lista de cidades com plano)"}`],
-    ["Contratação", p.tipo === "PF" ? "Pessoa física" : `CNPJ: ${p.empresa}`],
+    ["Contratação", p.tipo === "PF" ? "Pessoa física" : `CNPJ: ${p.empresa}`], ["CNPJ", fmtCnpj(p.cnpj)],
     ["Pessoas", pessoas(p).map((x) => `${x.data} (${textoDaIdade(x.idade)})`).join("\n")],
     ["Quarto", p.acomodacao], ["Profissão", p.profissao], ["Hospital ou operadora", p.preferencia],
     ["Situação", `${situacao(p).um}${p.atendente ? `, com ${p.atendente} desde ${diaHora(p.atendidoEm)}` : ""}`],

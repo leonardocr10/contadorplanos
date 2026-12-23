@@ -255,7 +255,7 @@ volumes:
 
 O vendedor gera um link para cada post e publica por conta própria no Instagram. O link
 abre só o formulário de cotação, sem o resto da página do site. Ao gerar o link, ele escolhe se o
-formulário é para pessoa física, para CNPJ ou para os dois (aí o formulário pergunta). Com o pedido enviado, a página se fecha sozinha onde o navegador deixa; onde não deixa, avisa como sair. Quem pede cotação pelo link vira lead
+formulário é para pessoa física, para CNPJ ou para os dois (aí o formulário pergunta). Com o pedido enviado, a página se fecha sozinha onde o navegador deixa; onde não deixa, avisa como sair. No pedido de empresa, o cliente pode informar o CNPJ (opcional), que aparece nos dados do lead. Quem pede cotação pelo link vira lead
 desse vendedor, e só ele vê. Também há um link fixo para a bio de cada um, com o nome dele (`/?p=diego-araujo`).
 
 ## Financeiro

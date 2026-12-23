@@ -1,6 +1,7 @@
 // Pedidos de cotação feitos pelo cliente na página do site: confere o que chegou e monta a lista de cidades.
 // A página nunca recebe preços nem planos, só as cidades atendidas e as operadoras.
 import { locaisDosPlanos, normFone, problemaNoFone } from "../public/js/calculo.js";
+import { cnpjValido, normCnpj } from "../public/js/cnpj.js";
 import { dataBR, lerNascimento } from "../public/js/nascimento.js";
 
 export const MAX_PESSOAS = 30;
@@ -33,6 +34,8 @@ export function validarPedido(b, { cidades, hoje }) {
   if (b.tipo !== "PF" && b.tipo !== "CNPJ") throw new ErroPedido("Escolha para quem é o plano.", "tipo");
   const empresa = b.tipo === "CNPJ" ? b.empresa : "";
   if (b.tipo === "CNPJ" && !Object.hasOwn(EMPRESAS, String(empresa))) throw new ErroPedido("Escolha o tipo da empresa.", "empresa");
+  const cnpj = b.tipo === "CNPJ" ? normCnpj(b.cnpj) : "";
+  if (cnpj && !cnpjValido(cnpj)) throw new ErroPedido("Confira o CNPJ ou deixe em branco.", "cnpj");
   const datas = Array.isArray(b.nascimentos) ? b.nascimentos : [];
   if (!datas.length) throw new ErroPedido("Informe a data de nascimento de quem vai entrar no plano.", "nascimentos");
   if (datas.length > MAX_PESSOAS) throw new ErroPedido(`Informe até ${MAX_PESSOAS} pessoas por aqui. Com mais gente, conte no último campo.`, "nascimentos");
@@ -51,7 +54,7 @@ export function validarPedido(b, { cidades, hoje }) {
   if (problema) throw new ErroPedido(problema, "fone");
   if (b.aceito !== true) throw new ErroPedido("Para receber a cotação, autorize o contato pelo WhatsApp.", "aceito");
   return {
-    cliente, fone, tipo: b.tipo, empresa, ...lerCidade(digitada, cidades), nascimentos, acomodacao: b.acomodacao || "",
+    cliente, fone, tipo: b.tipo, empresa, cnpj, ...lerCidade(digitada, cidades), nascimentos, acomodacao: b.acomodacao || "",
     profissao: b.tipo === "PF" ? texto(b.profissao, 100) : "", preferencia: texto(b.preferencia, 300),
   };
 }

@@ -918,6 +918,10 @@ const MIGRACOES = [
   (db) => {
     if (!db.prepare("PRAGMA table_info(posts_instagram)").all().some((c) => c.name === "formulario")) db.exec("ALTER TABLE posts_instagram ADD COLUMN formulario TEXT NOT NULL DEFAULT ''");
   },
+  // CNPJ que o cliente informa, se quiser, no pedido de cotação de empresa.
+  (db) => {
+    if (!db.prepare("PRAGMA table_info(pedidos_site)").all().some((c) => c.name === "cnpj")) db.exec("ALTER TABLE pedidos_site ADD COLUMN cnpj TEXT NOT NULL DEFAULT ''");
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -2956,8 +2960,8 @@ export class Banco {
   // Clicar duas vezes em enviar não cria dois pedidos: o mesmo pedido em 10 minutos é um só (devolve null).
   // Com post, o pedido veio pelo link de um post do Instagram e fica com o vendedor dono do post.
   criarPedidoDoSite(p, agora = new Date(), post = null) {
-    const c = [p.cliente, p.fone, p.tipo, p.empresa, p.uf, p.municipio, JSON.stringify(p.nascimentos), p.acomodacao, p.profissao, p.preferencia];
-    const campos = ["cliente", "fone", "tipo", "empresa", "uf", "municipio", "nascimentos", "acomodacao", "profissao", "preferencia"];
+    const c = [p.cliente, p.fone, p.tipo, p.empresa, p.uf, p.municipio, JSON.stringify(p.nascimentos), p.acomodacao, p.profissao, p.preferencia, p.cnpj ?? ""];
+    const campos = ["cliente", "fone", "tipo", "empresa", "uf", "municipio", "nascimentos", "acomodacao", "profissao", "preferencia", "cnpj"];
     const antes = new Date(agora.getTime() - 10 * 60_000).toISOString();
     if (this.db.prepare(`SELECT 1 FROM pedidos_site WHERE criado_em >= ? AND ${campos.map((x) => `${x} = ?`).join(" AND ")}`).get(antes, ...c)) return null;
     const id = "s" + randomUUID();
@@ -2986,7 +2990,7 @@ export class Banco {
       FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.atendido_por LEFT JOIN posts_instagram po ON po.id = p.post_id
       WHERE ${onde} ORDER BY p.criado_em DESC, p.rowid DESC`).all(...(id ? [id] : dono ? [dono] : [])).map((l) => ({
       id: l.id, criadoEm: l.criado_em, cliente: l.cliente, fone: l.fone, tipo: l.tipo, empresa: l.empresa, uf: l.uf, municipio: l.municipio,
-      nascimentos: JSON.parse(l.nascimentos), acomodacao: l.acomodacao, profissao: l.profissao, preferencia: l.preferencia,
+      nascimentos: JSON.parse(l.nascimentos), acomodacao: l.acomodacao, profissao: l.profissao, preferencia: l.preferencia, cnpj: l.cnpj,
       atendidoPor: l.atendido_por, atendente: l.atendente, atendidoEm: l.atendido_em,
       postId: l.post_id, postTitulo: l.post_titulo, postBio: !!l.post_bio, dono: l.da_equipe ? "" : l.dono,
       situacao: l.vendido ? "vendido" : !l.atendido_em ? "novo" : l.cotado ? "cotado" : "atendimento",

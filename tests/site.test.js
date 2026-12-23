@@ -8,6 +8,7 @@ import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
 import { criarAppExterna, criarAppPublica } from "../server/publico.js";
 import { gerarHash } from "../server/senhas.js";
+import { cnpjValido, fmtCnpj } from "../public/js/cnpj.js";
 import { cidadesDoSite, validarPedido } from "../server/site.js";
 
 const raiz = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -180,4 +181,22 @@ test("a fila é da equipe: sem a tela não vê; quem gera fica com o pedido; cot
   assert.equal(banco.obterPedidoDoSite(p.id).situacao, "novo");
   assert.equal((await pedir(`/api/site/${p.id}`, { cookie: equipe, metodo: "DELETE" })).status, 204);
   assert.equal(banco.listarPedidosDoSite().length, 0);
+});
+
+test("CNPJ no pedido: opcional, conferido e guardado só para empresa", async (t) => {
+  assert.equal(fmtCnpj("11222333000181"), "11.222.333/0001-81");
+  assert.equal(fmtCnpj("112223"), "11.222.3");
+  // O exemplo com letras é o divulgado pela Receita Federal.
+  for (const certo of ["11.222.333/0001-81", "12.abc.345/01DE-35"]) assert.ok(cnpjValido(certo), certo);
+  for (const errado of ["11.222.333/0001-82", "00000000000000", "1122233300018", "", null]) assert.ok(!cnpjValido(errado), String(errado));
+
+  const { banco, pedir } = await subir(t);
+  const ler = (mudar) => validarPedido({ ...PEDIDO, tipo: "CNPJ", empresa: "mei", ...mudar }, { cidades: [], hoje: "2026-12-23" });
+  assert.equal(ler({}).cnpj, "");
+  assert.equal(ler({ cnpj: "11.222.333/0001-81" }).cnpj, "11222333000181");
+  assert.equal(ler({ tipo: "PF", cnpj: "11.222.333/0001-81" }).cnpj, "");
+  assert.throws(() => ler({ cnpj: "11.222.333/0001-82" }), (e) => e.campo === "cnpj");
+  const pedido = banco.criarPedidoDoSite(ler({ cnpj: "11.222.333/0001-81" }));
+  assert.equal(pedido.cnpj, "11222333000181");
+  assert.equal((await pedir("/cotacao/cnpj.js")).status, 200);
 });

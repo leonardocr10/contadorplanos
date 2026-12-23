@@ -1,6 +1,7 @@
 // Página do site em que o cliente pede a cotação: datas de nascimento, conferência dos campos e envio do pedido.
 // Uma parte do pedido por vez, num cartão.
 import { fmtFone, normFone, problemaNoFone } from "./calculo.js";
+import { cnpjValido, fmtCnpj } from "./cnpj.js";
 import { travarFone } from "./fone.js";
 import { lerNascimento, mascaraDeData, textoDaIdade } from "./nascimento.js";
 
@@ -68,7 +69,8 @@ function mostrarErro({ campo, erro, alvo }) {
 }
 // O primeiro problema de cada parte; as mesmas regras do servidor, que confere tudo de novo.
 const CONFERIR = [
-  () => (!marcado("tipo") ? { campo: "tipo", erro: "Escolha para quem é o plano." } : marcado("tipo") === "CNPJ" && !marcado("empresa") ? { campo: "empresa", erro: "Escolha o tipo da empresa." } : null),
+  () => (!marcado("tipo") ? { campo: "tipo", erro: "Escolha para quem é o plano." } : marcado("tipo") === "CNPJ" && !marcado("empresa") ? { campo: "empresa", erro: "Escolha o tipo da empresa." }
+    : marcado("tipo") === "CNPJ" && $("#cnpj").value.trim() && !cnpjValido($("#cnpj").value) ? { campo: "cnpj", erro: "Confira o CNPJ ou deixe em branco." } : null),
   () => {
     const ruim = camposDeData().find((c) => !lerCampo(c) || lerCampo(c).erro);
     return ruim ? { campo: "nascimentos", alvo: ruim, erro: ruim.value ? "Confira esta data. Use dia, mês e ano, como 03/05/1990." : "Informe a data de nascimento." } : null;
@@ -127,8 +129,14 @@ function irPara(n, focar = true) {
 function atualizar() {
   const tipo = marcado("tipo");
   form.querySelectorAll("[data-so]").forEach((b) => (b.hidden = b.dataset.so === "CNPJ" ? tipo !== "CNPJ" : tipo === "CNPJ"));
+  // O campo do CNPJ fica dentro da caixa marcada; trocando de caixa, vai junto com o que já foi digitado.
+  const caixa = form.querySelector("[name=empresa]:checked")?.closest(".op"), campoCnpj = $("#campo-cnpj");
+  if (caixa && campoCnpj.parentElement !== caixa) caixa.append(campoCnpj);
+  campoCnpj.hidden = !caixa;
   pintarBarras();
 }
+// Digitando no fim, a pontuação entra sozinha; corrigindo no meio, o texto e o cursor ficam como estão.
+$("#cnpj").addEventListener("input", ({ target: c }) => { if (c.selectionStart === c.value.length) c.value = fmtCnpj(c.value); });
 
 /* ---------- envio ---------- */
 // Quem chegou pelo link de um post do Instagram (/?p=código): o pedido vai para o vendedor do post. O código fica
@@ -143,7 +151,7 @@ const postDoLink = (() => {
   }
 })();
 const dados = () => ({ post: postDoLink,
-  tipo: marcado("tipo"), empresa: marcado("empresa"), nascimentos: camposDeData().map((c) => c.value), cidade: $("#cidade").value,
+  tipo: marcado("tipo"), empresa: marcado("empresa"), cnpj: marcado("tipo") === "CNPJ" ? $("#cnpj").value : "", nascimentos: camposDeData().map((c) => c.value), cidade: $("#cidade").value,
   profissao: $("#profissao").value, preferencia: $("#preferencia").value, nome: $("#nome").value, fone: $("#fone").value, aceito: $("#aceito").checked, site: form.elements.site.value,
 });
 const FALHOU = "Não deu para enviar agora. Confira a internet e tente de novo.";
