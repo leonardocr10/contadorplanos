@@ -2259,7 +2259,7 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 @media (max-width:1200px){.pst-bio .pst-link{max-width:none}}
 @media (min-width:901px){.pst-bio .pst-link :is(input,.btn){min-height:0;height:32px;padding-top:0;padding-bottom:0}}
 .pst-numeros{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
-.pst-numeros span:nth-child(2){color:var(--ink);font-weight:600}
+.pst-numeros .pst-n-leads{color:var(--ink);font-weight:600}
 .pst-link{display:flex;gap:8px;min-width:0}
 .pst-link input{flex:1;min-width:0;font-size:13px}
 .pst-link .btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -2280,9 +2280,9 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 /* Leads Instagram: cinco filtros na mesma linha quando cabem. */
 @media (min-width:1201px){.pst-filtros-cinco{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 160px auto}}
 @media (min-width:901px) and (max-width:1200px){.pst-filtros-cinco{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (min-width:901px) and (max-width:1400px){.pst-url{max-width:120px}}
-/* Tela estreita: o endereço sai da lista; o botão Copiar link continua. */
-@media (min-width:901px) and (max-width:1180px){.pst-tabela-links :is(th,td):nth-child(6){display:none}}
+@media (min-width:901px) and (max-width:1650px){.pst-url{max-width:120px}}
+/* Tela estreita: o endereço e, por último, a data saem da lista; o botão Copiar link continua. */
+@media (min-width:901px) and (max-width:1300px){.pst-tabela-links :is(th,td):nth-child(7){display:none}}
 .pst-origem{display:block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (min-width:901px) and (max-width:1400px){
   .pst-origem{max-width:100px}
@@ -2310,5 +2310,11 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
   .pst-tabela-links .grade-nome{display:block;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pst-tabela-links :is(.grade-data,.grade-ordem){white-space:nowrap}
 }
-@media (min-width:901px) and (max-width:1400px){.pst-tabela-links .grade-nome{max-width:185px}}
+@media (min-width:901px) and (max-width:1650px){
+  .pst-tabela-links .grade-nome{max-width:185px}
+  .pst-tabela-links :is(th,td){padding-left:7px;padding-right:7px}.pst-tabela-links th{font-size:10.5px;letter-spacing:.03em}
+  .pst-tabela-links .grade-ordem:not([data-ativa]) i{display:none}
+}
 @media (min-width:901px) and (max-width:1120px){.pst-tabela-links .grade-nome{max-width:120px}}
+@media (min-width:901px) and (max-width:1040px){.pst-tabela-links :is(th,td):nth-child(2){display:none}}
+@media (min-width:901px) and (max-width:1000px){.pst-tabela-links .pst-copiar span{display:none}}

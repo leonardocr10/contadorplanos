@@ -922,6 +922,13 @@ const MIGRACOES = [
   (db) => {
     if (!db.prepare("PRAGMA table_info(pedidos_site)").all().some((c) => c.name === "cnpj")) db.exec("ALTER TABLE pedidos_site ADD COLUMN cnpj TEXT NOT NULL DEFAULT ''");
   },
+  // Links do Instagram: aparelhos que abriram o formulário de verdade e os que começaram a preencher. A coluna visitas,
+  // de antes, contava toda abertura (repetições, robôs e a equipe): fica guardada, só para consulta.
+  (db) => {
+    const colunas = db.prepare("PRAGMA table_info(posts_instagram)").all().map((c) => c.name);
+    if (!colunas.includes("abriram")) db.exec("ALTER TABLE posts_instagram ADD COLUMN abriram INTEGER NOT NULL DEFAULT 0");
+    if (!colunas.includes("comecaram")) db.exec("ALTER TABLE posts_instagram ADD COLUMN comecaram INTEGER NOT NULL DEFAULT 0");
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -3039,7 +3046,7 @@ export class Banco {
 
   linhaParaPost(l) {
     return { id: l.id, codigo: l.apelido || l.codigo, usuarioId: l.usuario_id, criadoEm: l.criado_em, bio: !!l.bio, titulo: l.titulo, formulario: l.formulario,
-      visitas: l.visitas, leads: l.leads ?? 0, vendidos: l.vendidos ?? 0 };
+      visitas: l.abriram, comecaram: l.comecaram, visitasAntigas: l.visitas, leads: l.leads ?? 0, vendidos: l.vendidos ?? 0 };
   }
 
   // Posts do vendedor, do mais novo ao mais antigo, com o link da bio à parte (criado na primeira vez).
@@ -3070,8 +3077,10 @@ export class Banco {
     return l ? this.linhaParaPost(l) : null;
   }
 
-  contarVisitaDoPost(id) {
-    this.db.prepare("UPDATE posts_instagram SET visitas = visitas + 1 WHERE id = ?").run(id);
+  // etapa: "abriu" ou "comecou" (a preencher). Só soma: nada sobre a pessoa ou o aparelho é guardado.
+  contarNoPost(id, etapa) {
+    const coluna = etapa === "comecou" ? "comecaram" : "abriram";
+    this.db.prepare(`UPDATE posts_instagram SET ${coluna} = ${coluna} + 1 WHERE id = ?`).run(id);
   }
 
   criarPost(usuarioId, { titulo, formulario = "" }) {

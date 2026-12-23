@@ -272,7 +272,6 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     // Link de post do Instagram: abre só o formulário, fora dos buscadores, mesmo que o post já tenha sido excluído.
     if (typeof req.query.p === "string" && req.query.p) {
       const post = banco.postPorCodigo(req.query.p.toLowerCase());
-      if (post) banco.contarVisitaDoPost(post.id);
       return mostrarSite(req, res, { soFormulario: true, para: post?.formulario });
     }
     res.removeHeader("X-Robots-Tag");
@@ -284,6 +283,15 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   // levam a ela.
   app.get("/cotacao/previa", (req, res) => mostrarSite(req, res, { previa: true }));
   app.get("/cotacao/modelo/:n", (_req, res) => res.redirect(301, "/cotacao/previa"));
+  // A página do link avisa que abriu e que a pessoa começou a preencher, uma vez por aparelho (quem lembra é o navegador
+  // dela). Robôs só leem o endereço e não chegam aqui; quem está com o sistema aberto é a equipe conferindo o link.
+  app.post("/cotacao/visita", express.json({ limit: "1kb" }), (req, res) => {
+    res.status(204).end();
+    const { post: codigo, etapa } = req.body ?? {};
+    if (!["abriu", "comecou"].includes(etapa) || !banco.siteNoAr() || estaNoSistema(req) || soMontaCartao(req.get("user-agent"))) return;
+    const post = banco.postPorCodigo(codigo);
+    if (post) banco.contarNoPost(post.id, etapa);
+  });
   const limitePorHora = limitarPedidos({ max: MAX_PEDIDOS_POR_HORA, janela: 60 * 60 * 1000 });
   app.post("/cotacao/pedir", limitePorHora, express.json({ limit: "8kb" }), (req, res) => {
     if (!banco.siteNoAr()) return res.status(404).json({ erro: "Os pedidos pelo site estão fechados no momento." });

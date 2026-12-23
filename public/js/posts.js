@@ -19,6 +19,7 @@ const COLUNAS = [
   { campo: "titulo", rotulo: "Post", valor: (p) => normalizar(p.titulo) },
   { campo: "criado", rotulo: "Criado em", valor: (p) => p.criadoEm, desc: true },
   { campo: "visitas", rotulo: "Visitas", valor: (p) => p.visitas, desc: true },
+  { campo: "comecaram", rotulo: "Começaram", valor: (p) => p.comecaram, desc: true },
   { campo: "leads", rotulo: "Leads", valor: (p) => p.leads, desc: true },
   { campo: "vendas", rotulo: "Vendas", valor: (p) => p.vendidos, desc: true },
   { campo: "link", rotulo: "Link", valor: (p) => p.codigo },
@@ -165,7 +166,9 @@ async function excluirLead(l) {
 }
 
 /* ---------- desenho ---------- */
-const numeros = (p) => `<span class="pst-numeros"><span title="Vezes que o link foi aberto">${plural(p.visitas, "visita", "visitas")}</span><span>${plural(p.leads, "lead", "leads")}</span><span>${plural(p.vendidos, "venda", "vendas")}</span></span>`;
+const dicaDasVisitas = (p) => `Aparelhos em que o formulário abriu. Cada um conta uma vez; robôs e você, com o sistema aberto no navegador, não contam.${p.visitasAntigas ? `\nContagem antiga, com repetições e robôs: ${p.visitasAntigas}` : ""}`;
+const DICA_COMECARAM = "Quantos começaram a preencher o formulário";
+const numeros = (p) => `<span class="pst-numeros"><span title="${dicaDasVisitas(p)}">${plural(p.visitas, "visita", "visitas")}</span><span title="${DICA_COMECARAM}">${plural(p.comecaram, "começou", "começaram")}</span><span class="pst-n-leads">${plural(p.leads, "lead", "leads")}</span><span>${plural(p.vendidos, "venda", "vendas")}</span></span>`;
 const campoDoLink = (p) => (p.link
   ? `<div class="pst-link"><input type="text" readonly value="${esc(p.link)}" aria-label="Link do post"><button type="button" class="btn" data-copiar-link>${icone("link")}<span>Copiar link</span></button></div>`
   : "");
@@ -180,12 +183,13 @@ function linhaDoLink(p) {
   return `<tr class="grade-linha" data-id="${esc(p.id)}">
     <td><div class="pst-nome"><span class="grade-nome" title="${esc(p.titulo)}">${esc(p.titulo || "Post sem nome")}</span><span class="pst-para" title="${PARA_QUEM[p.formulario].dica}">${PARA_QUEM[p.formulario].nome}</span></div></td>
     <td class="grade-data">${dia(p.criadoEm)}</td>
-    <td title="Vezes que o link foi aberto">${p.visitas}</td>
+    <td title="${dicaDasVisitas(p)}">${p.visitas}</td>
+    <td title="${DICA_COMECARAM}">${p.comecaram}</td>
     <td>${p.leads}</td>
     <td>${p.vendidos}</td>
     <td><span class="pst-url" title="${esc(p.link)}">${esc(p.link || "Link da internet desligado")}</span></td>
     <td><div class="grade-acoes">
-      ${p.link ? `<button type="button" class="btn pst-copiar" data-copiar-link>${icone("link")}<span>Copiar link</span></button>` : ""}
+      ${p.link ? `<button type="button" class="btn pst-copiar" data-copiar-link title="Copiar link" aria-label="Copiar link">${icone("link")}<span>Copiar link</span></button>` : ""}
       ${edita ? botaoIcone("editar", "Editar link", { atributos: "data-editar" }) + botaoIcone("excluir", "Excluir o link", { atributos: "data-excluir" }) : ""}
     </div></td>
   </tr>`;

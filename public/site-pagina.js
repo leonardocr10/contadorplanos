@@ -150,6 +150,26 @@ const postDoLink = (() => {
     return codigo;
   }
 })();
+// Conta quem abriu o link e quem começou a preencher, uma vez cada um por aparelho. O que já foi contado fica anotado só
+// neste navegador; o servidor recebe apenas o código do link e a etapa.
+const JA_CONTADO = "cotador.contado", contadoAgora = new Set();
+async function contar(etapa) {
+  const chave = `${postDoLink}:${etapa}`;
+  if (previa || !postDoLink || contadoAgora.has(chave)) return;
+  contadoAgora.add(chave);
+  const lerContados = () => { try { return JSON.parse(localStorage.getItem(JA_CONTADO)) ?? []; } catch { return []; } };
+  if (lerContados().includes(chave)) return;
+  try {
+    const r = await fetch("/cotacao/visita", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ post: postDoLink, etapa }) });
+    if (r.ok) localStorage.setItem(JA_CONTADO, JSON.stringify([...lerContados(), chave].slice(-100)));
+  } catch { /* sem internet ou sem lugar para anotar: o formulário segue igual */ }
+}
+// Só com a página à vista: a aba carregada por trás espera.
+function contarAbertura() {
+  if (document.visibilityState !== "visible") return;
+  document.removeEventListener("visibilitychange", contarAbertura);
+  contar("abriu");
+}
 const dados = () => ({ post: postDoLink,
   tipo: marcado("tipo"), empresa: marcado("empresa"), cnpj: marcado("tipo") === "CNPJ" ? $("#cnpj").value : "", nascimentos: camposDeData().map((c) => c.value), cidade: $("#cidade").value,
   profissao: $("#profissao").value, preferencia: $("#preferencia").value, nome: $("#nome").value, fone: $("#fone").value, aceito: $("#aceito").checked, site: form.elements.site.value,
@@ -216,6 +236,9 @@ $("#mais-pessoa").onclick = () => { incluirPessoa(true); pintarBarras(); };
 for (const evento of ["input", "change"]) {
   form.addEventListener(evento, (e) => { limparErro(e.target.closest("#pessoas") ? "nascimentos" : e.target.name || e.target.id); atualizar(); });
 }
+form.addEventListener("input", () => contar("comecou"));
+document.addEventListener("visibilitychange", contarAbertura);
+contarAbertura();
 form.reset();
 incluirPessoa(false);
 travarFone($("#fone"));

@@ -61,7 +61,7 @@ test("posts: o vendedor gera o link, e o lead desse link é só dele", async (t)
   assert.equal((await pedir(`/api/posts/${post.id}`, { cookie: bia, metodo: "PUT", json: { titulo: "x" } })).status, 404);
   assert.equal((await pedir(`/api/posts/${post.id}`, { cookie: bia, metodo: "DELETE" })).status, 404);
 
-  // O cliente abre o link (conta a visita) e pede a cotação com o código do post.
+  // O cliente abre o link e pede a cotação com o código do post.
   const codigo = post.link.split("=")[1];
   const pagina = await pedir(`/?p=${codigo}`), html = await pagina.text();
   assert.equal(pagina.status, 200);
@@ -77,7 +77,6 @@ test("posts: o vendedor gera o link, e o lead desse link é só dele", async (t)
   assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, fone: "(34) 99999-0033", post: "naoexiste" } })).status, 201);
 
   const daAna = await (await pedir("/api/posts", { cookie: ana })).json();
-  assert.equal(daAna.posts[0].visitas, 1);
   assert.equal(daAna.posts[0].leads, 1);
   assert.equal(daAna.leads.length, 1);
   const lead = daAna.leads[0];
@@ -177,10 +176,11 @@ test("posts: o link da bio leva o nome do vendedor, e o código de antes continu
   // Mudar o nome não muda o link já divulgado.
   nomear("ana", "Outro Nome");
   assert.equal((await bioDe(ana)).codigo, "joao-araujo");
-  // O nome (mesmo em maiúsculas) e o código sorteado de antes contam a visita e levam o lead ao mesmo vendedor.
+  // O nome (mesmo em maiúsculas) e o código sorteado de antes abrem o formulário, contam a visita e levam o lead ao mesmo vendedor.
   const antigo = banco.db.prepare("SELECT codigo FROM posts_instagram WHERE usuario_id = ? AND bio = 1").get(id("ana")).codigo;
   assert.match(antigo, /^[a-z2-9]{6}$/);
   for (const p of ["Joao-Araujo", antigo]) assert.equal((await pedir(`/?p=${p}`)).status, 200);
+  for (const post of ["joao-araujo", antigo]) await pedir("/cotacao/visita", { metodo: "POST", json: { post, etapa: "abriu" } });
   assert.equal((await bioDe(ana)).visitas, 2);
   assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, post: "joao-araujo" } })).status, 201);
   assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, fone: "(34) 99999-0044", post: antigo } })).status, 201);
@@ -204,4 +204,31 @@ test("posts: tudo o que o script do formulário procura existe em cada tipo de l
   for (const [nome, html] of Object.entries(paginas)) {
     for (const id of ids) assert.equal(html.split(`id="${id}"`).length - 1, 1, `${nome}: id "${id}"`);
   }
+});
+
+test("posts: conta quem abriu e quem começou a preencher, sem robôs e sem a equipe", async (t) => {
+  const { banco, entrar, pedir, gerarLink } = await subir(t);
+  const ana = await entrar("ana"), post = await (await gerarLink(ana, "Campanha")).json();
+  const contar = async (json, extra = {}) => assert.equal((await pedir("/cotacao/visita", { metodo: "POST", json, ...extra })).status, 204);
+  const numeros = async () => { const p = (await (await pedir("/api/posts", { cookie: ana })).json()).posts[0]; return [p.visitas, p.comecaram, p.visitasAntigas]; };
+  // Só ler o endereço, como fazem os robôs, não conta.
+  await pedir(`/?p=${post.codigo}`);
+  assert.deepEqual(await numeros(), [0, 0, 0]);
+  await contar({ post: post.codigo, etapa: "abriu" });
+  await contar({ post: post.codigo, etapa: "abriu" });
+  await contar({ post: post.codigo, etapa: "comecou" });
+  assert.deepEqual(await numeros(), [2, 1, 0]);
+  // Vendedor com o sistema aberto, robô da prévia, etapa ou código que não existem: nada muda.
+  await contar({ post: post.codigo, etapa: "abriu" }, { cookie: ana });
+  await contar({ post: post.codigo, etapa: "abriu" }, { cabecalhos: { "User-Agent": "facebookexternalhit/1.1" } });
+  await contar({ post: post.codigo, etapa: "outra" });
+  await contar({ post: "naoexiste", etapa: "abriu" });
+  await contar({ post: { a: 1 }, etapa: "comecou" });
+  // Com a página fora do ar também não.
+  banco.gravarSiteNoAr(false);
+  await contar({ post: post.codigo, etapa: "abriu" });
+  assert.deepEqual(await numeros(), [2, 1, 0]);
+  // O número de antes fica à parte.
+  banco.db.prepare("UPDATE posts_instagram SET visitas = 235 WHERE id = ?").run(post.id);
+  assert.deepEqual(await numeros(), [2, 1, 235]);
 });
