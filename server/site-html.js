@@ -209,7 +209,7 @@ input[type=text],input[type=tel]{min-height:58px;font-size:19px}
 .passos{display:flex;gap:12px;align-items:center;margin-top:32px}.voltar{min-height:56px;padding:12px 18px;border:0;border-radius:var(--raio);background:none;color:var(--suave);font-weight:650}
 .anel{position:relative}.anel svg{display:block;width:100%;height:auto}.anel path{fill:none;stroke:#27458f;stroke-width:26;stroke-linecap:round}.anel path[data-arco]{stroke:var(--c);stroke-dasharray:0 200;opacity:0;transition:stroke-dasharray .35s,opacity .2s}
 .anel p{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font:700 clamp(17px,2vw,22px)/1.25 "Bricolage Grotesque",sans-serif}.anel p b{display:block;font-size:2.6em;line-height:1}
-@media (max-width:860px){.palco{grid-template-columns:minmax(0,600px);align-content:start;gap:22px;padding-top:4px}.anel{order:-1;width:104px}.anel p{font-size:14px;line-height:1.1}.anel p b{font-size:26px}}
+@media (max-width:860px){.palco{grid-template-columns:104px minmax(0,478px);align-content:start;gap:24px 18px;padding-top:4px}.palco>div:first-child{display:contents}.palco>div:first-child>*{grid-column:1/-1}.palco>div:first-child>h1{grid-area:1/2;margin:0;line-height:1.35}.palco .anel{grid-area:1/1;width:104px}.palco .prazo,.palco .fechar{margin-top:0}.anel p{font-size:14px;line-height:1.1}.anel p b{font-size:26px}}
 .aceito a{color:inherit}.fechar{margin-top:20px;font-weight:650}.prazo{display:flex;align-items:center;gap:8px;margin-top:24px;color:var(--suave);font-size:15px}.prazo svg{flex:none}`;
 // Um arco por parte do pedido, com o mesmo espaço entre eles: o fundo e, por cima, o que enche conforme as respostas.
 const CORES_DO_ANEL = ["#8fd14f", "#8fd14f", "#2cc7b0", "#2cc7b0"], ULTIMA_COR = "#5b9bff";
