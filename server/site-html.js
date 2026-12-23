@@ -172,19 +172,65 @@ body{background:#f6faf7}.main{max-width:1160px;margin:30px auto 0;padding:28px 0
 .conversar{display:inline-block;margin-top:22px;color:var(--teal);font-weight:650;text-underline-offset:4px}.fim .marca{font-size:18px}.fim .marca img{width:30px;height:30px}
 #pronto-fone{white-space:nowrap}
 @media(min-width:761px) and (max-width:900px){.main{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px}.quote-card{padding:26px 22px}}
-@media(max-width:760px){.larg,header.site-header{padding-inline:20px}.trust{margin-bottom:0}.conversar{margin-top:14px}}
-.so-formulario header.site-header{justify-content:center}.so-formulario .main{display:block;max-width:592px;margin-top:0;padding:6px 36px 43px}
-@media(max-width:760px){.so-formulario .main{padding:4px 20px 25px}}`;
+@media(max-width:760px){.larg,header.site-header{padding-inline:20px}.trust{margin-bottom:0}.conversar{margin-top:14px}}`;
+/* ---------- link do Instagram: só o pedido, no modelo "passo a passo" (fundo azul e anel de progresso) ---------- */
+const ESTILO_LINK = `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;font:400 17px/1.5 Figtree,system-ui,sans-serif;color:var(--tinta);background:var(--fundo)}
+h1,h2,h3,p{margin:0}h1,h2,h3{text-wrap:balance}img{display:block;max-width:100%}[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}button{cursor:pointer}
+.marca{display:inline-flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:-.01em}.marca img{border-radius:10px}
+.parte{min-width:0}.pergunta:focus,.pronto:focus{outline:none}
+.rotulo{display:block;margin:20px 0 7px;font-weight:650;font-size:15.5px}.rotulo i{font-style:normal;font-weight:400;color:var(--suave)}
+.ajuda{color:var(--suave);font-size:15px}input+.ajuda{margin-top:6px}
+input[type=text],input[type=tel]{width:100%;min-height:52px;padding:10px 14px;border:1.5px solid var(--linha);border-radius:var(--raio);background:var(--campo);font-size:17px}
+input::placeholder{color:var(--suave);opacity:.85}
+input:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+input[aria-invalid=true]{border-color:var(--erro)}
+.ops{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));margin-top:14px}.rotulo+.ops{margin-top:0}.ops.tres{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.op{position:relative;display:flex;gap:11px;align-items:flex-start;padding:14px;border:1.5px solid var(--linha);border-radius:var(--raio);background:var(--campo);cursor:pointer}
+.op input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--cor)}.op b{display:block;font-weight:650;line-height:1.35}.op small{display:block;font-size:14px;line-height:1.35;color:var(--suave)}
+.op:has(:checked){border-color:var(--cor);background:var(--marcado);box-shadow:inset 0 0 0 1px var(--cor)}.op:has(:focus-visible){outline:3px solid var(--foco);outline-offset:2px}.op input:focus-visible{outline:none}
+.pessoa{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:end;margin-top:14px}.pessoa .rotulo{grid-column:1/-1;margin:0 0 7px;display:flex;justify-content:space-between;gap:10px}.pessoa:has(.tirar[hidden]) input{grid-column:1/-1}
+.idade{font-weight:650;color:var(--cor)}.idade.ruim{color:var(--erro)}
+.tirar{width:52px;height:52px;border:1.5px solid var(--linha);border-radius:var(--raio);background:none;display:grid;place-items:center;color:var(--suave)}
+.mais{display:inline-flex;align-items:center;gap:8px;min-height:46px;margin-top:14px;padding:8px 16px;border:1.5px solid var(--cor);border-radius:var(--raio);background:none;color:var(--cor);font-weight:650}
+.aceito{display:flex;gap:11px;align-items:flex-start;margin-top:22px;font-size:15px;cursor:pointer}.aceito input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--cor)}
+.erro{margin-top:8px;color:var(--erro);font-weight:600;font-size:15px}
+.enviar{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:12px 28px;border:0;border-radius:var(--raio);background:var(--acao);color:var(--acao-tinta);font-weight:750;font-size:18px}.enviar:hover{filter:brightness(1.06)}.enviar:disabled{opacity:.6;cursor:wait}
+.isca{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.pronto svg{color:var(--cor)}.pronto h2{margin-top:14px}.pronto p{margin-top:10px}#pronto-fone{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+:root{--fundo:#0b2a6f;--tinta:#fff;--suave:#b9c8ee;--linha:#4c69b4;--campo:#143686;--marcado:#1b469f;--cor:#9be05a;--foco:#fff;--erro:#ffc2b8;--acao:#9be05a;--acao-tinta:#0c2350;--raio:12px;--realce:#8fd14f;--escuro:#0b2a6f;--palido:#eef3fd}
+.abre{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--fundo)}
+.topo{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px clamp(20px,5vw,64px)}.palco h1{margin-bottom:18px;font-size:18px;font-weight:600;color:var(--cor)}
+.palco{flex:1;display:grid;grid-template-columns:minmax(0,600px) minmax(0,380px);gap:clamp(32px,7vw,120px);justify-content:center;align-items:center;padding:20px clamp(20px,5vw,64px) 56px}
+h2{font-family:"Bricolage Grotesque",sans-serif}.palco h2{font-size:clamp(32px,4.6vw,52px);font-weight:700;line-height:1.06;letter-spacing:-.025em}.parte h2{margin-bottom:22px}.parte h2+.ajuda{margin:-8px 0 18px}
+input[type=text],input[type=tel]{min-height:58px;font-size:19px}
+.passos{display:flex;gap:12px;align-items:center;margin-top:32px}.voltar{min-height:56px;padding:12px 18px;border:0;border-radius:var(--raio);background:none;color:var(--suave);font-weight:650}
+.anel{position:relative}.anel svg{display:block;width:100%;height:auto}.anel path{fill:none;stroke:#27458f;stroke-width:26;stroke-linecap:round}.anel path[data-arco]{stroke:var(--c);stroke-dasharray:0 200;opacity:0;transition:stroke-dasharray .35s,opacity .2s}
+.anel p{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font:700 clamp(17px,2vw,22px)/1.25 "Bricolage Grotesque",sans-serif}.anel p b{display:block;font-size:2.6em;line-height:1}
+@media (max-width:860px){.palco{grid-template-columns:minmax(0,600px);align-content:start;gap:22px;padding-top:4px}.anel{order:-1;width:104px}.anel p{font-size:14px;line-height:1.1}.anel p b{font-size:26px}}
+.aceito a{color:inherit}.fechar{margin-top:20px;font-weight:650}.prazo{display:flex;align-items:center;gap:8px;margin-top:24px;color:var(--suave);font-size:15px}.prazo svg{flex:none}`;
+// Um arco por parte do pedido, com o mesmo espaço entre eles: o fundo e, por cima, o que enche conforme as respostas.
+const CORES_DO_ANEL = ["#8fd14f", "#8fd14f", "#2cc7b0", "#2cc7b0"], ULTIMA_COR = "#5b9bff";
+const anel = (total) => {
+  const ponto = (graus) => { const r = (graus * Math.PI) / 180; return `${(120 + 92 * Math.sin(r)).toFixed(1)} ${(120 - 92 * Math.cos(r)).toFixed(1)}`; };
+  const arcos = Array.from({ length: total }, (_, i) => `M${ponto((360 / total) * i + 9)}A92 92 0 0 1 ${ponto((360 / total) * (i + 1) - 9)}`);
+  return `<div class="anel"><svg viewBox="0 0 240 240" aria-hidden="true">${arcos.map((d) => `<path d="${d}"/>`).join("")}${arcos.map((d, i) => `<path data-arco="${i}" pathLength="100" d="${d}" style="--c:${i === total - 1 ? ULTIMA_COR : CORES_DO_ANEL[i]}"/>`).join("")}</svg><p id="passo" aria-live="polite"><b>1</b> de ${total}</p></div>`;
+};
 const RELOGIO = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
 const BALAO = '<path d="M20.5 11.7a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.3a8.5 8.5 0 1 1 15.7-4.5Z"/><path d="M9 8.6c.2-.4.6-.5.9-.4l.9 2c.1.3 0 .6-.2.8l-.5.5c.5 1 1.4 1.9 2.5 2.5l.5-.5c.2-.2.5-.3.8-.2l2 .9c.2.3.1.7-.3.9-1.4.9-3.3.4-5-1.2-1.7-1.6-2.4-3.6-1.6-5.3Z"/>';
 const montarPagina = (d) => {
   const fone = normFone(d.empresa.fone ?? ""), prazo = String(d.empresa.prazo ?? "").trim();
   const lista = partesPara(d.para);
+  const pedido = `<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${tipoFixo(d.para)}${partes(lista)}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}`;
   const cartao = `<div id="formulario" class="quote-card"><div class="progress-top"><span>Seu pedido</span><span id="passo" aria-live="polite"><b>1</b> de ${lista.length}</span></div><div class="progress" aria-hidden="true">${lista.map(() => "<span></span>").join("")}</div>
-<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${tipoFixo(d.para)}${partes(lista)}${geral}<div class="passos"><button class="enviar" type="submit">Continuar</button><button class="voltar" type="button" id="voltar" hidden>Voltar</button></div></form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}</div>`;
+${pedido}</div>`;
   const titulo = "Seu plano de saúde, sem complicação";
   // Link de post do Instagram: só a marca e o pedido, sem o resto da página.
-  if (d.soFormulario) return { titulo, estilo: ESTILO, corpo: `<header class="site-header">${MARCA.replace(/^<a /, "<span ").replace(/ href="[^"]*"/, "").replace(/<\/a>$/, "</span>")}</header>\n<main class="main">${cartao}</main>` };
+  if (d.soFormulario) return { titulo, estilo: ESTILO_LINK, corpo: `<div class="abre" id="formulario"><header class="topo">${MARCA.replace(/^<a /, "<span ").replace(/ href="[^"]*"/, "").replace(/<\/a>$/, "</span>")}</header>
+<main class="palco"><div><h1>Plano de saúde: responda ${lista.length} perguntas e receba os valores no WhatsApp</h1>${pedido}<p class="fechar" id="fechar" role="status" hidden></p></div>
+${anel(lista.length)}</main></div>` };
   return {
     titulo, estilo: ESTILO,
     corpo: `<header class="site-header">${MARCA}${menu}</header>
@@ -202,8 +248,8 @@ export function paginaDoSite({ cidades, planos, empresa = {}, avaliacoes = [], p
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(m.titulo)} | HubSaúde</title>
 <meta name="description" content="${descricao}">${previa || soFormulario ? '<meta name="robots" content="noindex, nofollow">' : ""}<meta name="color-scheme" content="light"><link rel="icon" type="image/png" href="/img/icone-cotador.png">
 <meta property="og:title" content="${esc(m.titulo)}"><meta property="og:description" content="${descricao}"><meta property="og:image" content="${esc(endereco)}/img/previa-hubsaude.jpg">
-<style>${FONTES}${PREVIA}${ESTILO_SECOES}${m.estilo}</style><script type="module" src="/cotacao/pagina.js"></script></head>
-<body${previa ? ' data-previa="1"' : ""}${soFormulario ? ' class="so-formulario"' : ""}>${previa ? `<p class="previa"><b>Prévia da página.</b> Pode preencher à vontade: nada é enviado.</p>` : ""}
+<style>${FONTES}${PREVIA}${soFormulario ? "" : ESTILO_SECOES}${m.estilo}</style><script type="module" src="/cotacao/pagina.js"></script></head>
+<body${previa ? ' data-previa="1"' : ""}>${previa ? `<p class="previa"><b>Prévia da página.</b> Pode preencher à vontade: nada é enviado.</p>` : ""}
 <noscript><p class="previa">Para pedir a cotação, ative o JavaScript do navegador.</p></noscript>${m.corpo}</body></html>`;
 }
 

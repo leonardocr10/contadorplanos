@@ -85,8 +85,8 @@ const CONFERIR = [
 
 const conferirParte = (n) => CONFERIR[Number(partes[n].dataset.parte)]();
 
-/* ---------- barras de cima: cada parte enche a sua conforme é respondida ---------- */
-const barras = [...document.querySelectorAll(".progress span")];
+/* ---------- progresso: as barras do cartão ou o anel do link do Instagram; cada parte enche a sua ---------- */
+const barras = [...document.querySelectorAll(".progress span, [data-arco]")];
 const escrito = (id) => $(id).value.trim().length >= 2;
 // Quanto de cada parte já foi respondido, de 0 a 1. A das preferências é opcional: enche ao escrever ou ao passar dela.
 const RESPONDIDO = [
@@ -101,7 +101,10 @@ function pintarBarras(tudo = false) {
   alcancado = Math.max(alcancado, passo);
   barras.forEach((b, i) => {
     const parte = Number(partes[i].dataset.parte), opcionalPassada = parte === 3 && i < alcancado;
-    b.style.setProperty("--cheio", `${tudo || opcionalPassada ? 100 : Math.round(RESPONDIDO[parte]() * 100)}%`);
+    const cheio = tudo || opcionalPassada ? 100 : Math.round(RESPONDIDO[parte]() * 100);
+    b.style.setProperty("--cheio", `${cheio}%`);
+    // Arco vazio some: a ponta arredondada deixaria um ponto.
+    if (b.dataset.arco) { b.style.strokeDasharray = `${cheio} 200`; b.style.opacity = cheio ? 1 : 0; }
   });
 }
 
@@ -157,6 +160,22 @@ async function mandar(pedido) {
   return { campo: corpo?.campo ?? "", erro: corpo?.erro ?? (r.status === 429 ? "Já recebemos vários pedidos deste endereço. Tente de novo em uma hora." : FALHOU) };
 }
 
+// Link do Instagram: com o pedido recebido, a página se fecha depois de dar tempo de ler a confirmação. O navegador
+// pode não deixar (o de dentro do Instagram inclusive): aí a página fica aberta e diz como sair.
+const SEGUNDOS_PARA_FECHAR = 5;
+function fecharPagina() {
+  const aviso = $("#fechar");
+  if (!aviso) return;
+  aviso.textContent = `Esta página vai se fechar em ${SEGUNDOS_PARA_FECHAR} segundos.`;
+  aviso.hidden = false;
+  setTimeout(() => {
+    window.close();
+    setTimeout(() => {
+      aviso.textContent = /Instagram/i.test(navigator.userAgent) ? "Tudo certo. Toque no X, no alto da tela, para voltar ao Instagram." : "Tudo certo. Você já pode fechar esta página.";
+    }, 600);
+  }, SEGUNDOS_PARA_FECHAR * 1000);
+}
+
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (enviar.disabled) return;
@@ -181,6 +200,7 @@ form.addEventListener("submit", async (e) => {
   $("#pronto").hidden = false;
   $("#pronto").focus({ preventScroll: true });
   $("#pronto").scrollIntoView({ block: "center" });
+  fecharPagina();
 });
 
 $("#novo-pedido").onclick = () => location.reload();

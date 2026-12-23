@@ -135,13 +135,16 @@ test("posts: o link abre o formulário para pessoa física, para CNPJ ou pergunt
   const criar = (json) => pedir("/api/posts", { cookie: ana, metodo: "POST", json });
   assert.equal((await criar({ titulo: "x", formulario: "outro" })).status, 400);
   const abrir = async (post) => (await pedir(`/?p=${post.codigo}`)).text();
-  const barras = (html) => html.match(/<div class="progress"[^>]*>(.*?)<\/div>/)[1].match(/<span>/g).length;
+  const barras = (html) => html.match(/data-arco=/g).length;
 
   const pf = await (await criar({ titulo: "Idoso", formulario: "PF" })).json(), paginaPf = await abrir(pf);
   assert.ok(!paginaPf.includes("Para quem é o plano?"));
   assert.ok(!paginaPf.includes('name="empresa"'));
   assert.match(paginaPf, /name="tipo" value="PF" checked hidden/);
   assert.equal(barras(paginaPf), 4);
+  // Só a página do link se fecha ao concluir o pedido.
+  assert.match(paginaPf, /id="fechar"/);
+  assert.ok(!(await (await pedir("/")).text()).includes('id="fechar"'));
 
   const cnpj = await (await criar({ titulo: "PME", formulario: "CNPJ" })).json(), paginaCnpj = await abrir(cnpj);
   assert.ok(!paginaCnpj.includes("Para quem é o plano?"));
