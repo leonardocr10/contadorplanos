@@ -278,7 +278,7 @@ async function excluirLead(l) {
 }
 
 /* ---------- desenho ---------- */
-const dicaDasVisitas = (p) => `Aparelhos em que o formulário abriu. Cada um conta uma vez; robôs não contam, nem quem está com o sistema aberto no navegador, a não ser que envie o pedido.${p.visitasAntigas ? `\nContagem antiga, com repetições e robôs: ${p.visitasAntigas}` : ""}`;
+const dicaDasVisitas = (p) => `Aparelhos em que o formulário abriu. Cada um conta uma vez, inclusive o seu; robôs não contam.${p.visitasAntigas ? `\nContagem antiga, com repetições e robôs: ${p.visitasAntigas}` : ""}`;
 const DICA_COMECARAM = "Quantos começaram a preencher o formulário";
 // Quanto por cento uma fase é da outra, ao lado do número. Sem base, ou com mais gente que a base (leads de antes da contagem), não aparece.
 const porCento = (n, base, de) => (n && base && n <= base ? ` <small class="pst-pct" title="${Math.round((n / base) * 100)}% ${de}">${Math.round((n / base) * 100)}%</small>` : "");

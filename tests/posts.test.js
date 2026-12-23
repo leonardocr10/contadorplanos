@@ -207,7 +207,7 @@ test("posts: tudo o que o script do formulário procura existe em cada tipo de l
   }
 });
 
-test("posts: conta quem abriu e quem começou a preencher, sem robôs e sem a equipe", async (t) => {
+test("posts: conta quem abriu e quem começou a preencher, com o sistema aberto ou não, e sem robôs", async (t) => {
   const { banco, entrar, pedir, gerarLink } = await subir(t);
   const ana = await entrar("ana"), post = await (await gerarLink(ana, "Campanha")).json();
   const contar = async (json, extra = {}, contou = false) => assert.deepEqual(await (await pedir("/cotacao/visita", { metodo: "POST", json, ...extra })).json(), { contou });
@@ -219,8 +219,10 @@ test("posts: conta quem abriu e quem começou a preencher, sem robôs e sem a eq
   await contar({ post: post.codigo, etapa: "abriu" }, {}, true);
   await contar({ post: post.codigo, etapa: "comecou" }, {}, true);
   assert.deepEqual(await numeros(), [2, 1, 0]);
-  // Vendedor com o sistema aberto, robô da prévia, etapa ou código que não existem: nada muda.
-  await contar({ post: post.codigo, etapa: "abriu" }, { cookie: ana });
+  // Com o sistema aberto no mesmo navegador também conta.
+  await contar({ post: post.codigo, etapa: "abriu" }, { cookie: ana }, true);
+  assert.deepEqual(await numeros(), [3, 1, 0]);
+  // Robô da prévia, etapa ou código que não existem: nada muda.
   await contar({ post: post.codigo, etapa: "abriu" }, { cabecalhos: { "User-Agent": "facebookexternalhit/1.1" } });
   await contar({ post: post.codigo, etapa: "outra" });
   // Link que não existe: a resposta é a mesma de um que existe, para ninguém descobrir por ela os links dos vendedores.
@@ -229,10 +231,10 @@ test("posts: conta quem abriu e quem começou a preencher, sem robôs e sem a eq
   // Com a página fora do ar também não.
   banco.gravarSiteNoAr(false);
   await contar({ post: post.codigo, etapa: "abriu" });
-  assert.deepEqual(await numeros(), [2, 1, 0]);
+  assert.deepEqual(await numeros(), [3, 1, 0]);
   // O número de antes fica à parte.
   banco.db.prepare("UPDATE posts_instagram SET visitas = 235 WHERE id = ?").run(post.id);
-  assert.deepEqual(await numeros(), [2, 1, 235]);
+  assert.deepEqual(await numeros(), [3, 1, 235]);
 });
 
 test("posts: todo pedido enviado conta a visita e o preenchimento, e os leads de antes entram na conta", async (t) => {
@@ -240,9 +242,7 @@ test("posts: todo pedido enviado conta a visita e o preenchimento, e os leads de
   const ana = await entrar("ana"), post = await (await gerarLink(ana, "Campanha")).json();
   const numeros = async () => { const p = (await (await pedir("/api/posts", { cookie: ana })).json()).posts[0]; return [p.visitas, p.comecaram, p.leads]; };
   const enviar = async (fone, contar, cookie = "") => assert.equal((await pedir("/cotacao/pedir", { cookie, metodo: "POST", json: { ...PEDIDO, fone, post: post.codigo, contar } })).status, 201);
-  // Vendedor com o sistema aberto: só abrir não conta, mas o pedido enviado conta.
-  await pedir("/cotacao/visita", { cookie: ana, metodo: "POST", json: { post: post.codigo, etapa: "abriu" } });
-  assert.deepEqual(await numeros(), [0, 0, 0]);
+  // Os avisos de abertura se perderam no caminho: o pedido enviado conta por eles, com o sistema aberto ou não.
   await enviar("(34) 99999-0101", ["abriu", "comecou"], ana);
   assert.deepEqual(await numeros(), [1, 1, 1]);
   // O mesmo pedido mandado de novo (a resposta se perdeu) não vira outro lead nem conta outra vez.

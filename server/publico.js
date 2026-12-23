@@ -302,7 +302,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   app.get("/cotacao/previa", (req, res) => mostrarSite(req, res, { previa: true }));
   app.get("/cotacao/modelo/:n", (_req, res) => res.redirect(301, "/cotacao/previa"));
   // A página do link avisa que abriu e que a pessoa começou a preencher, uma vez por aparelho (quem lembra é o navegador
-  // dela). Robôs só leem o endereço e não chegam aqui; quem está com o sistema aberto é a equipe conferindo o link.
+  // dela). Robôs só leem o endereço e não chegam aqui. Quem está com o sistema aberto no navegador conta como qualquer pessoa.
   // A resposta diz se este aparelho entra na conta (o que não entrou aqui entra se a pessoa enviar o pedido). Ela é a mesma
   // para um link que não existe: ninguém descobre por ela os links ou os nomes dos vendedores.
   // A última parte do formulário (parte4) é o próprio envio: só conta em /cotacao/pedir.
@@ -310,7 +310,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   const visitasDoEndereco = contadorPorJanela({ janela: UMA_HORA });
   app.post("/cotacao/visita", express.json({ limit: "1kb" }), (req, res) => {
     const { post: codigo, etapa } = req.body ?? {}, ip = enderecoDoPedido(req);
-    const vale = typeof codigo === "string" && ETAPAS.includes(etapa) && banco.siteNoAr() && !estaNoSistema(req) && !soMontaCartao(req.get("user-agent"))
+    const vale = typeof codigo === "string" && ETAPAS.includes(etapa) && banco.siteNoAr() && !soMontaCartao(req.get("user-agent"))
       && (!ip || visitasDoEndereco(`${ip} ${codigo.slice(0, 50)} ${etapa}`).n <= max.visitas);
     const post = vale ? banco.postPorCodigo(codigo) : null;
     if (post && !post.pausado) banco.contarNoPost(post.id, etapa);
