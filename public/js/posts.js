@@ -6,7 +6,6 @@ import { abrirPedidoDoSite } from "./cotacao.js";
 import { linkConversaDireta } from "./mensagem.js";
 import { SITUACOES, anotar, avisoDeSeparados, baixarLeads, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcarSelo, mensagemDoLead, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { HORARIO_DOS_LEADS, pedeAtencao, temDadosNovos } from "./lead-regras.js";
-import { quadroDoAviso } from "./aviso-whatsapp.js";
 import { atualizarSozinha } from "./atualizacao.js";
 import { normalizar } from "./filtro-select.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, nomeDoMes, ordenarPor, paginar, proximaOrdem } from "./grade.js";
@@ -78,7 +77,6 @@ export async function carregarPosts({ automatico = false, podeMostrar = () => tr
   }
   desenhar();
   carregarResumo(automatico);
-  avisoNoZap.carregar(automatico);
   if (alvo && dados && !automatico) irAoAlvo();
 }
 
@@ -139,9 +137,6 @@ async function carregarResumo(automatico = false) {
     <tbody>${vendedores.map((v) => `<tr><td><b>${esc(v.nome)}</b>${v.atende ? "" : ' <span class="lead-marca" title="Login desativado, sem o menu ou só com visualização: os leads sem atendimento estão com o administrador, em Leads Site">não atende</span>'}</td>${celulas(v)}</tr>`).join("")}</tbody>
     ${vendedores.length > 1 ? `<tfoot><tr><td><b>Todos</b></td>${celulas(total)}</tr></tfoot>` : ""}</table>` : `<div class="status">${mesDoResumo === "todos" ? "Nenhum vendedor usou os links ainda." : "Nada neste mês."}</div>`;
 }
-
-const avisoNoZap = quadroDoAviso({ caixa: "#pst-zap", rota: "/api/posts", titulo: "Aviso no WhatsApp dos vendedores",
-  texto: "Quando chega um lead pelo link de um vendedor, ele recebe uma mensagem no telefone do cadastro dele, só com o primeiro nome do cliente, das 8h às 20h." });
 
 /* ---------- janela do link: novo ou editar (nome e para quem é) ---------- */
 function janelaDoPost(post = null) {
@@ -505,7 +500,6 @@ export function iniciarPosts() {
   $("#pst-l-limpar").onclick = () => { limparLeads(); desenharLeads(); };
   $("#pst-l-excel").onclick = () => baixarLeads({ leads: naLista, rota: "/api/posts", nome: "Leads do Instagram", mes: doLead.mes, origem });
   $("#pst-novo").onclick = () => janelaDoPost();
-  avisoNoZap.iniciar();
   $("#pst-resumo").addEventListener("toggle", () => carregarResumo());
   $("#pst-r-mes").onchange = (e) => { mesDoResumo = e.target.value; carregarResumo(); };
   addEventListener("hashchange", () => { if (location.hash === "#posts") carregarPosts(); });

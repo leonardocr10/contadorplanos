@@ -263,7 +263,7 @@ test("posts: todo pedido enviado conta a visita e o preenchimento, e os leads de
   const arquivo = banco.db.prepare("PRAGMA database_list").get().file, copia = arquivo.replace(/c\.db$/, "antigo.db");
   banco.db.exec(`VACUUM INTO '${copia.replaceAll("'", "''")}'`);
   const antigo = new DatabaseSync(copia), versao = antigo.prepare("PRAGMA user_version").get().user_version;
-  antigo.exec(`PRAGMA user_version = ${versao - 6}`);
+  antigo.exec(`PRAGMA user_version = ${versao - 7}`);
   antigo.close();
   const novo = new Banco(copia, join(raiz, "dados", "planos.json"));
   try {

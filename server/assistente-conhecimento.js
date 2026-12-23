@@ -375,7 +375,7 @@ A cotação fica como Vendida e o contrato entra em **Contratos Vendidos**. Se t
     fracos: [/\bsite\b|pagina/],
     resposta: `**Leads Site** traz os pedidos que os clientes fazem na página do site. O cliente só informa os dados e não vê preço: você gera os valores e faz o contato.
 
-1. Abra **Leads Site** no menu. O número ao lado do nome mostra quantos pedidos aguardam atendimento, e o sino avisa quando chega um (e o seu WhatsApp, se o aviso estiver ligado no sistema).
+1. Abra **Leads Site** no menu. O número ao lado do nome mostra quantos pedidos aguardam atendimento, e o sino avisa quando chega um.
 2. Clique em **Gerar cotação**: a Nova Cotação abre com nome, WhatsApp, cidade e datas de nascimento preenchidos.
 3. Escolha os planos e envie pelo WhatsApp.
 
@@ -391,7 +391,7 @@ A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (
 2. **Copiar link** e publique no Instagram. O link da bio é fixo.
 3. Quando chegar um lead, o sino avisa. O **WhatsApp** abre a conversa com a primeira mensagem escrita, e **Gerar cotação** abre a Nova Cotação com os dados dele.
 
-O ícone do **gráfico** mostra em qual pergunta as pessoas param, e o de **pausa** para de receber pedidos sem perder o endereço. O filtro **Mês** mostra o que cada link trouxe no mês. Com o aviso de lead no WhatsApp ligado no sistema, você escolhe no **sino** se recebe. O link excluído fica no filtro **Excluídos**, de onde dá para restaurar. Em **Anotar** você guarda uma observação ou marca o lead como Perdido. Se o cliente digitou o telefone errado, abra o **olho** e use **Corrigir dados**. O lead excluído fica 30 dias em **Configurações > Lixeira**.`,
+O ícone do **gráfico** mostra em qual pergunta as pessoas param, e o de **pausa** para de receber pedidos sem perder o endereço. O filtro **Mês** mostra o que cada link trouxe no mês. O link excluído fica no filtro **Excluídos**, de onde dá para restaurar. Em **Anotar** você guarda uma observação ou marca o lead como Perdido. Se o cliente digitou o telefone errado, abra o **olho** e use **Corrigir dados**. O lead excluído fica 30 dias em **Configurações > Lixeira**.`,
   },
   {
     id: "kanban",

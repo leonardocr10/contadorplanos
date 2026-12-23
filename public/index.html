@@ -61,7 +61,6 @@
 <link rel="modulepreload" href="js/assistente-painel.js">
 <link rel="modulepreload" href="js/usuarios-online.js">
 <link rel="modulepreload" href="js/ver-como.js">
-<link rel="modulepreload" href="js/aviso-whatsapp.js">
 <link rel="modulepreload" href="js/avisos.js">
 <link rel="modulepreload" href="js/lixeira.js">
 <link rel="modulepreload" href="js/lead-regras.js">
@@ -85,7 +84,6 @@
     <div class="onl-topo"><div class="onl-cabeca"><b id="avi-titulo">Avisos</b><span>últimos 60 dias</span><button type="button" class="avi-limpar" id="avi-limpar" hidden>Limpar tudo</button></div></div>
     <ul class="onl-lista" id="avi-lista"></ul>
     <label class="onl-pe avi-navegador" id="avi-navegador" hidden><input type="checkbox" id="avi-ligar"><span id="avi-navegador-texto">Avisar no computador quando chegar lead e o sistema estiver em outra aba</span></label>
-    <label class="onl-pe avi-navegador" id="avi-whatsapp" hidden><input type="checkbox" id="avi-zap"><span id="avi-zap-texto"></span></label>
   </div>
   <header class="top">
     <a class="menu-ajuda" id="menu-ajuda" href="#manual" title="Manual de uso do sistema"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="sr">Manual de uso</span></a>
@@ -265,7 +263,6 @@
         <div id="aval-lista"></div>
       </div>
     </details>
-    <details class="panel cli-regras" id="site-zap" hidden></details>
     <div class="panel">
       <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
         <div class="tela-titulo" data-tela="site"><h2>Leads Site</h2><p>Pedidos que os clientes fizeram na página do site, com os dados prontos para gerar a cotação</p></div>
@@ -305,7 +302,6 @@
           <div id="pst-resumo-lista"><div class="status">Carregando…</div></div>
         </div>
       </details>
-      <details class="cli-regras pst-resumo" id="pst-zap" hidden></details>
       <div class="hist-filtros grade-filtros pst-filtros-cinco" id="pst-filtros" hidden>
         <div class="field"><label for="pst-busca">Buscar</label><input id="pst-busca" type="search" placeholder="Nome do post ou código do link" autocomplete="off"></div>
         <div class="field"><label for="pst-mes" title="O que cada link trouxe no mês: visitas, leads e vendas. O lead conta no mês em que chegou.">Mês</label><select id="pst-mes" data-icone="calendario" data-contagem="mês|meses"></select></div>

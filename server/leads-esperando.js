@@ -7,7 +7,7 @@ import { HORARIO_DOS_LEADS, HORAS_PARA_O_ADMIN, MINUTOS_DE_ESPERA } from "../pub
 
 const VOLTA = 5 * 60_000;
 const UMA_HORA = 60 * 60_000, SEPARADOS_NOVOS = 2 * UMA_HORA, SEPARADOS_DE_ANTES = 24 * UMA_HORA, PEDIU_DE_NOVO = 2 * UMA_HORA;
-export function noHorarioDosLeads(data) {
+function noHorarioDosLeads(data) {
   const hora = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }).format(data));
   return hora >= HORARIO_DOS_LEADS.inicio && hora < HORARIO_DOS_LEADS.fim;
 }

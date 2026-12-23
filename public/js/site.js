@@ -8,7 +8,6 @@ import { travarFone } from "./fone.js";
 import { pedeAtencao, temDadosNovos } from "./lead-regras.js";
 import { normalizar } from "./filtro-select.js";
 import { atualizarSozinha } from "./atualizacao.js";
-import { quadroDoAviso } from "./aviso-whatsapp.js";
 import { carregarAvaliacoes, iniciarAvaliacoes } from "./site-avaliacoes.js";
 import { SITUACOES, anotar, avisoDeSeparados, baixarLeads, cidade, confirmarSeparado, contratacao, diaHora, dicaDaSituacao, idadesCurtas, marcaDeMenor, marcaDeRepetido, marcaDoInstagram, marcarSelo, mensagemDoLead, origemSemVendedor, pessoas, podeVender, situacao, vender, ver } from "./leads.js";
 import { botaoIcone, cabecalho, confirmar, desenharCards, desenharPaginacao, desenharSeletorDeMes, doisNomes, guardarPorPagina, icone, lerPorPagina, mesLocal, ordenarPor, paginar, proximaOrdem } from "./grade.js";
@@ -26,8 +25,6 @@ const CHAVE_POR_PAGINA = "cotador.site.porPagina";
 let vendoSeparados = false, alvo = "", destaque = "", naLista = [];
 let dados = null, erro = null, filtro = "todos", mes = "todos", pagina = 1, ordem = { campo: "recebido", dir: "desc" }, porPagina = lerPorPagina(CHAVE_POR_PAGINA);
 
-const avisoNoZap = quadroDoAviso({ caixa: "#site-zap", rota: "/api/site", titulo: "Aviso no WhatsApp da equipe",
-  texto: "Quando chega um pedido, quem atende esta tela recebe uma mensagem no telefone do cadastro, só com o primeiro nome do cliente, das 8h às 20h. Se alguém atender antes, os próximos não recebem." });
 export async function carregarSite({ automatico = false, podeMostrar = () => true } = {}) {
   if (!pode("site")) return;
   try {
@@ -38,7 +35,6 @@ export async function carregarSite({ automatico = false, podeMostrar = () => tru
     erro = null;
     marcarSelo("#site-selo", dados.itens.filter(pedeAtencao).length);
     carregarAvaliacoes({ automatico });
-    avisoNoZap.carregar(automatico);
   } catch (e) {
     erro = e.message;
   }
@@ -265,7 +261,6 @@ export function iniciarSite() {
   $("#site-desligar").onclick = () => porNoAr(false);
   $("#site-ligar").onclick = () => porNoAr(true);
   iniciarAvaliacoes();
-  avisoNoZap.iniciar();
   $("#site-copiar").innerHTML = `${icone("link")}<span>Copiar link</span>`;
   $("#site-copiar").onclick = async () => {
     try { await navigator.clipboard.writeText($("#site-link").value); avisoCentral("Link copiado"); } catch { $("#site-link").select(); toast("Não deu para copiar sozinho: use Ctrl+C."); }
