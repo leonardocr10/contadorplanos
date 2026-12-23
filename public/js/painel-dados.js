@@ -88,7 +88,7 @@ export function retornoDoMes(envios, mes) {
   return { enviadas, cotaram, venderam, pctCotaram: parte(cotaram), pctVenderam: parte(venderam) };
 }
 
-// Leads do site: os que esperam atendimento (o mais novo primeiro) e o resultado dos recebidos no mês.
+// Leads: os que esperam atendimento (o mais novo primeiro) e o resultado dos recebidos no mês.
 export function resumoDosLeads(itens, agora) {
   const mes = mesDe(agora), doMes = itens.filter((p) => mesDe(p.criadoEm) === mes), recebidos = doMes.length;
   const novos = itens.filter((p) => p.situacao === "novo").sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));

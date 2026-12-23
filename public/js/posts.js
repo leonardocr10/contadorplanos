@@ -28,6 +28,7 @@ const COLUNAS_LEADS = [
   { campo: "recebido", rotulo: "Recebido", valor: (l) => l.criadoEm, desc: true },
   { campo: "origem", rotulo: "Veio de", valor: (l) => normalizar(origem(l)) },
   { campo: "cidade", rotulo: "Cidade", valor: (l) => normalizar(cidade(l)) },
+  { campo: "contratacao", rotulo: "Contratação", valor: (l) => normalizar(contratacao(l)) },
   { campo: "pessoas", rotulo: "Idades", valor: (l) => l.nascimentos.length, desc: true },
   { campo: "situacao", rotulo: "Situação", valor: (l) => SITUACOES.indexOf(situacao(l)) },
 ];
@@ -226,13 +227,14 @@ function desenharLeads() {
       <td><div class="site-cliente"><span class="grade-nome" title="${esc(l.cliente)}">${esc(doisNomes(l.cliente))}</span><small class="site-fone">${esc(fmtFone(l.fone))}</small></div></td>
       <td class="grade-data">${esc(diaHora(l.criadoEm))}</td>
       <td><span class="pst-origem" title="${esc(origem(l))}">${esc(origem(l))}</span></td>
-      <td>${esc(cidade(l))}</td>
-      <td title="${esc([contratacao(l), ...ps.map((x) => x.data)].join("\n"))}">${esc(ps.map((x) => x.idade).join(", "))}</td>
+      <td class="pst-cidade">${esc(cidade(l))}</td>
+      <td class="pst-contratacao">${contratacao(l)}</td>
+      <td title="${esc(ps.map((x) => x.data).join("\n"))}">${esc(ps.map((x) => x.idade).join(", "))}</td>
       <td><span><span class="pill ${s.classe}" title="${esc(dicaDaSituacao(l))}">${s.um}</span></span></td>
       <td><div class="grade-acoes">
         ${podeGerar ? `<button type="button" class="btn primary site-gerar" data-gerar>${l.situacao === "novo" ? "Gerar cotação" : "Gerar de novo"}</button>` : ""}
-        ${podeVender() ? botaoIcone("contrato", vendido ? "Já vendido" : l.minhaCotacao ? "Vendeu? Marcar como vendido (cadastra em Contratos Vendidos)" : "Marcar como vendido: gere a cotação primeiro", { atributos: `data-vender${vendido ? " disabled" : ""}`, classe: vendido ? "feito" : "" }) : ""}
         ${botaoIcone("ver", "Ver o pedido completo", { atributos: "data-ver" })}
+        ${podeVender() ? botaoIcone("contrato", vendido ? "Já vendido" : l.minhaCotacao ? "Vendeu? Marcar como vendido (cadastra em Contratos Vendidos)" : "Marcar como vendido: gere a cotação primeiro", { atributos: `data-vender${vendido ? " disabled" : ""}`, classe: vendido ? "feito" : "" }) : ""}
         ${botaoIcone("whatsapp", "Abrir conversa no WhatsApp", { href: linkConversaDireta(l.fone, "", navigator.userAgent) })}
         ${pode("posts", "editar") ? botaoIcone("excluir", "Excluir o lead", { atributos: "data-excluir-lead" }) : ""}
       </div></td>
