@@ -56,7 +56,7 @@ const montarPartes = (t) => [
     <label class="isca" aria-hidden="true">Site<input name="site" type="text" tabindex="-1" autocomplete="off"></label>`],
 ];
 const PARTES = montarPartes({ cnpj: "CNPJ, inclusive MEI", idades: "Informe a data de nascimento de cada pessoa.", cidade: "Em qual cidade?", digite: "Digite sua cidade", plano: "Preferências do plano",
-  preferencia: "Hospital ou operadora de preferência", contato: "Onde enviamos a cotação?", exemplo: "Nome completo" });
+  preferencia: "Hospital ou operadora de preferência", contato: "Informe seu nome e WhatsApp", exemplo: "Nome completo" });
 // Link feito para um tipo só: a pergunta "Para quem é o plano?" sai (pessoa física) ou vira o tipo da empresa (CNPJ).
 // data-parte guarda o lugar da parte no pedido completo, que é como a página sabe o que conferir em cada uma.
 const partesPara = (para) => {
@@ -65,7 +65,8 @@ const partesPara = (para) => {
   if (para === "CNPJ") return [{ nome: "Qual é o tipo da empresa?", html: opcoesDeEmpresa('aria-label="Tipo da empresa"'), i: 0 }, ...todas.slice(1)];
   return todas;
 };
-const tipoFixo = (para) => (para === "PF" || para === "CNPJ" ? `<input type="radio" name="tipo" value="${para}" checked hidden>` : "");
+// O script da página conta com o campo do CNPJ: sem a pergunta da empresa, ele vai escondido.
+const tipoFixo = (para) => (para === "PF" || para === "CNPJ" ? `<input type="radio" name="tipo" value="${para}" checked hidden>${para === "PF" ? CAMPO_CNPJ : ""}` : "");
 const partes = (lista) => lista.map(({ nome, html, i }) => `<section class="parte" data-parte="${i}"><h2 class="pergunta" tabindex="-1">${nome}</h2>${html}</section>`).join("");
 const geral = `<p class="erro" data-erro="" role="alert" hidden></p>`;
 const pronto = `<div class="pronto" id="pronto" tabindex="-1" hidden>${svg('<circle cx="12" cy="12" r="10"/><path d="m7.5 12.3 3 3 6-6.3"/>', 56)}<h2>Pedido recebido<span id="pronto-nome"></span></h2><p>Nossa equipe vai montar as opções e chamar você no WhatsApp <b id="pronto-fone"></b> com os valores.</p><button type="button" class="mais" id="novo-pedido">Fazer outro pedido</button></div>`;

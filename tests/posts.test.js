@@ -1,6 +1,7 @@
 // Leads Instagram: o vendedor gera o link, e o pedido feito pelo link do post é só dele.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -185,4 +186,22 @@ test("posts: o link da bio leva o nome do vendedor, e o código de antes continu
   assert.equal((await pedir("/cotacao/pedir", { metodo: "POST", json: { ...PEDIDO, fone: "(34) 99999-0044", post: antigo } })).status, 201);
   assert.equal((await bioDe(ana)).leads, 2);
   assert.equal((await bioDe(bia)).leads, 0);
+});
+
+test("posts: tudo o que o script do formulário procura existe em cada tipo de link", async (t) => {
+  const { entrar, pedir } = await subir(t);
+  const ana = await entrar("ana");
+  // Um campo que falta para o script inteiro, e o formulário não envia. Só estes podem faltar: o script confere antes de usar.
+  const podeFaltar = new Set(["fechar", "barra-pedir"]);
+  const script = await readFile(new URL("../public/site-pagina.js", import.meta.url), "utf8");
+  const ids = [...new Set([...script.matchAll(/\$\("#([\w-]+)"\)/g)].map((m) => m[1]))].filter((id) => !podeFaltar.has(id));
+  assert.ok(ids.includes("cnpj") && ids.includes("pedido"));
+  const paginas = { site: await (await pedir("/")).text() };
+  for (const formulario of ["PF", "CNPJ", ""]) {
+    const post = await (await pedir("/api/posts", { cookie: ana, metodo: "POST", json: { titulo: "x", formulario } })).json();
+    paginas[formulario || "os dois"] = await (await pedir(`/?p=${post.codigo}`)).text();
+  }
+  for (const [nome, html] of Object.entries(paginas)) {
+    for (const id of ids) assert.equal(html.split(`id="${id}"`).length - 1, 1, `${nome}: id "${id}"`);
+  }
 });
