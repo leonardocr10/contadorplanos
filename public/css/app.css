@@ -2421,7 +2421,7 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 /* Os dois planos lado a lado, com a mesma ordem de campos: cinza no de hoje e a cor do sistema no novo, como na imagem. */
 .est-planos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px;align-items:start}
 .est-planos .est-campos{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
-.est-planos .est-campos .field:last-child{grid-column:1/-1}
+.est-planos .field.larga{grid-column:1/-1}
 .est-planos .est-campos input{padding-inline:8px}
 .est-planos .ctr-bloco-titulo{display:flex;align-items:center;gap:9px}
 .est-planos .ctr-bloco-titulo::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--muted)}

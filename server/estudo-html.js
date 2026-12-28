@@ -1,7 +1,7 @@
 // Estudo de Troca de Plano: as páginas que viram imagem e PDF. São 3 modelos com os mesmos números (estudo-conta.js):
 // "comparativo" (em pé, os dois planos lado a lado), "horizontal" (deitado, tudo em uma tela) e "impacto" (em pé, com a
 // diferença de preço em destaque). Título e destaque mudam com o resultado: só prometem economia quando ela existe.
-import { ACOMODACOES, AVISO_DO_CANCELAMENTO, MESES, juntar, montarEstudo, notaDaConta, reais, textoDoReajuste } from "../public/js/estudo-conta.js";
+import { ACOMODACOES, AVISO_DO_CANCELAMENTO, juntar, montarEstudo, reais } from "../public/js/estudo-conta.js";
 import { percentual } from "../public/js/calculo.js";
 import { normalizar } from "../public/js/rede-nomes.js";
 import { ICONES, esc as escHtml, logoDoPlano } from "./proposta-html.js";
@@ -54,9 +54,9 @@ function chamar(cliente, frase) {
 const mesmaProtecao = (e) => !e.perdas.length && ["igual", "melhor"].includes(e.situacao.acomodacao);
 
 function tituloDoComparativo(e) {
-  const c = e.conta, tipo = e.manchete.tipo;
+  const tipo = e.manchete.tipo;
   return chamar(e.cliente, tipo === "igual" ? "a mesma mensalidade, em outro plano." : tipo === "acrescimo" ? "veja o que muda com o plano novo."
-    : c.dif <= 0 ? "o plano novo sai mais barato depois do reajuste." : mesmaProtecao(e) ? "mesma proteção, menos custo todo mês." : "o plano novo custa menos todo mês.");
+    : mesmaProtecao(e) ? "mesma proteção, menos custo todo mês." : "o plano novo custa menos todo mês.");
 }
 function resumoDoComparativo(e) {
   const s = e.situacao, partes = [
@@ -71,8 +71,7 @@ function tituloDoImpacto(e) {
   const c = e.conta, m = e.manchete;
   const [antes, meio, depois] = m.tipo === "igual" ? ["troque de plano e continue pagando", reais(c.novo), "por mês."]
     : m.tipo === "acrescimo" ? ["o plano novo custa", `${reais(-c.dif)} a mais`, "por mês. Veja o que muda."]
-      : c.dif12 <= 0 ? ["o plano novo custa", `${reais(m.valor)} a menos`, `${m.depois}.`]
-        : c.mes ? ["ficar no plano atual custa", `${reais(c.dif12)} a mais`, "nos próximos 12 meses."] : ["você está pagando", `${reais(c.dif12)} a mais`, "por ano no plano de saúde."];
+      : ["você está pagando", `${reais(c.dif12)} a mais`, "por ano no plano de saúde."];
   return `${esc(chamar(e.cliente, antes))} <em class="${m.tipo}">${esc(meio)}</em> ${esc(depois)}`;
 }
 function resumoDoImpacto(e) {
@@ -84,47 +83,37 @@ function resumoDoImpacto(e) {
 
 // Os três números do alto do comparativo.
 function numeros(e) {
-  const c = e.conta, sinal = c.dif > 0 ? "-" : "+", lado = (v) => (v > 0 ? "bom" : v < 0 ? "ruim" : "");
+  const c = e.conta, cor = c.dif > 0 ? "bom" : c.dif < 0 ? "ruim" : "";
   return [
-    [c.dif > 0 ? "Economia mensal" : c.dif < 0 ? "A mais por mês" : "Diferença por mês", reais(Math.abs(c.dif)), lado(c.dif)],
-    [c.dif12 > 0 ? "Economia anual" : c.dif12 < 0 ? "A mais em um ano" : "Diferença em um ano", reais(Math.abs(c.dif12)), lado(c.dif12)],
-    c.dif <= 0 && c.difReajustado > 0 ? ["Economia após o reajuste", reais(c.difReajustado), "bom"]
-      : [c.dif >= 0 ? "Redução na mensalidade" : "Aumento na mensalidade", c.dif ? `${sinal}${percentual(c.pct)}` : "0%", lado(c.dif)],
+    [c.dif > 0 ? "Economia mensal" : c.dif < 0 ? "A mais por mês" : "Diferença por mês", reais(Math.abs(c.dif)), cor],
+    [c.dif > 0 ? "Economia anual" : c.dif < 0 ? "A mais em um ano" : "Diferença em um ano", reais(Math.abs(c.dif12)), cor],
+    [c.dif >= 0 ? "Redução na mensalidade" : "Aumento na mensalidade", c.dif ? `${c.dif > 0 ? "-" : "+"}${percentual(c.pct)}` : "0%", cor],
   ];
 }
 
-// Os avisos logo abaixo dos dois planos: a economia em dobro e o reajuste que vem.
-function recados(e) {
-  const c = e.conta, lista = [];
-  if (c.dif > 0 && e.situacao.copart === "melhor") {
-    const copart = e.novo.copart === "sem" ? "você deixa de pagar coparticipação. Consultas e exames não geram cobrança extra."
-      : e.atual.copartPct && e.novo.copartPct ? `a coparticipação cai de ${percentual(e.atual.copartPct)} para ${percentual(e.novo.copartPct)}. A sua parte em cada consulta, exame ou procedimento também diminui.`
-        : "a coparticipação passa a ser parcial e vale para menos atendimentos.";
-    lista.push(["Economia em dobro:", `além da mensalidade menor, ${copart}`]);
-  }
-  if (c.reajuste) {
-    const dif = c.difReajustado;
-    lista.push(["Reajuste do plano atual:", `com ${percentual(c.reajuste)} previstos${c.mes ? ` para ${MESES[c.mes - 1]}` : ""}, ele vai a ${reais(c.reajustado)}. ${dif ? `O plano novo fica ${reais(Math.abs(dif))} por mês mais ${dif > 0 ? "barato" : "caro"}.` : "Os dois planos ficam com o mesmo valor."}`]);
-  }
-  return lista;
+// O aviso logo abaixo dos dois planos, quando a mensalidade e a coparticipação caem.
+function economiaEmDobro(e) {
+  if (e.conta.dif <= 0 || e.situacao.copart !== "melhor") return "";
+  return e.novo.copart === "sem" ? "você deixa de pagar coparticipação. Consultas e exames não geram cobrança extra."
+    : e.atual.copartPct && e.novo.copartPct ? `a coparticipação cai de ${percentual(e.atual.copartPct)} para ${percentual(e.novo.copartPct)}. A sua parte em cada consulta, exame ou procedimento também diminui.`
+      : "a coparticipação passa a ser parcial e vale para menos atendimentos.";
 }
 
 // O que a economia quer dizer no dia a dia: até 3 quadros, só com o que dá para afirmar.
 function naPratica(e) {
   const c = e.conta, quadros = [], gratis = Math.round(c.dif12 / c.novo);
   if (gratis >= 1) quadros.push([`~${gratis}`, gratis === 1 ? "mensalidade de graça" : "mensalidades de graça", `A economia de um ano cobre cerca de ${gratis} ${gratis === 1 ? "mensalidade" : "mensalidades"} do plano novo.`]);
-  if (c.reajuste && c.difReajustado > 0) quadros.push([reais(c.difReajustado), "por mês, após o reajuste", `Com ${textoDoReajuste(c)}, o plano atual vai a ${reais(c.reajustado)}.`]);
   const [a, n] = [e.atual.copartPct, e.novo.copartPct];
   if (a && n && n < a) quadros.push([`-${Math.round((a - n) / a * 100)}%`, "no custo de cada uso", `Coparticipação de ${percentual(a)} para ${percentual(n)}: a cada R$ 100 em procedimentos, você paga ${reais(n).replace(",00", "")}, e não ${reais(a).replace(",00", "")}.`]);
-  // A mesma conta de 12 meses do resto do estudo. Valor alto é arredondado para baixo, para caber sem prometer a mais: R$ 11.648,52 vira "R$ 11,6 mil".
+  // Valor alto é arredondado para baixo, para caber sem prometer a mais: R$ 11.648,52 vira "R$ 11,6 mil".
   const exato = c.dif12 < 10000;
-  if (c.dif > 0 && c.dif12 > 0) quadros.push([exato ? reais(c.dif12) : `R$ ${String(Math.floor(c.dif12 / 100) / 10).replace(".", ",")} mil`, "em 1 ano", `${exato ? "É a diferença" : `${reais(c.dif12)} de diferença`} em 12 meses, ${c.mes ? `já com o ${textoDoReajuste(c)}` : "sem contar reajustes"}.`]);
-  return quadros.slice(0, 3);
+  if (c.dif > 0) quadros.push([exato ? reais(c.dif12) : `R$ ${String(Math.floor(c.dif12 / 100) / 10).replace(".", ",")} mil`, "em 1 ano", `${exato ? "É a diferença" : `${reais(c.dif12)} de diferença`} em 12 meses, sem contar reajustes.`]);
+  return quadros;
 }
 
 function rodape(e) {
   return [
-    `Valores${e.vidas ? ` para ${vidas(e.vidas)}` : ""}, sujeitos a confirmação pela operadora, análise documental e condições contratuais vigentes.`, notaDaConta(e.conta),
+    `Valores${e.vidas ? ` para ${vidas(e.vidas)}` : ""}, sujeitos a confirmação pela operadora, análise documental e condições contratuais vigentes.`, "Conta de 12 meses com os valores de hoje, sem reajustes.",
     "Aproveitamento de carências sujeito às regras da operadora e da ANS.", `Estudo feito em ${e.data}.`,
   ].join(" ");
 }
@@ -150,13 +139,11 @@ const chamada = (e) => (e.conta.dif > 0 ? `Cada mês que passa são ${reais(e.co
 function precos(e) {
   const c = e.conta, m = e.manchete, economia = c.dif > 0;
   const detalhe = (p) => ["por mês", vidas(e.vidas), p.copart === "sem" ? "sem copart" : p.copartPct ? `copart ${percentual(p.copartPct)}` : p.copart === "parcial" ? "copart parcial" : p.copart ? "com copart" : ""].filter(Boolean).join(" · ");
-  const saldo = c.dif > 0 ? ["Dinheiro que volta para o seu bolso", [[c.dif, "/mês"], c.dif12 > 0 && [c.dif12, c.mes ? " em 12 meses" : "/ano"]]]
-    : m.tipo === "economia" ? ["Sua economia depois do reajuste", [[c.difReajustado, "/mês"], c.dif12 > 0 && [c.dif12, " em 12 meses"]]]
-      : m.tipo === "acrescimo" ? ["Quanto você paga a mais", [[-c.dif, "/mês"], c.dif12 < 0 && [-c.dif12, c.mes ? " em 12 meses" : "/ano"]]] : null;
+  const saldo = { economia: "Dinheiro que volta para o seu bolso", acrescimo: "Quanto você paga a mais" }[m.tipo];
   return `<div class="precos">
-    <div class="hoje">${logo(e.atual)}<p class="rot">Você paga hoje (${esc(e.atual.operadora)})</p><p class="valor${economia ? " riscado" : ""}">${reais(c.atual)}</p><p class="det">${esc(detalhe(e.atual))}</p>${c.reajuste ? `<p class="det">${reais(c.reajustado)} com ${esc(textoDoReajuste(c))}</p>` : ""}</div>
+    <div class="hoje">${logo(e.atual)}<p class="rot">Você paga hoje (${esc(e.atual.operadora)})</p><p class="valor${economia ? " riscado" : ""}">${reais(c.atual)}</p><p class="det">${esc(detalhe(e.atual))}</p></div>
     <div class="novo">${logo(e.novo)}<p class="rot">${economia ? "Pode pagar" : "Plano novo"} (${esc(e.novo.operadora)})</p><p class="valor">${reais(c.novo)}</p><p class="det">${esc(detalhe(e.novo))}</p></div>
-    ${saldo ? `<div class="saldo ${m.tipo}"><p>${saldo[0]}</p><div>${saldo[1].filter(Boolean).map(([v, s]) => `<span><b>${reais(v)}</b>${s}</span>`).join("")}</div></div>` : ""}
+    ${saldo ? `<div class="saldo ${m.tipo}"><p>${saldo}</p><div><span><b>${reais(Math.abs(c.dif))}</b>/mês</span><span><b>${reais(Math.abs(c.dif12))}</b>/ano</span></div></div>` : ""}
   </div>`;
 }
 
@@ -246,28 +233,6 @@ ${css}</style>
 }
 
 /* ---------- modelo 1: comparativo ---------- */
-// A mensalidade dos dois planos nos próximos 12 meses. O espaço pintado entre as linhas é a diferença. O eixo começa
-// no zero, para a diferença não parecer maior do que é.
-function graficoDos12Meses(c) {
-  const L = 700, A = 220, esq = 2, dir = 112, topo = 14, pe = 32, passo = (L - esq - dir) / 12, n1 = (v) => Math.round(v * 10) / 10;
-  const teto = Math.max(...c.meses.flatMap((m) => [m.atual, m.novo])) * 1.06;
-  const x = (i) => n1(esq + i * passo), y = (v) => n1(topo + (A - topo - pe) * (1 - v / teto));
-  const degraus = (campo) => c.meses.map((m, i) => `${i ? "L" : "M"}${x(i)} ${y(m[campo])}L${x(i + 1)} ${y(m[campo])}`).join("");
-  const espaco = c.meses.map((m, i) => (m.atual === m.novo ? "" : `<rect x="${x(i)}" y="${Math.min(y(m.atual), y(m.novo))}" width="${n1(passo)}" height="${n1(Math.abs(y(m.atual) - y(m.novo)))}" fill="${m.atual > m.novo ? "var(--verde)" : "var(--apoio)"}" fill-opacity=".13"/>`)).join("");
-  const fim = c.meses.at(-1);
-  // Os valores no fim de cada linha, com pelo menos 20 px entre eles.
-  let ya = y(fim.atual) + 5, yn = y(fim.novo) + 5;
-  if (Math.abs(ya - yn) < 20) { const meio = (ya + yn) / 2, sobe = fim.atual >= fim.novo ? -10 : 10; ya = meio + sobe; yn = meio - sobe; }
-  const meses = c.meses.map((m, i) => `<text x="${n1(x(i) + passo / 2)}" y="${A - 8}" text-anchor="middle">${MESES[m.mes].slice(0, 3)}${i === 0 || m.mes === 0 ? `/${String(m.ano).slice(2)}` : ""}</text>`).join("");
-  return `<svg class="grafico" width="${L}" height="${A}" viewBox="0 0 ${L} ${A}" role="img" aria-label="Mensalidade dos dois planos nos próximos 12 meses">
-    ${espaco}<path d="M${esq} ${y(0)}H${x(12)}" stroke="var(--risco)" stroke-width="1"/>
-    <path d="${degraus("atual")}" fill="none" stroke="#7c879b" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="${degraus("novo")}" fill="none" stroke="var(--verde)" stroke-width="2.5" stroke-linejoin="round"/>
-    <g class="eixo">${meses}</g>
-    <g class="ponta"><text x="${x(12) + 10}" y="${ya}">${reais(fim.atual)}</text><text x="${x(12) + 10}" y="${yn}">${reais(fim.novo)}</text></g>
-  </svg>`;
-}
-
 function comparativo(e, corretor) {
   const c = e.conta, h = e.hospitais;
   const parte = (titulo, corpo, quebra = "") => `<section${quebra}><h2>${esc(titulo)}</h2>${corpo}</section>`, secao = (titulo, corpo) => parte(titulo, corpo, ' data-quebra="bloco"');
@@ -281,7 +246,7 @@ function comparativo(e, corretor) {
       ${e.linhas.map((l) => `<div class="linha"><span>${esc(l.rotulo)}</span><b class="${cor(l.situacao)}">${esc(l[lado])}</b></div>`).join("")}</div>`;
   };
   const grupo = (titulo, nomes, icone) => (nomes.length ? `<div><h3>${desenho(icone, 19)}${titulo}</h3><ul>${nomes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : "");
-  const avisos = recados(e);
+  const dobro = economiaEmDobro(e);
   return pagina(`body,.page{background:#f4f6fa}
 .page{--marinho:#0f2747}
 .capa{padding:54px 56px 96px}
@@ -313,14 +278,7 @@ h2{margin-bottom:14px;font-size:28px;font-weight:700;letter-spacing:-.015em}
 .linha span{flex:none;color:var(--apoio)}
 .linha b{min-width:0;font-weight:700;text-align:right}
 .recado{margin-top:20px;padding:18px 24px;border-radius:14px;background:#e5eefb;font-size:18px;line-height:1.42;color:#1c3557}
-.recado p+p{margin-top:8px}
 .quadro{padding:22px 26px;border:1px solid var(--risco);border-radius:14px;background:#fff}
-.legenda{display:flex;flex-wrap:wrap;gap:6px 26px;font-size:16.5px}
-.legenda span{display:flex;align-items:center;gap:8px}
-.legenda i{flex:none;width:20px;height:4px;border-radius:2px}
-.grafico{display:block;max-width:100%;height:auto;margin-top:8px}
-.eixo text{font-size:13.5px;fill:var(--apoio)}
-.ponta text{font-size:15.5px;font-weight:700;fill:var(--tinta)}
 .rede{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:26px}
 .rede h3{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:17.5px;font-weight:800}
 .rede .d-check{color:var(--verde)}.rede .d-igual{color:var(--apoio)}.rede .d-alerta{color:var(--alerta)}
@@ -347,8 +305,7 @@ h2{margin-bottom:14px;font-size:28px;font-weight:700;letter-spacing:-.015em}
   <header class="capa"><p class="olho-da-capa">${["Estudo comparativo", "Plano de saúde", vidas(e.vidas)].filter(Boolean).join(" · ")}</p><h1>${esc(tituloDoComparativo(e))}</h1><p class="sub">${esc(resumoDoComparativo(e))}</p></header>
   <div class="numeros">${numeros(e).map(([r, v, cor]) => `<div><p>${r}</p><b class="num ${cor}">${v}</b></div>`).join("")}</div>
   <section data-quebra="bloco"><h2>Comparativo lado a lado</h2><div class="lado">${cartao("atual", "Plano atual")}${cartao("novo", "Proposta")}</div>
-    ${avisos.length ? `<div class="recado">${avisos.map(([t, x]) => `<p><b>${esc(t)}</b> ${esc(x)}</p>`).join("")}</div>` : ""}</section>
-  ${c.mes && c.reajustado !== c.atual ? secao("Quanto você paga nos próximos 12 meses", `<div class="quadro"><div class="legenda"><span><i style="background:#7c879b"></i>${esc(e.atual.nome)}</span><span><i style="background:var(--verde)"></i>${esc(e.novo.nome)}</span></div>${graficoDos12Meses(c)}</div>`) : ""}
+    ${dobro ? `<p class="recado"><b>Economia em dobro:</b> além da mensalidade menor, ${esc(dobro)}</p>` : ""}</section>
   ${h.lista.length ? secao("Hospitais que você usa", `<div class="quadro rede">${grupo("Continuam", h.mantem, "igual")}${grupo("Você passa a ter", h.ganha, "check")}${grupo("Você deixa de ter", h.perde, "alerta")}</div>`) : ""}
   ${e.perdas.length ? `<div class="par" data-quebra="bloco">${parte("Para ficar de olho", `<div class="quadro olho">${lista(e.perdas, "alerta")}</div>`)}${carencias}</div>` : `<div data-quebra="bloco">${carencias}</div>`}
   ${e.diferenciais.length ? secao(tituloDosBeneficios(e), beneficios(e)) : ""}

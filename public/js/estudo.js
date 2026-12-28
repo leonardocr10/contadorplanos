@@ -3,7 +3,7 @@
 import { $, S, api, esc, pode, toast } from "./estado.js";
 import { brl, comIof, faixaDe, hasFaixas, lines, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas } from "./calculo.js";
 import { AVISO_SEM_COPIA, copiarImagem, copiarTexto } from "./cotacao.js";
-import { ABRANGENCIAS, ACOMODACOES, CARENCIAS_DO_NOVO, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MAX_HOSPITAIS, MESES, MODELOS_DO_ESTUDO, custosDaTabela, mensagemDoEstudo } from "./estudo-conta.js";
+import { ABRANGENCIAS, ACOMODACOES, CARENCIAS_DO_NOVO, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MAX_HOSPITAIS, MODELOS_DO_ESTUDO, custosDaTabela, mensagemDoEstudo } from "./estudo-conta.js";
 import { travarFone } from "./fone.js";
 import { paginaParaPng } from "./imagem-proposta.js";
 import { linkConversaDireta, waHtml } from "./mensagem.js";
@@ -27,8 +27,8 @@ function lerDados() {
   });
   return {
     cliente: valor("cliente"), vidas: lerIdades().length,
-    atual: { ...plano("a"), reajuste: lerValor(valor("a-reajuste")), mesReajuste: Number(valor("a-mes")) || null },
-    novo: { ...plano("n"), taxa: lerValor(valor("n-taxa")), carencia: valor("carencia"), carenciaTexto: valor("carencia-texto") },
+    atual: plano("a"),
+    novo: { ...plano("n"), carencia: valor("carencia"), carenciaTexto: valor("carencia-texto") },
     hospitais: hospitais.filter((h) => h.atual || h.novo),
     diferenciais: lines(valor("diferenciais")).slice(0, MAX_BENEFICIOS), custos: lines(valor("custos")).slice(0, MAX_CUSTOS),
     produto: valor("produto"), observacao: valor("observacao"),
@@ -287,7 +287,6 @@ export function iniciarEstudo() {
     $(`#est-${l}-copart`).innerHTML = opcoes(COPARTICIPACOES, "Não informar");
     $(`#est-${l}-abrangencia`).innerHTML = opcoes(ABRANGENCIAS, "Não informar");
   }
-  $("#est-a-mes").innerHTML = opcoes(MESES.map((m, i) => [i + 1, m.charAt(0).toUpperCase() + m.slice(1)]), "Não sei");
   $("#est-carencia").innerHTML = opcoes(CARENCIAS_DO_NOVO, "A confirmar");
   $("#est-operadoras").innerHTML = [...new Set([...OPERADORAS.map(([, n]) => n), "Bradesco Saúde", "Unimed"])].sort((a, b) => a.localeCompare(b, "pt-BR")).map((n) => `<option value="${n}"></option>`).join("");
   $("#est-modelos").innerHTML = MODELOS_DO_ESTUDO.map((m) => `<button type="button" data-modelo="${m.id}" title="${m.dica}" aria-pressed="${m.id === modelo}">${m.nome}</button>`).join("");

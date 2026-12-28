@@ -34,29 +34,14 @@ test("estudo: a conta da economia por mês, em 12 meses e em porcentagem", () =>
   assert.equal(conta.dif12, 2004.96);
   assert.equal(conta.pct, 19.2);
   assert.deepEqual([manchete.tipo, manchete.valor], ["economia", 167.08]);
-  assert.equal(conta.meses.length, 12);
-  assert.deepEqual([conta.meses[0].mes, conta.meses[0].ano], [0, 2027], "a conta começa no mês que vem");
-});
-
-test("estudo: o reajuste entra a partir do mês dele, e sem o mês não entra na conta", () => {
-  const abril = montarEstudo(com((d) => Object.assign(d.atual, { valor: 1000, reajuste: 10, mesReajuste: 4 })), HOJE).conta;
-  assert.deepEqual(abril.meses.map((m) => m.atual), [1000, 1000, 1000, ...Array(9).fill(1100)]);
-  assert.equal(abril.total.atual, 12900);
-  const semMes = montarEstudo(com((d) => Object.assign(d.atual, { valor: 1000, reajuste: 10 })), HOJE).conta;
-  assert.equal(semMes.total.atual, 12000);
-  assert.equal(semMes.reajustado, 1100);
-  const taxa = montarEstudo(com((d) => { d.novo.taxa = 100; }), HOJE).conta;
-  assert.equal(taxa.dif12, 1904.96, "a taxa de adesão diminui a economia");
+  assert.deepEqual(conta.total, { atual: 10440.6, novo: 8435.64 });
 });
 
 test("estudo: a frase principal só fala em economia quando ela existe", () => {
-  const manchete = (atual, novo, extra = {}) => montarEstudo(com((d) => { d.atual.valor = atual; d.novo.valor = novo; Object.assign(d.atual, extra); }), HOJE).manchete;
+  const manchete = (atual, novo) => montarEstudo(com((d) => { d.atual.valor = atual; d.novo.valor = novo; }), HOJE).manchete;
   assert.equal(manchete(1000, 900).tipo, "economia");
   assert.equal(manchete(1000, 1000).tipo, "igual");
   assert.equal(manchete(1000, 1100).tipo, "acrescimo");
-  const depois = manchete(1000, 1100, { reajuste: 20, mesReajuste: 6 });
-  assert.deepEqual([depois.tipo, depois.valor], ["economia", 100]);
-  assert.match(depois.frase, /Hoje o plano novo custa R\$ 100,00 a mais/);
   for (const [m, t] of paginas(com((d) => { d.novo.valor = 1100; }))) {
     assert.ok(!/econom|de graça|a menos/i.test(t), `${m}: promete economia num plano mais caro`);
     assert.match(t, /Mensalidade R\$ 229,95 maior que a de hoje/, m);
@@ -132,14 +117,19 @@ test("estudo: os três modelos trazem os mesmos números e o contato do corretor
 test("estudo: o quadro da economia é o de 1 ano, com a mesma conta de 12 meses do resto", () => {
   for (const m of ["horizontal", "impacto"]) assert.match(texto(pagina(pedro(), m)), /R\$ 2\.004,96 em 1 ano/, m);
   assert.match(texto(pagina(pedro(), "impacto")), /R\$ 2\.004,96 em 1 ano É a diferença em 12 meses, sem contar reajustes\./);
-  const reajuste = com((d) => Object.assign(d.atual, { reajuste: 10, mesReajuste: 4, copartPct: 0 }));
-  assert.match(texto(pagina(reajuste, "impacto")), /R\$ 2\.788,05 em 1 ano É a diferença em 12 meses, já com o reajuste previsto de 10% em abril\./);
-  assert.equal(montarEstudo(reajuste, HOJE).conta.dif12, 2788.05);
   assert.match(texto(pagina(com((d) => { d.atual.valor = 1700; }), "horizontal")), /R\$ 11,9 mil em 1 ano/);
   assert.match(texto(pagina(com((d) => { d.atual.valor = 1700; d.atual.copartPct = 0; }), "impacto")), /R\$ 11,9 mil em 1 ano R\$ 11\.964,36 de diferença em 12 meses/);
-  // A taxa de adesão pode comer a economia do primeiro ano: aí o quadro não aparece.
-  for (const [m, t] of paginas(com((d) => { d.novo.taxa = 3000; }))) assert.ok(!t.includes("em 1 ano"), m);
   for (const [m, t] of paginas(pedro())) assert.ok(!/5 anos|60 meses/.test(t), m);
+});
+
+test("estudo: reajuste e taxa de adesão não existem na tela nem mudam o estudo", () => {
+  const antigo = com((d) => { d.atual.reajuste = 15; d.atual.mesReajuste = 4; d.novo.taxa = 100; });
+  assert.deepEqual(montarEstudo(antigo, HOJE).conta, montarEstudo(pedro(), HOJE).conta);
+  assert.equal(mensagemDoEstudo(antigo, corretor, HOJE), mensagemDoEstudo(pedro(), corretor, HOJE));
+  for (const m of MODELOS) assert.equal(pagina(antigo, m), pagina(pedro(), m), m);
+  for (const [m, t] of paginas(antigo)) assert.ok(!/reajuste previsto|após o reajuste|depois do reajuste|taxa de adesão/i.test(t), m);
+  const tela = readFileSync(join(raiz, "public", "index.html"), "utf8").split('id="v-estudo"')[1].split("</section>")[0];
+  assert.ok(!/reajuste|taxa de adesão/i.test(tela));
 });
 
 test("estudo: só com o obrigatório, os três modelos saem sem campo vazio", () => {
@@ -194,8 +184,6 @@ test("rota do estudo: devolve a página e o tamanho de cada modelo e recusa dado
     "sem o plano novo": (d) => { delete d.novo; },
     "acomodação fora da lista": (d) => { d.atual.acomodacao = "suíte"; },
     "coparticipação acima de 100%": (d) => { d.novo.copartPct = 101; },
-    "reajuste acima de 200%": (d) => { d.atual.reajuste = 201; },
-    "mês 13": (d) => { d.atual.mesReajuste = 13; },
     "hospitais demais": (d) => { d.hospitais = Array(11).fill({ nome: "X", atual: true, novo: true }); },
     "benefícios demais": (d) => { d.diferenciais = Array(9).fill("X"); },
     "custos demais": (d) => { d.custos = Array(9).fill("X: 1"); },

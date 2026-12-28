@@ -20,7 +20,6 @@ export const CARENCIAS_DO_NOVO = [
   ["reduzida", "Carências reduzidas"],
   ["contratual", "Carências do contrato"],
 ];
-export const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 const nomeNa = (lista, valor) => lista.find(([v]) => v === valor)?.[1] ?? "";
 export const reais = (v) => `R$ ${brl(v)}`;
@@ -50,57 +49,20 @@ function compararCopart(atual, novo) {
   return novo.copartPct < atual.copartPct ? "melhor" : "pior";
 }
 
-// Os 12 meses a partir do mês que vem, com o reajuste do plano atual entrando no mês informado. Sem o mês, o reajuste
-// não entra nesta conta: somar um aumento sem saber quando ele chega deixaria a economia maior do que é.
-function dozeMeses(atual, reajustado, novo, mesReajuste, hoje) {
-  let subiu = false;
-  return Array.from({ length: 12 }, (_, i) => {
-    const d = new Date(hoje.getFullYear(), hoje.getMonth() + 1 + i, 1);
-    subiu ||= mesReajuste === d.getMonth() + 1;
-    return { mes: d.getMonth(), ano: d.getFullYear(), atual: subiu ? reajustado : atual, novo };
-  });
-}
-
-function fazerConta({ atual, novo }, hoje) {
-  const reajuste = atual.reajuste || 0, mes = reajuste ? atual.mesReajuste || 0 : 0;
-  const reajustado = r2(atual.valor * (1 + reajuste / 100));
-  const meses = dozeMeses(atual.valor, reajustado, novo.valor, mes, hoje);
-  const total = { atual: r2(meses.reduce((s, m) => s + m.atual, 0)), novo: r2(meses.reduce((s, m) => s + m.novo, 0) + (novo.taxa || 0)) };
+function fazerConta({ atual, novo }) {
+  const dif = r2(atual.valor - novo.valor);
   return {
-    atual: atual.valor, novo: novo.valor, taxa: novo.taxa || 0,
-    dif: r2(atual.valor - novo.valor), pct: Math.round(Math.abs(atual.valor - novo.valor) / atual.valor * 1000) / 10,
-    reajuste, mes, reajustado, difReajustado: r2(reajustado - novo.valor),
-    meses, total, dif12: r2(total.atual - total.novo),
+    atual: atual.valor, novo: novo.valor, dif, pct: Math.round(Math.abs(dif) / atual.valor * 1000) / 10,
+    total: { atual: r2(atual.valor * 12), novo: r2(novo.valor * 12) }, dif12: r2(dif * 12),
   };
 }
-
-export const textoDoReajuste = (c) => `reajuste previsto de ${percentual(c.reajuste)}${c.mes ? ` em ${MESES[c.mes - 1]}` : ""}`;
 
 // A frase principal. Só fala em economia quando ela existe: plano mais caro aparece como mais caro.
 function fazerManchete(c) {
   const de = `A mensalidade ${c.dif > 0 ? "cai" : "sobe"} de ${reais(c.atual)} para ${reais(c.novo)}`;
   if (c.dif > 0) return { tipo: "economia", antes: "Você economiza", valor: c.dif, depois: "por mês", frase: `${de}.` };
-  if (c.difReajustado > 0) {
-    const hoje = c.dif ? `Hoje o plano novo custa ${reais(-c.dif)} a mais` : "Hoje os dois planos custam o mesmo";
-    return { tipo: "economia", antes: "Você passa a economizar", valor: c.difReajustado, depois: "por mês, depois do reajuste", frase: `${hoje}. Com o ${textoDoReajuste(c)}, o atual vai a ${reais(c.reajustado)}.` };
-  }
   if (!c.dif) return { tipo: "igual", antes: "A mensalidade continua em", valor: c.novo, depois: "por mês", frase: "O valor não muda com a troca." };
   return { tipo: "acrescimo", antes: "O plano novo custa", valor: -c.dif, depois: "a mais por mês", frase: `${de}.` };
-}
-
-export function fraseDos12Meses(c) {
-  const base = !c.dif12 ? "O gasto em 12 meses é o mesmo" : `${reais(Math.abs(c.dif12))} ${c.dif12 > 0 ? "a menos" : "a mais"} em 12 meses`;
-  return c.mes ? `${base}, já com o ${textoDoReajuste(c)}` : base;
-}
-
-// Como a conta de 12 meses foi feita, para o cliente poder conferir.
-export function notaDaConta(c) {
-  const partes = [
-    c.reajuste && c.mes ? `plano atual com ${textoDoReajuste(c)}` : c.reajuste ? "plano atual sem o reajuste, porque o mês dele não foi informado" : "plano atual sem reajuste",
-    "plano novo sem reajuste no período",
-    c.taxa ? `com a taxa de adesão de ${reais(c.taxa)}` : "",
-  ].filter(Boolean);
-  return `Conta de 12 meses: ${partes.join("; ")}.`;
 }
 
 // Os dois planos, item por item. Item sem nenhum dos lados não aparece; faltando um, isso fica dito.
@@ -112,9 +74,7 @@ function fazerLinhas({ atual, novo, vidas }, c, situacao) {
   incluir("Coparticipação", textoDaCopart(atual), textoDaCopart(novo), situacao.copart);
   incluir("Abrangência", nomeNa(ABRANGENCIAS, atual.abrangencia), nomeNa(ABRANGENCIAS, novo.abrangencia), situacao.abrangencia);
   if (vidas) incluir("Vidas", String(vidas), String(vidas));
-  const lado = (dif) => (dif > 0 ? "melhor" : dif < 0 ? "pior" : "igual");
-  if (c.reajuste) incluir(`Com reajuste de ${percentual(c.reajuste)}`, reais(c.reajustado), reais(c.novo), lado(c.difReajustado));
-  incluir("Total em 12 meses", reais(c.total.atual), reais(c.total.novo), lado(c.dif12));
+  incluir("Total em 12 meses", reais(c.total.atual), reais(c.total.novo), c.dif > 0 ? "melhor" : c.dif < 0 ? "pior" : "igual");
   return linhas;
 }
 
@@ -211,7 +171,7 @@ export function montarEstudo(dados, hoje = new Date()) {
   const marcados = (d.hospitais ?? []).filter((h) => h.nome && (h.atual || h.novo));
   const nomes = (filtro) => marcados.filter(filtro).map((h) => h.nome);
   const hospitais = { lista: marcados, mantem: nomes((h) => h.atual && h.novo), ganha: nomes((h) => !h.atual && h.novo), perde: nomes((h) => h.atual && !h.novo) };
-  const conta = fazerConta(d, hoje);
+  const conta = fazerConta(d);
   const situacao = { acomodacao: comparar(ACOMODACOES, d.atual.acomodacao, d.novo.acomodacao), copart: compararCopart(d.atual, d.novo), abrangencia: comparar(ABRANGENCIAS, d.atual.abrangencia, d.novo.abrangencia) };
   return {
     cliente: d.cliente || "", vidas: d.vidas || 0, data: hoje.toLocaleDateString("pt-BR"),
@@ -236,7 +196,7 @@ export function mensagemDoEstudo(d, corretor = {}, hoje = new Date()) {
     `Novo, ${e.novo.nome}: *${reais(c.novo)}*`,
     "", `${m.tipo === "economia" ? "✅" : "➡️"} *${m.antes} ${reais(m.valor)} ${m.depois}*`,
   ];
-  if (m.tipo !== "igual" || c.dif12) L.push(`${fraseDos12Meses(c)}.`);
+  if (c.dif) L.push(`${reais(Math.abs(c.dif12))} ${c.dif > 0 ? "a menos" : "a mais"} em 12 meses.`);
   const lista = (titulo, itens) => { if (itens.length) L.push("", titulo, ...itens.map((x) => `• ${x}`)); };
   lista("👍 *O que melhora*", e.melhora);
   lista("🤝 *O que continua igual*", e.igual);

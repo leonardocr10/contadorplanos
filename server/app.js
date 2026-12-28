@@ -401,15 +401,12 @@ function validarEstudo(b) {
     return v;
   };
   const atual = plano(b.atual, "atual"), novo = plano(b.novo, "novo");
-  const reajuste = numeroOpc(b.atual.reajuste, "reajuste"), mesReajuste = numeroOpc(b.atual.mesReajuste, "mês do reajuste");
-  if (reajuste > 200) throw new ErroEntrada("O reajuste previsto vai até 200%.");
-  if (mesReajuste && (!Number.isInteger(mesReajuste) || mesReajuste > 12)) throw new ErroEntrada("Escolha o mês do reajuste.");
   const vidas = numeroOpc(b.vidas, "beneficiários");
   if (vidas && (!Number.isInteger(vidas) || vidas > MAX_VIDAS)) throw new ErroEntrada(`O estudo vai até ${MAX_VIDAS} vidas.`);
   return {
     cliente: textoOpc(b.cliente, "cliente", 200), vidas: vidas ?? 0,
-    atual: { ...atual, reajuste: reajuste ?? 0, mesReajuste: mesReajuste ?? 0 },
-    novo: { ...novo, taxa: numeroOpc(b.novo.taxa, "taxa de adesão") ?? 0, carencia: escolha(b.novo.carencia, CARENCIAS_DO_NOVO, "carências"), carenciaTexto: textoOpc(b.novo.carenciaTexto, "detalhes das carências", 500) },
+    atual,
+    novo: { ...novo, carencia: escolha(b.novo.carencia, CARENCIAS_DO_NOVO, "carências"), carenciaTexto: textoOpc(b.novo.carenciaTexto, "detalhes das carências", 500) },
     hospitais: lista(b.hospitais, "hospitais", MAX_HOSPITAIS).map((h) => ({ nome: textoOpc(h?.nome, "hospital", 80), atual: h?.atual === true, novo: h?.novo === true })),
     diferenciais: lista(b.diferenciais, "benefícios", MAX_BENEFICIOS).map((x) => textoOpc(x, "benefícios", 140)).filter(Boolean),
     custos: lista(b.custos, "valores de coparticipação", MAX_CUSTOS).map((x) => textoOpc(x, "valores de coparticipação", 90)).filter(Boolean),
