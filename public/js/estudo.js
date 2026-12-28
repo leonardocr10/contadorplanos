@@ -3,7 +3,7 @@
 import { $, S, api, esc, pode, toast } from "./estado.js";
 import { brl, comIof, faixaDe, hasFaixas, lines, normFone, parseBRL, percentual, planPrices, problemaNoFone, totalVidas } from "./calculo.js";
 import { AVISO_SEM_COPIA, copiarImagem } from "./cotacao.js";
-import { ABRANGENCIAS, ACOMODACOES, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MODELOS_DO_ESTUDO, custosDaTabela, redeDoEstudo } from "./estudo-conta.js";
+import { ABRANGENCIAS, ACOMODACOES, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MODELOS_DO_ESTUDO, copartDoPlano, copartPctDoPlano, copartTravada, custosDaTabela, redeDoEstudo } from "./estudo-conta.js";
 import { travarFone } from "./fone.js";
 import { paginaParaPng } from "./imagem-proposta.js";
 import { linkConversaDireta } from "./mensagem.js";
@@ -84,11 +84,22 @@ async function gerar() {
   }
   chat.removeAttribute("aria-busy");
 }
+// Com as idades e um plano cadastrado, a coparticipação do plano novo volta a ser a do cadastro e não pode ser mudada.
+function travarCopart() {
+  const p = planoEscolhido(), travada = copartTravada(p, lerIdades().length);
+  if (travada) {
+    escrever("n-copart", copartDoPlano(p));
+    escrever("n-copart-pct", copartPctDoPlano(p));
+  }
+  $("#est-n-copart").disabled = travada;
+  // Sem coparticipação não há porcentagem para informar.
+  $("#est-n-copart-pct").disabled = travada || valor("n-copart") === "sem";
+  $("#est-a-copart-pct").disabled = valor("a-copart") === "sem";
+}
 // Espera a pessoa parar de digitar. Os botões travam já: não dá para enviar uma imagem com os números de antes.
 function agendar() {
   liberarBotoes(false);
-  // Sem coparticipação não há porcentagem para informar.
-  for (const l of ["a", "n"]) $(`#est-${l}-copart-pct`).disabled = valor(`${l}-copart`) === "sem";
+  travarCopart();
   clearTimeout(espera);
   espera = setTimeout(gerar, 450);
 }
@@ -107,19 +118,6 @@ function separarNome(p) {
   return { operadora, plano: semGritar(p.nome.replace(achada[0], "").trim()) };
 }
 const planoEscolhido = () => S.plans.find((p) => p.id === $("#est-cadastro").value);
-function copartDoPlano(p) {
-  const texto = `${p.nome} ${p.subtitulo}`;
-  if (/sem coparticipa/i.test(texto)) return "sem";
-  if (/parcial/i.test(texto)) return "parcial";
-  return /coparticipa|copart|\d+%/i.test(texto) || p.copartTexto ? "total" : "";
-}
-// A porcentagem só vem do cadastro quando é uma só: está no nome do plano ou se repete na tabela toda, menos na
-// internação, que costuma ter valor fixo.
-function copartPctDoPlano(p) {
-  const noNome = `${p.nome} ${p.subtitulo}`.match(/(\d+)\s*%/)?.[1];
-  const naTabela = new Set(custosDaTabela(p.copartTabela).filter((c) => !c.startsWith("Internação")).map((c) => c.match(/: (\d+(?:,\d+)?)%/)?.[1] ?? ""));
-  return noNome ?? (naTabela.size === 1 ? [...naTabela][0] : "");
-}
 // O cadastro mistura benefícios com taxas, rede e opcionais pagos: só os benefícios entram.
 const NAO_E_BENEFICIO = /taxa|opcional|adicional|obrigat|tabela à parte|cobrad|vencimento|reajuste|laborat|^imagem:|^rede em|^para profissionais|demonstrativ|contratado junto/i;
 function beneficiosDoPlano(p) {
@@ -135,6 +133,7 @@ function calcularMensalidade() {
   nota.hidden = !p;
   if (!p) return;
   const semRede = redeDoEstudo(p).hospitais.length ? "" : "O cadastro deste plano está sem hospitais: a rede não aparece no estudo.";
+  const travada = copartTravada(p, lerIdades().length) ? "Com as idades, a coparticipação é a do cadastro e fica travada." : "";
   const vidas = Array(10).fill(0);
   for (const idade of lerIdades()) vidas[faixaDe(idade)]++;
   const n = totalVidas(vidas), v = planPrices(p, vidas);
@@ -151,7 +150,7 @@ function calcularMensalidade() {
   }
   if (sem || !escolhida) {
     escrever("n-valor", "");
-    nota.textContent = [sem || (tem.length ? "Escolha a acomodação para calcular a mensalidade." : "Este plano não tem preço na tabela: digite a mensalidade."), semRede].filter(Boolean).join(" ");
+    nota.textContent = [sem || (tem.length ? "Escolha a acomodação para calcular a mensalidade." : "Este plano não tem preço na tabela: digite a mensalidade."), travada, semRede].filter(Boolean).join(" ");
     return;
   }
   const iof = comIof(p.iof, precos[escolhida]);
@@ -159,7 +158,7 @@ function calcularMensalidade() {
   nota.textContent = [
     `Valor da tabela${n ? ` para ${n} ${n === 1 ? "vida" : "vidas"}` : ""}${iof ? `, já com o IOF de ${percentual(p.iof)}` : ""}.`,
     p.taxa ? `A taxa associativa de R$ ${brl(p.taxa)} não está somada.` : "",
-    semRede,
+    travada, semRede,
   ].filter(Boolean).join(" ");
 }
 // Os valores por procedimento mudam com a acomodação (a internação). O que o corretor escreveu não é trocado.
@@ -244,6 +243,7 @@ function limpar() {
 }
 export function renderEstudo() {
   desenharPlanos();
+  travarCopart();
   $("#est-so-ve").hidden = pode("estudo", "editar");
 }
 export function iniciarEstudo() {

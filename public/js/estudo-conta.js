@@ -142,6 +142,22 @@ function lerCusto(colunas) {
   return { texto: valor ? reais(valor) : "", pct: "", valor };
 }
 
+export function copartDoPlano(p) {
+  const texto = `${p.nome} ${p.subtitulo}`;
+  if (/sem coparticipa/i.test(texto)) return "sem";
+  if (/parcial/i.test(texto)) return "parcial";
+  return /coparticipa|copart|\d+%/i.test(texto) || p.copartTexto ? "total" : "";
+}
+// A porcentagem só vem do cadastro quando é uma só: está no nome do plano ou se repete na tabela toda, menos na
+// internação, que costuma ter valor fixo.
+export function copartPctDoPlano(p) {
+  const noNome = `${p.nome} ${p.subtitulo}`.match(/(\d+)\s*%/)?.[1];
+  const naTabela = new Set(custosDaTabela(p.copartTabela).filter((c) => !c.startsWith("Internação")).map((c) => c.match(/: (\d+(?:,\d+)?)%/)?.[1] ?? ""));
+  return noNome ?? (naTabela.size === 1 ? [...naTabela][0] : "");
+}
+// Com as idades, o valor é o da tabela do plano: a coparticipação que vai com ele também tem de ser.
+export const copartTravada = (plano, vidas) => Boolean(plano && vidas && copartDoPlano(plano));
+
 // Os hospitais do plano cadastrado, sem repetir. A cidade é a do cadastro; quando a rede junta várias, cada hospital já
 // vem com a sua.
 export function redeDoEstudo(plano) {

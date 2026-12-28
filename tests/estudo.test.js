@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MODELOS_DO_ESTUDO, custosDaTabela, montarEstudo, redeDoEstudo, separarCusto, textoDaCopart } from "../public/js/estudo-conta.js";
+import { MODELOS_DO_ESTUDO, copartDoPlano, copartPctDoPlano, copartTravada, custosDaTabela, montarEstudo, redeDoEstudo, separarCusto, textoDaCopart } from "../public/js/estudo-conta.js";
 import { TAMANHO_DO_ESTUDO, renderizarEstudo } from "../server/estudo-html.js";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
@@ -74,6 +74,21 @@ test("estudo: coparticipação em porcentagem", () => {
   assert.match(situacao({}, { copartPct: 30 }).perdas.join(), /O plano novo tem coparticipação de 30%/);
   assert.equal(textoDaCopart({ copart: "parcial", copartPct: 12.5 }), "Parcial, 12,5%");
   assert.equal(textoDaCopart({ copart: "sem" }), "Não tem");
+});
+
+test("estudo: com as idades, a coparticipação do plano cadastrado não pode ser mudada", () => {
+  const plano = (nome, subtitulo = "") => ({ nome, subtitulo, copartTexto: "", copartTabela: "" });
+  const de = (p) => [copartDoPlano(p), copartPctDoPlano(p)];
+  assert.deepEqual(de(plano("OPERADORA PRATA 30%", "Coparticipação 30%")), ["total", "30"]);
+  assert.deepEqual(de(plano("OPERADORA PRATA PARCIAL", "Coparticipação parcial (só terapias)")), ["parcial", ""]);
+  assert.deepEqual(de(plano("OPERADORA PRATA", "Estadual, sem coparticipação")), ["sem", ""]);
+  const p = plano("OPERADORA PRATA 30%");
+  assert.equal(copartTravada(p, 2), true);
+  assert.equal(copartTravada(p, 0), false, "sem as idades, continua livre");
+  assert.equal(copartTravada(undefined, 2), false, "com os dados digitados não há cadastro para seguir");
+  assert.equal(copartTravada(plano("OPERADORA PRATA"), 2), false, "o cadastro que não informa a coparticipação deixa preencher");
+  // Todo plano que vem com o sistema informa a coparticipação: a trava vale para todos.
+  for (const x of JSON.parse(readFileSync(seed, "utf8"))) assert.notEqual(copartDoPlano(x), "", x.nome);
 });
 
 test("estudo: valores de coparticipação digitados e tirados da tabela do plano", () => {
