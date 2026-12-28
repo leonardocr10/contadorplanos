@@ -105,8 +105,9 @@ function economiaEmDobro(e) {
 
 // O que a economia quer dizer no dia a dia: até 3 quadros, só com o que dá para afirmar.
 function naPratica(e) {
-  const c = e.conta, quadros = [], gratis = Math.round(c.dif12 / c.novo);
-  if (gratis >= 1) quadros.push([`~${gratis}`, gratis === 1 ? "mensalidade de graça" : "mensalidades de graça", `A economia de um ano cobre cerca de ${gratis} ${gratis === 1 ? "mensalidade" : "mensalidades"} do plano novo.`]);
+  // Só mensalidades inteiras, sem arredondar para cima: o número sai sem "cerca de" e não pode prometer a mais.
+  const c = e.conta, quadros = [], gratis = Math.floor(c.dif12 / c.novo);
+  if (gratis >= 1) quadros.push([`${gratis}`, gratis === 1 ? "mensalidade de graça" : "mensalidades de graça", `A economia de um ano cobre cerca de ${gratis} ${gratis === 1 ? "mensalidade" : "mensalidades"} do plano novo.`]);
   const [a, n] = [e.atual.copartPct, e.novo.copartPct];
   if (a && n && n < a) quadros.push([`-${Math.round((a - n) / a * 100)}%`, "no custo de cada uso", `Coparticipação de ${percentual(a)} para ${percentual(n)}: a cada R$ 100 em procedimentos, você paga ${reais(n).replace(",00", "")}, e não ${reais(a).replace(",00", "")}.`]);
   // Valor alto é arredondado para baixo, para caber sem prometer a mais: R$ 11.648,52 vira "R$ 11,6 mil".
@@ -434,7 +435,7 @@ body,.page{background:#fff}
 .precos .novo .valor{font-size:72px}
 .precos .det{font-size:21px;line-height:1.35}
 .precos .saldo{flex-direction:row;align-items:center;justify-content:space-between;gap:8px 28px;padding:14px 26px 16px;border-radius:16px}
-.saldo p{max-width:270px;font-size:23px;line-height:1.2}
+.saldo p{flex:1 1 140px;max-width:270px;font-size:23px;line-height:1.2}
 .saldo b{font-size:46px}
 .saldo span{font-size:24px}
 section{padding:26px 40px 0}
