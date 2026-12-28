@@ -40,7 +40,7 @@ import { montarSnapshot, renderizarMensagem, renderizarProposta, renderizarTabel
 import { grupoDaMensagem, preencherMensagemPronta } from "../public/js/mensagem.js";
 import { MAX_PLANOS_COMPARATIVO, renderizarComparativo } from "./comparativo-html.js";
 import { TAMANHO_DO_ESTUDO, renderizarEstudo } from "./estudo-html.js";
-import { ABRANGENCIAS, ACOMODACOES, CARENCIAS_DO_NOVO, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MAX_HOSPITAIS } from "../public/js/estudo-conta.js";
+import { ABRANGENCIAS, ACOMODACOES, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MAX_HOSPITAIS } from "../public/js/estudo-conta.js";
 
 const MAX_UPLOAD = 15 * 1024 * 1024;
 // A tela já reduz a foto antes de enviar.
@@ -405,12 +405,11 @@ function validarEstudo(b) {
   if (vidas && (!Number.isInteger(vidas) || vidas > MAX_VIDAS)) throw new ErroEntrada(`O estudo vai até ${MAX_VIDAS} vidas.`);
   return {
     cliente: textoOpc(b.cliente, "cliente", 200), vidas: vidas ?? 0,
-    atual,
-    novo: { ...novo, carencia: escolha(b.novo.carencia, CARENCIAS_DO_NOVO, "carências"), carenciaTexto: textoOpc(b.novo.carenciaTexto, "detalhes das carências", 500) },
-    hospitais: lista(b.hospitais, "hospitais", MAX_HOSPITAIS).map((h) => ({ nome: textoOpc(h?.nome, "hospital", 80), atual: h?.atual === true, novo: h?.novo === true })),
+    atual, novo,
+    rede: { cidade: textoOpc(b.rede?.cidade, "cidade da rede", 80), hospitais: lista(b.rede?.hospitais, "hospitais", MAX_HOSPITAIS).map((x) => textoOpc(x, "hospitais", 160)).filter(Boolean) },
     diferenciais: lista(b.diferenciais, "benefícios", MAX_BENEFICIOS).map((x) => textoOpc(x, "benefícios", 140)).filter(Boolean),
     custos: lista(b.custos, "valores de coparticipação", MAX_CUSTOS).map((x) => textoOpc(x, "valores de coparticipação", 90)).filter(Boolean),
-    produto: textoOpc(b.produto, "detalhes do produto", 160), observacao: textoOpc(b.observacao, "observação", 400),
+    carencias: textoOpc(b.carencias, "detalhes das carências", 500), observacao: textoOpc(b.observacao, "observação", 400),
   };
 }
 

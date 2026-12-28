@@ -11,6 +11,13 @@ export function filtrarOpcoes(opcoes, termo) {
   });
 }
 
+// Lista que aceita um nome de fora (data-livre, com o tamanho máximo): o que foi digitado vira a última opção.
+export function comOpcaoLivre(visiveis, todas, termo) {
+  const nome = termo.trim().replace(/\s+/g, " ");
+  if (!nome || todas.some((o) => normalizar(o.texto) === normalizar(nome))) return visiveis;
+  return [...visiveis, { valor: nome, texto: `Usar “${nome}”`, indice: null, livre: true }];
+}
+
 const CSS = `
 .fs{position:relative;width:100%;min-width:0}
 .fs-botao{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg,#fff);color:var(--ink);font-family:var(--body,inherit);font-size:15px;font-weight:500;line-height:1.2;text-align:left;cursor:pointer}
@@ -88,7 +95,8 @@ function abrir(select, botao) {
   fecharAberto?.();
   const painel = document.createElement("div");
   painel.className = "fs-painel";
-  const comBusca = select.dataset.busca !== undefined || select.options.length >= MINIMO_PARA_BUSCAR;
+  const livre = select.dataset.livre;
+  const comBusca = livre !== undefined || select.dataset.busca !== undefined || select.options.length >= MINIMO_PARA_BUSCAR;
   if (!comBusca) painel.classList.add("fs-sem-busca");
   // A tela pode pedir os títulos dos grupos em destaque (ex.: Pessoa física e CNPJ nos planos).
   if (select.dataset.gruposDestaque !== undefined) painel.classList.add("fs-grupos-destaque");
@@ -99,6 +107,7 @@ function abrir(select, botao) {
   filtro.type = "text";
   filtro.placeholder = select.dataset.busca || "Buscar…";
   if (!comBusca) filtro.readOnly = true;
+  if (livre) filtro.maxLength = Number(livre);
   filtro.autocomplete = "off";
   filtro.setAttribute("aria-label", "Filtrar opções");
   const lista = document.createElement("ul");
@@ -139,7 +148,9 @@ function abrir(select, botao) {
     });
   };
   const desenhar = () => {
-    visiveis = filtrarOpcoes(lerOpcoes(select), filtro.value);
+    const opcoes = lerOpcoes(select);
+    visiveis = filtrarOpcoes(opcoes, filtro.value);
+    if (livre !== undefined) visiveis = comOpcaoLivre(visiveis, opcoes, filtro.value);
     lista.replaceChildren();
     filtro.removeAttribute("aria-activedescendant");
     if (!visiveis.length) {
@@ -176,7 +187,7 @@ function abrir(select, botao) {
       lista.append(li);
     });
     if (umItem) {
-      const n = visiveis.filter((o) => o.valor !== "" && !o.icone).length;
+      const n = visiveis.filter((o) => o.valor !== "" && !o.icone && !o.livre).length;
       const marcadas = multiplo ? select.selectedOptions.length : 0;
       rodape.querySelector("[data-contagem]").textContent = `${n} ${n === 1 ? umItem : variosItens || umItem}${marcadas ? ` · ${marcadas} marcad${marcadas === 1 ? "o" : "os"}` : ""}`;
     }
@@ -204,9 +215,10 @@ function abrir(select, botao) {
       return;
     }
     const mudou = select.selectedIndex !== o.indice;
-    select.selectedIndex = o.indice;
+    if (o.livre) select.value = o.valor;
+    else select.selectedIndex = o.indice;
     fechar(true);
-    botao.querySelector("span").textContent = textoDoBotao(select, o);
+    botao.querySelector("span").textContent = o.livre ? o.valor : textoDoBotao(select, o);
     if (mudou) {
       select.dispatchEvent(new Event("input", { bubbles: true }));
       select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -349,7 +361,12 @@ function ativarSelect(select) {
   Object.defineProperty(select, "value", {
     configurable: true,
     get() { return VALOR_NATIVO.get.call(select); },
-    set(v) { VALOR_NATIVO.set.call(select, v); atualizar(); },
+    set(v) {
+      // O nome de fora da lista passa a fazer parte dela.
+      if (select.dataset.livre !== undefined && v && ![...select.options].some((o) => o.value === v)) select.add(new Option(v, v));
+      VALOR_NATIVO.set.call(select, v);
+      atualizar();
+    },
   });
   new MutationObserver(atualizar).observe(select, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["disabled", "selected"] });
   select.addEventListener("change", atualizar);

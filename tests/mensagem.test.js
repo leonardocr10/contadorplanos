@@ -180,7 +180,7 @@ test("mensagem da tela Documentos lista os documentos do plano para qualquer cli
 });
 
 test("filtro dos selects ignora acentos e maiúsculas e procura também no grupo", async () => {
-  const { filtrarOpcoes, normalizar } = await import("../public/js/filtro-select.js");
+  const { comOpcaoLivre, filtrarOpcoes, normalizar } = await import("../public/js/filtro-select.js");
   assert.equal(normalizar(" PLAM Saúde "), "plam saude");
   const opcoes = [{ texto: "PLAM SAÚDE", grupo: "Pessoa física" }, { texto: "AMIL OURO", grupo: "Pessoa física" }, { texto: "Plano X", grupo: "CNPJ" }];
   assert.deepEqual(filtrarOpcoes(opcoes, "saude").map((o) => o.texto), ["PLAM SAÚDE"]);
@@ -188,6 +188,12 @@ test("filtro dos selects ignora acentos e maiúsculas e procura também no grupo
   assert.deepEqual(filtrarOpcoes([{ texto: "Unimed – carências" }, { texto: "Unimed – coparticipação" }], "unimed car").map((o) => o.texto), ["Unimed – carências"]);
   assert.equal(filtrarOpcoes(opcoes, "").length, 3);
   assert.equal(filtrarOpcoes(opcoes, "nada").length, 0);
+  // A lista que aceita um nome de fora oferece o que foi digitado, menos quando ele já está nela.
+  const livres = (termo) => comOpcaoLivre(filtrarOpcoes(opcoes, termo), opcoes, termo).filter((o) => o.livre).map((o) => o.valor);
+  assert.deepEqual(livres("  Porto   Saúde "), ["Porto Saúde"]);
+  assert.deepEqual(livres("amil"), ["amil"]);
+  assert.deepEqual(livres("plam saude"), []);
+  assert.deepEqual(livres(" "), []);
 });
 
 test("prévia escapa HTML e aplica negrito", () => {

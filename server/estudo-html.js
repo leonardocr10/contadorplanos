@@ -51,18 +51,18 @@ function chamar(cliente, frase) {
   const nomes = cliente.trim().split(/\s+/), nome = !cliente || EMPRESA.test(cliente) ? "" : nomes.slice(0, /^(sra?|dra?|dona|seu)\.?$/i.test(nomes[0]) ? 2 : 1).join(" ");
   return nome ? `${nome}, ${frase}` : frase.charAt(0).toUpperCase() + frase.slice(1);
 }
-const mesmaProtecao = (e) => !e.perdas.length && ["igual", "melhor"].includes(e.situacao.acomodacao);
 
+// O estudo não sabe em quais hospitais o plano de hoje atende: nenhum título diz que o cliente não perde nada.
 function tituloDoComparativo(e) {
-  const tipo = e.manchete.tipo;
+  const tipo = e.manchete.tipo, acomodacao = !e.perdas.length && { igual: "mesma acomodação", melhor: "acomodação melhor" }[e.situacao.acomodacao];
   return chamar(e.cliente, tipo === "igual" ? "a mesma mensalidade, em outro plano." : tipo === "acrescimo" ? "veja o que muda com o plano novo."
-    : mesmaProtecao(e) ? "mesma proteção, menos custo todo mês." : "o plano novo custa menos todo mês.");
+    : acomodacao ? `${acomodacao} e menos custo todo mês.` : "o plano novo custa menos todo mês.");
 }
 function resumoDoComparativo(e) {
   const s = e.situacao, partes = [
     { igual: "acomodação equivalente", melhor: "acomodação melhor" }[s.acomodacao],
     s.copart === "melhor" && (e.novo.copart === "sem" ? "sem coparticipação" : "coparticipação menor"),
-    s.abrangencia === "melhor" && "atendimento em mais lugares", e.hospitais.ganha.length > 0 && !e.hospitais.perde.length && "mais hospitais", e.diferenciais.length > 0 && "benefícios inclusos",
+    s.abrangencia === "melhor" && "atendimento em mais lugares", e.diferenciais.length > 0 && "benefícios inclusos",
   ].filter(Boolean);
   return partes.length ? `Comparativo entre o seu plano atual e uma alternativa com ${juntar(partes)}.` : `Comparativo entre o seu plano atual, ${e.atual.nome}, e o ${e.novo.nome}.`;
 }
@@ -122,9 +122,9 @@ function rodape(e) {
 const lista = (itens, icone, classe = "") => `<ul class="itens ${classe}">${itens.map((t) => `<li>${desenho(icone)}<span>${esc(t)}</span></li>`).join("")}</ul>`;
 const beneficios = (e) => `<ul class="beneficios">${e.diferenciais.map((t) => `<li>${desenho(iconeDoBeneficio(t), 28)}<span>${esc(t)}</span></li>`).join("")}</ul>`;
 const custos = (e) => `<dl class="custos">${e.custos.map((c) => `<div><dt>${esc(c.nome)}</dt><dd>${esc(c.valor)}</dd></div>`).join("")}</dl>`;
-const detalheDosCustos = (e) => (e.produto ? `<p class="miudo">${esc(e.produto)}</p>` : "");
 const quadros = (e, explicar) => `<div class="quadros">${naPratica(e).map(([v, r, t]) => `<div><b>${esc(v)}</b><strong>${esc(r)}</strong>${explicar ? `<p>${esc(t)}</p>` : ""}</div>`).join("")}</div>`;
 const consultor = (c) => `<p class="consultor"><b>${esc(c.nome || "Seu consultor")}</b>${[c.empresa, c.fone].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("")}</p>`;
+const hospitais = (e) => `${lista(e.rede.hospitais, "check", "rede")}<p class="miudo">Rede credenciada${e.rede.cidade ? ` em ${esc(e.rede.cidade)},` : ""} sujeita a alteração pela operadora.</p>`;
 // Benefício com preço, prazo ou opcional não é "sem custo adicional".
 const tituloDosBeneficios = (e) => (e.diferenciais.some((t) => /R\$|\d\s*mes|opcional|adicional|depois|até \d/i.test(t)) ? "Benefícios do plano novo" : "Benefícios inclusos sem custo adicional");
 const passos = (e) => `<ol class="passos">${[
@@ -132,7 +132,6 @@ const passos = (e) => `<ol class="passos">${[
   ["Nós cuidamos da papelada", "Documentação, análise de carências e envio à operadora."],
   [e.conta.dif > 0 ? "Você começa a economizar" : "Você começa a usar o plano novo", "Sem ficar descoberto: o plano atual só é cancelado com o novo ativo."],
 ].map(([t, d], i) => `<li><i>${i + 1}</i><div><b>${t}</b><p>${d}</p></div></li>`).join("")}</ol>`;
-const textoDasCarencias = (e) => (e.carencia.titulo === "Sem novas carências" ? e.carencia.detalhe || "Nenhum prazo novo para começar a usar o plano." : [e.carencia.frase, e.carencia.detalhe].filter(Boolean).join("\n"));
 const chamada = (e) => (e.conta.dif > 0 ? `Cada mês que passa são ${reais(e.conta.dif)} que ficam com a operadora.` : "Vamos conversar sobre a troca?");
 
 // O preço de hoje e o do plano novo. Só há preço riscado quando o novo é mais barato.
@@ -234,9 +233,8 @@ ${css}</style>
 
 /* ---------- modelo 1: comparativo ---------- */
 function comparativo(e, corretor) {
-  const c = e.conta, h = e.hospitais;
-  const parte = (titulo, corpo, quebra = "") => `<section${quebra}><h2>${esc(titulo)}</h2>${corpo}</section>`, secao = (titulo, corpo) => parte(titulo, corpo, ' data-quebra="bloco"');
-  const carencias = parte(e.carencia.titulo, `<div class="quadro"><p class="texto">${esc(textoDasCarencias(e))}</p></div>`);
+  const c = e.conta;
+  const secao = (titulo, corpo) => `<section data-quebra="bloco"><h2>${esc(titulo)}</h2>${corpo}</section>`;
   // O que melhora sai em verde no plano novo e em vermelho no atual, e o contrário quando piora.
   const cartao = (lado, titulo) => {
     const cor = (s) => (s !== "melhor" && s !== "pior" ? "" : (s === "melhor") === (lado === "novo") ? "bom" : "ruim");
@@ -245,7 +243,6 @@ function comparativo(e, corretor) {
       <div class="preco"><p>Mensalidade</p><b class="num">${reais(c[lado])}</b></div>
       ${e.linhas.map((l) => `<div class="linha"><span>${esc(l.rotulo)}</span><b class="${cor(l.situacao)}">${esc(l[lado])}</b></div>`).join("")}</div>`;
   };
-  const grupo = (titulo, nomes, icone) => (nomes.length ? `<div><h3>${desenho(icone, 19)}${titulo}</h3><ul>${nomes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : "");
   const dobro = economiaEmDobro(e);
   return pagina(`body,.page{background:#f4f6fa}
 .page{--marinho:#0f2747}
@@ -258,9 +255,6 @@ function comparativo(e, corretor) {
 .numeros p{font-size:16.5px;font-weight:600;color:var(--apoio)}
 .numeros b{display:block;margin-top:4px;font-size:34px;font-weight:700;letter-spacing:-.025em;line-height:1.15;white-space:nowrap}
 section{padding:34px 56px 0}
-.par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;padding:0 56px}
-.par section{display:flex;flex-direction:column;padding-inline:0}
-.par .quadro{flex:1}
 h2{margin-bottom:14px;font-size:28px;font-weight:700;letter-spacing:-.015em}
 .lado{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(${e.linhas.length + 2},auto);gap:0 24px}
 .cartao{position:relative;display:grid;grid-row:1/-1;grid-template-rows:subgrid;padding:24px 28px 18px;border:2px solid var(--risco);border-radius:18px;background:#fff}
@@ -279,13 +273,10 @@ h2{margin-bottom:14px;font-size:28px;font-weight:700;letter-spacing:-.015em}
 .linha b{min-width:0;font-weight:700;text-align:right}
 .recado{margin-top:20px;padding:18px 24px;border-radius:14px;background:#e5eefb;font-size:18px;line-height:1.42;color:#1c3557}
 .quadro{padding:22px 26px;border:1px solid var(--risco);border-radius:14px;background:#fff}
-.rede{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:26px}
-.rede h3{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:17.5px;font-weight:800}
-.rede .d-check{color:var(--verde)}.rede .d-igual{color:var(--apoio)}.rede .d-alerta{color:var(--alerta)}
-.rede li{padding:7px 0;border-top:1px solid #edf0f5;font-size:17.5px;line-height:1.35}
 .itens{display:flex;flex-direction:column;gap:11px}
 .itens li{gap:11px;font-size:18px;font-weight:600;line-height:1.38}
 .itens svg{margin-top:2px}
+.itens.rede{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 26px}
 .olho{border-color:#e0a65a;background:var(--alerta-claro)}
 .texto{font-size:18px;line-height:1.48}
 .beneficios{gap:16px 18px}
@@ -306,10 +297,11 @@ h2{margin-bottom:14px;font-size:28px;font-weight:700;letter-spacing:-.015em}
   <div class="numeros">${numeros(e).map(([r, v, cor]) => `<div><p>${r}</p><b class="num ${cor}">${v}</b></div>`).join("")}</div>
   <section data-quebra="bloco"><h2>Comparativo lado a lado</h2><div class="lado">${cartao("atual", "Plano atual")}${cartao("novo", "Proposta")}</div>
     ${dobro ? `<p class="recado"><b>Economia em dobro:</b> além da mensalidade menor, ${esc(dobro)}</p>` : ""}</section>
-  ${h.lista.length ? secao("Hospitais que você usa", `<div class="quadro rede">${grupo("Continuam", h.mantem, "igual")}${grupo("Você passa a ter", h.ganha, "check")}${grupo("Você deixa de ter", h.perde, "alerta")}</div>`) : ""}
-  ${e.perdas.length ? `<div class="par" data-quebra="bloco">${parte("Para ficar de olho", `<div class="quadro olho">${lista(e.perdas, "alerta")}</div>`)}${carencias}</div>` : `<div data-quebra="bloco">${carencias}</div>`}
+  ${e.rede.hospitais.length ? secao("Hospitais do plano novo", `<div class="quadro">${hospitais(e)}</div>`) : ""}
+  ${e.perdas.length ? secao("Para ficar de olho", `<div class="quadro olho">${lista(e.perdas, "alerta")}</div>`) : ""}
   ${e.diferenciais.length ? secao(tituloDosBeneficios(e), beneficios(e)) : ""}
-  ${e.custos.length ? secao(`Valores de coparticipação ${e.novo.operadora}`, `${custos(e)}${detalheDosCustos(e)}`) : e.produto ? secao("Detalhes do plano novo", `<p class="texto">${esc(e.produto)}</p>`) : ""}
+  ${e.custos.length ? secao(`Valores de coparticipação ${e.novo.operadora}`, custos(e)) : ""}
+  ${e.carencias ? secao("Carências", `<div class="quadro"><p class="texto">${esc(e.carencias)}</p></div>`) : ""}
   ${e.observacao ? secao("Observação", `<div class="quadro"><p class="texto">${esc(e.observacao)}</p></div>`) : ""}
   <div class="fim" data-quebra="bloco"><div><h2>Vamos fazer a migração?</h2><p>Cuidamos de toda a documentação e da transição para você. ${esc(AVISO_DO_CANCELAMENTO)}</p></div>${consultor(corretor)}</div>
   <footer class="rodape" data-quebra>${esc(rodape(e))}</footer>`);
@@ -324,12 +316,13 @@ function assuntos(e, em) {
   const pratica = naPratica(e);
   return [
     pratica.length && [e.manchete.tipo !== "economia" ? "O que muda na prática" : em === "horizontal" ? "A economia na prática" : "O que essa economia significa na prática", quadros(e, em === "impacto"), 130],
-    [semPerda ? "Você não perde nada. Só ganha." : "O que muda com a troca", `<div class="caixas">${caixa(igual.length ? "ganha" : "ganha larga", "O que você ganha", ganha, "check")}${caixa(ganha.length ? "" : "larga", "O que continua igual", igual, "igual")}${caixa("olho", "Para ficar de olho", e.perdas, "alerta")}</div>`,
+    [semPerda ? "O que você ganha com a troca" : "O que muda com a troca", `<div class="caixas">${caixa(igual.length ? "ganha" : "ganha larga", "O que você ganha", ganha, "check")}${caixa(ganha.length ? "" : "larga", "O que continua igual", igual, "igual")}${caixa("olho", "Para ficar de olho", e.perdas, "alerta")}</div>`,
       70 + altura([...ganha, ...igual, ...e.perdas], 27) + 55 * [ganha, igual, e.perdas].filter((x) => x.length).length],
+    e.rede.hospitais.length && ["Hospitais do plano novo", hospitais(e), 90 + altura(e.rede.hospitais, 29, 48)],
     e.diferenciais.length && [tituloDosBeneficios(e) === "Benefícios do plano novo" ? tituloDosBeneficios(e) : em === "horizontal" ? "Benefícios sem custo adicional" : "Benefícios que vêm junto, sem pagar nada a mais", beneficios(e), 60 + 76 * Math.ceil(e.diferenciais.length / 2)],
-    (e.custos.length || e.produto) && [e.custos.length ? (em === "horizontal" ? "Quanto custa usar o plano" : "Transparência: quanto custa usar o plano") : "Detalhes do plano novo", `${e.custos.length ? custos(e) : ""}${detalheDosCustos(e)}`, 70 + 62 * Math.ceil(e.custos.length / 4)],
-    [e.carencia.titulo, `<p class="texto">${esc(textoDasCarencias(e))}</p>`, 60 + 24 * Math.ceil(textoDasCarencias(e).length / 52)],
-    e.observacao && ["Observação", `<p class="texto">${esc(e.observacao)}</p>`, 60 + 24 * Math.ceil(e.observacao.length / 52)],
+    e.custos.length && [em === "horizontal" ? "Quanto custa usar o plano" : "Transparência: quanto custa usar o plano", custos(e), 70 + 62 * Math.ceil(e.custos.length / 4)],
+    e.carencias && ["Carências", `<p class="texto">${esc(e.carencias)}</p>`, 60 + altura(e.carencias.split("\n"), 24, 52)],
+    e.observacao && ["Observação", `<p class="texto">${esc(e.observacao)}</p>`, 60 + altura(e.observacao.split("\n"), 24, 52)],
     [em === "horizontal" ? "Trocar é simples" : "Trocar é simples. A gente cuida de tudo.", passos(e), 215],
   ].filter(Boolean).map(([titulo, corpo, peso]) => ({ html: `<section data-quebra="bloco"><h2>${esc(titulo)}</h2>${corpo}</section>`, peso }));
 }
@@ -381,6 +374,7 @@ h2{margin-bottom:14px;font-size:25px;font-weight:700;letter-spacing:-.015em}
 .itens{display:flex;flex-direction:column;gap:8px}
 .itens li{gap:11px;font-size:15.5px;line-height:1.35}
 .itens svg{width:18px;height:18px;margin-top:1px}
+.itens.rede li{font-weight:600}
 .beneficios{gap:10px}
 .beneficios li{gap:13px;min-height:56px;padding:11px 15px;border-radius:12px;font-size:14.5px;line-height:1.28}
 .beneficios svg{width:23px;height:23px}
@@ -437,6 +431,8 @@ h2{margin-bottom:15px;font-size:27px;font-weight:700;letter-spacing:-.015em}
 .itens{display:flex;flex-direction:column;gap:11px}
 .itens li{gap:11px;font-size:17px;line-height:1.36}
 .itens svg{margin-top:1px}
+.itens.rede{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 22px}
+.itens.rede li{font-weight:600}
 .beneficios{gap:12px}
 .beneficios li{gap:15px;min-height:68px;padding:13px 19px;border-radius:14px;font-size:16.5px;line-height:1.3}
 .custos{gap:10px}

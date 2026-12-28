@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MODELOS_DO_ESTUDO, custosDaTabela, mensagemDoEstudo, montarEstudo, separarCusto, textoDaCopart } from "../public/js/estudo-conta.js";
+import { MODELOS_DO_ESTUDO, custosDaTabela, montarEstudo, redeDoEstudo, separarCusto, textoDaCopart } from "../public/js/estudo-conta.js";
 import { TAMANHO_DO_ESTUDO, renderizarEstudo } from "../server/estudo-html.js";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
@@ -18,9 +18,9 @@ const MODELOS = Object.keys(TAMANHO_DO_ESTUDO);
 const pedro = () => ({
   cliente: "Pedro Lima", vidas: 3,
   atual: { operadora: "Operadora A", plano: "Básico", valor: 870.05, acomodacao: "enfermaria", copart: "total", copartPct: 40 },
-  novo: { operadora: "Operadora B", plano: "Prata", valor: 702.97, acomodacao: "enfermaria", copart: "total", copartPct: 30, carencia: "sem" },
-  hospitais: [{ nome: "Santa Clara", atual: true, novo: true }],
-  diferenciais: ["Telemedicina 24h"], custos: ["Consulta: R$ 33,37"], produto: "", observacao: "",
+  novo: { operadora: "Operadora B", plano: "Prata", valor: 702.97, acomodacao: "enfermaria", copart: "total", copartPct: 30 },
+  rede: { cidade: "Uberlândia", hospitais: ["Hospital Santa Clara", "Hospital UMC"] },
+  diferenciais: ["Telemedicina 24h"], custos: ["Consulta: R$ 33,37"], observacao: "",
 });
 const com = (mudar) => { const d = pedro(); mudar(d); return d; };
 // O texto da página, sem as marcações e com os espaços normais.
@@ -33,7 +33,7 @@ test("estudo: a conta da economia por mês, em 12 meses e em porcentagem", () =>
   assert.equal(conta.dif, 167.08);
   assert.equal(conta.dif12, 2004.96);
   assert.equal(conta.pct, 19.2);
-  assert.deepEqual([manchete.tipo, manchete.valor], ["economia", 167.08]);
+  assert.deepEqual(manchete, { tipo: "economia", frase: "A mensalidade cai de R$ 870,05 para R$ 702,97." });
   assert.deepEqual(conta.total, { atual: 10440.6, novo: 8435.64 });
 });
 
@@ -48,25 +48,22 @@ test("estudo: a frase principal só fala em economia quando ela existe", () => {
   }
 });
 
-test("estudo: o que piora com a troca aparece nos três modelos e na mensagem", () => {
+test("estudo: o que piora com a troca aparece nos três modelos", () => {
   const d = com((x) => {
     x.atual.acomodacao = "apartamento"; x.atual.copart = "sem"; x.atual.copartPct = 0; x.atual.abrangencia = "nacional"; x.novo.abrangencia = "estadual";
-    x.hospitais.push({ nome: "Orthomed", atual: true, novo: false }, { nome: "Triângulo", atual: false, novo: true });
   });
   const e = montarEstudo(d, HOJE);
-  assert.deepEqual(e.hospitais.perde, ["Orthomed"]);
   assert.deepEqual(e.perdas, [
     "Internação em enfermaria (quarto compartilhado), no lugar de apartamento",
     "Passa a ter coparticipação de 30%: além da mensalidade, paga uma parte quando usar",
     "Atendimento estadual, no lugar de nacional",
-    "Deixa de ter Orthomed",
   ]);
-  const msg = mensagemDoEstudo(d, corretor, HOJE);
-  for (const perda of e.perdas) {
-    assert.ok(msg.includes(perda), perda);
-    for (const [m, t] of paginas(d)) assert.ok(t.includes(perda), `${m}: ${perda}`);
-  }
-  for (const [m, t] of paginas(d)) assert.ok(!/mesma proteção|não perde nada/i.test(t), m);
+  for (const perda of e.perdas) for (const [m, t] of paginas(d)) assert.ok(t.includes(perda), `${m}: ${perda}`);
+  for (const [m, t] of paginas(d)) assert.ok(!/mesma acomodação e menos|O que você ganha com a troca/i.test(t), m);
+  // Os hospitais do plano de hoje não são informados: o estudo nunca garante que o cliente não perde nada.
+  for (const [m, t] of paginas(pedro())) assert.ok(!/mesma proteção|não perde nada|só ganha/i.test(t), m);
+  assert.match(texto(pagina(pedro(), "comparativo")), /Pedro, mesma acomodação e menos custo todo mês\./);
+  assert.match(texto(pagina(pedro(), "impacto")), /O que você ganha com a troca/);
 });
 
 test("estudo: coparticipação em porcentagem", () => {
@@ -74,7 +71,7 @@ test("estudo: coparticipação em porcentagem", () => {
   assert.equal(situacao({ copartPct: 40 }, { copartPct: 30 }).situacao.copart, "melhor");
   assert.equal(situacao({ copartPct: 30 }, { copartPct: 40 }).situacao.copart, "pior");
   assert.equal(situacao({ copart: "total" }, { copart: "sem", copartPct: 30 }).novo.copartPct, 0, "sem coparticipação não tem porcentagem");
-  assert.match(situacao({}, { copartPct: 30 }).atencao.join(), /O plano novo tem coparticipação de 30%/);
+  assert.match(situacao({}, { copartPct: 30 }).perdas.join(), /O plano novo tem coparticipação de 30%/);
   assert.equal(textoDaCopart({ copart: "parcial", copartPct: 12.5 }), "Parcial, 12,5%");
   assert.equal(textoDaCopart({ copart: "sem" }), "Não tem");
 });
@@ -95,21 +92,22 @@ test("estudo: valores de coparticipação digitados e tirados da tabela do plano
   }
 });
 
-test("estudo: a mensagem do WhatsApp leva os valores, o aviso de cancelamento e a assinatura", () => {
-  const msg = mensagemDoEstudo(pedro(), corretor, HOJE);
-  assert.match(msg, /^Olá, \*Pedro Lima\*!/);
-  assert.ok(msg.includes("Hoje, Operadora A Básico: R$ 870,05") && msg.includes("Novo, Operadora B Prata: *R$ 702,97*"));
-  assert.ok(msg.includes("✅ *Você economiza R$ 167,08 por mês*") && msg.includes("Sem novas carências no plano novo"));
-  assert.ok(msg.includes("Só cancele o plano atual depois que o novo estiver ativo."));
-  assert.ok(msg.endsWith("*Carla Mendes*\nCorretora Exemplo · (34) 99999-0011"));
-  assert.match(mensagemDoEstudo(com((d) => { d.cliente = ""; }), {}, HOJE), /^Olá! Tudo bem\?/);
+test("estudo: sem mensagem pronta, detalhes do produto nem o campo Carências; o aviso de cancelamento está nas imagens", () => {
+  const tela = readFileSync(join(raiz, "public", "index.html"), "utf8").split('id="v-estudo"')[1].split("</section>")[0];
+  assert.ok(!/Copiar mensagem|Detalhes do produto|>Carências</.test(tela));
+  assert.ok(tela.includes("Abrir no WhatsApp") && tela.includes("Detalhes das carências"));
+  for (const [m, t] of paginas(com((d) => { d.produto = "Produto 557"; d.novo.carencia = "sem"; }))) {
+    // Sem os detalhes preenchidos, o quadro de carências não aparece.
+    assert.ok(!/Produto 557|Carências|novas carências/.test(t), m);
+    assert.match(t, /Só cancele o plano atual depois que o novo estiver ativo|o plano atual só é cancelado com o novo ativo/, m);
+  }
 });
 
 test("estudo: os três modelos trazem os mesmos números e o contato do corretor", () => {
   assert.deepEqual(MODELOS_DO_ESTUDO.map((m) => m.id), MODELOS);
-  const d = com((x) => { x.observacao = "Válido até sexta."; x.novo.carenciaTexto = "Parto em 300 dias."; x.novo.carencia = "contratual"; });
+  const d = com((x) => { x.observacao = "Válido até sexta."; x.carencias = "Parto em 300 dias."; });
   for (const [m, t] of paginas(d)) {
-    for (const parte of ["R$ 870,05", "R$ 702,97", "R$ 167,08", "R$ 2.004,96", "Telemedicina 24h", "Consulta", "R$ 33,37", "Santa Clara", "Válido até sexta.", "Parto em 300 dias.", "Carla Mendes", "(34) 99999-0011", "Conta de 12 meses"]) assert.ok(t.includes(parte), `${m}: ${parte}`);
+    for (const parte of ["R$ 870,05", "R$ 702,97", "R$ 167,08", "R$ 2.004,96", "Telemedicina 24h", "Consulta", "R$ 33,37", "Hospitais do plano novo", "Hospital Santa Clara", "Hospital UMC", "Rede credenciada em Uberlândia, sujeita a alteração pela operadora.", "Válido até sexta.", "Parto em 300 dias.", "Carla Mendes", "(34) 99999-0011", "Conta de 12 meses"]) assert.ok(t.includes(parte), `${m}: ${parte}`);
     assert.ok(!/undefined|null|NaN|\[object/.test(t), m);
   }
 });
@@ -122,14 +120,33 @@ test("estudo: o quadro da economia é o de 1 ano, com a mesma conta de 12 meses 
   for (const [m, t] of paginas(pedro())) assert.ok(!/5 anos|60 meses/.test(t), m);
 });
 
+test("estudo: os hospitais são os do cadastro do plano novo", () => {
+  const planos = JSON.parse(readFileSync(seed, "utf8")), lista = planos.planos ?? planos, de = (id) => redeDoEstudo(lista.find((p) => p.id === id));
+  // Só hospitais: laboratórios e clínicas ficam de fora.
+  const basic = de("plamedh-basic-pme");
+  assert.deepEqual([basic.cidade, basic.hospitais.length], ["Uberlândia", 2]);
+  assert.ok(basic.hospitais.every((h) => /^Hospital/.test(h)));
+  // A rede que junta várias cidades mostra a cidade em cada hospital, e não no texto.
+  const varias = redeDoEstudo({ cidade: "Triângulo Mineiro", areaComercializacao: "MG: Uberaba, Araguari", rede: "Hospital São Marcos – Uberaba\nHospital Santo Antônio – Araguari\nHospital São Marcos – Uberaba\nLaboratório Central – Uberaba" });
+  assert.deepEqual(varias, { cidade: "", hospitais: ["Hospital São Marcos – Uberaba", "Hospital Santo Antônio – Araguari"] });
+  // O mesmo hospital com dois nomes entra uma vez só.
+  assert.deepEqual(redeDoEstudo({ cidade: "Uberlândia", areaComercializacao: "", rede: "Hospital UMC\nUberlândia Medical Center - UMC" }).hospitais, ["Hospital UMC"]);
+  assert.deepEqual(redeDoEstudo({ cidade: "Uberlândia", areaComercializacao: "", rede: "" }), { cidade: "", hospitais: [] });
+  for (const p of lista) assert.ok(redeDoEstudo(p).hospitais.length <= 20, p.id);
+  // Sem hospitais, nem o título aparece.
+  const sem = com((d) => { delete d.rede; });
+  for (const [m, t] of paginas(sem)) assert.ok(!/Hospita|Rede credenciada/.test(t), m);
+  assert.ok(!readFileSync(join(raiz, "public", "index.html"), "utf8").includes("Hospitais que o cliente usa"));
+});
+
 test("estudo: reajuste e taxa de adesão não existem na tela nem mudam o estudo", () => {
   const antigo = com((d) => { d.atual.reajuste = 15; d.atual.mesReajuste = 4; d.novo.taxa = 100; });
   assert.deepEqual(montarEstudo(antigo, HOJE).conta, montarEstudo(pedro(), HOJE).conta);
-  assert.equal(mensagemDoEstudo(antigo, corretor, HOJE), mensagemDoEstudo(pedro(), corretor, HOJE));
   for (const m of MODELOS) assert.equal(pagina(antigo, m), pagina(pedro(), m), m);
   for (const [m, t] of paginas(antigo)) assert.ok(!/reajuste previsto|após o reajuste|depois do reajuste|taxa de adesão/i.test(t), m);
   const tela = readFileSync(join(raiz, "public", "index.html"), "utf8").split('id="v-estudo"')[1].split("</section>")[0];
   assert.ok(!/reajuste|taxa de adesão/i.test(tela));
+  assert.ok(!/<datalist|list=/.test(tela), "as listas da tela são as do sistema, e não as do navegador");
 });
 
 test("estudo: só com o obrigatório, os três modelos saem sem campo vazio", () => {
@@ -140,8 +157,8 @@ test("estudo: só com o obrigatório, os três modelos saem sem campo vazio", ()
 test("estudo: o que o corretor digita sai como texto, nunca como marcação", () => {
   const mau = "<img src=x onerror=alert(1)>";
   const d = com((x) => {
-    x.cliente = mau; x.produto = mau; x.observacao = mau; x.diferenciais = [mau]; x.custos = [`${mau}: ${mau}`]; x.hospitais = [{ nome: mau, atual: true, novo: false }];
-    x.atual.operadora = mau; x.atual.plano = mau; x.novo.operadora = mau; x.novo.plano = mau; x.novo.carenciaTexto = mau;
+    x.cliente = mau; x.carencias = mau; x.observacao = mau; x.diferenciais = [mau]; x.custos = [`${mau}: ${mau}`]; x.rede = { cidade: mau, hospitais: [mau] };
+    x.atual.operadora = mau; x.atual.plano = mau; x.novo.operadora = mau; x.novo.plano = mau;
   });
   for (const m of MODELOS) assert.ok(!renderizarEstudo(d, { modelo: m, corretor: { nome: mau, empresa: mau, fone: mau }, hoje: HOJE }).includes("<img src=x"), m);
 });
@@ -184,7 +201,7 @@ test("rota do estudo: devolve a página e o tamanho de cada modelo e recusa dado
     "sem o plano novo": (d) => { delete d.novo; },
     "acomodação fora da lista": (d) => { d.atual.acomodacao = "suíte"; },
     "coparticipação acima de 100%": (d) => { d.novo.copartPct = 101; },
-    "hospitais demais": (d) => { d.hospitais = Array(11).fill({ nome: "X", atual: true, novo: true }); },
+    "hospitais demais": (d) => { d.rede.hospitais = Array(31).fill("X"); },
     "benefícios demais": (d) => { d.diferenciais = Array(9).fill("X"); },
     "custos demais": (d) => { d.custos = Array(9).fill("X: 1"); },
     "texto longo demais": (d) => { d.observacao = "x".repeat(401); },

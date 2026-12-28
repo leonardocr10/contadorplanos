@@ -135,9 +135,10 @@ O aceite registra o interesse do cliente, mas não substitui a assinatura do con
 
 ## Estudo de Troca de Plano
 
-A tela **Estudo de Troca** compara o plano que o cliente tem hoje com o novo e gera uma imagem (PNG) ou um PDF para enviar pelo WhatsApp, com o texto da mensagem pronto. São três modelos: **Comparativo** (em pé, item por item), **Horizontal** (deitado, em uma tela) e **Impacto** (em pé, com a diferença de preço em destaque). O PDF dos modelos em pé sai em folhas A4; o do horizontal, em uma página só.
+A tela **Estudo de Troca** compara o plano que o cliente tem hoje com o novo e gera uma imagem (PNG) ou um PDF para enviar pelo WhatsApp. São três modelos: **Comparativo** (em pé, item por item), **Horizontal** (deitado, em uma tela) e **Impacto** (em pé, com a diferença de preço em destaque). O PDF dos modelos em pé sai em folhas A4; o do horizontal, em uma página só.
 
 - **Dados:** o corretor digita os dois planos ou puxa o novo do cadastro (valor pelas idades, com o IOF quando há; a taxa associativa não é somada, e a tela avisa). Só a operadora e a mensalidade de cada plano são obrigatórias.
+- **Hospitais do plano novo:** vêm da rede do plano cadastrado, na cidade do cadastro. Com os dados digitados, ou com o cadastro sem rede, o estudo sai sem hospitais, e a tela avisa no segundo caso.
 - **Conta de 12 meses:** usa os valores de hoje, sem reajustes, e o rodapé da imagem diz isso.
 - **Textos:** mudam com o resultado. O estudo só fala em economia quando ela existe, e tudo o que piora com a troca aparece em **Para ficar de olho**.
 - **Código:** as contas e os textos ficam em `public/js/estudo-conta.js`, usado pela tela e pelo servidor; os modelos, em `server/estudo-html.js`.

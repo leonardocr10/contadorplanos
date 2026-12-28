@@ -1,25 +1,19 @@
-// Estudo de Troca de Plano: as contas e os textos (funções puras). A tela usa para a mensagem do WhatsApp e o servidor,
-// para as imagens: os números são sempre os mesmos nos dois.
-import { brl, percentual, r2 } from "./calculo.js";
-import { normalizar } from "./rede-nomes.js";
+// Estudo de Troca de Plano: as contas e os textos (funções puras). A tela usa as listas e o que vem do cadastro do
+// plano; o servidor, as contas e os textos das imagens.
+import { brl, percentual, r2, redeDaCidade } from "./calculo.js";
+import { chaveDaRede, ehHospital, normalizar, semCidade } from "./rede-nomes.js";
 
 export const MODELOS_DO_ESTUDO = [
   { id: "comparativo", nome: "Comparativo", dica: "Em pé: os dois planos lado a lado, item por item" },
   { id: "horizontal", nome: "Horizontal", dica: "Deitado: tudo em uma tela, para computador e apresentação" },
   { id: "impacto", nome: "Impacto", dica: "Em pé: a diferença de preço em destaque, para o celular" },
 ];
-export const MAX_HOSPITAIS = 10, MAX_BENEFICIOS = 8, MAX_CUSTOS = 8;
+export const MAX_HOSPITAIS = 30, MAX_BENEFICIOS = 8, MAX_CUSTOS = 8;
 
 // Em ordem, do melhor para o cliente ao pior: a posição diz se a troca melhora ou piora.
 export const ACOMODACOES = [["apartamento", "Apartamento"], ["enfermaria", "Enfermaria"]];
 export const COPARTICIPACOES = [["sem", "Não tem"], ["parcial", "Parcial"], ["total", "Tem"]];
 export const ABRANGENCIAS = [["nacional", "Nacional"], ["estadual", "Estadual"], ["regional", "Regional"], ["municipal", "Municipal"]];
-export const CARENCIAS_DO_NOVO = [
-  ["sem", "Sem novas carências"],
-  ["portabilidade", "Portabilidade de carências"],
-  ["reduzida", "Carências reduzidas"],
-  ["contratual", "Carências do contrato"],
-];
 
 const nomeNa = (lista, valor) => lista.find(([v]) => v === valor)?.[1] ?? "";
 export const reais = (v) => `R$ ${brl(v)}`;
@@ -59,10 +53,8 @@ function fazerConta({ atual, novo }) {
 
 // A frase principal. Só fala em economia quando ela existe: plano mais caro aparece como mais caro.
 function fazerManchete(c) {
-  const de = `A mensalidade ${c.dif > 0 ? "cai" : "sobe"} de ${reais(c.atual)} para ${reais(c.novo)}`;
-  if (c.dif > 0) return { tipo: "economia", antes: "Você economiza", valor: c.dif, depois: "por mês", frase: `${de}.` };
-  if (!c.dif) return { tipo: "igual", antes: "A mensalidade continua em", valor: c.novo, depois: "por mês", frase: "O valor não muda com a troca." };
-  return { tipo: "acrescimo", antes: "O plano novo custa", valor: -c.dif, depois: "a mais por mês", frase: `${de}.` };
+  if (!c.dif) return { tipo: "igual", frase: "O valor não muda com a troca." };
+  return { tipo: c.dif > 0 ? "economia" : "acrescimo", frase: `A mensalidade ${c.dif > 0 ? "cai" : "sobe"} de ${reais(c.atual)} para ${reais(c.novo)}.` };
 }
 
 // Os dois planos, item por item. Item sem nenhum dos lados não aparece; faltando um, isso fica dito.
@@ -78,17 +70,8 @@ function fazerLinhas({ atual, novo, vidas }, c, situacao) {
   return linhas;
 }
 
-const FRASES_DA_CARENCIA = {
-  sem: "Sem novas carências no plano novo.",
-  portabilidade: "Portabilidade de carências, sujeita à análise da nova operadora.",
-  reduzida: "O plano novo entra com carências reduzidas.",
-  contratual: "O plano novo tem as carências do contrato: alguns atendimentos só valem depois do prazo.",
-  "": "Confirme as carências do plano novo com o seu consultor antes de trocar.",
-};
-
-// O que melhora, o que continua igual e o que pede atenção. O que piora sempre aparece.
-// perdas: o que piora, sem as carências, que têm o quadro delas nas imagens.
-function fazerPontos({ atual, novo }, c, hospitais, situacao) {
+// O que melhora, o que continua igual e o que piora (perdas), que sempre aparece.
+function fazerPontos({ atual, novo }, c, situacao) {
   const melhora = [], igual = [], perdas = [];
   if (c.dif > 0) melhora.push(`Mensalidade ${reais(c.dif)} menor`);
   else if (c.dif < 0) perdas.push(`Mensalidade ${reais(-c.dif)} maior que a de hoje`);
@@ -112,13 +95,7 @@ function fazerPontos({ atual, novo }, c, hospitais, situacao) {
   if (area === "pior") perdas.push(`Atendimento ${nomeDaArea(novo.abrangencia)}, no lugar de ${nomeDaArea(atual.abrangencia)}`);
   if (area === "igual") igual.push(`Mesma abrangência: ${nomeDaArea(novo.abrangencia)}`);
 
-  if (hospitais.ganha.length) melhora.push(`Passa a ter ${juntar(hospitais.ganha)}`);
-  if (hospitais.mantem.length) igual.push(`Continua com ${juntar(hospitais.mantem)}`);
-  if (hospitais.perde.length) perdas.push(`Deixa de ter ${juntar(hospitais.perde)}`);
-
-  const carencia = FRASES_DA_CARENCIA[novo.carencia || ""].replace(/\.$/, "");
-  if (novo.carencia === "sem") melhora.push(carencia);
-  return { melhora, igual, perdas, atencao: novo.carencia === "sem" ? perdas : [...perdas, carencia] };
+  return { melhora, igual, perdas };
 }
 
 // "Consulta: R$ 33,37" vira o nome e o valor. Sem os dois-pontos, o valor começa no R$ ou na porcentagem.
@@ -165,48 +142,31 @@ function lerCusto(colunas) {
   return { texto: valor ? reais(valor) : "", pct: "", valor };
 }
 
+// Os hospitais do plano cadastrado, sem repetir. A cidade é a do cadastro; quando a rede junta várias, cada hospital já
+// vem com a sua.
+export function redeDoEstudo(plano) {
+  const achados = new Map();
+  for (const h of redeDaCidade(plano, "").filter(ehHospital)) {
+    const chave = chaveDaRede(h) + h.slice(semCidade(h).length);
+    if (!achados.has(chave)) achados.set(chave, h);
+  }
+  const hospitais = [...achados.values()].slice(0, MAX_HOSPITAIS).map((h) => h.slice(0, 160));
+  return { cidade: !hospitais.length || hospitais.some((h) => semCidade(h) !== h) ? "" : plano.cidade || "", hospitais };
+}
+
 // d: os dados já conferidos da tela. Só estes quatro são indispensáveis: a operadora e a mensalidade dos dois planos.
 export function montarEstudo(dados, hoje = new Date()) {
   const d = { ...dados, atual: comCopart(dados.atual), novo: comCopart(dados.novo) };
-  const marcados = (d.hospitais ?? []).filter((h) => h.nome && (h.atual || h.novo));
-  const nomes = (filtro) => marcados.filter(filtro).map((h) => h.nome);
-  const hospitais = { lista: marcados, mantem: nomes((h) => h.atual && h.novo), ganha: nomes((h) => !h.atual && h.novo), perde: nomes((h) => h.atual && !h.novo) };
   const conta = fazerConta(d);
   const situacao = { acomodacao: comparar(ACOMODACOES, d.atual.acomodacao, d.novo.acomodacao), copart: compararCopart(d.atual, d.novo), abrangencia: comparar(ABRANGENCIAS, d.atual.abrangencia, d.novo.abrangencia) };
   return {
     cliente: d.cliente || "", vidas: d.vidas || 0, data: hoje.toLocaleDateString("pt-BR"),
     atual: { ...d.atual, nome: nomeCompleto(d.atual) }, novo: { ...d.novo, nome: nomeCompleto(d.novo) },
-    conta, manchete: fazerManchete(conta), situacao, linhas: fazerLinhas(d, conta, situacao), hospitais,
-    carencia: { titulo: nomeNa(CARENCIAS_DO_NOVO, d.novo.carencia) || "Carências a confirmar", frase: FRASES_DA_CARENCIA[d.novo.carencia || ""], detalhe: d.novo.carenciaTexto || "" },
-    ...fazerPontos(d, conta, hospitais, situacao),
-    diferenciais: d.diferenciais ?? [], custos: (d.custos ?? []).map(separarCusto), produto: d.produto || "", observacao: d.observacao || "",
+    conta, manchete: fazerManchete(conta), situacao, linhas: fazerLinhas(d, conta, situacao),
+    rede: { cidade: d.rede?.cidade || "", hospitais: d.rede?.hospitais ?? [] },
+    ...fazerPontos(d, conta, situacao),
+    diferenciais: d.diferenciais ?? [], custos: (d.custos ?? []).map(separarCusto), carencias: d.carencias || "", observacao: d.observacao || "",
   };
 }
 
 export const AVISO_DO_CANCELAMENTO = "Só cancele o plano atual depois que o novo estiver ativo.";
-
-// O texto que acompanha a imagem no WhatsApp.
-export function mensagemDoEstudo(d, corretor = {}, hoje = new Date()) {
-  const e = montarEstudo(d, hoje), c = e.conta, m = e.manchete;
-  const L = [
-    e.cliente ? `Olá, *${e.cliente}*! Tudo bem? 😊` : "Olá! Tudo bem? 😊",
-    "Preparei o estudo de troca do seu plano de saúde.",
-    "", "💰 *Mensalidade*",
-    `Hoje, ${e.atual.nome}: ${reais(c.atual)}`,
-    `Novo, ${e.novo.nome}: *${reais(c.novo)}*`,
-    "", `${m.tipo === "economia" ? "✅" : "➡️"} *${m.antes} ${reais(m.valor)} ${m.depois}*`,
-  ];
-  if (c.dif) L.push(`${reais(Math.abs(c.dif12))} ${c.dif > 0 ? "a menos" : "a mais"} em 12 meses.`);
-  const lista = (titulo, itens) => { if (itens.length) L.push("", titulo, ...itens.map((x) => `• ${x}`)); };
-  lista("👍 *O que melhora*", e.melhora);
-  lista("🤝 *O que continua igual*", e.igual);
-  lista("⚠️ *Para ficar de olho*", e.atencao);
-  if (e.carencia.detalhe) L.push("", "⏳ *Carências*", e.carencia.detalhe);
-  lista("🎁 *O plano novo também tem*", e.diferenciais);
-  if (e.observacao) L.push("", "📝 *Observação*", e.observacao);
-  L.push("", `_${AVISO_DO_CANCELAMENTO}_`, "", "📎 O estudo segue junto desta mensagem.");
-  const contato = [corretor.empresa, corretor.fone].filter(Boolean).join(" · ");
-  const assinatura = [corretor.nome && `*${corretor.nome}*`, contato].filter(Boolean);
-  if (assinatura.length) L.push("", ...assinatura);
-  return L.join("\n");
-}

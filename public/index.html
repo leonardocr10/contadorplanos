@@ -233,13 +233,13 @@
         <div class="panel est-atual" role="group" aria-labelledby="est-t-atual">
           <h3 class="ctr-bloco-titulo" id="est-t-atual">Plano atual</h3>
           <div class="est-campos">
-            <div class="field"><label for="est-a-operadora">Operadora <span class="obrigatorio" title="Obrigatório">*</span></label><input id="est-a-operadora" type="text" placeholder="Ex.: Bradesco Saúde" maxlength="60" autocomplete="off" list="est-operadoras"></div>
+            <div class="field larga"><label for="est-a-operadora">Operadora <span class="obrigatorio" title="Obrigatório">*</span></label><select id="est-a-operadora" data-livre="60" data-busca="Buscar ou digitar outra…"></select></div>
             <div class="field"><label for="est-a-plano">Plano</label><input id="est-a-plano" type="text" placeholder="Ex.: Efetivo" maxlength="80" autocomplete="off"></div>
             <div class="field"><label for="est-a-valor">Mensalidade (R$) <span class="obrigatorio" title="Obrigatório">*</span></label><input id="est-a-valor" type="text" placeholder="0,00" maxlength="14" autocomplete="off" inputmode="decimal" data-dinheiro></div>
             <div class="field"><label for="est-a-acomodacao">Acomodação</label><select id="est-a-acomodacao"></select></div>
+            <div class="field"><label for="est-a-abrangencia">Abrangência</label><select id="est-a-abrangencia"></select></div>
             <div class="field"><label for="est-a-copart">Coparticipação</label><select id="est-a-copart"></select></div>
             <div class="field"><label for="est-a-copart-pct">Coparticipação (%)</label><input id="est-a-copart-pct" type="text" placeholder="Ex.: 40" maxlength="5" autocomplete="off" inputmode="decimal"></div>
-            <div class="field larga"><label for="est-a-abrangencia">Abrangência</label><select id="est-a-abrangencia"></select></div>
           </div>
         </div>
         <div class="panel est-novo" role="group" aria-labelledby="est-t-novo">
@@ -247,31 +247,22 @@
           <div id="est-cadastro-campo" hidden><div class="field"><label for="est-cadastro">Preencher com um plano cadastrado</label><select id="est-cadastro" data-contagem="plano|planos"></select></div>
             <p class="note" id="est-cadastro-nota" role="status" hidden></p></div>
           <div class="est-campos">
-            <div class="field"><label for="est-n-operadora">Operadora <span class="obrigatorio" title="Obrigatório">*</span></label><input id="est-n-operadora" type="text" placeholder="Ex.: Amil" maxlength="60" autocomplete="off" list="est-operadoras"></div>
+            <div class="field larga"><label for="est-n-operadora">Operadora <span class="obrigatorio" title="Obrigatório">*</span></label><select id="est-n-operadora" data-livre="60" data-busca="Buscar ou digitar outra…"></select></div>
             <div class="field"><label for="est-n-plano">Plano</label><input id="est-n-plano" type="text" placeholder="Ex.: Prata" maxlength="80" autocomplete="off"></div>
             <div class="field"><label for="est-n-valor">Mensalidade (R$) <span class="obrigatorio" title="Obrigatório">*</span></label><input id="est-n-valor" type="text" placeholder="0,00" maxlength="14" autocomplete="off" inputmode="decimal" data-dinheiro></div>
             <div class="field"><label for="est-n-acomodacao">Acomodação</label><select id="est-n-acomodacao"></select></div>
+            <div class="field"><label for="est-n-abrangencia">Abrangência</label><select id="est-n-abrangencia"></select></div>
             <div class="field"><label for="est-n-copart">Coparticipação</label><select id="est-n-copart"></select></div>
             <div class="field"><label for="est-n-copart-pct">Coparticipação (%)</label><input id="est-n-copart-pct" type="text" placeholder="Ex.: 30" maxlength="5" autocomplete="off" inputmode="decimal"></div>
-            <div class="field larga"><label for="est-n-abrangencia">Abrangência</label><select id="est-n-abrangencia"></select></div>
-            <div class="field larga"><label for="est-carencia">Carências</label><select id="est-carencia"></select></div>
           </div>
         </div>
-      </div>
-      <datalist id="est-operadoras"></datalist>
-      <div class="panel">
-        <h3 class="ctr-bloco-titulo">Hospitais que o cliente usa</h3>
-        <div class="est-incluir"><input id="est-hosp-novo" type="text" list="est-rede" maxlength="80" placeholder="Nome do hospital" aria-label="Nome do hospital" autocomplete="off"><button type="button" class="btn" id="est-hosp-incluir">Incluir</button></div>
-        <datalist id="est-rede"></datalist>
-        <ul class="est-hospitais" id="est-hospitais" hidden></ul>
       </div>
       <div class="panel">
         <h3 class="ctr-bloco-titulo">Textos do estudo</h3>
         <div class="est-campos est-textos">
-          <div class="field"><label for="est-carencia-texto">Detalhes das carências</label><textarea id="est-carencia-texto" rows="5" maxlength="500" placeholder="Ex.: Consultas e exames simples em 1 dia; internação em 60 dias"></textarea></div>
+          <div class="field"><label for="est-carencias">Detalhes das carências</label><textarea id="est-carencias" rows="5" maxlength="500" placeholder="Ex.: Consultas e exames simples em 1 dia; internação em 60 dias"></textarea></div>
           <div class="field"><label for="est-diferenciais">Benefícios inclusos, um por linha</label><textarea id="est-diferenciais" rows="5" maxlength="1100" placeholder="Ex.: Telemedicina 24 horas"></textarea></div>
           <div class="field"><label for="est-custos">Coparticipação, um item por linha</label><textarea id="est-custos" rows="5" maxlength="760" placeholder="Ex.: Consulta: R$ 33,37"></textarea></div>
-          <div class="field"><label for="est-produto">Detalhes do produto</label><textarea id="est-produto" rows="5" maxlength="160" placeholder="Ex.: Produto 557 · Ambulatorial e Hospitalar com Obstetrícia"></textarea></div>
           <div class="field"><label for="est-observacao">Observação para o cliente</label><textarea id="est-observacao" rows="5" maxlength="400"></textarea></div>
         </div>
       </div>
@@ -285,7 +276,6 @@
         <div class="actions" id="est-acoes">
           <button type="button" class="btn primary" id="est-png" data-edita="estudo" disabled>Copiar e baixar PNG</button>
           <button type="button" class="btn" id="est-pdf" data-edita="estudo" disabled>Baixar PDF</button>
-          <button type="button" class="btn" id="est-copiar" data-edita="estudo" disabled>Copiar mensagem</button>
           <button type="button" class="btn" id="est-wa" data-edita="estudo" disabled>Abrir no WhatsApp</button>
         </div>
         <p class="note" style="margin:0" data-edita="estudo">No WhatsApp, envie a imagem em HD para a letra ficar nítida.</p>

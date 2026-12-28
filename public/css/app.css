@@ -2415,29 +2415,19 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .est-topo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
 .est-topo .tela-titulo{flex:1 1 260px;min-width:0}
 .est-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr));gap:14px 12px;align-items:end}
-.est-cliente,.est-textos{grid-template-columns:repeat(auto-fit,minmax(min(max(200px,30%),100%),1fr))}
-.est-textos{align-items:start}
+.est-cliente{grid-template-columns:repeat(auto-fit,minmax(min(max(200px,30%),100%),1fr))}
+.est-textos{grid-template-columns:repeat(auto-fit,minmax(min(max(200px,40%),100%),1fr));align-items:start}
 .est-campos input,.est-campos .fs-botao{height:42px;min-height:0;padding-block:0;box-sizing:border-box}
 /* Os dois planos lado a lado, com a mesma ordem de campos: cinza no de hoje e a cor do sistema no novo, como na imagem. */
 .est-planos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px;align-items:start}
-.est-planos .est-campos{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.est-planos .est-campos{grid-template-columns:repeat(2,minmax(0,1fr))}
 .est-planos .field.larga{grid-column:1/-1}
-.est-planos .est-campos input{padding-inline:8px}
+.est-planos .est-campos input,.est-planos .fs-botao{padding-inline:8px}
+.est-planos .fs-botao{gap:4px}
 .est-planos .ctr-bloco-titulo{display:flex;align-items:center;gap:9px}
 .est-planos .ctr-bloco-titulo::before{content:"";width:12px;height:12px;border-radius:3px;background:var(--muted)}
 .est-novo .ctr-bloco-titulo::before{background:var(--accent)}
 #est-cadastro-nota{margin:6px 0 0}
-.est-incluir{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
-.est-hospitais{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
-.est-hospitais[hidden]{display:none}
-.est-hospitais li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
-.est-hosp-nome{font-weight:600;overflow-wrap:anywhere}
-.est-hosp-lados{display:flex;gap:6px}
-.est-hosp-falta{grid-column:1/-1}
-.est-atende{padding:8px 12px;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--surface);color:var(--muted);font:600 13px var(--body);cursor:pointer}
-.est-atende[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
-.est-atende[aria-pressed="true"]::before{content:"✓ "}
-.est-atende:focus-visible{outline:none;box-shadow:var(--ring)}
 .est-modelos{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border-bottom:1px solid var(--line)}
 .est-modelos .seg{flex:1;display:flex}
 .est-modelos .seg button{flex:1;padding:8px 10px;white-space:nowrap}
@@ -2446,8 +2436,5 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .est-previa .chat[aria-busy="true"]{opacity:.6}
 @media (min-width:1101px){.est-previa .chat{max-height:calc(100vh - 300px)}}
 @media (max-width:560px){
-  .est-hospitais li{grid-template-columns:minmax(0,1fr) auto}
-  .est-hosp-lados{grid-row:2;grid-column:1/-1}
-  .est-hosp-lados .est-atende{flex:1}
   #est-acoes .btn{flex:1 1 calc(50% - 4px);padding-inline:8px}
 }

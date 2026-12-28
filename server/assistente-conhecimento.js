@@ -256,10 +256,9 @@ Envie sempre o **link da proposta**: é por ele que o cliente aceita e manda os 
     resposta: `O **Estudo de Troca** compara o plano que o cliente tem hoje com o novo e monta uma imagem pronta para o WhatsApp:
 
 1. Preencha a operadora e a mensalidade do **plano atual**. A acomodação, a coparticipação e a abrangência deixam a comparação completa.
-2. Em **Plano novo**, escolha um plano cadastrado ou digite os dados.
-3. Inclua os **hospitais que o cliente usa** e marque em qual plano cada um é atendido.
-4. Escolha o modelo: **Comparativo**, **Horizontal** ou **Impacto**.
-5. Clique em **Copiar e baixar PNG**, depois em **Abrir no WhatsApp**, e aperte **Ctrl+V** na conversa. Envie em **HD** para a letra ficar nítida.
+2. Em **Plano novo**, escolha um plano cadastrado: os **hospitais** dele entram sozinhos no estudo. Você também pode digitar os dados, mas aí o estudo sai sem os hospitais.
+3. Escolha o modelo: **Comparativo**, **Horizontal** ou **Impacto**.
+4. Clique em **Copiar e baixar PNG**, depois em **Abrir no WhatsApp**, e aperte **Ctrl+V** na conversa. Envie em **HD** para a letra ficar nítida.
 
 O estudo não fica salvo: baixe a imagem ou o PDF antes de sair da tela.`,
   },
