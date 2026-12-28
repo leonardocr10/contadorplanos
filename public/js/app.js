@@ -2,6 +2,7 @@
 import { $, S, VIEWS, abrirGrupoDoMenu, api, avisoCentral, carregarPlanos, definirRender, esc, pode, render, show, toast } from "./estado.js";
 import { iniciarCotacao, novaCotacao, renderCotacao } from "./cotacao.js";
 import { iniciarPlanos, renderCat } from "./planos.js";
+import { iniciarEstudo, renderEstudo } from "./estudo.js";
 import { carregarHistorico, iniciarHistorico, renderHist } from "./historico.js";
 import { carregarResgate, iniciarResgate } from "./resgate.js";
 import { carregarBaseClientes, iniciarBaseClientes } from "./base-clientes.js";
@@ -27,10 +28,11 @@ import "./sessao.js";
 iniciarFiltroSelects();
 
 // Telas que usam a lista de planos (a mesma regra do servidor).
-const TELAS_COM_PLANOS = ["cotacao", "planos", "documentos", "contratos", "financeiro"];
+const TELAS_COM_PLANOS = ["cotacao", "estudo", "planos", "documentos", "contratos", "financeiro"];
 
 definirRender(() => {
   renderCotacao();
+  renderEstudo();
   renderCat();
   renderDocumentos();
   atualizarPlanosDoContrato();
@@ -47,6 +49,7 @@ const RECARREGAR = {
   kanban: () => carregarPainel(),
   historico: () => carregarHistorico(),
   aceites: () => (pode("aceites") ? carregarAceites() : null),
+  estudo: () => carregarPlanos().then(renderEstudo),
   planos: () => carregarPlanos().then(render),
   documentos: () => (pode("documentos") ? carregarDocumentos() : null),
   // As mensagens prontas só preenchem o balão do WhatsApp: se faltarem, o contrato continua aparecendo, sem aviso de erro.
@@ -99,7 +102,7 @@ addEventListener("hashchange", () => {
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
   show(v);
   carregarManual();
-  if (S.eu && !["cotacao", "resgate", "clientes", "site", "posts"].includes(v)) recarregarTela(v);
+  if (S.eu && !["cotacao", "estudo", "resgate", "clientes", "site", "posts"].includes(v)) recarregarTela(v);
   if (v === "manual") scrollTo({ top: 0 });
 });
 show(viewDoHash());
@@ -398,6 +401,7 @@ iniciarBorrachas();
 iniciarOlhosDeSenha();
 iniciarPainel();
 iniciarCotacao();
+iniciarEstudo();
 iniciarPlanos();
 iniciarHistorico();
 iniciarResgate();

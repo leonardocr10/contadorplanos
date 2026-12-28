@@ -39,6 +39,8 @@ import { DIA_MAX, DIA_MIN, DIAS_BLOQUEIO_MAX, FORMAS, REGUA_ANTES_MAX, REGUA_DEP
 import { montarSnapshot, renderizarMensagem, renderizarProposta, renderizarTabelas } from "./proposta-html.js";
 import { grupoDaMensagem, preencherMensagemPronta } from "../public/js/mensagem.js";
 import { MAX_PLANOS_COMPARATIVO, renderizarComparativo } from "./comparativo-html.js";
+import { TAMANHO_DO_ESTUDO, renderizarEstudo } from "./estudo-html.js";
+import { ABRANGENCIAS, ACOMODACOES, CARENCIAS_DO_NOVO, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MAX_HOSPITAIS } from "../public/js/estudo-conta.js";
 
 const MAX_UPLOAD = 15 * 1024 * 1024;
 // A tela já reduz a foto antes de enviar.
@@ -371,6 +373,47 @@ function validarPedidoDeLinks(b) {
     planos, vidas, over: validarOver(b.over), cliente: textoOpc(b.cliente, "cliente", 200), fone: normFone(b.fone),
     opts: { copart: o.copart !== false, rede: o.rede !== false, acom: o.acom !== false },
     municipio: textoOpc(b.municipio, "cidade", 200),
+  };
+}
+
+// Estudo de Troca de Plano: o plano que o cliente tem e o novo, digitados pelo corretor.
+function validarEstudo(b) {
+  if (!b || typeof b !== "object") throw new ErroEntrada("Dados do estudo inválidos.");
+  const escolha = (v, lista, campo) => {
+    if (v == null || v === "") return "";
+    if (!lista.some(([x]) => x === v)) throw new ErroEntrada(`Escolha uma opção da lista em ${campo}.`);
+    return v;
+  };
+  const plano = (p, qual) => {
+    const operadora = textoOpc(p?.operadora, `operadora do plano ${qual}`, 60), valor = numeroOpc(p?.valor, `mensalidade do plano ${qual}`);
+    if (!operadora) throw new ErroEntrada(`Informe a operadora do plano ${qual}.`);
+    if (!valor) throw new ErroEntrada(`Informe a mensalidade do plano ${qual}.`);
+    const copartPct = numeroOpc(p.copartPct, "porcentagem da coparticipação") ?? 0;
+    if (copartPct > 100) throw new ErroEntrada("A coparticipação vai até 100%.");
+    return {
+      operadora, valor, copartPct, plano: textoOpc(p.plano, `nome do plano ${qual}`, 80),
+      acomodacao: escolha(p.acomodacao, ACOMODACOES, "acomodação"), copart: escolha(p.copart, COPARTICIPACOES, "coparticipação"), abrangencia: escolha(p.abrangencia, ABRANGENCIAS, "abrangência"),
+    };
+  };
+  const lista = (v, campo, max) => {
+    if (v == null) return [];
+    if (!Array.isArray(v) || v.length > max) throw new ErroEntrada(`Informe até ${max} ${campo}.`);
+    return v;
+  };
+  const atual = plano(b.atual, "atual"), novo = plano(b.novo, "novo");
+  const reajuste = numeroOpc(b.atual.reajuste, "reajuste"), mesReajuste = numeroOpc(b.atual.mesReajuste, "mês do reajuste");
+  if (reajuste > 200) throw new ErroEntrada("O reajuste previsto vai até 200%.");
+  if (mesReajuste && (!Number.isInteger(mesReajuste) || mesReajuste > 12)) throw new ErroEntrada("Escolha o mês do reajuste.");
+  const vidas = numeroOpc(b.vidas, "beneficiários");
+  if (vidas && (!Number.isInteger(vidas) || vidas > MAX_VIDAS)) throw new ErroEntrada(`O estudo vai até ${MAX_VIDAS} vidas.`);
+  return {
+    cliente: textoOpc(b.cliente, "cliente", 200), vidas: vidas ?? 0,
+    atual: { ...atual, reajuste: reajuste ?? 0, mesReajuste: mesReajuste ?? 0 },
+    novo: { ...novo, taxa: numeroOpc(b.novo.taxa, "taxa de adesão") ?? 0, carencia: escolha(b.novo.carencia, CARENCIAS_DO_NOVO, "carências"), carenciaTexto: textoOpc(b.novo.carenciaTexto, "detalhes das carências", 500) },
+    hospitais: lista(b.hospitais, "hospitais", MAX_HOSPITAIS).map((h) => ({ nome: textoOpc(h?.nome, "hospital", 80), atual: h?.atual === true, novo: h?.novo === true })),
+    diferenciais: lista(b.diferenciais, "benefícios", MAX_BENEFICIOS).map((x) => textoOpc(x, "benefícios", 140)).filter(Boolean),
+    custos: lista(b.custos, "valores de coparticipação", MAX_CUSTOS).map((x) => textoOpc(x, "valores de coparticipação", 90)).filter(Boolean),
+    produto: textoOpc(b.produto, "detalhes do produto", 160), observacao: textoOpc(b.observacao, "observação", 400),
   };
 }
 
@@ -1331,6 +1374,14 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const corretor = corretorDe(req);
     const snapshots = planosDoPedido(pedido).map((plano) => montarSnapshot(plano, pedido, corretor));
     res.json({ html: renderizarComparativo(snapshots) });
+  });
+
+  /* ---------- estudo de troca de plano ---------- */
+  // Página do estudo no modelo escolhido, para virar imagem e PDF: nada fica salvo.
+  app.post("/api/estudos/previa", exige("estudo", "ver"), (req, res) => {
+    const modelo = req.body?.modelo ?? "comparativo";
+    if (!Object.hasOwn(TAMANHO_DO_ESTUDO, modelo)) throw new ErroEntrada("Escolha um dos modelos do estudo.");
+    res.json({ html: renderizarEstudo(validarEstudo(req.body), { modelo, corretor: corretorDe(req) }), ...TAMANHO_DO_ESTUDO[modelo] });
   });
 
   /* ---------- atualização do sistema ---------- */

@@ -11,6 +11,8 @@ export const TELAS_DO_SISTEMA = [
   // Leads Instagram: cada vendedor gera o link de cada post dele; os leads desse link são só dele.
   { tela: "posts", nome: "Leads Instagram", padrao: "editar" },
   { tela: "cotacao", nome: "Nova Cotação", padrao: "editar" },
+  // Compara o plano que o cliente tem com o novo e gera a imagem para o WhatsApp. Nada fica salvo.
+  { tela: "estudo", nome: "Estudo de Troca", padrao: "editar", herdaDe: "cotacao" },
   { tela: "historico", nome: "Histórico", padrao: "editar" },
   { tela: "aceites", nome: "Aceites", padrao: "editar" },
   { tela: "planos", nome: "Tabelas de Valores", padrao: "ver" },

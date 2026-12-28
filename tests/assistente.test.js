@@ -209,6 +209,9 @@ test("cada dúvida comum cai no tema certo", () => {
     "o que aparece na tela inicial": "inicio",
     "para que serve a tela relatorios": "relatorios",
     "como funciona o sistema": "visao-geral",
+    "como faco um estudo de troca de plano": "estudo-troca",
+    "como comparo o plano atual do cliente com o novo": "estudo-troca",
+    "como funciona o comparativo": "comparativo",
     "o que e iof": "termo-iof",
   };
   for (const [pedido, id] of Object.entries(casos)) assert.equal(temaDoPedido(pedido)?.id, id, pedido);

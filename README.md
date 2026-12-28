@@ -66,7 +66,7 @@ Depois do fim, a API responde 401, as telas voltam ao login e a tela de login ex
 
 ### Acesso às telas
 
-Em **Configurações > Usuários** (a lista mostra o nome e pagina de 10 em 10), o administrador escolhe, para cada usuário e cada tela (Nova Cotação, Tabelas de Valores, Documentos, Histórico, Aceites e Contratos Vendidos), entre **Sem acesso**, **Visualização** e **Edição**. O administrador sempre tem acesso a tudo. Quem só visualiza a Nova Cotação pode simular, mas não envia nem salva.
+Em **Configurações > Usuários** (a lista mostra o nome e pagina de 10 em 10), o administrador escolhe, para cada usuário e cada tela (Nova Cotação, Estudo de Troca, Tabelas de Valores, Documentos, Histórico, Aceites e Contratos Vendidos), entre **Sem acesso**, **Visualização** e **Edição**. O administrador sempre tem acesso a tudo. Quem só visualiza a Nova Cotação pode simular, mas não envia nem salva.
 
 No **Histórico**, cada usuário vê e altera só as próprias cotações, inclusive o administrador. O backup guarda as cotações de todos.
 
@@ -132,6 +132,17 @@ Depois de aceitar, o cliente vê na própria proposta o botão **Enviar document
 - **Privacidade:** os arquivos ficam na pasta `dados\documentos`, sem endereço próprio, e entram no backup. Pela internet, o cliente vê só o nome dos arquivos que enviou e pode removê-los; o conteúdo só abre dentro do cotador, com login. O aceite excluído fica 30 dias na Lixeira, com os documentos; depois, saem de vez.
 
 O aceite registra o interesse do cliente, mas não substitui a assinatura do contrato com a operadora.
+
+## Estudo de Troca de Plano
+
+A tela **Estudo de Troca** compara o plano que o cliente tem hoje com o novo e gera uma imagem (PNG) ou um PDF para enviar pelo WhatsApp, com o texto da mensagem pronto. São três modelos: **Comparativo** (em pé, item por item), **Horizontal** (deitado, em uma tela) e **Impacto** (em pé, com a diferença de preço em destaque). O PDF dos modelos em pé sai em folhas A4; o do horizontal, em uma página só.
+
+- **Dados:** o corretor digita os dois planos ou puxa o novo do cadastro (valor pelas idades, com o IOF quando há; a taxa associativa não é somada, e a tela avisa). Só a operadora e a mensalidade de cada plano são obrigatórias.
+- **Conta de 12 meses:** começa no mês seguinte ao do estudo. O reajuste do plano atual só entra com o mês informado, e a taxa de adesão do plano novo é somada. O rodapé da imagem explica a conta.
+- **Textos:** mudam com o resultado. O estudo só fala em economia quando ela existe, e tudo o que piora com a troca aparece em **Para ficar de olho**.
+- **Código:** as contas e os textos ficam em `public/js/estudo-conta.js`, usado pela tela e pelo servidor; os modelos, em `server/estudo-html.js`.
+- **Nada fica salvo:** os dados do cliente servem só para montar a imagem.
+- **Acesso:** a permissão da tela começa igual à da Nova Cotação de cada usuário. Quem só visualiza vê a prévia, mas não copia, baixa nem envia.
 
 ## Documentos
 

@@ -250,6 +250,20 @@ Envie sempre o **link da proposta**: é por ele que o cliente aceita e manda os 
     resposta: `Em Nova Cotação, o botão **Baixar PDF** baixa a proposta do plano em PDF. Use quando o cliente pedir um arquivo, ou para mandar por e-mail.`,
   },
   {
+    id: "estudo-troca",
+    fortes: [/estudo( de troca| comparativo)?\b|(troc|mud|migr)\w* (de |o )?plano (do|da|de um|de uma|dos) cliente|plano atual.*(plano )?novo/],
+    fracos: [/troca|economi|compar|plano/],
+    resposta: `O **Estudo de Troca** compara o plano que o cliente tem hoje com o novo e monta uma imagem pronta para o WhatsApp:
+
+1. Preencha a operadora e a mensalidade do **plano atual**. O reajuste previsto e o mês dele deixam a conta de 12 meses mais completa.
+2. Em **Plano novo**, escolha um plano cadastrado ou digite os dados.
+3. Inclua os **hospitais que o cliente usa** e marque em qual plano cada um é atendido.
+4. Escolha o modelo: **Comparativo**, **Horizontal** ou **Impacto**.
+5. Clique em **Copiar e baixar PNG**, depois em **Abrir no WhatsApp**, e aperte **Ctrl+V** na conversa. Envie em **HD** para a letra ficar nítida.
+
+O estudo não fica salvo: baixe a imagem ou o PDF antes de sair da tela.`,
+  },
+  {
     id: "comparativo",
     fortes: [/comparativ|comparar|lado a lado/],
     fracos: [/plano/],

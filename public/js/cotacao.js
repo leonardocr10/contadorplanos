@@ -816,9 +816,9 @@ async function savePdf(m, botao) {
   }
 }
 
-const AVISO_SEM_COPIA = "O navegador só copia imagem em endereço com HTTPS: ela foi baixada. Arraste o arquivo para a conversa";
+export const AVISO_SEM_COPIA = "O navegador só copia imagem em endereço com HTTPS: ela foi baixada. Arraste o arquivo para a conversa";
 
-async function copiarImagem(m) {
+export async function copiarImagem(m) {
   try {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": m.blob })]);
     return true;

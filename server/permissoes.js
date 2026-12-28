@@ -4,8 +4,8 @@ import { TELAS_DO_SISTEMA } from "../public/js/telas.js";
 
 export const TELAS = TELAS_DO_SISTEMA.map((t) => t.tela);
 export const NIVEIS = ["nenhum", "ver", "editar"];
-// Telas que usam a lista de planos (a cotação, os documentos, o campo plano dos contratos vendidos e as regras de comissão).
-export const TELAS_COM_PLANOS = ["cotacao", "planos", "documentos", "contratos", "financeiro"];
+// Telas que usam a lista de planos (a cotação, o estudo de troca, os documentos, o campo plano dos contratos vendidos e as regras de comissão).
+export const TELAS_COM_PLANOS = ["cotacao", "estudo", "planos", "documentos", "contratos", "financeiro"];
 
 // Vale para quem foi criado sem escolher, e repete o que os usuários já podiam fazer.
 export const PERMISSOES_PADRAO = Object.fromEntries(TELAS_DO_SISTEMA.map((t) => [t.tela, t.padrao]));

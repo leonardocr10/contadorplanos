@@ -24,6 +24,9 @@
 <link rel="modulepreload" href="js/imagem-proposta.js">
 <link rel="modulepreload" href="js/pdf-imagem.js">
 <link rel="modulepreload" href="js/comparativo.js">
+<link rel="modulepreload" href="js/estudo.js">
+<link rel="modulepreload" href="js/estudo-conta.js">
+<link rel="modulepreload" href="js/rede-nomes.js">
 <link rel="modulepreload" href="js/planos.js">
 <link rel="modulepreload" href="js/atualizar.js">
 <link rel="modulepreload" href="js/historico.js">
@@ -107,6 +110,7 @@
       <button role="tab" aria-selected="false" data-view="site" title="Leads Site" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.500 5.600 12 3z"/></svg><span class="tab-rotulo">Leads Site</span> <span class="pill st-neg" id="site-selo" hidden style="margin:0 0 0 4px" title="Pedidos que aguardam atendimento"></span></button>
       <button role="tab" aria-selected="false" data-view="posts" title="Leads Instagram" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><path d="M17.5 6.5h.01"/></svg><span class="tab-rotulo">Leads Instagram</span> <span class="pill st-neg" id="posts-selo" hidden style="margin:0 0 0 4px" title="Leads dos seus posts que aguardam atendimento"></span></button>
       <button id="tab-cot" role="tab" aria-selected="false" data-view="cotacao" title="Nova Cotação"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span class="tab-rotulo">Nova Cotação</span></button>
+      <button role="tab" aria-selected="false" data-view="estudo" title="Estudo de Troca" hidden><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 12 4 4-4 4"/><path d="M21 16H7"/></svg><span class="tab-rotulo">Estudo de Troca</span></button>
       <button role="tab" aria-selected="false" data-view="historico" title="Histórico"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="tab-rotulo">Histórico</span></button>
       <button role="tab" aria-selected="false" data-view="aceites" title="Aceites"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg><span class="tab-rotulo">Aceites</span> <span class="pill" id="ace-selo" hidden style="margin:0 0 0 4px"></span></button>
       <button role="tab" aria-selected="false" data-view="contratos" title="Contratos Vendidos"><svg class="tab-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg><span class="tab-rotulo">Contratos Vendidos</span> <span class="pill st-off" id="ctr-selo" hidden style="margin:0 0 0 4px"></span></button>
@@ -207,6 +211,88 @@
         </div>
         <div class="note links-gerados" id="links-gerados" hidden></div>
         <p class="note" style="margin:0" data-so-ve="cotacao" hidden>O seu usuário só visualiza a cotação: nada é enviado nem salvo no histórico.</p>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ESTUDO DE TROCA: o plano que o cliente tem e o novo viram uma imagem para o WhatsApp -->
+  <section id="v-estudo" class="grid" hidden>
+    <div class="stack">
+      <div class="panel">
+        <div class="est-topo">
+          <div class="tela-titulo" data-tela="estudo"><h2>Estudo de Troca de Plano</h2><p>Compare o plano atual do cliente com o novo e envie pelo WhatsApp</p></div>
+          <button type="button" class="btn btn-limpar" id="est-limpar" title="Limpar todos os campos"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>Limpar</button>
+        </div>
+        <div class="est-campos est-cliente">
+          <div class="field"><label for="est-cliente">Nome do cliente</label><input id="est-cliente" type="text" placeholder="Ex.: Maria" maxlength="200" autocomplete="off"></div>
+          <div class="field"><label for="est-fone">WhatsApp do cliente</label><input id="est-fone" type="tel" placeholder="(34) 99999-0000" autocomplete="off"></div>
+          <div class="field"><label for="est-idades">Idades dos beneficiários</label><input id="est-idades" type="text" placeholder="Ex.: 42, 39, 8" maxlength="400" autocomplete="off" inputmode="text"></div>
+        </div>
+      </div>
+      <div class="est-planos">
+        <div class="panel est-atual" role="group" aria-labelledby="est-t-atual">
+          <h3 class="ctr-bloco-titulo" id="est-t-atual">Plano atual</h3>
+          <div class="est-campos">
+            <div class="field"><label for="est-a-operadora">Operadora <span class="obrigatorio" title="Obrigatório">*</span></label><input id="est-a-operadora" type="text" placeholder="Ex.: Bradesco Saúde" maxlength="60" autocomplete="off" list="est-operadoras"></div>
+            <div class="field"><label for="est-a-plano">Plano</label><input id="est-a-plano" type="text" placeholder="Ex.: Efetivo" maxlength="80" autocomplete="off"></div>
+            <div class="field"><label for="est-a-valor">Mensalidade (R$) <span class="obrigatorio" title="Obrigatório">*</span></label><input id="est-a-valor" type="text" placeholder="0,00" maxlength="14" autocomplete="off" inputmode="decimal" data-dinheiro></div>
+            <div class="field"><label for="est-a-acomodacao">Acomodação</label><select id="est-a-acomodacao"></select></div>
+            <div class="field"><label for="est-a-copart">Coparticipação</label><select id="est-a-copart"></select></div>
+            <div class="field"><label for="est-a-copart-pct">Coparticipação (%)</label><input id="est-a-copart-pct" type="text" placeholder="Ex.: 40" maxlength="5" autocomplete="off" inputmode="decimal"></div>
+            <div class="field"><label for="est-a-reajuste">Reajuste previsto (%)</label><input id="est-a-reajuste" type="text" placeholder="Ex.: 15" maxlength="6" autocomplete="off" inputmode="decimal"></div>
+            <div class="field"><label for="est-a-mes">Mês do reajuste</label><select id="est-a-mes"></select></div>
+            <div class="field"><label for="est-a-abrangencia">Abrangência</label><select id="est-a-abrangencia"></select></div>
+          </div>
+        </div>
+        <div class="panel est-novo" role="group" aria-labelledby="est-t-novo">
+          <h3 class="ctr-bloco-titulo" id="est-t-novo">Plano novo</h3>
+          <div id="est-cadastro-campo" hidden><div class="field"><label for="est-cadastro">Preencher com um plano cadastrado</label><select id="est-cadastro" data-contagem="plano|planos"></select></div>
+            <p class="note" id="est-cadastro-nota" role="status" hidden></p></div>
+          <div class="est-campos">
+            <div class="field"><label for="est-n-operadora">Operadora <span class="obrigatorio" title="Obrigatório">*</span></label><input id="est-n-operadora" type="text" placeholder="Ex.: Amil" maxlength="60" autocomplete="off" list="est-operadoras"></div>
+            <div class="field"><label for="est-n-plano">Plano</label><input id="est-n-plano" type="text" placeholder="Ex.: Prata" maxlength="80" autocomplete="off"></div>
+            <div class="field"><label for="est-n-valor">Mensalidade (R$) <span class="obrigatorio" title="Obrigatório">*</span></label><input id="est-n-valor" type="text" placeholder="0,00" maxlength="14" autocomplete="off" inputmode="decimal" data-dinheiro></div>
+            <div class="field"><label for="est-n-acomodacao">Acomodação</label><select id="est-n-acomodacao"></select></div>
+            <div class="field"><label for="est-n-copart">Coparticipação</label><select id="est-n-copart"></select></div>
+            <div class="field"><label for="est-n-copart-pct">Coparticipação (%)</label><input id="est-n-copart-pct" type="text" placeholder="Ex.: 30" maxlength="5" autocomplete="off" inputmode="decimal"></div>
+            <div class="field"><label for="est-n-abrangencia">Abrangência</label><select id="est-n-abrangencia"></select></div>
+            <div class="field"><label for="est-n-taxa">Taxa de adesão (R$)</label><input id="est-n-taxa" type="text" placeholder="0,00" maxlength="14" autocomplete="off" inputmode="decimal" data-dinheiro></div>
+            <div class="field"><label for="est-carencia">Carências</label><select id="est-carencia"></select></div>
+          </div>
+        </div>
+      </div>
+      <datalist id="est-operadoras"></datalist>
+      <div class="panel">
+        <h3 class="ctr-bloco-titulo">Hospitais que o cliente usa</h3>
+        <div class="est-incluir"><input id="est-hosp-novo" type="text" list="est-rede" maxlength="80" placeholder="Nome do hospital" aria-label="Nome do hospital" autocomplete="off"><button type="button" class="btn" id="est-hosp-incluir">Incluir</button></div>
+        <datalist id="est-rede"></datalist>
+        <ul class="est-hospitais" id="est-hospitais" hidden></ul>
+      </div>
+      <div class="panel">
+        <h3 class="ctr-bloco-titulo">Textos do estudo</h3>
+        <div class="est-campos est-textos">
+          <div class="field"><label for="est-carencia-texto">Detalhes das carências</label><textarea id="est-carencia-texto" rows="5" maxlength="500" placeholder="Ex.: Consultas e exames simples em 1 dia; internação em 60 dias"></textarea></div>
+          <div class="field"><label for="est-diferenciais">Benefícios inclusos, um por linha</label><textarea id="est-diferenciais" rows="5" maxlength="1100" placeholder="Ex.: Telemedicina 24 horas"></textarea></div>
+          <div class="field"><label for="est-custos">Coparticipação, um item por linha</label><textarea id="est-custos" rows="5" maxlength="760" placeholder="Ex.: Consulta: R$ 33,37"></textarea></div>
+          <div class="field"><label for="est-produto">Detalhes do produto</label><textarea id="est-produto" rows="5" maxlength="160" placeholder="Ex.: Produto 557 · Ambulatorial e Hospitalar com Obstetrícia"></textarea></div>
+          <div class="field"><label for="est-observacao">Observação para o cliente</label><textarea id="est-observacao" rows="5" maxlength="400"></textarea></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="phone est-previa" aria-label="Prévia do estudo no WhatsApp">
+      <div class="bar"><div class="avatar" id="est-av">?</div><div><b id="est-pv-nome">Cliente</b><span>prévia do estudo</span></div></div>
+      <div class="est-modelos"><span class="label" id="est-modelo-rot">Modelo</span><div class="seg" id="est-modelos" role="group" aria-labelledby="est-modelo-rot"></div></div>
+      <div class="chat" id="est-chat" aria-live="polite"></div>
+      <div class="foot">
+        <div class="actions" id="est-acoes">
+          <button type="button" class="btn primary" id="est-png" data-edita="estudo" disabled>Copiar e baixar PNG</button>
+          <button type="button" class="btn" id="est-pdf" data-edita="estudo" disabled>Baixar PDF</button>
+          <button type="button" class="btn" id="est-copiar" data-edita="estudo" disabled>Copiar mensagem</button>
+          <button type="button" class="btn" id="est-wa" data-edita="estudo" disabled>Abrir no WhatsApp</button>
+        </div>
+        <p class="note" style="margin:0" data-edita="estudo">No WhatsApp, envie a imagem em HD para a letra ficar nítida.</p>
+        <p class="note" style="margin:0" id="est-so-ve" hidden>O seu usuário só visualiza o estudo: não dá para copiar, baixar nem enviar.</p>
       </div>
     </aside>
   </section>
