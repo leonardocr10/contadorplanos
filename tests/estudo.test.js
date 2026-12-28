@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MODELOS_DO_ESTUDO, copartDoPlano, copartPctDoPlano, copartTravada, custosDaTabela, montarEstudo, redeDoEstudo, separarCusto, textoDaCopart } from "../public/js/estudo-conta.js";
 import { TAMANHO_DO_ESTUDO, renderizarEstudo } from "../server/estudo-html.js";
+import { limiteDoPreco, planPrices } from "../public/js/calculo.js";
 import { Banco } from "../server/db.js";
 import { criarApp } from "../server/app.js";
 
@@ -74,6 +75,26 @@ test("estudo: coparticipação em porcentagem", () => {
   assert.match(situacao({}, { copartPct: 30 }).perdas.join(), /O plano novo tem coparticipação de 30%/);
   assert.equal(textoDaCopart({ copart: "parcial", copartPct: 12.5 }), "Parcial, 12,5%");
   assert.equal(textoDaCopart({ copart: "sem" }), "Não tem");
+});
+
+test("estudo: o plano que não aceita as idades é bloqueado pela mesma regra da Nova Cotação", () => {
+  const vidas = (...faixas) => { const v = Array(10).fill(0); for (const f of faixas) v[f]++; return v; };
+  const limite = (p, ...faixas) => limiteDoPreco(planPrices(p, vidas(...faixas)));
+  const planos = JSON.parse(readFileSync(seed, "utf8")), de = (nome) => planos.find((p) => p.nome === nome);
+  const mei = de("SULAMÉRICA DIRETO NACIONAL MEI 12 MESES");
+  assert.equal(limite(mei, 0, 0), "Para grupos a partir de 3 vidas", "1 e 8 anos são 2 vidas");
+  assert.equal(limite(mei, 0, 0, 4), "");
+  assert.equal(limite(mei), "", "sem as idades, nada é bloqueado");
+  assert.equal(limite(de("PLAMEDH KIDS"), 4), "Só para a faixa de 0 a 18 anos");
+  assert.equal(limite(planos.find((p) => p.exigeAdulto), 0, 0), "Não cota só menores de 18 anos");
+  const faixas = Array(10).fill(100);
+  assert.equal(limite({ nome: "X", faixasEnf: faixas, vidasMinimas: 1, tabelasPorVidas: [{ aPartirDe: 2, ate: 3, faixasEnf: faixas }] }, 1, 1, 1, 1), "Para grupos de até 3 vidas");
+  // As duas telas usam a regra de calculo.js: nenhuma tem uma cópia dela.
+  for (const tela of ["cotacao", "estudo"]) {
+    const codigo = readFileSync(join(raiz, "public", "js", `${tela}.js`), "utf8");
+    assert.match(codigo, /import \{[^}]*\blimiteDoPreco\b[^}]*\} from "\.\/calculo\.js"/, tela);
+    assert.doesNotMatch(codigo, /Para grupos/, tela);
+  }
 });
 
 test("estudo: com as idades, a coparticipação do plano cadastrado não pode ser mudada", () => {

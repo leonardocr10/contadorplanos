@@ -1,5 +1,5 @@
 // Tela "Nova cotação": formulário, cartões de planos, prévia do WhatsApp e imagens da proposta.
-import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, fmtFone, hasFaixas, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, mesmoFone, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
+import { FAIXAS, SUFIXOS, adesaoDoPlano, brl, chaveAdesao, nomeDaEntidade, colunasDeCarencia, comIof, fmtFone, hasFaixas, limiteDoPreco, linhaDoPlano, operadoraEmLinha, lerArea, locaisDosPlanos, mesmoFone, normFone, parseBRL, percentual, planPrices, problemaNoFone, redeDaCidade, totalVidas, vendidoEm } from "./calculo.js";
 import { fmtCnpj } from "./cnpj.js";
 import { $, S, api, avisoCentral, comNovaTentativa, esc, pode, render, show, toast } from "./estado.js";
 import { buildMsg, linkConversaDireta, textoDosLinks, waHtml } from "./mensagem.js";
@@ -22,8 +22,6 @@ const corretor = () => ({ nome: S.cor.nome.trim(), fone: S.cor.fone.trim(), empr
 // Coparticipação, rede e legenda de acomodação vão em toda cotação: texto, imagem, PDF e link.
 const opcoes = () => ({ copart: true, rede: true, acom: true });
 const prices = (p) => planPrices(p, S.vidas, S.over);
-// Plano que não aceita estes beneficiários: grupo pequeno ou grande demais, ou faixa etária sem valor.
-const limiteDoPreco = (v) => (v.minimo ? `Para grupos a partir de ${v.minimo} vidas` : v.maximo ? `Para grupos de até ${v.maximo} vidas` : v.soFaixas ? `Só para ${v.soFaixas}` : v.semAdulto ? "Não cota só menores de 18 anos" : "");
 
 /* ---------- beneficiários ---------- */
 // Nome e WhatsApp do cliente são obrigatórios: as faixas etárias só liberam depois dos dois.

@@ -187,7 +187,7 @@ function abrir(select, botao) {
       lista.append(li);
     });
     if (umItem) {
-      const n = visiveis.filter((o) => o.valor !== "" && !o.icone && !o.livre).length;
+      const n = visiveis.filter((o) => o.valor !== "" && !o.icone && !o.livre && !o.desativada).length;
       const marcadas = multiplo ? select.selectedOptions.length : 0;
       rodape.querySelector("[data-contagem]").textContent = `${n} ${n === 1 ? umItem : variosItens || umItem}${marcadas ? ` · ${marcadas} marcad${marcadas === 1 ? "o" : "os"}` : ""}`;
     }

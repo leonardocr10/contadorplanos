@@ -1,7 +1,7 @@
 // Tela Estudo de Troca: o corretor informa o plano que o cliente tem e o novo, e a imagem do estudo sai pronta, em 3
 // modelos, para mandar no WhatsApp. Nada fica salvo: os dados ficam na tela até limpar ou recarregar a página.
 import { $, S, api, esc, pode, toast } from "./estado.js";
-import { brl, comIof, faixaDe, hasFaixas, lines, normFone, parseBRL, percentual, planPrices, problemaNoFone, totalVidas } from "./calculo.js";
+import { brl, comIof, faixaDe, hasFaixas, limiteDoPreco, lines, normFone, parseBRL, percentual, planPrices, problemaNoFone, totalVidas } from "./calculo.js";
 import { AVISO_SEM_COPIA, copiarImagem } from "./cotacao.js";
 import { ABRANGENCIAS, ACOMODACOES, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MODELOS_DO_ESTUDO, copartDoPlano, copartPctDoPlano, copartTravada, custosDaTabela, redeDoEstudo } from "./estudo-conta.js";
 import { travarFone } from "./fone.js";
@@ -16,9 +16,15 @@ const escrever = (id, texto) => { $(`#est-${id}`).value = texto; };
 let modelo = MODELOS_DO_ESTUDO[0].id, imagem = null, pedido = 0, espera = null;
 
 /* ---------- o que está na tela ---------- */
+const comMinuscula = (texto) => texto.charAt(0).toLowerCase() + texto.slice(1);
 // "1.480" é mil quatrocentos e oitenta: sem a vírgula, o ponto separa o milhar.
 const lerValor = (texto) => parseBRL(/^\D*\d{1,3}(\.\d{3})+\D*$/.test(texto) ? texto.replaceAll(".", "") : texto);
 const lerIdades = () => (valor("idades").match(/\d+/g) ?? []).map(Number).filter((n) => n <= 120);
+function lerVidas() {
+  const vidas = Array(10).fill(0);
+  for (const idade of lerIdades()) vidas[faixaDe(idade)]++;
+  return vidas;
+}
 function lerDados() {
   const cadastrado = planoEscolhido();
   const plano = (l) => ({
@@ -134,14 +140,9 @@ function calcularMensalidade() {
   if (!p) return;
   const semRede = redeDoEstudo(p).hospitais.length ? "" : "O cadastro deste plano está sem hospitais: a rede não aparece no estudo.";
   const travada = copartTravada(p, lerIdades().length) ? "Com as idades, a coparticipação é a do cadastro e fica travada." : "";
-  const vidas = Array(10).fill(0);
-  for (const idade of lerIdades()) vidas[faixaDe(idade)]++;
-  const n = totalVidas(vidas), v = planPrices(p, vidas);
+  const vidas = lerVidas(), n = totalVidas(vidas), v = planPrices(p, vidas), limite = limiteDoPreco(v);
   const sem = hasFaixas(p) && !n ? "Informe as idades dos beneficiários para calcular a mensalidade deste plano."
-    : v.minimo ? `Este plano é para grupos a partir de ${v.minimo} vidas.`
-      : v.maximo ? `Este plano é para grupos de até ${v.maximo} vidas.`
-        : v.soFaixas ? `Este plano é só para ${v.soFaixas}.`
-          : v.semAdulto ? "Este plano precisa de alguém de 19 anos ou mais." : "";
+    : limite ? `Este plano não aceita estas idades: ${comMinuscula(limite)}.` : "";
   const precos = { enfermaria: v.enf, apartamento: v.apto }, tem = Object.keys(precos).filter((k) => precos[k] != null);
   let escolhida = valor("n-acomodacao");
   if (!sem && !tem.includes(escolhida)) {
@@ -150,7 +151,7 @@ function calcularMensalidade() {
   }
   if (sem || !escolhida) {
     escrever("n-valor", "");
-    nota.textContent = [sem || (tem.length ? "Escolha a acomodação para calcular a mensalidade." : "Este plano não tem preço na tabela: digite a mensalidade."), travada, semRede].filter(Boolean).join(" ");
+    nota.textContent = limite ? sem : [sem || (tem.length ? "Escolha a acomodação para calcular a mensalidade." : "Este plano não tem preço na tabela: digite a mensalidade."), travada, semRede].filter(Boolean).join(" ");
     return;
   }
   const iof = comIof(p.iof, precos[escolhida]);
@@ -184,16 +185,35 @@ function usarPlanoCadastrado() {
   preencherCustos(true);
   agendar();
 }
+// O plano que não aceita as idades sai do estudo, como na Nova Cotação, com tudo o que veio do cadastro dele.
+function tirarPlanoBloqueado() {
+  const p = planoEscolhido(), limite = p && limiteDoPreco(planPrices(p, lerVidas()));
+  if (!limite) return;
+  for (const c of ["cadastro", "n-operadora", "n-plano", "n-valor", "n-acomodacao", "n-abrangencia", "n-copart", "n-copart-pct", "diferenciais", "custos"]) escrever(c, "");
+  usarPlanoCadastrado();
+  toast(`${p.nome} saiu do estudo: ${comMinuscula(limite)}`);
+}
+// Com as idades, os planos que não as aceitam vão para o fim da lista, bloqueados e separados pelo motivo.
 // Cadastros com o mesmo nome (uma administradora ou entidade cada um) mostram o que os separa.
-let planosNaLista = null;
+let planosNaLista = null, idadesNaLista = "";
 function desenharPlanos() {
-  if (planosNaLista === S.plans) return;
+  const vidas = lerVidas();
+  if (planosNaLista === S.plans && idadesNaLista === vidas.join()) return;
   planosNaLista = S.plans;
+  idadesNaLista = vidas.join();
   const ativos = S.plans.filter((p) => p.ativo), conta = new Map(), nome = (p) => `${p.nome} · ${p.categoria === "CNPJ" ? "CNPJ" : "Pessoa física"}`;
   for (const p of ativos) conta.set(nome(p), (conta.get(nome(p)) ?? 0) + 1);
   const rotulo = (p) => [nome(p), conta.get(nome(p)) > 1 && [p.administradora, lines(p.entidades).map((l) => l.split(/\s+[–-]\s+/)[0]).slice(0, 2).join(", "), p.cidade].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  const porLimite = new Map([["", []]]);
+  for (const p of ativos) {
+    const limite = limiteDoPreco(planPrices(p, vidas));
+    if (!porLimite.has(limite)) porLimite.set(limite, []);
+    porLimite.get(limite).push(`<option value="${esc(p.id)}"${limite ? " disabled" : ""}>${esc(rotulo(p))}</option>`);
+  }
+  const grupo = ([limite, opcoes]) => (porLimite.size === 1 || !opcoes.length ? opcoes.join("")
+    : `<optgroup label="${limite ? `Bloqueados: ${esc(comMinuscula(limite))}` : "Aceitam estas idades"}">${opcoes.join("")}</optgroup>`);
   const sel = $("#est-cadastro"), antes = sel.value;
-  sel.innerHTML = `<option value="">Digitar os dados</option>${ativos.map((p) => `<option value="${esc(p.id)}">${esc(rotulo(p))}</option>`).join("")}`;
+  sel.innerHTML = `<option value="">Digitar os dados</option>${[...porLimite].map(grupo).join("")}`;
   sel.value = ativos.some((p) => p.id === antes) ? antes : "";
   $("#est-cadastro-campo").hidden = !ativos.length;
 }
@@ -238,11 +258,14 @@ function abrirWhatsApp() {
 /* ---------- tela ---------- */
 function limpar() {
   for (const c of document.querySelectorAll("#v-estudo .stack :is(input,select,textarea)")) c.value = "";
+  desenharPlanos();
   usarPlanoCadastrado();
   $("#est-cliente").focus();
 }
 export function renderEstudo() {
   desenharPlanos();
+  // Quem ainda está digitando as idades não perde o plano escolhido.
+  if (document.activeElement !== $("#est-idades")) tirarPlanoBloqueado();
   travarCopart();
   $("#est-so-ve").hidden = pode("estudo", "editar");
 }
@@ -263,12 +286,15 @@ export function iniciarEstudo() {
     const id = e.target.id;
     // O WhatsApp só serve para abrir a conversa.
     if (id === "est-fone" || id === "est-cadastro") return;
+    if (id === "est-idades") desenharPlanos();
     if (id === "est-idades" || id === "est-n-acomodacao") { calcularMensalidade(); preencherCustos(false); }
     agendar();
   };
   formulario.addEventListener("input", mudou);
   formulario.addEventListener("change", (e) => {
     if (e.target.matches("select")) mudou(e);
+    // Só ao sair do campo: no meio da digitação ainda faltam idades.
+    if (e.target.id === "est-idades") tirarPlanoBloqueado();
     // Ao sair do campo, o valor aparece como foi entendido: "1480" vira "1.480,00".
     if (e.target.matches("[data-dinheiro]")) { const v = lerValor(e.target.value); e.target.value = v == null ? "" : brl(v); }
   });

@@ -114,6 +114,9 @@ export function planPrices(p, vidas, over = {}) {
   const o = over[p.id] || {};
   return { porFaixa: false, linhas: [], enf: o.enf !== undefined ? o.enf : p.enfermaria, apto: o.apto !== undefined ? o.apto : p.apartamento };
 }
+// Plano que não aceita estes beneficiários: grupo pequeno ou grande demais, ou faixa etária sem valor. A Nova Cotação e o
+// Estudo de Troca bloqueiam o plano pela mesma regra. Recebe o que planPrices devolve.
+export const limiteDoPreco = (v) => (v.minimo ? `Para grupos a partir de ${v.minimo} vidas` : v.maximo ? `Para grupos de até ${v.maximo} vidas` : v.soFaixas ? `Só para ${v.soFaixas}` : v.semAdulto ? "Não cota só menores de 18 anos" : "");
 
 /* ---------- cartões de planos ---------- */
 // Planos da mesma linha ("AMIL PRATA 30%", "AMIL PRATA 30% MEI", "AMIL PRATA PARCIAL"...) ficam num cartão só.
