@@ -74,8 +74,8 @@ async function gerar() {
   chat.setAttribute("aria-busy", "true");
   if (!imagem) aviso("Montando o estudo…");
   try {
-    const { html, largura, alturaMinima } = await api("/api/estudos/previa", { metodo: "POST", json: { ...dados, modelo } });
-    const { blob, quebras } = await paginaParaPng(html, { largura, alturaMinima, comQuebras: true });
+    const { html, ...tamanho } = await api("/api/estudos/previa", { metodo: "POST", json: { ...dados, modelo } });
+    const { blob, quebras, largura } = await paginaParaPng(html, { ...tamanho, comQuebras: true });
     if (vez !== pedido) return;
     soltarImagem();
     // O modelo deitado não tem pontos de quebra: o PDF dele é uma página só, do tamanho da imagem.

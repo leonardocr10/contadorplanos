@@ -9,10 +9,14 @@ import { ICONES, esc as escHtml, logoDoPlano } from "./proposta-html.js";
 // O "R$" não fica sozinho no fim da linha.
 const esc = (t) => escHtml(t).replaceAll("R$ ", "R$\u00a0");
 
+// O WhatsApp reduz o lado maior da imagem para uns 1600 pixels: comprida demais, ela chega estreita e a letra some. Por isso
+// a página em pé não passa da proporção da tela do celular e a deitada não passa de um quadrado: com mais assuntos, a
+// página fica mais larga (imagem-proposta.js) em vez de mais comprida.
+const EM_PE = { largura: 1080, alturaMinima: 1080, proporcaoMaxima: 1.9, larguraMaxima: 1480 };
 export const TAMANHO_DO_ESTUDO = {
-  comparativo: { largura: 860, alturaMinima: 1100 },
-  horizontal: { largura: 1440, alturaMinima: 900 },
-  impacto: { largura: 720, alturaMinima: 1100 },
+  comparativo: EM_PE,
+  horizontal: { largura: 1280, alturaMinima: 800, proporcaoMaxima: 1, larguraMaxima: 1600 },
+  impacto: EM_PE,
 };
 
 // O logotipo da Unimed é o de Uberlândia: a Unimed de outra cidade fica só com o nome.
@@ -120,11 +124,20 @@ function rodape(e) {
 
 /* ---------- blocos usados pelos modelos ---------- */
 const lista = (itens, icone, classe = "") => `<ul class="itens ${classe}">${itens.map((t) => `<li>${desenho(icone)}<span>${esc(t)}</span></li>`).join("")}</ul>`;
-const beneficios = (e) => `<ul class="beneficios">${e.diferenciais.map((t) => `<li>${desenho(iconeDoBeneficio(t), 28)}<span>${esc(t)}</span></li>`).join("")}</ul>`;
-const custos = (e) => `<dl class="custos">${e.custos.map((c) => `<div><dt>${esc(c.nome)}</dt><dd>${esc(c.valor)}</dd></div>`).join("")}</dl>`;
-const quadros = (e, explicar) => `<div class="quadros">${naPratica(e).map(([v, r, t]) => `<div><b>${esc(v)}</b><strong>${esc(r)}</strong>${explicar ? `<p>${esc(t)}</p>` : ""}</div>`).join("")}</div>`;
+const beneficios = (e) => `<ul class="beneficios">${e.diferenciais.map((t) => `<li${t.length > 24 ? ' class="longo"' : ""}>${desenho(iconeDoBeneficio(t), 28)}<span>${esc(t)}</span></li>`).join("")}</ul>`;
+const custos = (e) => `<dl class="custos c${e.custos.length}">${e.custos.map((c) => `<div><dt>${esc(c.nome)}</dt><dd>${esc(c.valor)}</dd></div>`).join("")}</dl>`;
+const quadros = (e, explicar) => `<div class="quadros q${naPratica(e).length}">${naPratica(e).map(([v, r, t]) => `<div><b>${esc(v)}</b><strong>${esc(r)}</strong>${explicar ? `<p>${esc(t)}</p>` : ""}</div>`).join("")}</div>`;
+// Lista de linhas curtas (as carências, quase sempre) ocupa duas colunas nos modelos em pé.
+const texto = (t) => `<p class="texto${t.includes("\n") && t.split("\n").every((l) => l.length <= 40) ? " curto" : ""}">${esc(t)}</p>`;
 const consultor = (c) => `<p class="consultor"><b>${esc(c.nome || "Seu consultor")}</b>${[c.empresa, c.fone].filter(Boolean).map((t) => `<span>${esc(t)}</span>`).join("")}</p>`;
 const hospitais = (e) => `${lista(e.rede.hospitais, "check", "rede")}<p class="miudo">Rede credenciada${e.rede.cidade ? ` em ${esc(e.rede.cidade)},` : ""} sujeita a alteração pela operadora.</p>`;
+// Nos modelos em pé, os hospitais e a coparticipação ficam lado a lado quando as duas listas são curtas e parecidas.
+function cabemLadoALado(e) {
+  const h = e.rede.hospitais.length, c = e.custos.length;
+  return h > 0 && c > 0 && h <= 8 && Math.abs(h - c) <= 3;
+}
+const secao = (titulo, corpo, quebra = true) => `<section${quebra ? ' data-quebra="bloco"' : ""}><h2>${esc(titulo)}</h2>${corpo}</section>`;
+const ladoALado = (...secoes) => `<div class="par" data-quebra="bloco">${secoes.map((s) => secao(...s, false)).join("")}</div>`;
 // Benefício com preço, prazo ou opcional não é "sem custo adicional".
 const tituloDosBeneficios = (e) => (e.diferenciais.some((t) => /R\$|\d\s*mes|opcional|adicional|depois|até \d/i.test(t)) ? "Benefícios do plano novo" : "Benefícios inclusos sem custo adicional");
 const passos = (e) => `<ol class="passos">${[
@@ -172,7 +185,17 @@ h1 em.igual,h1 em.acrescimo{color:var(--amarelo)}
 .itens .d-alerta{color:var(--alerta)}
 .beneficios{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .beneficios li{display:flex;align-items:center;font-weight:700}
+.beneficios li:last-child:nth-child(odd){grid-column:1/-1}
 .custos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.custos:is(.c3,.c5,.c6){grid-template-columns:repeat(3,minmax(0,1fr))}
+.par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.par section{display:flex;flex-direction:column}
+.par .itens.rede{grid-template-columns:minmax(0,1fr)}
+.par .custos{display:block}
+.par .custos div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:6px 0;border:0;border-radius:0;background:none}
+.par .custos div+div{border-top:1px solid var(--risco)}
+.par .custos dt{flex:none}
+.par .custos dd{margin:0;text-align:right}
 .custos dt{color:var(--apoio);font-weight:600}
 .custos dd{font-weight:800}
 .miudo,.rodape{color:var(--apoio)}
@@ -211,7 +234,8 @@ const PECAS_DO_IMPACTO = `.precos{display:grid;grid-template-columns:minmax(0,1f
 .custos div{border:1px solid var(--risco)}
 .passos i{display:flex;flex:none;align-items:center;justify-content:center;border-radius:50%;background:var(--amarelo);font-weight:800}
 .passos p{color:var(--apoio)}
-.fim{background:var(--verde);color:#fff}
+.fim{display:flex;align-items:center;justify-content:space-between;gap:32px;background:var(--verde);color:#fff}
+.fim .consultor{flex:none;max-width:360px;padding-left:32px;border-left:1px solid rgba(255,255,255,.35)}
 .chamada{font-weight:700;letter-spacing:-.02em;line-height:1.15;text-wrap:balance}`;
 
 function pagina(css, corpo) {
@@ -234,7 +258,6 @@ ${css}</style>
 /* ---------- modelo 1: comparativo ---------- */
 function comparativo(e, corretor) {
   const c = e.conta;
-  const secao = (titulo, corpo) => `<section data-quebra="bloco"><h2>${esc(titulo)}</h2>${corpo}</section>`;
   // O que melhora sai em verde no plano novo e em vermelho no atual, e o contrário quando piora.
   const cartao = (lado, titulo) => {
     const cor = (s) => (s !== "melhor" && s !== "pior" ? "" : (s === "melhor") === (lado === "novo") ? "bom" : "ruim");
@@ -243,216 +266,218 @@ function comparativo(e, corretor) {
       <div class="preco"><p>Mensalidade</p><b class="num">${reais(c[lado])}</b></div>
       ${e.linhas.map((l) => `<div class="linha"><span>${esc(l.rotulo)}</span><b class="${cor(l.situacao)}">${esc(l[lado])}</b></div>`).join("")}</div>`;
   };
-  const dobro = economiaEmDobro(e);
+  const dobro = economiaEmDobro(e), par = cabemLadoALado(e);
+  const rede = ["Hospitais do plano novo", `<div class="quadro">${hospitais(e)}</div>`], copart = [`Valores de coparticipação${par ? "" : ` ${e.novo.operadora}`}`, custos(e)];
   return pagina(`body,.page{background:#f4f6fa}
 .page{--marinho:#0f2747}
-.capa{padding:54px 56px 96px}
-.olho-da-capa{font-size:16px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#8fb4f0}
-.capa h1{margin-top:14px;font-size:50px}
-.capa .sub{max-width:690px;margin-top:16px;font-size:20px;line-height:1.4}
-.numeros{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;margin:-56px 56px 0;padding:26px 30px;border:1px solid var(--risco);border-radius:18px;background:#fff}
-.numeros div+div{padding-left:24px;border-left:1px solid var(--risco)}
-.numeros p{font-size:16.5px;font-weight:600;color:var(--apoio)}
-.numeros b{display:block;margin-top:4px;font-size:34px;font-weight:700;letter-spacing:-.025em;line-height:1.15;white-space:nowrap}
-section{padding:34px 56px 0}
-h2{margin-bottom:14px;font-size:28px;font-weight:700;letter-spacing:-.015em}
-.lado{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(${e.linhas.length + 2},auto);gap:0 24px}
-.cartao{position:relative;display:grid;grid-row:1/-1;grid-template-rows:subgrid;padding:24px 28px 18px;border:2px solid var(--risco);border-radius:18px;background:#fff}
+.capa{padding:42px 48px 84px}
+.olho-da-capa{font-size:20px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8fb4f0}
+.capa h1{margin-top:12px;font-size:58px}
+.capa .sub{margin-top:14px;font-size:25px;line-height:1.35}
+.numeros{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;margin:-52px 44px 0;padding:20px 32px 22px;border:1px solid var(--risco);border-radius:20px;background:#fff}
+.numeros div+div{padding-left:26px;border-left:1px solid var(--risco)}
+.numeros p{font-size:21px;font-weight:600;color:var(--apoio)}
+.numeros b{display:block;margin-top:2px;font-size:43px;font-weight:700;letter-spacing:-.025em;line-height:1.15;white-space:nowrap}
+section{padding:26px 44px 0}
+h2{margin-bottom:12px;font-size:32px;font-weight:700;letter-spacing:-.015em;line-height:1.2}
+.lado{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(${e.linhas.length + 2},auto);gap:0 20px}
+.cartao{position:relative;display:grid;grid-row:1/-1;grid-template-rows:subgrid;padding:20px 26px 10px;border:2px solid var(--risco);border-radius:20px;background:#fff}
 .cartao.novo{border-color:var(--verde)}
-.selo{position:absolute;top:-17px;right:24px;padding:6px 14px;border-radius:99px;background:var(--verde);color:#fff;font-size:14px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
-.topo{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:46px}
-.topo h3{flex:none;font-size:15.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--apoio)}
+.selo{position:absolute;top:-19px;right:24px;padding:6px 16px;border-radius:99px;background:var(--verde);color:#fff;font-size:17px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.topo{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px}
+.topo h3{flex:none;font-size:20px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--apoio)}
 .novo .topo h3{color:var(--verde)}
-.topo .logo-plano{height:40px;max-width:132px}
-.marca-nome{font-size:21px;font-weight:800;line-height:1.15;text-align:right}
-.preco{padding:16px 0 18px}
-.preco p{font-size:16.5px;color:var(--apoio)}
-.preco b{font-size:42px;font-weight:700;letter-spacing:-.03em;line-height:1.15;white-space:nowrap}
-.linha{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px solid #edf0f5;font-size:17.5px;line-height:1.35}
+.topo .logo-plano{height:46px;max-width:170px}
+.marca-nome{font-size:26px;font-weight:800;line-height:1.1;text-align:right}
+.preco{padding:8px 0 12px}
+.preco p{font-size:21px;color:var(--apoio)}
+.preco b{font-size:54px;font-weight:700;letter-spacing:-.03em;line-height:1.1;white-space:nowrap}
+.linha{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:8px 0;border-top:1px solid #edf0f5;font-size:22px;line-height:1.28}
 .linha span{flex:none;color:var(--apoio)}
 .linha b{min-width:0;font-weight:700;text-align:right}
-.recado{margin-top:20px;padding:18px 24px;border-radius:14px;background:#e5eefb;font-size:18px;line-height:1.42;color:#1c3557}
-.quadro{padding:22px 26px;border:1px solid var(--risco);border-radius:14px;background:#fff}
-.itens{display:flex;flex-direction:column;gap:11px}
-.itens li{gap:11px;font-size:18px;font-weight:600;line-height:1.38}
-.itens svg{margin-top:2px}
-.itens.rede{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 26px}
+.recado{margin-top:16px;padding:14px 24px;border-radius:16px;background:#e5eefb;font-size:22px;line-height:1.36;color:#1c3557}
+.par{gap:20px;padding:0 44px}
+.par section{padding-inline:0}
+.par .quadro{flex:1}
+.quadro{padding:18px 26px;border:1px solid var(--risco);border-radius:16px;background:#fff}
+.itens{display:flex;flex-direction:column;gap:9px}
+.itens li{gap:11px;font-size:22px;font-weight:600;line-height:1.3}
+.itens svg{width:24px;height:24px;margin-top:2px}
+.itens.rede{display:grid;grid-template-columns:repeat(auto-fill,minmax(390px,1fr));gap:9px 24px}
 .olho{border-color:#e0a65a;background:var(--alerta-claro)}
-.texto{font-size:18px;line-height:1.48}
-.beneficios{gap:16px 18px}
-.beneficios li{gap:16px;min-height:74px;padding:16px 24px;border:1px solid var(--risco);border-radius:14px;background:#fff;font-size:18px;line-height:1.32}
-.beneficios svg{color:var(--verde)}
+.texto{font-size:22px;line-height:1.38}
+.texto.curto{columns:2;column-gap:24px}
+.beneficios{gap:12px 14px}
+.beneficios li{gap:15px;min-height:64px;padding:11px 22px;border:1px solid var(--risco);border-radius:16px;background:#fff;font-size:22px;line-height:1.25}
+.beneficios svg{width:32px;height:32px;color:var(--verde)}
 .custos{gap:12px}
-.custos div{padding:14px 15px;border:1px solid var(--risco);border-radius:12px;background:#fff}
-.custos dt{font-size:14.5px}
-.custos dd{margin-top:2px;font-size:19px;line-height:1.25}
-.miudo{margin-top:11px;font-size:15.5px;line-height:1.4}
-.fim{display:flex;align-items:center;justify-content:space-between;gap:32px;margin:40px 56px 0;padding:28px 34px;border-radius:18px;background:var(--marinho);color:#fff}
-.fim h2{margin:0 0 6px;font-size:25px}
-.fim p{font-size:17px;line-height:1.42;color:#c6d0e2}
-.fim .consultor{flex:none;max-width:260px;text-align:right}
-.fim .consultor b{font-size:20px;color:#fff}
-.rodape{margin-top:auto;padding:22px 56px 34px;font-size:14px;line-height:1.5}`, `
+.custos div{padding:11px 16px 12px;border:1px solid var(--risco);border-radius:14px;background:#fff}
+.custos dt{font-size:20px;line-height:1.25}
+.custos dd{margin-top:1px;font-size:23px;line-height:1.22}
+.miudo{margin-top:10px;font-size:18px;line-height:1.35}
+.fim{display:flex;align-items:center;justify-content:space-between;gap:32px;margin:28px 44px 0;padding:22px 32px;border-radius:20px;background:var(--marinho);color:#fff}
+.fim h2{margin:0 0 4px;font-size:31px}
+.fim p{font-size:21px;line-height:1.35;color:#c6d0e2}
+.fim .consultor{flex:none;max-width:340px;text-align:right}
+.fim .consultor b{font-size:26px;color:#fff}
+.rodape{margin-top:auto;padding:16px 46px 24px;font-size:17px;line-height:1.38}`, `
   <header class="capa"><p class="olho-da-capa">${["Estudo comparativo", "Plano de saúde", vidas(e.vidas)].filter(Boolean).join(" · ")}</p><h1>${esc(tituloDoComparativo(e))}</h1><p class="sub">${esc(resumoDoComparativo(e))}</p></header>
   <div class="numeros">${numeros(e).map(([r, v, cor]) => `<div><p>${r}</p><b class="num ${cor}">${v}</b></div>`).join("")}</div>
   <section data-quebra="bloco"><h2>Comparativo lado a lado</h2><div class="lado">${cartao("atual", "Plano atual")}${cartao("novo", "Proposta")}</div>
     ${dobro ? `<p class="recado"><b>Economia em dobro:</b> além da mensalidade menor, ${esc(dobro)}</p>` : ""}</section>
-  ${e.rede.hospitais.length ? secao("Hospitais do plano novo", `<div class="quadro">${hospitais(e)}</div>`) : ""}
+  ${par ? ladoALado(rede, [copart[0], `<div class="quadro">${copart[1]}</div>`]) : e.rede.hospitais.length ? secao(...rede) : ""}
   ${e.perdas.length ? secao("Para ficar de olho", `<div class="quadro olho">${lista(e.perdas, "alerta")}</div>`) : ""}
   ${e.diferenciais.length ? secao(tituloDosBeneficios(e), beneficios(e)) : ""}
-  ${e.custos.length ? secao(`Valores de coparticipação ${e.novo.operadora}`, custos(e)) : ""}
-  ${e.carencias ? secao("Carências", `<div class="quadro"><p class="texto">${esc(e.carencias)}</p></div>`) : ""}
-  ${e.observacao ? secao("Observação", `<div class="quadro"><p class="texto">${esc(e.observacao)}</p></div>`) : ""}
+  ${e.custos.length && !par ? secao(...copart) : ""}
+  ${e.carencias ? secao("Carências", `<div class="quadro">${texto(e.carencias)}</div>`) : ""}
+  ${e.observacao ? secao("Observação", `<div class="quadro">${texto(e.observacao)}</div>`) : ""}
   <div class="fim" data-quebra="bloco"><div><h2>Vamos fazer a migração?</h2><p>Cuidamos de toda a documentação e da transição para você. ${esc(AVISO_DO_CANCELAMENTO)}</p></div>${consultor(corretor)}</div>
   <footer class="rodape" data-quebra>${esc(rodape(e))}</footer>`);
 }
 
 /* ---------- modelos 2 e 3: horizontal e impacto ---------- */
-// Os assuntos dos dois, na ordem de leitura. peso: a altura aproximada, para dividir em colunas no horizontal.
+// Os assuntos dos dois, na ordem de leitura.
 function assuntos(e, em) {
-  const { igual, melhora: ganha } = e, semPerda = !e.perdas.length && ganha.length > 0;
+  const { igual, melhora: ganha } = e, semPerda = !e.perdas.length && ganha.length > 0, deitado = em === "horizontal";
   const caixa = (classe, titulo, itens, icone) => (itens.length ? `<div class="caixa ${classe}"><h3>${titulo}</h3>${lista(itens, icone)}</div>` : "");
-  const altura = (itens, linha, porLinha = 44) => itens.reduce((s, t) => s + linha * Math.ceil(t.length / porLinha), 0);
-  const pratica = naPratica(e);
+  const pratica = naPratica(e), par = !deitado && cabemLadoALado(e), titulo = tituloDosBeneficios(e);
+  const rede = ["Hospitais do plano novo", hospitais(e)], copart = [deitado || par ? "Quanto custa usar o plano" : "Transparência: quanto custa usar o plano", custos(e)];
   return [
-    pratica.length && [e.manchete.tipo !== "economia" ? "O que muda na prática" : em === "horizontal" ? "A economia na prática" : "O que essa economia significa na prática", quadros(e, em === "impacto"), 130],
-    [semPerda ? "O que você ganha com a troca" : "O que muda com a troca", `<div class="caixas">${caixa(igual.length ? "ganha" : "ganha larga", "O que você ganha", ganha, "check")}${caixa(ganha.length ? "" : "larga", "O que continua igual", igual, "igual")}${caixa("olho", "Para ficar de olho", e.perdas, "alerta")}</div>`,
-      70 + altura([...ganha, ...igual, ...e.perdas], 27) + 55 * [ganha, igual, e.perdas].filter((x) => x.length).length],
-    e.rede.hospitais.length && ["Hospitais do plano novo", hospitais(e), 90 + altura(e.rede.hospitais, 29, 48)],
-    e.diferenciais.length && [tituloDosBeneficios(e) === "Benefícios do plano novo" ? tituloDosBeneficios(e) : em === "horizontal" ? "Benefícios sem custo adicional" : "Benefícios que vêm junto, sem pagar nada a mais", beneficios(e), 60 + 76 * Math.ceil(e.diferenciais.length / 2)],
-    e.custos.length && [em === "horizontal" ? "Quanto custa usar o plano" : "Transparência: quanto custa usar o plano", custos(e), 70 + 62 * Math.ceil(e.custos.length / 4)],
-    e.carencias && ["Carências", `<p class="texto">${esc(e.carencias)}</p>`, 60 + altura(e.carencias.split("\n"), 24, 52)],
-    e.observacao && ["Observação", `<p class="texto">${esc(e.observacao)}</p>`, 60 + altura(e.observacao.split("\n"), 24, 52)],
-    [em === "horizontal" ? "Trocar é simples" : "Trocar é simples. A gente cuida de tudo.", passos(e), 215],
-  ].filter(Boolean).map(([titulo, corpo, peso]) => ({ html: `<section data-quebra="bloco"><h2>${esc(titulo)}</h2>${corpo}</section>`, peso }));
+    pratica.length && secao(e.manchete.tipo !== "economia" ? "O que muda na prática" : deitado ? "A economia na prática" : "O que essa economia significa na prática", quadros(e, !deitado)),
+    secao(semPerda ? "O que você ganha com a troca" : "O que muda com a troca", `<div class="caixas">${caixa(igual.length ? "ganha" : "ganha larga", "O que você ganha", ganha, "check")}${caixa(ganha.length ? "" : "larga", "O que continua igual", igual, "igual")}${caixa("olho", "Para ficar de olho", e.perdas, "alerta")}</div>`),
+    par ? ladoALado(rede, copart) : e.rede.hospitais.length && secao(...rede),
+    e.diferenciais.length && secao(titulo === "Benefícios do plano novo" ? titulo : deitado ? "Benefícios sem custo adicional" : "Benefícios que vêm junto, sem pagar nada a mais", beneficios(e)),
+    e.custos.length && !par && secao(...copart),
+    e.carencias && secao("Carências", texto(e.carencias)),
+    e.observacao && secao("Observação", texto(e.observacao)),
+    secao(deitado ? "Trocar é simples" : "Trocar é simples. A gente cuida de tudo.", passos(e)),
+  ].filter(Boolean);
 }
 const pilula = (e) => `<span class="pilula">${esc([e.cliente ? `Estudo exclusivo para ${e.cliente}` : "Estudo de troca de plano de saúde", vidas(e.vidas)].filter(Boolean).join(" · "))}</span>`;
 const fim = (e, corretor) => `<div class="fim" data-quebra="bloco"><p class="chamada">${esc(chamada(e))}</p>${consultor(corretor)}</div>`;
 
-// Divide os assuntos em 3 colunas, sem mudar a ordem, para a mais alta ficar o mais baixa possível.
-function emColunas(blocos, pesoDoFim) {
-  const soma = (l) => l.reduce((s, b) => s + b.peso, 0);
-  let melhor = null;
-  for (let i = 1; i < blocos.length; i++) {
-    for (let j = i; j <= blocos.length; j++) {
-      const colunas = [blocos.slice(0, i), blocos.slice(i, j), blocos.slice(j)], alto = Math.max(soma(colunas[0]), soma(colunas[1]), soma(colunas[2]) + pesoDoFim);
-      if (colunas[1].length && (!melhor || alto < melhor.alto)) melhor = { alto, colunas };
-    }
-  }
-  return melhor.colunas;
-}
-
 function horizontal(e, corretor) {
-  const colunas = emColunas(assuntos(e, "horizontal"), 190);
+  const partes = assuntos(e, "horizontal");
   return pagina(`${PECAS_DO_IMPACTO}
 body,.page{background:#fff}
-.capa{display:grid;grid-template-columns:minmax(0,1fr) 645px;align-items:center;gap:48px;padding:44px 48px 46px}
-.pilula{padding:8px 15px;font-size:13.5px}
-.capa h1{margin-top:20px;font-size:45px}
+.capa{display:grid;grid-template-columns:minmax(0,1fr) fit-content(640px);align-items:center;gap:34px;padding:30px 36px 32px}
+.pilula{padding:7px 15px;font-size:16px;letter-spacing:.04em}
+.capa h1{margin-top:14px;font-size:42px}
 .capa h1 em{display:block}
-.capa .sub{margin-top:16px;font-size:18.5px;line-height:1.35}
-.precos{gap:22px 28px;padding:26px 28px;border-radius:22px}
-.precos .logo-plano{height:38px;max-width:150px}
-.precos .rot{font-size:15px}
-.precos .valor{font-size:38px}
-.precos .novo .valor{font-size:48px}
-.precos .det{font-size:13.5px;line-height:1.45}
-.precos .saldo{padding:16px 20px 18px;border-radius:14px}
-.saldo p{font-size:15px}
-.saldo b{font-size:32px}
-.saldo span{font-size:15px}
-.corpo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1;gap:40px;padding:36px 48px 22px}
-.coluna{display:flex;flex-direction:column;gap:28px}
-h2{margin-bottom:14px;font-size:25px;font-weight:700;letter-spacing:-.015em}
+.capa .sub{margin-top:12px;font-size:21px;line-height:1.32}
+.precos{grid-template-columns:auto auto;justify-content:space-between;gap:16px 26px;padding:20px 24px;border-radius:20px}
+.precos .logo-plano{height:40px;max-width:160px}
+.precos .rot{font-size:18px}
+.precos .valor{font-size:40px}
+.precos .novo .valor{font-size:52px}
+.precos .det{font-size:17px;line-height:1.35}
+.precos .saldo{padding:12px 20px 14px;border-radius:14px}
+.saldo p{font-size:18px}
+.saldo b{font-size:36px}
+.saldo span{font-size:19px}
+.corpo{columns:${Math.min(3, partes.length)};column-gap:30px;padding:26px 36px 0}
+section{padding-bottom:22px;break-inside:avoid}
+h2{margin-bottom:11px;font-size:27px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
 .quadros{gap:10px}
-.quadros>div{padding:15px 12px;border-radius:12px}
-.quadros b{font-size:19px}
-.quadros strong{margin-top:3px;font-size:13px;line-height:1.3}
-.caixas{display:flex;flex-direction:column;gap:12px}
-.caixa{padding:16px 20px;border-radius:14px}
-.caixa h3{margin-bottom:9px;font-size:12.5px;font-weight:800}
-.itens{display:flex;flex-direction:column;gap:8px}
-.itens li{gap:11px;font-size:15.5px;line-height:1.35}
-.itens svg{width:18px;height:18px;margin-top:1px}
+.quadros>div{padding:12px 12px 13px;border-radius:12px}
+.quadros b{font-size:23px}
+.quadros strong{margin-top:2px;font-size:17px;line-height:1.22}
+.quadros.q3{grid-auto-flow:row;gap:8px}
+.q3>div{display:flex;align-items:baseline;gap:10px;padding:8px 14px 9px}
+.q3 b{flex:none}
+.q3 strong{margin:0}
+.caixas{display:flex;flex-direction:column;gap:10px}
+.caixa{padding:13px 18px 14px;border-radius:14px}
+.caixa h3{margin-bottom:7px;font-size:16px;font-weight:800;letter-spacing:.06em}
+.itens{display:flex;flex-direction:column;gap:7px}
+.itens li{gap:10px;font-size:19px;line-height:1.28}
+.itens svg{width:21px;height:21px;margin-top:1px}
 .itens.rede li{font-weight:600}
-.beneficios{gap:10px}
-.beneficios li{gap:13px;min-height:56px;padding:11px 15px;border-radius:12px;font-size:14.5px;line-height:1.28}
-.beneficios svg{width:23px;height:23px}
-.custos{gap:9px}
-.custos div{padding:9px 8px;border-radius:9px}
-.custos dt{font-size:12px;letter-spacing:-.01em;line-height:1.3}
-.custos dd{margin-top:1px;font-size:15px;line-height:1.25}
-.miudo{margin-top:9px;font-size:13px;line-height:1.4}
-.texto{font-size:15.5px;line-height:1.48}
-.passos{display:flex;flex-direction:column;gap:14px}
-.passos li{display:flex;gap:14px}
-.passos i{width:34px;height:34px;font-size:16px}
-.passos b{font-size:16px}
-.passos p{margin-top:1px;font-size:13.5px;line-height:1.35}
-.fim{display:flex;flex:1;flex-direction:column;justify-content:center;gap:16px;padding:26px 30px;border-radius:18px}
-.chamada{font-size:29px}
-.consultor{font-size:14.5px;line-height:1.4}
-.consultor b{font-size:17px}
-.rodape{padding:0 48px 26px;font-size:12px;line-height:1.45}`, `
+.beneficios{grid-auto-flow:dense;gap:9px}
+.beneficios .longo{grid-column:1/-1}
+.beneficios li{gap:11px;min-height:56px;padding:9px 12px;border-radius:12px;font-size:17.5px;line-height:1.2}
+.beneficios svg{width:26px;height:26px}
+.custos,.custos:is(.c3,.c5,.c6){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.custos div{padding:7px 12px 8px;border-radius:10px}
+.custos dt{font-size:16.5px;line-height:1.25}
+.custos dd{font-size:18.5px;letter-spacing:-.01em;line-height:1.2}
+.miudo{margin-top:9px;font-size:16px;line-height:1.32}
+.texto{font-size:19px;line-height:1.36}
+.passos{display:flex;flex-direction:column;gap:11px}
+.passos li{display:flex;gap:13px}
+.passos i{width:36px;height:36px;font-size:19px}
+.passos b{font-size:19.5px;line-height:1.2}
+.passos p{margin-top:1px;font-size:17px;line-height:1.28}
+.fim{margin:auto 36px 0;padding:18px 28px;border-radius:18px}
+.chamada{font-size:31px}
+.consultor{font-size:19px;line-height:1.32}
+.consultor b{font-size:23px}
+.rodape{padding:12px 36px 20px;font-size:15px;line-height:1.38}`, `
   <header class="capa"><div>${pilula(e)}<h1>${tituloDoImpacto(e)}</h1><p class="sub">${esc(resumoDoImpacto(e))}</p></div>${precos(e)}</header>
-  <div class="corpo">${colunas.map((c, i) => `<div class="coluna">${c.map((b) => b.html).join("")}${i === 2 ? fim(e, corretor) : ""}</div>`).join("")}</div>
+  <div class="corpo">${partes.join("")}</div>
+  ${fim(e, corretor)}
   <footer class="rodape">${esc(rodape(e))}</footer>`.replaceAll(/ data-quebra(="bloco")?/g, ""));
 }
 
 function impacto(e, corretor) {
   return pagina(`${PECAS_DO_IMPACTO}
 body,.page{background:#fff}
-.capa{padding:44px 40px 104px}
-.pilula{padding:8px 15px;font-size:15px}
-.capa h1{margin-top:20px;font-size:45px}
+.capa{padding:34px 44px 88px}
+.pilula{padding:8px 18px;font-size:20px;letter-spacing:.04em}
+.capa h1{margin-top:16px;font-size:62px}
 .capa h1 em{display:block}
-.capa .sub{margin-top:14px;font-size:19.5px;line-height:1.38}
-.precos{gap:22px 20px;margin:-74px 32px 0;padding:26px 26px 26px;border-radius:22px}
-.precos .logo-plano{height:40px;max-width:150px}
-.precos .rot{font-size:16.5px}
-.precos .valor{font-size:36px}
-.precos .novo .valor{font-size:46px}
-.precos .det{font-size:15.5px;line-height:1.45}
-.precos .saldo{padding:17px 22px 19px;border-radius:15px}
-.saldo p{font-size:17px}
-.saldo b{font-size:34px}
-.saldo span{font-size:17px}
-section{padding:36px 32px 0}
-h2{margin-bottom:15px;font-size:27px;font-weight:700;letter-spacing:-.015em}
-.quadros{gap:12px}
-.quadros>div{padding:20px 17px;border-radius:14px}
-.quadros b{font-size:29px}
-.quadros strong{margin-top:4px;font-size:16px;line-height:1.3}
-.quadros p{margin-top:6px;font-size:14.5px;line-height:1.4}
-.caixas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.caixa{padding:20px 22px;border-radius:16px}
+.capa .sub{margin-top:12px;font-size:25px;line-height:1.32}
+.precos{gap:16px 40px;margin:-62px 40px 0;padding:22px 30px 24px;border-radius:24px}
+.precos .logo-plano{height:48px;max-width:190px}
+.precos .rot{font-size:23px}
+.precos .valor{font-size:52px}
+.precos .novo .valor{font-size:72px}
+.precos .det{font-size:21px;line-height:1.35}
+.precos .saldo{flex-direction:row;align-items:center;justify-content:space-between;gap:8px 28px;padding:14px 26px 16px;border-radius:16px}
+.saldo p{max-width:270px;font-size:23px;line-height:1.2}
+.saldo b{font-size:46px}
+.saldo span{font-size:24px}
+section{padding:26px 40px 0}
+h2{margin-bottom:12px;font-size:32px;font-weight:700;letter-spacing:-.015em;line-height:1.2}
+.par{gap:36px;padding:0 40px}
+.par section{padding-inline:0}
+.quadros{gap:14px}
+.quadros>div{padding:15px 20px 16px;border-radius:16px}
+.quadros b{font-size:38px;line-height:1.15}
+.quadros strong{margin-top:2px;font-size:22px;line-height:1.22}
+.quadros p{margin-top:5px;font-size:19px;line-height:1.3}
+.caixas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.caixa{padding:15px 24px 17px;border-radius:16px}
 .caixa.olho,.caixa.larga{grid-column:1/-1}
-.caixa h3{margin-bottom:12px;font-size:14.5px;font-weight:800}
-.itens{display:flex;flex-direction:column;gap:11px}
-.itens li{gap:11px;font-size:17px;line-height:1.36}
-.itens svg{margin-top:1px}
-.itens.rede{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 22px}
+.caixa h3{margin-bottom:8px;font-size:19px;font-weight:800;letter-spacing:.06em}
+.itens{display:flex;flex-direction:column;gap:9px}
+.itens li{gap:11px;font-size:22px;line-height:1.28}
+.itens svg{width:24px;height:24px;margin-top:2px}
+.itens.rede{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:9px 24px}
 .itens.rede li{font-weight:600}
-.beneficios{gap:12px}
-.beneficios li{gap:15px;min-height:68px;padding:13px 19px;border-radius:14px;font-size:16.5px;line-height:1.3}
-.custos{gap:10px}
-.custos div{padding:12px 13px;border-radius:11px}
-.custos dt{font-size:14px;line-height:1.3}
-.custos dd{margin-top:2px;font-size:17px;line-height:1.25}
-.miudo{margin-top:11px;font-size:15px;line-height:1.4}
-.texto{font-size:17.5px;line-height:1.48}
-.passos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.passos i{width:40px;height:40px;margin-bottom:10px;font-size:18px}
-.passos b{font-size:17px;line-height:1.25}
-.passos p{margin-top:4px;font-size:15px;line-height:1.4}
-.fim{margin:38px 32px 0;padding:30px 34px;border-radius:18px}
-.chamada{font-size:30px}
-.consultor{margin-top:16px;padding-top:15px;border-top:1px solid rgba(255,255,255,.3);font-size:17px;line-height:1.4}
-.consultor b{font-size:20px}
-.rodape{margin-top:auto;padding:22px 34px 32px;font-size:13px;line-height:1.5}`, `
+.beneficios{gap:11px 12px}
+.beneficios li{gap:15px;min-height:62px;padding:10px 20px;border-radius:15px;font-size:22px;line-height:1.23}
+.beneficios svg{width:32px;height:32px}
+.custos{gap:11px}
+.custos div{padding:10px 16px 11px;border-radius:13px}
+.custos dt{font-size:20px;line-height:1.25}
+.custos dd{margin-top:1px;font-size:23px;line-height:1.22}
+.miudo{margin-top:10px;font-size:18px;line-height:1.35}
+.texto{font-size:22px;line-height:1.38}
+.texto.curto{columns:2;column-gap:24px}
+.passos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.passos li{display:flex;gap:13px}
+.passos i{width:42px;height:42px;font-size:22px}
+.passos b{font-size:22px;line-height:1.2}
+.passos p{margin-top:3px;font-size:19px;line-height:1.28}
+.fim{margin:28px 40px 0;padding:22px 32px;border-radius:20px}
+.chamada{font-size:33px}
+.consultor{font-size:21px;line-height:1.35}
+.consultor b{font-size:26px}
+.rodape{margin-top:auto;padding:16px 42px 24px;font-size:17px;line-height:1.38}`, `
   <header class="capa">${pilula(e)}<h1>${tituloDoImpacto(e)}</h1><p class="sub">${esc(resumoDoImpacto(e))}</p></header>
   ${precos(e)}
-  ${assuntos(e, "impacto").map((b) => b.html).join("")}
+  ${assuntos(e, "impacto").join("")}
   ${fim(e, corretor)}
   <footer class="rodape" data-quebra>${esc(rodape(e))}</footer>`);
 }

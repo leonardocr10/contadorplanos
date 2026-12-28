@@ -2433,7 +2433,7 @@ button.pn-nome:hover{color:var(--pine);text-decoration:underline;text-underline-
 .est-campos input:disabled::placeholder{color:transparent}
 .est-campos .fs-botao:disabled .fs-seta{opacity:.4}
 .est-modelos{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border-bottom:1px solid var(--line)}
-.est-modelos .seg{flex:1;display:flex}
+.est-modelos .seg{flex:1 1 max-content;display:flex}
 .est-modelos .seg button{flex:1;padding:8px 10px;white-space:nowrap}
 .est-previa .bubble.img{align-self:stretch;max-width:100%}
 .est-previa .chat{transition:opacity .15s}

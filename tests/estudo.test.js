@@ -150,6 +150,32 @@ test("estudo: os três modelos trazem os mesmos números e o contato do corretor
   }
 });
 
+test("estudo: o tamanho dos modelos cabe na tela do celular, para a letra não sumir no WhatsApp", () => {
+  for (const m of ["comparativo", "impacto"]) assert.ok(TAMANHO_DO_ESTUDO[m].proporcaoMaxima <= 2 && TAMANHO_DO_ESTUDO[m].largura >= 1080, m);
+  assert.ok(TAMANHO_DO_ESTUDO.horizontal.proporcaoMaxima <= 1);
+  for (const [m, t] of Object.entries(TAMANHO_DO_ESTUDO)) assert.ok(t.larguraMaxima > t.largura, `${m}: a página precisa poder alargar`);
+  // Sem os limites, a imagem das outras telas (proposta, comparativo e mensagens) continua na largura pedida.
+  assert.match(readFileSync(join(raiz, "public", "js", "imagem-proposta.js"), "utf8"), /proporcaoMaxima = Infinity, larguraMaxima = larguraInicial/);
+  // Nenhuma letra miúda: na largura da página, o texto dos modelos em pé tem 17 pixels ou mais e o do deitado, 15.
+  for (const m of MODELOS) {
+    const css = pagina(pedro(), m).match(/<style>([\s\S]*?)<\/style>/)[1];
+    const letras = [...css.matchAll(/font-size:([\d.]+)px/g)].map((x) => Number(x[1]));
+    assert.ok(Math.min(...letras) >= (m === "horizontal" ? 15 : 17), `${m}: letra de ${Math.min(...letras)} px`);
+  }
+});
+
+test("estudo: hospitais e coparticipação só ficam lado a lado quando as listas são parecidas", () => {
+  const lado = (hospitais, custos, modelo) => pagina(com((d) => {
+    d.rede.hospitais = Array.from({ length: hospitais }, (_, i) => `Hospital ${i + 1}`);
+    d.custos = Array.from({ length: custos }, (_, i) => `Item ${i + 1}: R$ 10,00`);
+  }), modelo).includes('<div class="par"');
+  for (const m of ["comparativo", "impacto"]) {
+    assert.ok(lado(6, 6, m) && lado(8, 5, m) && lado(5, 8, m), m);
+    assert.ok(!lado(1, 8, m) && !lado(12, 8, m) && !lado(6, 0, m) && !lado(0, 6, m), m);
+  }
+  assert.ok(!lado(6, 6, "horizontal"));
+});
+
 test("estudo: o quadro da economia é o de 1 ano, com a mesma conta de 12 meses do resto", () => {
   for (const m of ["horizontal", "impacto"]) assert.match(texto(pagina(pedro(), m)), /R\$ 2\.004,96 em 1 ano/, m);
   assert.match(texto(pagina(pedro(), "impacto")), /R\$ 2\.004,96 em 1 ano É a diferença em 12 meses, sem contar reajustes\./);
@@ -227,8 +253,8 @@ test("rota do estudo: devolve a página e o tamanho de cada modelo e recusa dado
   for (const modelo of MODELOS) {
     const r = await previa({ ...pedro(), modelo });
     assert.equal(r.status, 200, modelo);
-    const { html, largura, alturaMinima } = await r.json();
-    assert.deepEqual({ largura, alturaMinima }, TAMANHO_DO_ESTUDO[modelo]);
+    const { html, ...tamanho } = await r.json();
+    assert.deepEqual(tamanho, TAMANHO_DO_ESTUDO[modelo]);
     assert.ok(texto(html).includes("R$ 702,97"));
   }
   const errados = {
