@@ -5,18 +5,19 @@ import { comprimir } from "./compressao.js";
 import { join } from "node:path";
 import { propostaTemFone, motivoDesatualizada, opcoesDeAceite, renderizarCartao, renderizarProposta, soMontaCartao } from "./proposta-html.js";
 import { cacheDoArquivo, cacheDoEnvio } from "./cache.js";
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { chaveDoFone, mesmoFone, normFone, problemaNoFone } from "../public/js/calculo.js";
 import { linkConversaDireta } from "../public/js/mensagem.js";
-import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
+import { MAX_ARQUIVO, MAX_ARQUIVOS_DO_CLIENTE, MAX_TOTAL_DO_CLIENTE, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
 import { OUTROS, paginaEntrada, paginaEnvio } from "./documentos-html.js";
-import { contadorDeFalhas, enderecoDoPedido, estaNoSistema, redeDoPedido } from "./login.js";
+import { contadorDeFalhas, enderecoDoPedido, estaNoSistema, podar, redeDoPedido } from "./login.js";
 import { criarAvisos } from "./avisos.js";
 import { LINK_EXCLUIDO } from "./db.js";
 import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
-import { cabecalhosDeSeguranca, contadorPorJanela, limitarPedidos } from "./protecao.js";
+import { cabecalhosDeSeguranca, contadorPorJanela, eHttps, limitarPedidos } from "./protecao.js";
+import { lerJson } from "./json.js";
 import { AUTORIZACAO, ErroPedido, cidadesDoSite, quemAvaliou, validarAvaliacao, validarPedido } from "./site.js";
 import { MODULOS_DA_PAGINA, paginaAvaliar, paginaDoSite, paginaIndisponivel, paginaPrivacidade } from "./site-html.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
@@ -25,15 +26,14 @@ import { codigoDoLink } from "../public/js/pedido.js";
 // Envio de documentos pelo cliente: o acesso dura 30 dias em cada aparelho e vale só para a proposta dele.
 const COOKIE_DOCS = "cotador_docs";
 const DURACAO_DOCS = 30 * 24 * 60 * 60;
-const MAX_ARQUIVOS_POR_PROPOSTA = 60;
-// Todos os documentos de uma proposta juntos: dá com folga uma família inteira e não deixa um link encher o disco.
-const MAX_TOTAL_POR_PROPOSTA = 200 * 1024 * 1024;
 
 // Pedidos de cotação. No 4G, muita gente sai pelo mesmo endereço: quem passa do normal numa hora não é recusado,
 // fica separado na lista para o vendedor conferir. Cada destino (um vendedor ou a fila da equipe) tem a própria conta, e
 // um ataque a um link não fecha os outros.
 const LIMITES = {
   porEndereco: 10, porDestino: 30, // por hora; daí em diante, vai para conferir
+  // Por hora; daí em diante, o pedido só entra na fila normal depois de uma conta simples. Quem não responde não se perde: fica para conferir.
+  perguntarPorEndereco: 5, perguntarPorDestino: 10,
   porFone: 5, // por hora, do mesmo WhatsApp para o mesmo destino; daí em diante, vai para conferir (recusar trancaria o dono do número)
   recusarPorEndereco: 100, // por hora; nem uma operadora de celular chega perto disso
   // Pedidos para conferir de cada destino num dia. Cheio, recusa primeiro só o endereço que passou do ritmo dele; quem chega
@@ -66,7 +66,7 @@ export function criarAppExterna({ publica, cotador }) {
   app.use(limitarPedidos({ max: 3000 }));
   app.use(limitarPedidos({ max: 240, so: (req) => req.method !== "GET" && req.method !== "HEAD" }));
   // A raiz é a página do site; o painel fica em /painel.
-  const daProposta = /^\/($|p\/|cotacao(?:\/|$)|avaliar\/|privacidade$|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
+  const daProposta = /^\/($|p\/|saude$|cotacao(?:\/|$)|avaliar\/|privacidade$|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
   app.use((req, res, next) => {
     if (daProposta.test(req.path)) return publica(req, res, next);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -80,7 +80,7 @@ export function criarAppExterna({ publica, cotador }) {
 
 // endereco: devolve o endereço público dos links (PUBLIC_URL), usado na imagem do cartão do WhatsApp.
 // espacoLivre: quantos bytes sobram no disco dos documentos (trocado nos testes).
-export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_POR_PROPOSTA, limites = {}, avisos = criarAvisos({ banco }) }) {
+export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = () => "", espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), maxTotal = MAX_TOTAL_DO_CLIENTE, limites = {}, avisos = criarAvisos({ banco }) }) {
   const max = { ...LIMITES, ...limites };
   const app = express();
   app.disable("x-powered-by");
@@ -176,7 +176,8 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const a = Buffer.from(cookieDe(req)), b = Buffer.from(proposta.docsChave ?? "");
     return b.length > 0 && a.length === b.length && timingSafeEqual(a, b);
   };
-  const cookie = (token, valor, duracao) => `${COOKIE_DOCS}=${valor}; Path=/p/${token}/documentos; HttpOnly; SameSite=Lax; Max-Age=${duracao}`;
+  // Pelo HTTPS, o cookie nunca vai numa conexão sem criptografia.
+  const cookie = (req, token, valor, duracao) => `${COOKIE_DOCS}=${valor}; Path=/p/${token}/documentos; HttpOnly; SameSite=Lax; Max-Age=${duracao}${eHttps(req) ? "; Secure" : ""}`;
 
   // O que a página mostra: cada documento do plano com o que já chegou, sem o conteúdo dos arquivos.
   const estado = (proposta) => {
@@ -218,14 +219,16 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     }
     if (!esperado) banco.definirFoneDosDocumentos(proposta.token, fone);
     tentativas.acertou(proposta.token, ip);
-    res.setHeader("Set-Cookie", cookie(proposta.token, banco.chaveDosDocumentos(proposta.token), DURACAO_DOCS));
+    res.setHeader("Set-Cookie", cookie(req, proposta.token, banco.chaveDosDocumentos(proposta.token), DURACAO_DOCS));
     res.redirect(303, `/p/${proposta.token}/documentos`);
   });
 
   app.post("/p/:token/documentos/sair", (req, res) => {
     const proposta = buscar(req.params.token);
     if (!proposta) return res.status(404).type("html").send(paginaErro);
-    res.setHeader("Set-Cookie", cookie(proposta.token, "", 0));
+    // Só quem estava dentro encerra o acesso: quem tem apenas o link não tira o cliente da página.
+    if (entrou(req, proposta)) banco.trocarChaveDosDocumentos(proposta.token);
+    res.setHeader("Set-Cookie", cookie(req, proposta.token, "", 0));
     res.redirect(303, `/p/${proposta.token}/documentos`);
   });
 
@@ -249,7 +252,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     const tipo = tipoDoDocumento(req.body);
     if (!tipo) return res.status(400).json({ erro: "Envie uma foto (JPG, PNG ou WebP) ou um arquivo PDF." });
     const enviados = banco.arquivosDaProposta(proposta.token);
-    if (enviados.length >= MAX_ARQUIVOS_POR_PROPOSTA || enviados.reduce((s, a) => s + a.tamanho, req.body.length) > maxTotal) return res.status(400).json({ erro: "Você chegou ao limite de arquivos. Fale com o seu corretor." });
+    if (enviados.length >= MAX_ARQUIVOS_DO_CLIENTE || enviados.reduce((s, a) => s + a.tamanho, req.body.length) > maxTotal) return res.status(400).json({ erro: "Você chegou ao limite de arquivos. Fale com o seu corretor." });
     if (faltaEspaco(espacoLivre(), req.body.length)) return res.status(507).json({ erro: "Não deu para guardar o arquivo agora. Fale com o seu corretor." });
     banco.guardarArquivoDaProposta(proposta.token, { documento, nome: nomeDoArquivo(req, tipo), tipo, dados: req.body });
     res.status(201).json(estado(proposta));
@@ -262,11 +265,12 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
 
   // O cliente avisa o corretor que terminou; pode reabrir para trocar ou acrescentar algum arquivo.
   // Concluir pede o nome e o e-mail; o telefone é o do acesso, já conferido.
-  app.post("/p/:token/documentos/concluir", comAcesso, express.json({ limit: "2kb" }), (req, res) => {
+  app.post("/p/:token/documentos/concluir", comAcesso, lerJson("2kb"), (req, res) => {
     const { proposta } = req;
     if (req.body?.concluido === false) return res.json(estado(banco.concluirDocumentos(proposta.token, false)));
     const nome = String(req.body?.nome ?? "").replace(/\s+/g, " ").trim();
     if (nome.length < 2 || nome.length > 200) return res.status(400).json({ erro: "Informe o seu nome completo.", campo: "nome" });
+    if (/[<>]/.test(nome)) return res.status(400).json({ erro: "O nome não pode ter os sinais < e >.", campo: "nome" });
     const email = String(req.body?.email ?? "").trim().toLowerCase();
     if (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ erro: "Informe um e-mail válido, como nome@exemplo.com.", campo: "email" });
     const concluida = banco.concluirDocumentos(proposta.token, true, { nome, email, fone: proposta.docsFone ? "" : proposta.fone });
@@ -318,7 +322,7 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
   // A última parte do formulário (parte4) é o próprio envio: só conta em /cotacao/pedir.
   const ETAPAS = ["abriu", "comecou", "parte0", "parte1", "parte2", "parte3"];
   const visitasDoEndereco = contadorPorJanela({ janela: UMA_HORA });
-  app.post("/cotacao/visita", express.json({ limit: "1kb" }), (req, res) => {
+  app.post("/cotacao/visita", lerJson("1kb"), (req, res) => {
     const { etapa } = req.body ?? {}, codigo = codigoDoLink(req.body?.post), ip = redeDoPedido(req);
     const vale = !!codigo && ETAPAS.includes(etapa) && banco.siteNoAr() && !soMontaCartao(req.get("user-agent"))
       && (!ip || visitasDoEndereco(`${ip} ${codigo} ${etapa}`).n <= max.visitas);
@@ -326,8 +330,29 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     if (post && recebePedidos(post)) banco.contarNoPost(post.id, etapa);
     res.json({ contou: vale });
   });
+  // Pico de pedidos: a pergunta de cada um espera a resposta por 15 minutos, em até 3 tentativas. Só na memória: se o cotador
+  // reiniciar no meio, o pedido continua separado para a equipe conferir.
+  const perguntas = new Map(), ESPERA_DA_RESPOSTA = 15 * 60 * 1000, TENTATIVAS = 3;
+  const perguntar = ({ id, em }, erros = 0) => {
+    const a = randomInt(2, 10), b = randomInt(2, 10), conferir = randomBytes(12).toString("base64url");
+    podar(perguntas, (p) => p.expira > Date.now(), 5000);
+    perguntas.set(conferir, { id, em, certa: a + b, erros, expira: Date.now() + ESPERA_DA_RESPOSTA });
+    return { conferir, pergunta: `Quanto é ${a} + ${b}?` };
+  };
+  app.post("/cotacao/conferir", lerJson("1kb"), (req, res) => {
+    const codigo = String(req.body?.conferir ?? ""), p = perguntas.get(codigo);
+    perguntas.delete(codigo);
+    // A pergunta venceu ou já foi respondida: o pedido está guardado, e o cliente não precisa fazer mais nada.
+    if (!p || p.expira <= Date.now()) return res.json({ ok: true });
+    if (String(req.body.resposta ?? "").trim() !== String(p.certa)) {
+      if (p.erros + 1 >= TENTATIVAS) return res.json({ ok: true });
+      return res.status(400).json({ erro: "Não é esse o resultado. Tente com esta outra conta.", ...perguntar(p, p.erros + 1) });
+    }
+    if (banco.confirmarPedidoDoSite(p.id, p.em)) avisos.pediu({ ...banco.obterPedidoDoSite(p.id), avisar: "novo" });
+    res.json({ ok: true });
+  });
   const pedidosDoEndereco = contadorPorJanela({ janela: UMA_HORA }), pedidosDoDestino = contadorPorJanela({ janela: UMA_HORA }), pedidosDoFone = contadorPorJanela({ janela: UMA_HORA });
-  app.post("/cotacao/pedir", limitarPedidos({ max: max.recusarPorEndereco, janela: UMA_HORA }), express.json({ limit: "8kb" }), (req, res) => {
+  app.post("/cotacao/pedir", limitarPedidos({ max: max.recusarPorEndereco, janela: UMA_HORA }), lerJson("8kb"), (req, res) => {
     if (!banco.siteNoAr()) return res.status(404).json({ erro: "Os pedidos pelo site estão fechados no momento." });
     let pedido;
     try {
@@ -353,11 +378,22 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
       if (isca) return res.status(201).json({ ok: true });
       return res.status(429).json({ erro: "Recebemos muitos pedidos por este link agora. Tente de novo mais tarde." });
     }
-    const novo = banco.criarPedidoDoSite(pedido, new Date(), post ?? (doLink ? LINK_EXCLUIDO : null), { suspeito, autorizacao: AUTORIZACAO });
+    const pico = !suspeito && (doEndereco > max.perguntarPorEndereco || doDestino > max.perguntarPorDestino);
+    const novo = banco.criarPedidoDoSite(pedido, new Date(), post ?? (doLink ? LINK_EXCLUIDO : null), { suspeito: suspeito || pico, autorizacao: AUTORIZACAO });
+    // Quem já era lead da equipe não precisa confirmar nada.
+    if (pico && novo?.suspeito) return res.status(201).json({ ok: true, ...perguntar(novo) });
     if (novo) avisos.pediu(novo);
     // Quem envia o pedido abriu e preencheu: conta o que este aparelho ainda não tinha contado, mesmo sendo da equipe.
     if (novo && !novo.suspeito && !suspeito && post && Array.isArray(req.body.contar)) for (const etapa of [...ETAPAS, "parte4"]) if (req.body.contar.includes(etapa)) banco.contarNoPost(post.id, etapa);
     res.status(201).json({ ok: true });
+  });
+
+  // Para um serviço de fora conferir se o sistema está no ar (Configurações > Atualizar sistema explica como). Só diz sim ou não.
+  app.get("/saude", (_req, res) => {
+    let bem = false;
+    try { bem = !!banco.db.prepare("SELECT 1 FROM config LIMIT 1").all(); } catch { /* o banco não respondeu */ }
+    res.setHeader("Cache-Control", "no-store");
+    res.status(bem ? 200 : 503).type("text").send(bem ? "ok" : "fora do ar");
   });
 
   /* ---------- privacidade e avaliação do cliente ---------- */

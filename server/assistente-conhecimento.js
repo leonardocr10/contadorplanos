@@ -644,7 +644,7 @@ Ou peça aqui: "marca o contato do João como feito".`,
     id: "documentos-contrato",
     fortes: [/documentos? (do|no|ao) contrato|anex\w*|guardar (os )?documentos|subir (os )?documentos/],
     fracos: [/contrato|arquivo/],
-    resposta: `Em **Contratos Vendidos**, o ícone de **documentos** da linha guarda os arquivos do cliente: PDF, JPG, PNG ou WebP, sem limite de quantidade. Eles abrem num visualizador na própria tela.
+    resposta: `Em **Contratos Vendidos**, o ícone de **documentos** da linha guarda os arquivos do cliente: PDF, JPG, PNG ou WebP, até 120 por contrato. Eles abrem num visualizador na própria tela.
 
 Contratos que vieram de Aceites já chegam com os documentos.`,
   },

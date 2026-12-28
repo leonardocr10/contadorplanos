@@ -15,6 +15,8 @@ const MINUTO = 60_000;
 // Falhas seguidas antes de desistir de um cliente.
 export const MAX_TENTATIVAS = 3;
 const VOLTA = 60_000;
+// Deixa os outros pedidos passarem no meio de um trabalho longo.
+export const respirar = () => new Promise((ok) => setImmediate(ok));
 const DIA = 24 * 60 * 60_000;
 
 // O texto e a troca das variáveis são os mesmos da tela, que mostra o exemplo antes de salvar.
@@ -276,11 +278,30 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
   let rodando = false, timer = null;
 
   // Refaz a fila do Resgate e passa para a Base de Clientes quem foi contatado e não comprou (só de quem tem a tela da base).
-  const coletar = () => {
-    const agora = relogio().toISOString(), novos = banco.coletarResgates(agora);
-    for (const u of banco.listarUsuarios()) if (u.ativo && BASE.liberada(u)) banco.levarResgatesParaBase(u.id, agora);
+  const coletarDe = (usuarioId, aceites) => {
+    const agora = relogio().toISOString(), novos = banco.coletarResgates(agora, { usuarioId, aceites }), u = banco.obterUsuario(usuarioId);
+    if (u?.ativo && BASE.liberada(u)) banco.levarResgatesParaBase(u.id, agora, aceites);
+    return novos;
+  };
+  // Com usuarioId, só a lista desse login (ao abrir a tela dele); sem, a de todos.
+  const coletar = (usuarioId = "") => {
+    const aceites = banco.ultimosAceites();
+    let novos = 0;
+    for (const id of usuarioId ? [usuarioId] : banco.loginsDoResgate()) novos += coletarDe(id, aceites);
     banco.aplicarSaidas();
     return novos;
+  };
+  // O mesmo em partes, para quem está nas outras telas não esperar: um login por vez, com os outros pedidos no meio.
+  // Devolve os aceites já lidos, para a tela não ler de novo.
+  const coletarAosPoucos = async (usuarioId = "") => {
+    const aceites = banco.ultimosAceites();
+    await respirar();
+    for (const id of usuarioId ? [usuarioId] : banco.loginsDoResgate()) {
+      coletarDe(id, aceites);
+      await respirar();
+    }
+    banco.aplicarSaidas();
+    return aceites;
   };
 
   // As duas filas que saem pelo WhatsApp de cada login.
@@ -405,7 +426,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     if (rodando) return;
     rodando = true;
     try {
-      coletar();
+      await coletarAosPoucos();
       const agora = relogio();
       await conferirIncertos(agora);
       await lerRespostas(agora);
@@ -444,6 +465,7 @@ export function criarResgate({ banco, env = process.env, evolution = criarEvolut
     configurado: !!evolution,
     evolution,
     coletar,
+    coletarAosPoucos,
     rodada,
     iniciar() {
       if (timer) return;

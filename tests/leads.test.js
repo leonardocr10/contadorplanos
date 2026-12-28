@@ -340,8 +340,10 @@ test("lead de quem já era cliente: só olha os contratos e a base do próprio v
   assert.deepEqual((await tela(ana)).leads.find((l) => l.fone.endsWith("8002")).jaCliente, []);
 });
 
+// A conta que confirma o pedido num pico é testada em varredura.test.js.
+const SEM_CONTA = { perguntarPorEndereco: 1000, perguntarPorDestino: 1000 };
 test("pedido repetido não troca os dados do lead: quem atende abre, compara e escolhe", async (t) => {
-  const { banco, entrar, pedir, mandar, criarLink, enviar, tela } = await subir(t);
+  const { banco, entrar, pedir, mandar, criarLink, enviar, tela } = await subir(t, SEM_CONTA);
   const ana = await entrar("ana"), bia = await entrar("bia"), post = await criarLink(ana);
   await enviar(post);
   const lead = async () => (await tela(ana)).leads[0], { id } = await lead(), rota = `/api/posts/leads/${id}`;
@@ -378,7 +380,7 @@ test("pedido repetido não troca os dados do lead: quem atende abre, compara e e
 });
 
 test("limites: a rede IPv6 conta uma vez, e link inventado não atrapalha a página do site", async (t) => {
-  const { entrar, pedir, criarLink, enviar, tela } = await subir(t);
+  const { entrar, pedir, criarLink, enviar, tela } = await subir(t, SEM_CONTA);
   const ana = await entrar("ana"), chefe = await entrar("chefe"), post = await criarLink(ana);
   for (let i = 1; i <= 12; i++) await enviar(post, { fone: `(34) 98888-21${String(i).padStart(2, "0")}` }, `2804:14c:1:1::${i.toString(16)}`);
   await enviar(post, { fone: "(34) 98888-2199" }, "2804:14c:1:2::1"); // outra rede

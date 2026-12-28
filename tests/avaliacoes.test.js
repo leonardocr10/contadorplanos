@@ -43,6 +43,24 @@ test("o nome no site é o primeiro nome, a inicial do sobrenome e a cidade", () 
   assert.match(mensagemDaAvaliacao({ nome: "MARIA silva", plano: "Plano Bom" }, "https://x.test/avaliar/abc"), /^Olá, Maria! Seu plano Plano Bom começa hoje\.[\s\S]*https:\/\/x\.test\/avaliar\/abc/);
 });
 
+test("quem respondeu SAIR não recebe o link, e login desativado não manda", async (t) => {
+  const { banco, id, contrato, fim } = abrir(t);
+  t.after(fim);
+  contrato();
+  const outro = contrato({ nome: "Outro", fone: "34999990055" });
+  // Pediu para sair com o número escrito sem o nono dígito: é a mesma pessoa.
+  banco.marcarSaida(id("vende"), "3499990011");
+  assert.deepEqual(banco.contratosParaAvaliar(HOJE).map((c) => c.id), [outro.id]);
+  // SAIR ou desativação no meio da rodada, entre um envio e outro.
+  const zap = whatsappFalso(), envio = criarEnvioDeAvaliacoes({ banco, evolution: { ...zap, estado: async () => { banco.marcarSaida(id("vende"), "34999990055"); return { estado: "open" }; } }, endereco: () => "https://hub.test", relogio: () => SEGUNDA, hoje: () => HOJE, pausa: 0 });
+  assert.deepEqual(await envio.rodada(), { enviados: 0 });
+  assert.equal(zap.enviados.length, 0);
+  contrato({ nome: "Terceiro", fone: "34999990066" });
+  assert.equal(banco.contratosParaAvaliar(HOJE).length, 1);
+  banco.alterarAcessoDoUsuario(id("vende"), { ativo: false });
+  assert.equal(banco.contratosParaAvaliar(HOJE).length, 0);
+});
+
 test("o link sai uma vez, no dia da ativação, pelo WhatsApp de quem vendeu", async (t) => {
   const { banco, id, contrato, fim } = abrir(t);
   t.after(fim);

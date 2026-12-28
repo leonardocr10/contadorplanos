@@ -89,6 +89,9 @@ export const MODULOS_DA_PAGINA = ["calculo", "cnpj", "fone", "nascimento", "pedi
 const geral = `<p class="erro" data-erro="" role="alert" hidden></p>`;
 const pronto = `<div class="pronto" id="pronto" tabindex="-1" hidden>${svg('<circle cx="12" cy="12" r="10"/><path d="m7.5 12.3 3 3 6-6.3"/>', 56)}<h2>Pedido recebido<span id="pronto-nome"></span></h2><p>Nossa equipe vai montar as opções e chamar você no WhatsApp <b id="pronto-fone"></b> com os valores.</p><button type="button" class="mais" id="novo-pedido">Fazer outro pedido</button></div>`;
 
+// Só aparece num pico de pedidos (ver publico.js). O pedido já está guardado: a resposta o põe na fila normal.
+const conferir = `<form class="conferir" id="conferir" novalidate hidden><h2 class="pergunta">Falta só uma confirmação</h2><p class="ajuda">Recebemos muitos pedidos agora. Responda a esta conta para confirmar o seu.</p><label class="rotulo" for="conta" id="conta-pergunta"></label><input id="conta" type="text" inputmode="numeric" maxlength="3" autocomplete="off" aria-describedby="e-conta">${erro("conta")}<div class="passos"><button class="enviar" type="submit" disabled>Confirmar pedido</button></div></form>`;
+
 const PREVIA = ".previa{padding:9px 16px;background:#ffe08a;color:#3b2c00;font-size:15px;text-align:center}";
 
 /* ---------- a empresa ---------- */
@@ -226,7 +229,7 @@ input[aria-invalid=true]{border-color:var(--erro)}
 .abre{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;background:var(--fundo)}
 .topo{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px clamp(20px,5vw,64px)}.palco h1{margin-bottom:18px;font-size:18px;font-weight:600;color:var(--cor)}
 .palco{flex:1;display:grid;grid-template-columns:minmax(0,600px) minmax(0,380px);gap:clamp(32px,7vw,120px);justify-content:center;align-items:center;padding:20px clamp(20px,5vw,64px) 56px}
-h2{font-family:"Bricolage Grotesque",sans-serif}.palco h2{font-size:clamp(32px,4.6vw,52px);font-weight:700;line-height:1.06;letter-spacing:-.025em}.parte h2{margin-bottom:22px}.parte h2+.ajuda{margin:-8px 0 18px}
+h2{font-family:"Bricolage Grotesque",sans-serif}.palco h2{font-size:clamp(32px,4.6vw,52px);font-weight:700;line-height:1.06;letter-spacing:-.025em}.parte h2{margin-bottom:22px}.parte h2+.ajuda{margin:-8px 0 18px}.conferir h2+.ajuda{margin:14px 0 18px}
 input[type=text],input[type=tel]{min-height:58px;font-size:19px}
 .passos{display:flex;gap:12px;align-items:center;margin-top:32px}.voltar{min-height:56px;padding:12px 18px;border:0;border-radius:var(--raio);background:none;color:var(--suave);font-weight:650}
 .anel{position:relative}.anel svg{display:block;width:100%;height:auto}.anel path{fill:none;stroke:#27458f;stroke-width:26;stroke-linecap:round}.anel path[data-arco]{stroke:var(--c);stroke-dasharray:0 200;opacity:0;transition:stroke-dasharray .35s,opacity .2s}
@@ -246,7 +249,7 @@ const BALAO = '<path d="M20.5 11.7a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.3-4.3a8.5 8
 const montarPagina = (d) => {
   const fone = normFone(d.empresa.fone ?? ""), prazo = String(d.empresa.prazo ?? "").trim();
   const lista = partesPara(d.para);
-  const pedido = `<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${RETOMADA}${tipoFixo(d.para)}${partes(lista)}${geral}<div class="passos">${BOTAO}<button class="voltar" type="button" id="voltar" hidden>Voltar</button></div>${DEMORA}</form>${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}`;
+  const pedido = `<form id="pedido" novalidate data-modo="passos" data-enviar="Solicitar cotação">${RETOMADA}${tipoFixo(d.para)}${partes(lista)}${geral}<div class="passos">${BOTAO}<button class="voltar" type="button" id="voltar" hidden>Voltar</button></div>${DEMORA}</form>${conferir}${pronto}${prazo ? `<p class="prazo">${svg(RELOGIO, 18)}<span>${esc(prazo)}</span></p>` : ""}`;
   const cartao = `<div id="formulario" class="quote-card"><div class="progress-top"><span>Seu pedido</span><span id="passo" aria-live="polite"><b>1</b> de ${lista.length}</span></div><div class="progress" aria-hidden="true">${lista.map(() => "<span></span>").join("")}</div>
 ${pedido}</div>`;
   const titulo = "Seu plano de saúde, sem complicação";

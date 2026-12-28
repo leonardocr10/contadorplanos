@@ -162,13 +162,13 @@ function vigiarVoltar() {
   if (passo === 0) { vigia?.destroy(); vigia = null; }
   if (noHistorico || !emPassos || vigia || passo === 0 || !("CloseWatcher" in window) || !/Android/i.test(navigator.userAgent)) return;
   vigia = new CloseWatcher();
-  vigia.onclose = () => { vigia = null; if (passo > 0 && $("#pronto").hidden) irPara(passo - 1); };
+  vigia.onclose = () => { vigia = null; if (passo > 0 && !form.hidden) irPara(passo - 1); };
 }
 addEventListener("popstate", ({ state }) => {
   if (!noHistorico || !Number.isInteger(state?.fundo)) return;
   const andou = state.fundo - fundo;
   fundo = state.fundo;
-  if ($("#pronto").hidden) irPara(Math.max(0, Math.min(passo + andou, alcancado)));
+  if (!form.hidden) irPara(Math.max(0, Math.min(passo + andou, alcancado)));
 });
 
 /* ---------- cidade: sugestões enquanto a pessoa digita ---------- */
@@ -297,7 +297,7 @@ function apagarRascunho() {
   try { localStorage.removeItem(CHAVE_DO_RASCUNHO); } catch { /* sem lugar para guardar: nada a apagar */ }
 }
 function guardar() {
-  if (previa || !pronta || !$("#pronto").hidden) return;
+  if (previa || !pronta || form.hidden) return;
   const r = { em: Date.now(), parte: partes[passo].dataset.parte, nascimentos: camposDeData().map((c) => c.value) };
   for (const c of TEXTOS) r[c] = document.getElementById(c).value;
   for (const c of ESCOLHAS) r[c] = escolha(c);
@@ -354,14 +354,47 @@ async function mandar(pedido) {
   let r, corpo;
   try {
     r = await fetch("/cotacao/pedir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pedido), signal: parar.signal });
-    if (r.ok) return null;
     corpo = await r.json().catch(() => null);
+    if (r.ok) return corpo?.conferir ? { conferir: corpo } : null;
   } catch {
     return { campo: "", erro: parar.signal.aborted ? DEMOROU : FALHOU };
   } finally {
     clearTimeout(relogio);
   }
   return { campo: corpo?.campo ?? "", erro: corpo?.erro ?? (r.status === 429 ? "Já recebemos vários pedidos deste endereço. Tente de novo em uma hora." : FALHOU) };
+}
+
+// Muitos pedidos ao mesmo tempo: o pedido já está guardado, e o cliente responde uma conta simples para ele entrar na frente.
+// Termina com a resposta certa ou quando o servidor não pergunta mais.
+function confirmarPedido(pergunta) {
+  const caixa = $("#conferir"), campo = $("#conta"), botao = caixa.querySelector("button");
+  const mostrar = (p) => { pergunta = p; $("#conta-pergunta").textContent = p.pergunta; campo.value = ""; };
+  mostrar(pergunta);
+  form.hidden = true;
+  caixa.hidden = false;
+  botao.disabled = false;
+  campo.focus({ preventScroll: true });
+  caixa.scrollIntoView({ block: "center" });
+  return new Promise((pronto) => {
+    caixa.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (botao.disabled) return;
+      limparErro("conta");
+      if (!campo.value.trim()) return mostrarErro({ campo: "conta", erro: "Escreva o resultado da conta." });
+      botao.disabled = true;
+      try {
+        const r = await fetch("/cotacao/conferir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ conferir: pergunta.conferir, resposta: campo.value }), signal: AbortSignal.timeout(SEGUNDOS_DE_ESPERA * 1000) });
+        const corpo = await r.json().catch(() => null);
+        if (r.ok) { caixa.hidden = true; return pronto(); }
+        if (corpo?.conferir) mostrar(corpo);
+        mostrarErro({ campo: "conta", erro: corpo?.erro ?? FALHOU });
+      } catch {
+        mostrarErro({ campo: "conta", erro: FALHOU });
+      } finally {
+        botao.disabled = false;
+      }
+    });
+  });
 }
 
 // Link do Instagram: com o pedido recebido, a página se fecha depois de dar tempo de ler a confirmação. O navegador
@@ -398,10 +431,11 @@ form.addEventListener("submit", async (e) => {
   const pedido = dados(), problema = await mandar(pedido);
   enviar.disabled = false;
   enviar.textContent = TEXTO_ENVIAR;
-  if (problema) return mostrarErro(problema);
+  if (problema && !problema.conferir) return mostrarErro(problema);
   if (!previa) pedido.contar.forEach(anotarContada);
   apagarRascunho();
   vigia?.destroy();
+  if (problema) await confirmarPedido(problema.conferir);
   $("#pronto-nome").textContent = `, ${pedido.nome.trim().split(/\s+/)[0]}`;
   $("#pronto-fone").textContent = fmtFone(normFone(pedido.fone));
   pintarBarras(true);
@@ -463,7 +497,7 @@ $("#demora").remove();
 const barra = $("#barra-pedir");
 if (barra && "IntersectionObserver" in window) {
   new IntersectionObserver(([e]) => {
-    const mostrar = !e.isIntersecting && e.boundingClientRect.top < 0 && $("#pronto").hidden;
+    const mostrar = !e.isIntersecting && e.boundingClientRect.top < 0 && !form.hidden;
     barra.hidden = !mostrar;
     document.body.classList.toggle("com-barra", mostrar);
   }).observe($("#formulario"));

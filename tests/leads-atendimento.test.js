@@ -23,8 +23,8 @@ test("formulário: antes de o script chegar, só a primeira pergunta aparece, o 
     assert.deepEqual(partes, partes.map((_, i) => i > 0), caminho);
     assert.ok(partes.length >= 4);
     // Desligado, o botão não deixa o navegador mandar o nome e o WhatsApp no endereço da página, nem com a tecla Enter.
-    assert.match(html, /<button class="enviar" type="submit" disabled>/);
-    assert.equal([...html.matchAll(/<button[^>]*type="submit"/g)].length, 1);
+    // O segundo é o da conta que confirma o pedido, que só aparece quando chegam muitos juntos.
+    assert.deepEqual([...html.matchAll(/<button[^>]*type="submit"[^>]*>/g)].map((m) => m[0]), Array(2).fill('<button class="enviar" type="submit" disabled>'));
     // O link vazio recarrega o mesmo endereço, com o código do vendedor.
     assert.match(html, /<p class="demora" id="demora">[^<]+<a href="">Tentar de novo<\/a><\/p>/);
     assert.match(html, /\.demora\{[^}]*animation:surge 0s 8s both/);

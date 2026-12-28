@@ -7,6 +7,7 @@ import { networkInterfaces } from "node:os";
 import { conferirSenhaSemTravar, gerarHash, gerarHashSemTravar } from "./senhas.js";
 import { problemaNaSenha } from "./senha-forte.js";
 import { esc } from "../public/js/html.js";
+import { lerJson } from "./json.js";
 import { readFileSync } from "node:fs";
 
 // Limite absoluto de uma sessão, mesmo com uso contínuo.
@@ -276,7 +277,8 @@ button[type=submit]:focus-visible{outline:none;box-shadow:0 0 0 4px color-mix(in
 </html>`;
 }
 
-export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => null, agora = Date.now } = {}) {
+// sessoesEm: com um nome, as sessões abertas ficam guardadas no banco e continuam valendo depois de reiniciar o cotador.
+export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => null, agora = Date.now, sessoesEm = "" } = {}) {
   const usuarioEnv = () => (env.LOGIN_USUARIO || "").trim();
   const senhaEnv = () => (env.LOGIN_SENHA || "").trim();
   const sessoes = new Map(), falhas = contadorDeFalhas();
@@ -305,7 +307,11 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     }
   }
 
-  const tokenDe = (req) => String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`))?.[1] ?? null;
+  // A chave de cada sessão é o resumo do código do cookie: nem a memória nem o banco guardam o código.
+  const tokenDe = (req) => {
+    const codigo = String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`))?.[1];
+    return codigo ? resumoDoToken(codigo) : null;
+  };
 
   // Por que uma sessão deixou de valer, ou null se ainda vale. Tudo é decidido aqui, no servidor: a tela só
   // avisa antes e leva ao login depois.
@@ -319,11 +325,40 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
   };
   const encerrar = (token, motivo) => {
     sessoes.delete(token);
+    guardarSessoes();
     if (!motivo) return;
     const t = agora();
     podar(encerradas, (e) => e.ate > t, 10_000);
     encerradas.set(token, { motivo, ate: t + DURACAO_SESSAO });
   };
+  // Entradas e saídas vão para o banco na hora; o último uso, no máximo uma vez por minuto e ao fechar o cotador. Da senha
+  // vai só um resumo do hash, para a sessão cair se ela mudar. "Ver como" não volta: o administrador recomeça na conta dele.
+  let mudou = false;
+  function guardarSessoes() {
+    if (!sessoesEm) return;
+    try {
+      banco.gravarValor(sessoesEm, [...sessoes].map(([chave, s]) => ({ chave, usuarioId: s.usuarioId, expira: s.expira, marca: resumoDoToken(s.marca), ultimaAcao: s.ultimaAcao, fechando: !!s.fechandoEm })));
+      mudou = false;
+    } catch {
+      // Sem gravar agora, a próxima volta tenta de novo; quem está usando não percebe.
+      mudou = true;
+    }
+  }
+  // Os prazos continuam contando com o cotador parado, menos o do sinal das abas: elas não tinham com quem falar.
+  function lerSessoesGuardadas() {
+    const t = agora(), lista = banco.lerValor(sessoesEm, []);
+    for (const s of Array.isArray(lista) ? lista : []) {
+      const usuario = banco.obterUsuario(s.usuarioId), marca = usuario?.ativo ? banco.lerHashDaSenha(usuario.id) : "";
+      if (!marca || resumoDoToken(marca) !== s.marca) continue;
+      const sessao = { usuarioId: usuario.id, expira: s.expira, marca, ultimaAcao: s.ultimaAcao, ultimoSinal: t, fechandoEm: s.fechando ? t : 0 }, motivo = motivoDoFim(sessao);
+      if (motivo) encerradas.set(s.chave, { motivo, ate: t + DURACAO_SESSAO });
+      else sessoes.set(s.chave, sessao);
+    }
+  }
+  if (sessoesEm) {
+    lerSessoesGuardadas();
+    setInterval(() => { if (mudou) guardarSessoes(); }, 60_000).unref();
+  }
   // A sessão cai se o usuário for excluído ou desativado, se a senha dele mudar, se passar o limite de 12 horas,
   // se ficar 5 horas sem uso ou se o sistema for fechado.
   const sessaoDe = (req) => {
@@ -354,6 +389,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     sessao.ultimoSinal = t;
     sessao.fechandoEm = 0;
     if (acao) sessao.ultimaAcao = t;
+    mudou = true;
   };
   // "Ver como outro usuário": a sessão continua do administrador, e só os pedidos dela passam a valer com os dados e as
   // permissões da pessoa. Se ele deixar de ser administrador ou a pessoa for excluída, a visão acaba. O assistente fica
@@ -461,7 +497,8 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
       encerradas.set(tk, { motivo: "outro", ate: s.expira });
     }
     const token = randomBytes(32).toString("base64url");
-    sessoes.set(token, { usuarioId: usuario.id, expira: t + DURACAO_SESSAO, marca: hash, ultimaAcao: t, ultimoSinal: t, fechandoEm: 0 });
+    sessoes.set(resumoDoToken(token), { usuarioId: usuario.id, expira: t + DURACAO_SESSAO, marca: hash, ultimaAcao: t, ultimoSinal: t, fechandoEm: 0 });
+    guardarSessoes();
     // Cookie de sessão (sem Max-Age nem Expires): o navegador o apaga ao ser fechado. Se o navegador o guardar
     // (ao restaurar as abas, por exemplo), o servidor já terá encerrado a sessão por falta de sinal das abas.
     res.setHeader("Set-Cookie", [
@@ -567,7 +604,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
       }
       atividade.delete(quem);
     }
-    if (token) sessoes.delete(token);
+    if (token) encerrar(token);
     apagarCookie(req, res);
     res.redirect(303, "/login");
   });
@@ -606,7 +643,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
   // Pulso de cada aba aberta, a cada minuto: diz se houve uso da tela desde o último e recebe quanto falta
   // para o fim por inatividade (para a tela avisar antes).
   const estadoDaSessao = (s) => ({ restanteMs: Math.max(0, Math.min(s.ultimaAcao + LIMITE_INATIVIDADE, s.expira) - agora()), limiteMs: LIMITE_INATIVIDADE });
-  rotas.post("/api/sessao/pulso", express.json({ limit: "1kb" }), (req, res) => {
+  rotas.post("/api/sessao/pulso", lerJson("1kb"), (req, res) => {
     const ativo = req.body?.ativo === true;
     tocar(req.sessao, ativo);
     if (ativo) registrarAtividade(req.contaReal.id);
@@ -616,11 +653,12 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
   // A aba avisa que fechou (ou recarregou). A sessão segue se, em 20 segundos, alguma aba der sinal.
   rotas.post("/api/sessao/fechar", (req, res) => {
     req.sessao.fechandoEm = agora();
+    mudou = true;
     res.status(204).end();
   });
   // Ver como outro usuário: só o administrador, e começa sempre em somente leitura. Cada passo fica registrado.
   const soAdministrador = (req, res, next) => (req.contaReal.perfil === "admin" ? next() : res.status(403).json({ erro: "Só o administrador pode fazer isso." }));
-  rotas.post("/api/ver-como", soAdministrador, express.json({ limit: "1kb" }), (req, res) => {
+  rotas.post("/api/ver-como", soAdministrador, lerJson("1kb"), (req, res) => {
     const alvo = banco.obterUsuario(String(req.body?.usuarioId ?? ""));
     if (!alvo) return res.status(404).json({ erro: "Usuário não encontrado." });
     if (alvo.id === req.contaReal.id) return res.status(400).json({ erro: "Você já está na sua conta." });
@@ -628,7 +666,7 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
     banco.registrarVisao(req.contaReal, alvo, "entrou");
     res.status(204).end();
   });
-  rotas.post("/api/ver-como/alteracoes", soAdministrador, express.json({ limit: "1kb" }), (req, res) => {
+  rotas.post("/api/ver-como/alteracoes", soAdministrador, lerJson("1kb"), (req, res) => {
     if (!req.usuario.verComo) return res.status(409).json({ erro: "Você não está vendo como outra pessoa." });
     const liberado = req.body?.liberado === true;
     if (liberado !== req.sessao.verComo.liberado) banco.registrarVisao(req.contaReal, req.usuario, liberado ? "liberou" : "bloqueou");
@@ -646,6 +684,8 @@ export function criarLogin(env, banco, { enviarEmail = null, urlBase = () => nul
   rotas.manterSessao = (token, hash) => {
     const sessao = sessoes.get(token);
     if (sessao) sessao.marca = hash;
+    guardarSessoes();
   };
+  rotas.guardarSessoes = guardarSessoes;
   return rotas;
 }

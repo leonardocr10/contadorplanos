@@ -42,6 +42,8 @@ export function criarEnvioDeAvaliacoes({ banco, evolution = null, endereco = () 
         }
         if (!prontos.get(c.usuarioId)) continue;
         if (ultimo) await esperar(pausa);
+        // Entre um envio e outro passam alguns segundos: o cliente pode ter respondido SAIR, ou o login ter sido desativado.
+        if (banco.saidaDe(c.usuarioId, c.fone) || !banco.obterUsuario(c.usuarioId)?.ativo) continue;
         // Marca antes de enviar: na dúvida, o cliente não recebe duas vezes.
         const { id, token } = banco.criarAvaliacao(c, relogio());
         let r;

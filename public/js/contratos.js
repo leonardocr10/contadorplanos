@@ -6,6 +6,7 @@ import { ampliarImagemDaMensagem, baixarImagemDaMensagem, copiarImagemDaMensagem
 import { ligarVisualizacao } from "./visor-documento.js";
 import { carregarFinanceiro } from "./financeiro.js";
 import { normalizar } from "./filtro-select.js";
+import { aniversarioDoContrato, textoDosAnos } from "./aniversario.js";
 import { travarFone } from "./fone.js";
 import { abrirJanelaDaGrade, janelaDaGrade, botaoIcone, cabecalho, desenharCards, desenharPaginacao, desenharSeletorDeMes, lerPorPagina, mesDeHoje, ordenarPor, paginar, proximaOrdem } from "./grade.js";
 
@@ -32,6 +33,9 @@ export function situacao(c, dia = hoje()) {
   return { chave: "aguardando", rotulo: `ATIVA EM ${fmtDia(c.ativacao)}`, classe: "st-env" };
 }
 const FILTROS = { todos: "Todos os contratos", pendente: "Entrar em contato", aguardando: "Aguardando ativação", feito: "Contato feito" };
+// Contratos que fazem aniversário nos próximos 30 dias: são de outros meses e anos, então valem em qualquer mês escolhido.
+const comAniversario = (dia) => contratos.filter((c) => aniversarioDoContrato(c.ativacao, dia));
+const passaNoFiltro = (c, dia) => (filtro === "aniversario" ? !!aniversarioDoContrato(c.ativacao, dia) : (filtro === "todos" || situacao(c, dia).chave === filtro) && (mes === "todos" || c.ativacao.startsWith(mes)));
 const ORDEM = { pendente: 0, aguardando: 1, feito: 2 };
 const ordenar = (lista, dia) => [...lista].sort((a, b) => {
   const sa = situacao(a, dia).chave, sb = situacao(b, dia).chave;
@@ -93,7 +97,7 @@ const COLUNAS = [
 const ORDENAVEIS = [...COLUNAS, { campo: "situacao", valor: (c) => ORDEM[situacao(c).chave] }];
 
 function linhaDoContrato(c, dia, edita) {
-  const st = situacao(c, dia);
+  const st = situacao(c, dia), aniversario = aniversarioDoContrato(c.ativacao, dia);
   const contato = c.contatoEm ? `Contato feito em ${new Date(c.contatoEm).toLocaleDateString("pt-BR")}` : "";
   const acoes = [
     edita ? botaoIcone("whatsapp", "Mensagem no WhatsApp", { atributos: `data-mensagem aria-expanded="${mensagem?.id === c.id}"`, classe: st.chave === "pendente" ? "primario" : "" }) : "",
@@ -126,7 +130,7 @@ function linhaDoContrato(c, dia, edita) {
       <td><div class="grade-email">${c.email ? `<a href="mailto:${esc(c.email)}" title="${esc(c.email)}">${esc(c.email)}</a>` : `<span class="vazio" title="Sem e-mail: dá para incluir em Editar">—</span>`}</div></td>
       <td><div class="grade-plano" title="${esc(c.plano)}">${esc(c.plano)}</div></td>
       <td class="grade-valor dir">R$ ${brl(c.valor)}</td>
-      <td class="grade-data"><span class="ctr-data" data-chave="${st.chave}" title="${esc(st.rotulo)}">${esc(fmtDia(c.ativacao))}</span></td>
+      <td class="grade-data"><span class="ctr-data" data-chave="${st.chave}" title="${esc(st.rotulo)}">${esc(fmtDia(c.ativacao))}</span>${aniversario ? `<small class="ctr-aniversario" title="O reajuste costuma chegar nessa época: fale com o cliente antes.">${textoDosAnos(aniversario.anos)} em ${esc(fmtDia(aniversario.dia).slice(0, 5))}</small>` : ""}</td>
       <td><div class="grade-acoes">${acoes}</div>${janelaDaGrade(`ctr-${c.id}`, `Contrato de ${c.nome}`, paineis)}</td>
     </tr>`;
 }
@@ -140,20 +144,23 @@ function renderContratos() {
   $("#ctr-limpar-mes").disabled = mes === mesDeHoje();
   // Cards com a quantidade de cada situação, no mês escolhido no topo; clicar filtra a grade.
   const doMes = contratos.filter((c) => mes === "todos" || c.ativacao.startsWith(mes));
-  const quantos = (k) => doMes.filter((c) => situacao(c, dia).chave === k).length;
+  const quantos = (k) => doMes.filter((c) => situacao(c, dia).chave === k).length, aniversarios = comAniversario(dia).length;
+  if (filtro === "aniversario" && !aniversarios) filtro = "todos";
   desenharCards($("#ctr-cards"), [
     { chave: "todos", rotulo: "Todos", qtd: doMes.length },
     ...["pendente", "aguardando", "feito"].map((k) => ({ chave: k, rotulo: FILTROS[k], qtd: quantos(k) })),
+    ...(aniversarios ? [{ chave: "aniversario", rotulo: "Aniversário em 30 dias", qtd: aniversarios }] : []),
   ], filtro, (chave) => { destaque = null; filtro = chave; pagina = 1; renderContratos(); });
   const box = $("#ctr-list"), nav = $("#ctr-paginacao");
   if (!carregados) { box.innerHTML = `<div class="status">${erro ? esc(erro) : "Carregando contratos…"}</div>`; nav.innerHTML = ""; return; }
   const pendentes = contratos.filter((c) => situacao(c, dia).chave === "pendente").length;
   $("#ctr-count").textContent = `${contratos.length} ${contratos.length === 1 ? "contrato" : "contratos"} · ${pendentes} para contatar`;
   if (!contratos.length) { box.innerHTML = `<div class="status">Nenhum contrato cadastrado ainda. Preencha os dados acima e clique em <b>Cadastrar contrato</b>.</div>`; nav.innerHTML = ""; return; }
-  const filtrados = contratos.filter((c) =>
-    (filtro === "todos" || situacao(c, dia).chave === filtro) && (mes === "todos" || c.ativacao.startsWith(mes)));
+  const filtrados = contratos.filter((c) => passaNoFiltro(c, dia));
   // Desempate: dentro da mesma situação, a ordem de antes (próximas ativações primeiro; contato feito, as mais recentes).
-  const ordemAntiga = ordenar(filtrados, dia), posicao = new Map(ordemAntiga.map((c, i) => [c.id, i]));
+  // No filtro de aniversário, o mais próximo primeiro.
+  const porAniversario = (c) => aniversarioDoContrato(c.ativacao, dia).dia;
+  const ordemAntiga = filtro === "aniversario" ? [...filtrados].sort((a, b) => porAniversario(a).localeCompare(porAniversario(b))) : ordenar(filtrados, dia), posicao = new Map(ordemAntiga.map((c, i) => [c.id, i]));
   const ordenados = ordenarPor(filtrados, ORDENAVEIS, ordem, (x, y) => posicao.get(x.id) - posicao.get(y.id));
   const novo = destaque && ordenados.find((c) => c.id === destaque);
   const pag = paginar(novo ? [novo, ...ordenados.filter((c) => c !== novo)] : ordenados, pagina, porPagina);
@@ -300,7 +307,7 @@ function painelDeDocumentos(c, edita) {
       <span class="ctr-doc-texto"><b title="${esc(a.nome)}">${esc(a.nome)}</b><span class="note">${a.reduzindo ? "Preparando…" : "Salvando…"}</span></span>
     </li>`).join("");
   return `<div class="ctr-docs" data-painel-docs>
-    <div class="ctr-docs-topo"><span class="label">Documentos do cliente${c.arquivos.length ? ` · ${c.arquivos.length}` : ""}</span>${edita ? `<span class="note">PDF, JPG, PNG ou WebP, sem limite de quantidade. Pode arrastar os arquivos para cá.</span>` : ""}</div>
+    <div class="ctr-docs-topo"><span class="label">Documentos do cliente${c.arquivos.length ? ` · ${c.arquivos.length}` : ""}</span>${edita ? `<span class="note">PDF, JPG, PNG ou WebP, até 20 MB cada. Pode arrastar os arquivos para cá.</span>` : ""}</div>
     ${linhas ? `<ul class="ctr-docs-lista">${linhas}</ul>` : `<p class="note" style="margin:0">Nenhum documento salvo ainda.</p>`}
     ${edita ? `<div class="actions"><label class="btn primary" tabindex="0" data-escolher>Adicionar documentos<input type="file" multiple accept="${ACEITOS}" hidden data-arquivos></label></div>` : ""}
   </div>`;
@@ -673,16 +680,25 @@ export function conferirDiaDosContratos() {
 }
 
 export const contratosAtuais = () => contratos;
+// Aviso com vários contratos: abre a lista só com os que fazem aniversário em 30 dias.
+export function abrirAniversarios() {
+  destaque = null; filtro = "aniversario"; pagina = 1;
+  edicao = mensagem = docsAbertos = excluindo = null;
+  show("contratos");
+  renderContratos();
+  scrollTo({ top: 0 });
+}
 // Outra tela abre Contratos Vendidos já no contrato (no topo, destacado), com a mensagem ao cliente pronta se pedir.
 export function abrirNosContratos(id, { comMensagem = false } = {}) {
   const c = contratos.find((x) => x.id === id);
-  if (!c) return;
+  if (!c) return false;
   destaque = id; filtro = "todos"; mes = "todos"; pagina = 1;
   edicao = mensagem = docsAbertos = excluindo = null;
   show("contratos");
   renderContratos();
   scrollTo({ top: 0 });
   if (comMensagem && pode("contratos", "editar")) abrirMensagem(c);
+  return true;
 }
 
 export function iniciarContratos() {

@@ -12,13 +12,17 @@ import { AVISO_INATIVIDADE, CABECALHO_AUTOMATICO, ESPERA_FECHAMENTO, LIMITE_INAT
 const MIN = 60_000, HORA = 60 * MIN;
 const ENV = { LOGIN_USUARIO: "fulano", LOGIN_SENHA: "senha-do-fulano" };
 
-async function subir(t) {
+async function subir(t, { sessoesEm = "" } = {}) {
   const pasta = mkdtempSync(join(tmpdir(), "cotador-sessao-"));
   const banco = new Banco(join(pasta, "c.db"));
   const relogio = { agora: Date.now() };
   t.after(() => { banco.fechar(); rmSync(pasta, { recursive: true, force: true }); });
+  // reiniciar: outro cotador no mesmo banco, como depois de uma atualização. Só o que foi guardado continua.
   const app = express();
-  app.use(criarLogin(ENV, banco, { agora: () => relogio.agora }));
+  const abrirLogin = () => criarLogin(ENV, banco, { agora: () => relogio.agora, sessoesEm });
+  let login = abrirLogin();
+  const reiniciar = () => { login = abrirLogin(); };
+  app.use((req, res, next) => login(req, res, next));
   app.get("/api/dados", (_req, res) => res.json({ ok: true }));
   app.post("/api/salvar", (_req, res) => res.json({ ok: true }));
   app.get("/", (_req, res) => res.send("cotador"));
@@ -52,8 +56,46 @@ async function subir(t) {
       await pulsar(cookie, false);
     }
   };
-  return { base, andar, abaAberta, entrar, pedir, pulsar, fecharAba, telaDeLogin };
+  return { banco, reiniciar, guardar: () => login.guardarSessoes(), base, andar, abaAberta, entrar, pedir, pulsar, fecharAba, telaDeLogin };
 }
+
+test("reiniciar o cotador não derruba quem está usando, e os prazos continuam contando", async (t) => {
+  const { banco, reiniciar, guardar, andar, abaAberta, entrar, pedir, base, telaDeLogin } = await subir(t, { sessoesEm: "sessoes" });
+  const { cookie } = await entrar(), codigo = cookie.split("=")[1];
+  reiniciar();
+  assert.equal((await pedir(cookie)).status, 200);
+  // O banco não guarda o código do cookie nem o hash da senha.
+  const guardado = JSON.stringify(banco.lerValor("sessoes", null));
+  assert.ok(guardado.length > 100 && !guardado.includes(codigo) && !guardado.includes(banco.lerHashDaSenha(banco.listarUsuarios()[0].id)));
+  // Quem saiu não volta.
+  await fetch(base + "/sair", { method: "POST", redirect: "manual", headers: { cookie } });
+  reiniciar();
+  assert.equal((await pedir(cookie)).status, 401);
+  // Uma hora parado não conta como aba fechada, mas conta nas 5 horas sem uso.
+  const outro = (await entrar()).cookie;
+  await abaAberta(outro, 3 * HORA);
+  guardar();
+  andar(HORA);
+  reiniciar();
+  assert.equal((await pedir(outro, "/api/dados", { automatico: true })).status, 200);
+  guardar();
+  andar(HORA);
+  reiniciar();
+  assert.equal((await pedir(outro)).status, 401);
+  assert.ok((await telaDeLogin(outro)).html.includes(AVISO_INATIVIDADE));
+  // Senha trocada ou login desativado com o cotador parado: a sessão guardada não vale.
+  const terceiro = (await entrar()).cookie, u = banco.listarUsuarios()[0];
+  banco.alterarSenhaDoUsuario(u.id, "hash-de-outra-senha");
+  reiniciar();
+  assert.equal((await pedir(terceiro)).status, 401);
+});
+
+test("sem o nome para guardar, as sessões ficam só na memória", async (t) => {
+  const { reiniciar, entrar, pedir } = await subir(t);
+  const { cookie } = await entrar();
+  reiniciar();
+  assert.equal((await pedir(cookie)).status, 401);
+});
 
 test("o cookie é de sessão: sem Max-Age nem Expires, o navegador o apaga ao fechar", async (t) => {
   const { entrar } = await subir(t);

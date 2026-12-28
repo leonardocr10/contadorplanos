@@ -14,6 +14,7 @@
 <script src="js/cor-sistema.js"></script>
 <!-- Baixa todos os módulos de uma vez, em vez de descobrir um a um pelos imports. -->
 <link rel="modulepreload" href="js/estado.js">
+<link rel="modulepreload" href="js/aniversario.js">
 <link rel="modulepreload" href="js/html.js">
 <link rel="modulepreload" href="js/manual.js">
 <link rel="modulepreload" href="js/calculo.js">
@@ -1083,6 +1084,22 @@
       <p class="note" id="cfg-versao"></p>
       <div class="actions"><button class="btn primary" id="cfg-atualizar">Atualizar agora</button></div>
       <p class="note" id="cfg-msg" role="status"></p>
+      <div class="cfg-parte" id="cfg-anterior" hidden>
+        <h3>Voltar para a versão anterior</h3>
+        <p class="note" id="cfg-anterior-texto"></p>
+        <div class="actions"><button class="btn" type="button" id="cfg-voltar">Voltar versão</button></div>
+      </div>
+      <div class="cfg-parte" id="cfg-vigia">
+        <h3>Aviso no celular se o site cair</h3>
+        <p class="note">Fora do ar, o sistema não consegue avisar ninguém. Um serviço de fora confere o endereço abaixo a cada 5 minutos e manda a notificação para o seu celular. O UptimeRobot faz isso no plano gratuito.</p>
+        <p class="cfg-saude"><code id="cfg-saude"></code><button class="btn" type="button" id="cfg-saude-copiar">Copiar endereço</button></p>
+        <ol class="note">
+          <li>Crie a sua conta em <a href="https://uptimerobot.com" target="_blank" rel="noopener noreferrer">uptimerobot.com</a>.</li>
+          <li>Crie um monitor do tipo <b>HTTP(s)</b> com o endereço acima.</li>
+          <li>Instale o aplicativo UptimeRobot no celular, entre com a mesma conta e marque o celular nos avisos do monitor.</li>
+        </ol>
+        <p class="note">Quando o sistema volta de uma parada de mais de 3 minutos, o sino dos administradores mostra de que horas até que horas ele ficou fora.</p>
+      </div>
     </div>
     </div>
   </section>

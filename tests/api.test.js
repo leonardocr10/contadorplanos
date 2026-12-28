@@ -132,10 +132,11 @@ test("cotação idêntica de outro cliente não é tratada como repetida", async
   assert.notEqual((await b.json()).id, a.id);
 });
 
+const VENDA = { nome: "Cliente Teste", fone: "34999990000", plano: "Plano Bom", valor: 300, ativacao: "2026-12-14" };
 test("a cotação em andamento é atualizada sem virar outra", async (t) => {
   const { base, json } = await contexto(t);
   const c = await (await json("/api/cotacoes", "POST", cotacao({ fone: "34988887777" }))).json();
-  await json(`/api/cotacoes/${c.id}`, "PATCH", { status: "Vendida" });
+  await json(`/api/cotacoes/${c.id}/contrato`, "POST", VENDA);
   const r = await json(`/api/cotacoes/${c.id}`, "PUT", cotacao({ cliente: "Agora com nome", mensagem: "outra mensagem" }));
   assert.equal(r.status, 200);
   const nova = await r.json();
@@ -155,9 +156,34 @@ test("muda a situação e exclui cotação", async (t) => {
   const c = await (await json("/api/cotacoes", "POST", cotacao())).json();
   assert.equal(c.status, "Enviada");
   assert.equal((await json(`/api/cotacoes/${c.id}`, "PATCH", { status: "Inventada" })).status, 400);
-  assert.equal((await (await json(`/api/cotacoes/${c.id}`, "PATCH", { status: "Vendida" })).json()).status, "Vendida");
+  // Vendida pede o contrato, com o plano, o valor e a data de ativação: só trocar a situação não basta.
+  const semContrato = await json(`/api/cotacoes/${c.id}`, "PATCH", { status: "Vendida" });
+  assert.equal(semContrato.status, 400);
+  assert.match((await semContrato.json()).erro, /cadastre o contrato/);
+  assert.equal((await json("/api/cotacoes", "POST", cotacao({ status: "Vendida", mensagem: "outra" }))).status, 400);
+  assert.equal((await (await json(`/api/cotacoes/${c.id}/contrato`, "POST", VENDA)).json()).cotacao.status, "Vendida");
+  // O cliente já está em Contratos Vendidos: outra cotação dele só troca a situação.
+  assert.equal((await json(`/api/cotacoes/${c.id}`, "PATCH", { status: "Vendida" })).status, 200);
   assert.equal((await (await fetch(`${base}/api/cotacoes?status=Vendida`)).json()).length, 1);
   assert.equal((await fetch(`${base}/api/cotacoes/${c.id}`, { method: "DELETE" })).status, 204);
+});
+
+test("o preço do Histórico é o do cadastro do plano, e não o que a tela mandar", async (t) => {
+  const { json, banco } = await contexto(t);
+  const modelo = cotacao(), plano = banco.listarPlanos().find((p) => p.ativo && p.categoria === "PF" && !p.vidasMinimas && p.faixasEnf?.every((n) => n) && !p.tabelasPorVidas);
+  const vidas = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0], certo = plano.faixasEnf[2];
+  const nova = await json("/api/cotacoes", "POST", { ...modelo, vidas, planos: [{ id: plano.id, nome: "Nome trocado", enf: 1, apto: 1 }] });
+  assert.equal(nova.status, 201);
+  const c = await nova.json();
+  assert.deepEqual([c.planos[0].nome, c.planos[0].enf], [plano.nome, certo]);
+  const alterada = await (await json(`/api/cotacoes/${c.id}`, "PUT", { ...modelo, vidas, over: { [plano.id]: { enf: 2, apto: 2 } }, planos: [{ id: plano.id, nome: plano.nome, enf: 2, apto: 2 }] })).json();
+  assert.equal(alterada.planos[0].enf, certo);
+  // Plano que não existe não entra; o que saiu do cadastro continua na cotação em que já estava.
+  assert.equal((await json("/api/cotacoes", "POST", { ...modelo, planos: [{ id: "inventado", nome: "X", enf: 1, apto: 1 }] })).status, 400);
+  banco.excluirPlano(plano.id);
+  const depois = await json(`/api/cotacoes/${c.id}`, "PUT", { ...modelo, vidas, planos: [{ id: plano.id, nome: plano.nome, enf: 5, apto: 5 }] });
+  assert.equal(depois.status, 200);
+  assert.equal((await depois.json()).planos[0].enf, certo);
 });
 
 test("dados do corretor ficam salvos", async (t) => {

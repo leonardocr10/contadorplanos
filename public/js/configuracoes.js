@@ -1,5 +1,6 @@
 // Aba "Configurações": senha de cada login e, para o administrador, usuários, mensalidades e atualização do sistema.
 import { $, api, avisoCentral, esc, pode, abreView, toast } from "./estado.js";
+import { copiarTexto } from "./cotacao.js";
 import { cotadorVoltou } from "./reinicio.js";
 import { carregarMensalidades, iniciarMensalidades } from "./mensalidades.js";
 import { carregarPainelAssistente, iniciarPainelAssistente } from "./assistente-painel.js";
@@ -78,10 +79,17 @@ export function mostrarUsuarioLogado(u) {
   box.innerHTML = `<span class="usr-avatar">${avatarDoUsuario(u)}</span><span class="usuario-logado-texto"><b>${esc(u.nome || u.login)}</b><small>${PERFIS[u.perfil]}</small></span>`;
 }
 
+const diaEHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+let anterior = null;
 async function mostrarVersao() {
   try {
-    const { commit, data } = await api("/api/sistema/versao");
-    $("#cfg-versao").textContent = `Versão instalada: ${commit}, de ${new Date(data).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`;
+    const { commit, data, anterior: a, saude } = await api("/api/sistema/versao");
+    $("#cfg-saude").textContent = saude ?? "Preencha PUBLIC_URL no arquivo .env com o endereço do site.";
+    $("#cfg-saude-copiar").hidden = !saude;
+    $("#cfg-versao").textContent = `Versão instalada: ${commit}, de ${diaEHora(data)}`;
+    anterior = a;
+    $("#cfg-anterior").hidden = !a;
+    if (a) $("#cfg-anterior-texto").textContent = `Se a atualização de ${diaEHora(a.atualizadoEm)} deu problema, o sistema volta para a versão ${a.commit}, de ${diaEHora(a.data)}. ${a.dadosVoltam ? "Os dados também voltam para como estavam antes dela." : "Os dados não mudam."} Se a tela nem abrir, feche a janela do cotador no servidor e abra o arquivo voltar-versao.bat.`;
   } catch (e) {
     $("#cfg-versao").textContent = e.message;
   }
@@ -487,6 +495,36 @@ export function iniciarConfiguracoes() {
     } catch (erro) {
       toast(erro.message, "erro");
     }
+  };
+
+  $("#cfg-saude-copiar").onclick = async () => {
+    if (await copiarTexto($("#cfg-saude").textContent)) avisoCentral("Endereço copiado");
+    else toast("O navegador não deixou copiar. Selecione o endereço e copie.", "erro");
+  };
+  $("#cfg-voltar").onclick = async () => {
+    if (!anterior) return;
+    const quando = diaEHora(anterior.atualizadoEm);
+    const texto = anterior.dadosVoltam
+      ? `A versão anterior não abre os dados de agora. Eles também voltam para como estavam em ${quando}: <b>tudo o que foi cadastrado depois sai do sistema</b>. Uma cópia dos dados de agora fica na pasta backups.`
+      : `O cotador reinicia na versão de ${diaEHora(anterior.data)}. Os dados não mudam, e uma cópia deles fica guardada antes. As novidades da atualização de ${quando} saem até você clicar em Atualizar agora.`;
+    if (!(await confirmar({ titulo: "Voltar para a versão anterior?", texto, botao: "Voltar versão", perigo: anterior.dadosVoltam }))) return;
+    const botoes = [$("#cfg-voltar"), $("#cfg-atualizar")];
+    botoes.forEach((b) => (b.disabled = true));
+    msg("Voltando a versão…");
+    try {
+      const r = await api("/api/sistema/voltar", { metodo: "POST", json: {} });
+      if (r.ocupado) { msg(""); toast("Já existe uma atualização em andamento."); }
+      else if (!r.reiniciando) msg("Versão anterior no lugar. Feche a janela do cotador e abra o iniciar.bat de novo para concluir.");
+      else {
+        msg("Versão anterior no lugar. Reiniciando, o que pode levar alguns minutos…");
+        if (!(await esperarVoltar())) msg("O cotador não voltou. Verifique a janela do iniciar.bat no servidor.");
+        return;
+      }
+    } catch (e) {
+      msg("");
+      toast(`Não deu para voltar: ${e.message}`, "erro");
+    }
+    botoes.forEach((b) => (b.disabled = false));
   };
 
   $("#cfg-atualizar").onclick = async () => {

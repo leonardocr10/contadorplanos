@@ -12,23 +12,25 @@ import { gzipSync } from "node:zlib";
 import { chaveDoFone, completarCarencias, lerArea, mesmoFone, normFone, planPrices, problemaNoFone, totalVidas } from "../public/js/calculo.js";
 import { ErroBackup, ErroLixeira, FILA_DA_EQUIPE, FILA_DO_ADMIN, STATUS, tipoImagem } from "./db.js";
 import { esquecerConexao } from "./alertas.js";
-import { ErroBackupDaAtualizacao } from "./sistema.js";
+import { ErroDoSistema } from "./sistema.js";
 import { PRAZOS_DAS_COPIAS } from "./backup-automatico.js";
 import { completarCopiaSemTravar } from "./completar-copia.js";
-import { MAX_ARQUIVO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
+import { MAX_ARQUIVO, MAX_ARQUIVOS_DO_CONTRATO, MAX_TOTAL_DO_CONTRATO, nomeDoArquivo, tipoDoDocumento } from "./arquivos.js";
+import { espacoLivreEm, faltaEspaco } from "./espaco.js";
 import { ErroLeitura, MODELO_PADRAO, lerTabela } from "./claude.js";
 import { ErroAssistente, criarAssistente, textoDoManual } from "./assistente.js";
 import { contadorDeFalhas, criarLogin } from "./login.js";
 import { cacheDoArquivo, cacheDoEnvio, naoGuardar } from "./cache.js";
 import { comprimir } from "./compressao.js";
 import { cabecalhosDeSeguranca, recusarEnviosDeOutrosSites } from "./protecao.js";
+import { lerJson } from "./json.js";
 import { criarVersaoDosArquivos } from "./versao-arquivos.js";
 import { conferirSenhaSemTravar, gerarHashSemTravar } from "./senhas.js";
 import { problemaNaSenha } from "./senha-forte.js";
 import { criarEnviadorDeEmail } from "./email.js";
 import {
   DIAS_RESGATE_MAX, DIAS_RESGATE_MIN, ErroWhatsApp, HORARIO, INTERVALO_RESGATE_MAX, INTERVALO_RESGATE_MIN, LIMITE_RESGATE_MAX, LIMITE_RESGATE_MIN,
-  MENSAGEM_PADRAO, criarResgate, inicioDoDia, instanciaDoLogin,
+  MENSAGEM_PADRAO, criarResgate, inicioDoDia, instanciaDoLogin, respirar,
 } from "./resgate.js";
 import { BASE_DIAS_MAX, PRAZO_RESULTADO_MAX, REPETIR_MESES_MAX, RESGATE_MESES_MAX } from "./resultado-clientes.js";
 import { NIVEIS, TELAS, TELAS_COM_PLANOS, atende, nivelPadrao } from "./permissoes.js";
@@ -372,7 +374,7 @@ function validarPedidoDeLinks(b) {
   };
 }
 
-export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env = process.env, exigirLogin = false, aceitarQualquerHost = false, sistema, backup = null, clienteClaude, linkPublico = () => ({ estado: "indisponivel", url: null }), hoje = () => hojeLocal(), enviarEmail = criarEnviadorDeEmail(env), resgate = criarResgate({ banco, env }) }) {
+export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env = process.env, exigirLogin = false, aceitarQualquerHost = false, sistema, backup = null, clienteClaude, linkPublico = () => ({ estado: "indisponivel", url: null }), hoje = () => hojeLocal(), enviarEmail = criarEnviadorDeEmail(env), resgate = criarResgate({ banco, env }), espacoLivre = () => espacoLivreEm(banco.pastaDocumentos), sessoesEm = "" }) {
   const app = express();
   app.disable("x-powered-by");
   // Respostas comprimidas: a lista de planos tem centenas de KB de texto repetido (rede, área).
@@ -398,7 +400,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   const urlBase = () => { const l = linkPublico(); return l.estado === "ativo" && !l.local ? l.url : null; };
   // O painel fica em /painel. A raiz do endereço é a página do site (na porta da internet, ver publico.js); aqui, leva ao painel.
   app.use((req, res, next) => ((req.method === "GET" || req.method === "HEAD") && ["/", "/index.html", "/painel/"].includes(req.path) ? res.redirect(302, "/painel") : next()));
-  const login = exigirLogin ? criarLogin(env, banco, { enviarEmail, urlBase }) : null;
+  const login = exigirLogin ? criarLogin(env, banco, { enviarEmail, urlBase, sessoesEm }) : null;
   if (login) app.use(login);
   app.use("/api", naoGuardar);
 
@@ -435,6 +437,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // O que mudou entre dois objetos, só com o nome dos campos.
   const camposMudados = (antes, depois, nomes) => Object.entries(nomes).filter(([k]) => JSON.stringify(antes?.[k] ?? null) !== JSON.stringify(depois?.[k] ?? null)).map(([, n]) => n).join(", ");
 
+  // Com o disco cheio, o banco também para de gravar: os arquivos param de entrar antes disso (ver espaco.js).
+  const conferirEspaco = (tamanho) => {
+    if (faltaEspaco(espacoLivre(), tamanho)) throw Object.assign(new ErroEntrada("O servidor está sem espaço para guardar o arquivo. Avise o administrador."), { status: 507 });
+  };
+
   const chave = () => (env.ANTHROPIC_API_KEY || "").trim();
   const modelo = () => (env.ANTHROPIC_MODEL || "").trim() || MODELO_PADRAO;
 
@@ -442,7 +449,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.json({ app: "cotador", leituraDisponivel: !!chave() || !!clienteClaude, modelo: modelo(), linkPublico: linkPublico() });
   });
 
-  app.post("/api/ler-tabela", exige("planos", "editar"), express.json({ limit: "160mb" }), async (req, res) => {
+  app.post("/api/ler-tabela", exige("planos", "editar"), lerJson("160mb"), async (req, res) => {
     const b = req.body ?? {};
     const resultado = await lerTabela(
       { nome: b.nome, subtitulo: b.subtitulo, imagens: b.imagens },
@@ -455,6 +462,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const dados = req.body;
     const ext = Buffer.isBuffer(dados) ? tipoImagem(dados) : null;
     if (!ext) throw new ErroEntrada("Envie uma imagem PNG, JPG ou WebP.");
+    conferirEspaco(dados.length);
     const nome = `${randomUUID()}.${ext}`;
     writeFileSync(join(pastaUploads, nome), dados);
     res.status(201).json({ caminho: `uploads/${nome}` });
@@ -474,11 +482,13 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     } finally {
       rmSync(recebido, { force: true });
     }
+    // O backup traz as sessões do dia dele: valem as de agora.
+    login?.guardarSessoes();
     registrar(req, "Restaurou", "Backup do sistema");
     res.json({ ok: true });
   });
 
-  app.use("/api", express.json({ limit: "4mb" }));
+  app.use("/api", lerJson("4mb"));
 
   /* ---------- planos ---------- */
   // A cotação, os documentos e os contratos vendidos também dependem da lista de planos.
@@ -569,16 +579,40 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   // Cliente de uma cotação antiga com telefone errado: o login continua podendo cotar para ele.
   const foneJaCotado = (req) => (fone) => banco.jaCotou(req.usuario?.id ?? "", fone);
+  // O preço do Histórico é o do cadastro do plano, como no link da proposta: o valor que vem da tela só conta no plano sem
+  // tabela por idade (vai em "over"). O plano que saiu do cadastro fica como já estava nesta cotação.
+  const comPrecoDoCadastro = (cotacao, antes = null) => ({
+    ...cotacao,
+    planos: cotacao.planos.map((p) => {
+      const plano = banco.obterPlano(p.id);
+      if (plano) {
+        const v = planPrices(plano, cotacao.vidas, cotacao.over);
+        return { id: plano.id, nome: plano.nome, enf: v.enf ?? null, apto: v.apto ?? null };
+      }
+      const guardado = antes?.planos.find((x) => x.id === p.id);
+      if (!guardado) throw new ErroEntrada("Um dos planos escolhidos não existe mais. Atualize a página e escolha de novo.");
+      return guardado;
+    }),
+  });
+  // Vendida precisa do contrato em Contratos Vendidos, com o plano, o valor e a data de ativação. Quem não altera contratos
+  // só muda a situação, como na tela.
+  const conferirVenda = (req, status, { status: antes = "", emContratos = false } = {}) => {
+    if (status === "Vendida" && antes !== "Vendida" && !emContratos && pode(req, "contratos", "editar")) {
+      throw new ErroEntrada("Para marcar como Vendida, cadastre o contrato: use Vender no Histórico e informe o plano, o valor e a data de ativação.");
+    }
+  };
   app.post("/api/cotacoes", exige("cotacao", "editar"), (req, res) => {
     // O dono vem do login, nunca do que a tela envia.
-    const { cotacao, duplicada } = banco.salvarCotacao({ ...validarCotacao(req.body, foneJaCotado(req)), usuarioId: req.usuario?.id ?? "" });
+    const nova = comPrecoDoCadastro(validarCotacao(req.body, foneJaCotado(req)));
+    conferirVenda(req, nova.status);
+    const { cotacao, duplicada } = banco.salvarCotacao({ ...nova, usuarioId: req.usuario?.id ?? "" });
     res.status(duplicada ? 200 : 201).json(cotacao);
   });
 
   app.put("/api/cotacoes/:id", exige("cotacao", "editar"), (req, res) => {
     const antes = cotacaoVisivel(req);
     if (!antes) return res.status(404).json(NAO_ACHOU_COTACAO);
-    const c = banco.atualizarCotacao(req.params.id, validarCotacao(req.body, foneJaCotado(req)));
+    const c = banco.atualizarCotacao(req.params.id, comPrecoDoCadastro(validarCotacao(req.body, foneJaCotado(req)), antes));
     const mudou = camposMudados(antes, c, { fone: "telefone", cliente: "nome", tipo: "tipo", municipio: "cidade", vidas: "vidas", planos: "planos e valores", mensagem: "mensagem" });
     if (mudou) registrar(req, "Alterou", `Cotação de ${semExpor(c.cliente, c.fone)}`, mudou);
     res.json(c);
@@ -592,6 +626,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if (req.body.status !== "Vendida" && c.contratoDaVenda && !pode(req, "contratos", "editar")) {
       return res.status(403).json({ erro: "Tirar de Vendida apaga o contrato desta venda em Contratos Vendidos, e o seu usuário não altera contratos." });
     }
+    conferirVenda(req, req.body.status, c);
     const salva = banco.mudarStatus(req.params.id, req.body.status, autorDe(req));
     if (c.status !== req.body.status) registrar(req, "Alterou", `Cotação de ${semExpor(c.cliente, c.fone)}`, `situação: ${c.status} → ${req.body.status}${salva.contratoRemovido ? "; o contrato foi para a Lixeira" : ""}`);
     res.json(salva);
@@ -630,7 +665,8 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   // "liberar" e "sair" são de quem pediu para não receber (respondeu SAIR ou falou com o corretor).
   const ACOES_DO_RESGATE = { cancelar: ["pendente"], reenviar: ["erro", "cancelado", "incerto"], confirmar: ["incerto"] };
   const RECUSA_DO_RESGATE = { cancelar: "Esta mensagem já não está na fila.", reenviar: "Só dá para tentar de novo uma mensagem cancelada, com erro ou a conferir.", confirmar: "Só dá para confirmar uma mensagem a conferir." };
-  const resgateParaTela = ({ usuarioId, ...r }) => ({ ...r, saiuEm: banco.saidaDe(usuarioId, r.fone) });
+  // saiu: as saídas do login já lidas, quando é a lista inteira.
+  const resgateParaTela = ({ usuarioId, ...r }, saiu = (fone) => banco.saidaDe(usuarioId, fone)) => ({ ...r, saiuEm: saiu(r.fone) });
   const mudarSaida = (c, acao) => {
     if (acao === "sair") banco.marcarSaida(c.usuarioId, c.fone);
     else if (!banco.tirarSaida(c.usuarioId, c.fone)) throw new ErroEntrada("Este cliente não pediu para parar de receber.");
@@ -656,18 +692,20 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     if ((novo.intervaloMin ?? atual.intervaloMin) > (novo.intervaloMax ?? atual.intervaloMax)) throw new ErroEntrada("O intervalo mínimo não pode ser maior que o máximo.");
   };
 
-  app.get("/api/resgate", exige("resgate", "ver"), (req, res) => {
-    resgate.coletar();
-    const dono = req.usuario?.id ?? "";
+  // Com milhares de clientes, a lista é montada em partes: quem está nas outras telas não espera.
+  app.get("/api/resgate", exige("resgate", "ver"), async (req, res) => {
+    const dono = req.usuario?.id ?? "", aceites = await resgate.coletarAosPoucos(dono);
+    const saiu = banco.saidasDe(dono);
     // Quando cada cliente contatado vai para a Base de Clientes, para quem tem essa tela.
-    const previsao = req.usuario && req.usuario.permissoes?.clientes !== "nenhum" ? banco.previsaoParaBase(dono) : new Map();
+    const previsao = req.usuario && req.usuario.permissoes?.clientes !== "nenhum" ? banco.previsaoParaBase(dono, aceites) : new Map();
+    await respirar();
     res.json({
       ...banco.lerConfigResgate(dono), configurado: resgate.configurado, mensagemPadrao: MENSAGEM_PADRAO,
       regras: {
         diasMin: DIAS_RESGATE_MIN, diasMax: DIAS_RESGATE_MAX, limiteMin: LIMITE_RESGATE_MIN, limiteMax: LIMITE_RESGATE_MAX,
         intervaloMin: INTERVALO_RESGATE_MIN, intervaloMax: INTERVALO_RESGATE_MAX, horario: HORARIO, baseMax: BASE_DIAS_MAX,
       },
-      itens: banco.listarResgates(dono).map((r) => resgateParaTela({ ...r, vaiParaBaseEm: previsao.get(r.id) ?? null })),
+      itens: banco.listarResgates(dono).map((r) => resgateParaTela({ ...r, vaiParaBaseEm: previsao.get(r.id) ?? null }, saiu)),
     });
   });
 
@@ -684,7 +722,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     conferirIntervalo(ritmo, banco.lerConfigResgate(dono));
     const cfg = banco.gravarConfigResgate(dono, { ...ritmo, dias: b.dias, baseDias: b.baseDias });
     // Com outros dias, a fila muda na hora: entra quem passou do novo limite e sai quem ainda não chegou nele.
-    if (b.dias !== undefined) resgate.coletar();
+    if (b.dias !== undefined) resgate.coletar(dono);
     res.json(cfg);
   });
 
@@ -769,16 +807,17 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return { cliente, fone };
   };
 
-  app.get("/api/clientes", exige("clientes", "ver"), (req, res) => {
-    resgate.coletar();
+  app.get("/api/clientes", exige("clientes", "ver"), async (req, res) => {
     const dono = req.usuario?.id ?? "";
+    await resgate.coletarAosPoucos(dono);
+    const saiu = banco.saidasDe(dono);
     res.json({
       ...banco.lerConfigBaseClientes(dono), configurado: resgate.configurado,
       regras: {
         limiteMin: LIMITE_RESGATE_MIN, limiteMax: LIMITE_RESGATE_MAX, intervaloMin: INTERVALO_RESGATE_MIN, intervaloMax: INTERVALO_RESGATE_MAX, horario: HORARIO,
         repetirMax: REPETIR_MESES_MAX, prazoMax: PRAZO_RESULTADO_MAX, resgateMax: RESGATE_MESES_MAX,
       },
-      itens: banco.comResultado(dono, banco.listarBaseClientes(dono)).map(resgateParaTela),
+      itens: banco.comResultado(dono, banco.listarBaseClientes(dono)).map((c) => resgateParaTela(c, saiu)),
     });
   });
 
@@ -1182,6 +1221,11 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const dados = req.body;
     const tipo = tipoDoDocumento(dados);
     if (!tipo) throw new ErroEntrada("Envie um arquivo PDF, JPG, PNG ou WebP.");
+    const { quantos, bytes } = banco.tamanhoDosArquivosDoContrato(req.params.id);
+    if (quantos >= MAX_ARQUIVOS_DO_CONTRATO || bytes + dados.length > MAX_TOTAL_DO_CONTRATO) {
+      throw new ErroEntrada(`Este contrato chegou ao limite de ${MAX_ARQUIVOS_DO_CONTRATO} documentos ou ${MAX_TOTAL_DO_CONTRATO / 1024 / 1024} MB. Exclua algum para enviar outro.`);
+    }
+    conferirEspaco(dados.length);
     res.status(201).json(banco.guardarArquivoDoContrato(req.params.id, { nome: nomeDoArquivo(req, tipo), tipo, dados }));
   });
 
@@ -1291,14 +1335,25 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
 
   /* ---------- atualização do sistema ---------- */
   if (sistema) {
-    app.get("/api/sistema/versao", soAdmin, async (_req, res) => res.json(await sistema.versao()));
+    // saude: o endereço que um serviço de fora confere, para avisar no celular quando o site cair.
+    app.get("/api/sistema/versao", soAdmin, async (_req, res) => { const url = urlBase(); res.json({ ...await sistema.versao(), saude: url ? `${url}/saude` : null }); });
     app.post("/api/sistema/atualizar", soAdmin, async (_req, res) => {
       try {
         res.json(await sistema.atualizar());
       } catch (e) {
         console.error(e);
-        if (e instanceof ErroBackupDaAtualizacao) return res.status(500).json({ erro: e.message });
+        if (e instanceof ErroDoSistema) return res.status(500).json({ erro: e.message });
         res.status(500).json({ erro: "O GitHub não aceitou a atualização. Veja a janela do cotador no servidor." });
+      }
+    });
+    app.post("/api/sistema/voltar", soAdmin, async (req, res) => {
+      try {
+        const r = await sistema.voltar();
+        if (r.voltou) registrar(req, "Voltou", "Versão anterior do sistema");
+        res.json(r);
+      } catch (e) {
+        console.error(e);
+        res.status(500).json({ erro: e instanceof ErroDoSistema ? e.message : "Não deu para voltar a versão. Veja a janela do cotador no servidor." });
       }
     });
   }
@@ -1361,7 +1416,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     return b;
   };
 
-  app.post("/api/financeiro/corretoras/:id/regras", exige("financeiro", "editar"), express.json({ limit: "512kb" }), (req, res) => {
+  app.post("/api/financeiro/corretoras/:id/regras", exige("financeiro", "editar"), lerJson("512kb"), (req, res) => {
     if (!corretoraDoLogin(req, req.params.id)) return res.status(404).json(NAO_ACHOU_CORRETORA);
     const lista = Array.isArray(req.body) ? req.body : [req.body];
     if (!lista.length || lista.length > 500) throw new ErroEntrada("Envie de 1 a 500 regras.");
@@ -1409,7 +1464,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   // Relatório da corretora, lido e conferido na tela: marca os pagamentos com o valor e a data do relatório.
-  app.post("/api/financeiro/pagamentos", exige("financeiro", "editar"), express.json({ limit: "512kb" }), (req, res) => {
+  app.post("/api/financeiro/pagamentos", exige("financeiro", "editar"), lerJson("512kb"), (req, res) => {
     const lista = req.body;
     if (!Array.isArray(lista) || !lista.length || lista.length > 1000) throw new ErroEntrada("Envie de 1 a 1000 pagamentos.");
     const vistos = new Set(), r2 = (n) => Math.round(n * 100) / 100, valido = (n) => typeof n === "number" && Number.isFinite(n) && r2(n) > 0 && n <= 10_000_000;
@@ -1688,6 +1743,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const dados = req.body;
     const ext = Buffer.isBuffer(dados) ? tipoImagem(dados) : null;
     if (!ext) throw new ErroEntrada("Envie uma imagem PNG, JPG ou WebP.");
+    conferirEspaco(dados.length);
     const nome = `foto-${randomUUID()}.${ext}`;
     writeFileSync(join(pastaUploads, nome), dados);
     apagarFoto(req.usuario.foto);
@@ -2089,5 +2145,7 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     res.status(500).json({ erro: "Erro inesperado no cotador. Tente de novo." });
   });
 
+  // Chamado ao fechar o cotador, para quem está usando continuar com o login aberto quando ele voltar.
+  app.guardarSessoes = () => login?.guardarSessoes();
   return app;
 }

@@ -301,7 +301,7 @@ test("cada usuário só vê e altera as próprias cotações, inclusive o admini
   assert.deepEqual({ ...leve, mensagem: inteira.mensagem, over: inteira.over }, inteira);
   assert.equal((await pedir(dois, `/api/cotacoes/${c.id}`)).status, 404);
   assert.equal((await pedir(um, "/api/cotacoes/nao-existe")).status, 404);
-  assert.equal((await pedir(um, `/api/cotacoes/${c.id}`, "PATCH", { status: "Vendida" })).status, 200);
+  assert.equal((await pedir(um, `/api/cotacoes/${c.id}/contrato`, "POST", { nome: "Cliente", fone: "34999990000", plano: "Plano Bom", valor: 300, ativacao: "2026-12-14" })).status, 201);
   for (const [metodo, corpo] of [["PUT", cotacao({ mensagem: "invadiu" })], ["PATCH", { status: "Negativa" }], ["DELETE"]]) {
     assert.equal((await pedir(admin, `/api/cotacoes/${c.id}`, metodo, corpo)).status, 404, metodo);
   }

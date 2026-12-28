@@ -14,6 +14,8 @@ import { criarEnviadorDeEmail } from "./email.js";
 import { criarAvisos } from "./avisos.js";
 import { criarAlertas } from "./alertas.js";
 import { criarAvisoDeEspera } from "./leads-esperando.js";
+import { criarAvisoDeAniversario } from "./aniversarios.js";
+import { criarAvisoDeParada } from "./paradas.js";
 import { MESES_DO_LEAD } from "../public/js/lead-regras.js";
 import { criarAppExterna, criarAppPublica, enderecoDosLinks } from "./publico.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
@@ -39,10 +41,11 @@ const pastaDados = process.env.COTADOR_PASTA_DADOS || join(raiz, "dados");
 mkdirSync(pastaDados, { recursive: true });
 const pastaPublica = join(raiz, "public"), pastaUploads = join(pastaDados, "uploads");
 const pastaBackups = join(raiz, "backups"), pastaDocumentos = join(pastaDados, "documentos");
+// Com os dados em outra pasta (como numa cópia de teste), os backups automáticos ficam junto deles.
+const pastaCopias = join(process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups, "automaticos");
 const backup = criarBackupAutomatico({
   caminhoBanco: join(pastaDados, "cotador.db"), pastaImagens: pastaUploads, pastaDocumentos,
-  // Com os dados em outra pasta (como numa cópia de teste), os backups automáticos ficam junto deles.
-  pasta: join(process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups, "automaticos"),
+  pasta: pastaCopias,
   pastaExtra: (process.env.BACKUP_PASTA_EXTRA || "").trim(),
   pastaAMao: process.env.COTADOR_PASTA_DADOS ? join(pastaDados, "backups") : pastaBackups,
   lerPrazo: () => banco.lerPrazoDosBackups(),
@@ -51,13 +54,17 @@ backup.antesDeMigrar();
 const banco = new Banco(join(pastaDados, "cotador.db"), join(raiz, "dados", "planos.json"), pastaDocumentos);
 let estadoLinks = { estado: "conectando", url: null, local: true };
 const sistema = criarSistema({
-  raiz,
-  fazerBackup: () => backup.fazer("antes-de-atualizar"),
+  raiz, pastaDados, pastaCopias,
+  fazerBackup: (tipo) => backup.fazer(tipo),
   podeReiniciar: () => process.env.COTADOR_PELO_BAT === "1",
-  reiniciar: () => {
-    servidorPublico?.close();
-    servidor.close();
-    banco.fechar();
+  reiniciar: (antesDeSair) => {
+    fecharTudo();
+    try {
+      antesDeSair?.();
+    } catch (e) {
+      // O banco de agora continua no lugar: o vigia liga de novo, e o motivo fica no registro.
+      console.error("Não consegui trocar o banco pela cópia de antes da atualização:", e.message);
+    }
     process.exit(CODIGO_REINICIAR);
   },
 });
@@ -67,6 +74,8 @@ const avisos = criarAvisos({ banco, enviarEmail });
 const resgate = criarResgate({ banco, avisos });
 const alertas = criarAlertas({ banco, avisos, backup, evolution: resgate.evolution });
 const leadsEsperando = criarAvisoDeEspera({ banco, avisos });
+const aniversarios = criarAvisoDeAniversario({ banco, avisos });
+const paradas = criarAvisoDeParada({ banco, avisos });
 const opcoesCotador = {
   sistema,
   backup,
@@ -78,7 +87,8 @@ const opcoesCotador = {
   exigirLogin: true,
   linkPublico: () => estadoLinks,
 };
-const app = criarApp(opcoesCotador);
+// Cada porta tem as próprias sessões, e as duas continuam depois de reiniciar.
+const app = criarApp({ ...opcoesCotador, sessoesEm: "sessoes" });
 // Lembretes das mensalidades: o mesmo WhatsApp do resgate e o e-mail do servidor.
 const regua = criarRegua({ banco, evolution: resgate.evolution, enviarEmail });
 // Link de avaliação para o cliente no dia em que o plano ativa, pelo WhatsApp de quem vendeu.
@@ -113,6 +123,7 @@ function iniciarMensalidades() {
   regua.iniciar();
   avaliacoes.iniciar();
   leadsEsperando.iniciar();
+  aniversarios.iniciar();
   iniciarValidadeDasPropostas();
 }
 
@@ -144,11 +155,18 @@ function iniciarValidadeDasPropostas() {
   setInterval(rodar, 60 * 60 * 1000).unref();
 }
 
-let servidorPublico = null;
+let servidorPublico = null, cotadorDaInternet = null;
+function fecharTudo() {
+  app.guardarSessoes();
+  cotadorDaInternet?.guardarSessoes();
+  servidorPublico?.close();
+  servidor.close();
+  banco.fechar();
+}
 function iniciarLinks() {
   const publica = criarAppPublica({ banco, pastaPublica, pastaUploads, avisos, endereco: () => estadoLinks.url ?? "" });
-  const cotador = criarApp({ ...opcoesCotador, aceitarQualquerHost: true });
-  servidorPublico = criarAppExterna({ publica, cotador }).listen(portaPublica, hostPublico, (erro) => {
+  cotadorDaInternet = criarApp({ ...opcoesCotador, aceitarQualquerHost: true, sessoesEm: "sessoesDaInternet" });
+  servidorPublico = criarAppExterna({ publica, cotador: cotadorDaInternet }).listen(portaPublica, hostPublico, (erro) => {
     if (erro) {
       console.error(`A porta ${portaPublica} está ocupada: os links das propostas ficam desligados. Troque PORT_PUBLICA no arquivo .env.`);
       estadoLinks = { estado: "indisponivel", url: null, local: true };
@@ -156,6 +174,8 @@ function iniciarLinks() {
     }
     estadoLinks = { estado: "ativo", ...enderecoDosLinks(process.env.PUBLIC_URL, portaPublica) };
     console.log(`Cotador e propostas na internet pela porta ${portaPublica}. Links: ${estadoLinks.url}`);
+    // Sem endereço na internet (num computador de teste, por exemplo), desligar à noite não é uma parada.
+    if (!estadoLinks.local) paradas.iniciar();
   });
 }
 
@@ -185,9 +205,7 @@ async function tratarErroDePorta(erro) {
 
 for (const sinal of ["SIGINT", "SIGTERM", "SIGBREAK", "SIGHUP"]) {
   process.on(sinal, () => {
-    servidorPublico?.close();
-    servidor.close();
-    banco.fechar();
+    fecharTudo();
     process.exit(0);
   });
 }

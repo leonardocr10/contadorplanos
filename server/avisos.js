@@ -2,6 +2,7 @@
 // Um aviso nunca atrapalha o que o gerou: se falhar, só fica no log.
 import { FILA_DA_EQUIPE, FILA_DO_ADMIN } from "./db.js";
 import { atende } from "./permissoes.js";
+import { textoDosAnos } from "../public/js/aniversario.js";
 import { HORAS_PARA_O_ADMIN, MINUTOS_DE_ESPERA } from "../public/js/lead-regras.js";
 
 // Só letras: o nome é o cliente quem digita, e um link nele não pode chegar clicável no e-mail do vendedor.
@@ -65,6 +66,14 @@ export function criarAvisos({ banco, enviarEmail = null }) {
     // Os separados podem ter um cliente de verdade no meio: enquanto ninguém confere, o aviso volta (ver leads-esperando.js).
     separados: (quem, n) => aQuemAtende(quem, { tipo: telaDosLeads(quem).tipo, alvo: "conferir", assunto: "Pedidos separados para conferir",
       texto: `${n === 1 ? "1 pedido separado espera" : `${n} pedidos separados esperam`} você conferir em ${telaDosLeads(quem).tela}. Pode ter cliente de verdade no meio.` }),
+    // contratos [{ id, nome, plano, dia, anos }], do aniversário mais próximo ao mais distante. Com mais de um, o clique mostra todos.
+    aniversario: (usuarioId, contratos) => {
+      const [c] = contratos, dia = (x) => x.dia.slice(5).split("-").reverse().join("/"), um = contratos.length === 1;
+      const partes = contratos.slice(0, 5).map((x) => `${primeiro(x.nome)} (${dia(x)})`), resto = contratos.length - partes.length;
+      if (resto) partes.push(`mais ${resto}`);
+      mandar(usuarioId, { tipo: "aniversario", alvo: um ? c.id : "todos", assunto: "Aniversário de contrato",
+        texto: `${um ? `O contrato de ${primeiro(c.nome)}, do plano ${c.plano}, faz ${textoDosAnos(c.anos)} em ${dia(c)}` : `${contratos.length} contratos fazem aniversário nos próximos 30 dias: ${partes.slice(0, -1).join(", ")} e ${partes.at(-1)}`}. O reajuste costuma chegar nessa época: fale com o cliente antes.` });
+    },
     aceitou: (p) => aoCorretor(p, { tipo: "aceite", alvo: p.token, assunto: "Proposta aceita", texto: `${primeiro(p.dados.cliente)} aceitou a proposta do plano ${p.dados.plano.nome}.` }),
     concluiu: (p) => aoCorretor(p, { tipo: "documentos", alvo: p.token, assunto: "Documentos enviados", texto: `${primeiro(p.docsNome || p.dados.cliente)} concluiu o envio dos documentos do plano ${p.dados.plano.nome}.` }),
   };

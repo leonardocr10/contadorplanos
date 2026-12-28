@@ -15,7 +15,7 @@ const DIARIOS = 7, SEMANAS = 5, DE_ATUALIZACAO = 3;
 const VOLTA = 15 * 60_000, DIA = 86_400_000;
 const FOLGA = 100 * 1024 * 1024;
 // Só arquivos com estes nomes são apagados: as cópias feitas à mão nunca entram na limpeza.
-const NOME = /^cotador-(diario|antes-de-atualizar)-(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})\.db$/;
+const NOME = /^cotador-(diario|antes-de-atualizar|antes-de-voltar)-(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})\.db$/;
 
 // Cópias feitas à mão, na pasta backups: as do backup.bat, as de antes de restaurar e as de manutenção.
 const A_MAO = /^(cotador-.*\.db|uploads-\d{4}-\d{2}-\d{2}_\d{4})$/;
