@@ -129,6 +129,19 @@ test("estudo: os três modelos trazem os mesmos números e o contato do corretor
   }
 });
 
+test("estudo: o quadro da economia é o de 1 ano, com a mesma conta de 12 meses do resto", () => {
+  for (const m of ["horizontal", "impacto"]) assert.match(texto(pagina(pedro(), m)), /R\$ 2\.004,96 em 1 ano/, m);
+  assert.match(texto(pagina(pedro(), "impacto")), /R\$ 2\.004,96 em 1 ano É a diferença em 12 meses, sem contar reajustes\./);
+  const reajuste = com((d) => Object.assign(d.atual, { reajuste: 10, mesReajuste: 4, copartPct: 0 }));
+  assert.match(texto(pagina(reajuste, "impacto")), /R\$ 2\.788,05 em 1 ano É a diferença em 12 meses, já com o reajuste previsto de 10% em abril\./);
+  assert.equal(montarEstudo(reajuste, HOJE).conta.dif12, 2788.05);
+  assert.match(texto(pagina(com((d) => { d.atual.valor = 1700; }), "horizontal")), /R\$ 11,9 mil em 1 ano/);
+  assert.match(texto(pagina(com((d) => { d.atual.valor = 1700; d.atual.copartPct = 0; }), "impacto")), /R\$ 11,9 mil em 1 ano R\$ 11\.964,36 de diferença em 12 meses/);
+  // A taxa de adesão pode comer a economia do primeiro ano: aí o quadro não aparece.
+  for (const [m, t] of paginas(com((d) => { d.novo.taxa = 3000; }))) assert.ok(!t.includes("em 1 ano"), m);
+  for (const [m, t] of paginas(pedro())) assert.ok(!/5 anos|60 meses/.test(t), m);
+});
+
 test("estudo: só com o obrigatório, os três modelos saem sem campo vazio", () => {
   const minimo = { cliente: "", vidas: 0, atual: { operadora: "A", valor: 500 }, novo: { operadora: "B", valor: 400 } };
   for (const m of MODELOS) assert.ok(!/undefined|null|NaN|\[object/.test(texto(renderizarEstudo(minimo, { modelo: m, corretor: {}, hoje: HOJE }))), m);

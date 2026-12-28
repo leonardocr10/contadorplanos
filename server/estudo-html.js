@@ -111,21 +111,22 @@ function recados(e) {
 
 // O que a economia quer dizer no dia a dia: até 3 quadros, só com o que dá para afirmar.
 function naPratica(e) {
-  const c = e.conta, quadros = [], gratis = Math.round(c.dif12 / c.novo), cinco = c.dif * 60;
+  const c = e.conta, quadros = [], gratis = Math.round(c.dif12 / c.novo);
   if (gratis >= 1) quadros.push([`~${gratis}`, gratis === 1 ? "mensalidade de graça" : "mensalidades de graça", `A economia de um ano cobre cerca de ${gratis} ${gratis === 1 ? "mensalidade" : "mensalidades"} do plano novo.`]);
   if (c.reajuste && c.difReajustado > 0) quadros.push([reais(c.difReajustado), "por mês, após o reajuste", `Com ${textoDoReajuste(c)}, o plano atual vai a ${reais(c.reajustado)}.`]);
   const [a, n] = [e.atual.copartPct, e.novo.copartPct];
   if (a && n && n < a) quadros.push([`-${Math.round((a - n) / a * 100)}%`, "no custo de cada uso", `Coparticipação de ${percentual(a)} para ${percentual(n)}: a cada R$ 100 em procedimentos, você paga ${reais(n).replace(",00", "")}, e não ${reais(a).replace(",00", "")}.`]);
-  // Para baixo, para não prometer mais do que a conta dá: R$ 10.024,80 vira "R$ 10 mil".
-  if (c.dif > 0) quadros.push([cinco < 1000 ? reais(cinco) : `R$ ${String(Math.floor(cinco / 100) / 10).replace(".", ",")} mil`, "em 5 anos", `${reais(cinco)} de diferença na mensalidade, sem contar reajustes.`]);
+  // A mesma conta de 12 meses do resto do estudo. Valor alto é arredondado para baixo, para caber sem prometer a mais: R$ 11.648,52 vira "R$ 11,6 mil".
+  const exato = c.dif12 < 10000;
+  if (c.dif > 0 && c.dif12 > 0) quadros.push([exato ? reais(c.dif12) : `R$ ${String(Math.floor(c.dif12 / 100) / 10).replace(".", ",")} mil`, "em 1 ano", `${exato ? "É a diferença" : `${reais(c.dif12)} de diferença`} em 12 meses, ${c.mes ? `já com o ${textoDoReajuste(c)}` : "sem contar reajustes"}.`]);
   return quadros.slice(0, 3);
 }
 
-function rodape(e, comProjecao = naPratica(e).some(([, r]) => r === "em 5 anos")) {
+function rodape(e) {
   return [
     `Valores${e.vidas ? ` para ${vidas(e.vidas)}` : ""}, sujeitos a confirmação pela operadora, análise documental e condições contratuais vigentes.`, notaDaConta(e.conta),
-    comProjecao ? "Projeção de 5 anos: diferença de hoje × 60 meses." : "", "Aproveitamento de carências sujeito às regras da operadora e da ANS.", `Estudo feito em ${e.data}.`,
-  ].filter(Boolean).join(" ");
+    "Aproveitamento de carências sujeito às regras da operadora e da ANS.", `Estudo feito em ${e.data}.`,
+  ].join(" ");
 }
 
 /* ---------- blocos usados pelos modelos ---------- */
@@ -354,7 +355,7 @@ h2{margin-bottom:14px;font-size:28px;font-weight:700;letter-spacing:-.015em}
   ${e.custos.length ? secao(`Valores de coparticipação ${e.novo.operadora}`, `${custos(e)}${detalheDosCustos(e)}`) : e.produto ? secao("Detalhes do plano novo", `<p class="texto">${esc(e.produto)}</p>`) : ""}
   ${e.observacao ? secao("Observação", `<div class="quadro"><p class="texto">${esc(e.observacao)}</p></div>`) : ""}
   <div class="fim" data-quebra="bloco"><div><h2>Vamos fazer a migração?</h2><p>Cuidamos de toda a documentação e da transição para você. ${esc(AVISO_DO_CANCELAMENTO)}</p></div>${consultor(corretor)}</div>
-  <footer class="rodape" data-quebra>${esc(rodape(e, false))}</footer>`);
+  <footer class="rodape" data-quebra>${esc(rodape(e))}</footer>`);
 }
 
 /* ---------- modelos 2 e 3: horizontal e impacto ---------- */
@@ -415,7 +416,7 @@ body,.page{background:#fff}
 h2{margin-bottom:14px;font-size:25px;font-weight:700;letter-spacing:-.015em}
 .quadros{gap:10px}
 .quadros>div{padding:15px 12px;border-radius:12px}
-.quadros b{font-size:21px}
+.quadros b{font-size:19px}
 .quadros strong{margin-top:3px;font-size:13px;line-height:1.3}
 .caixas{display:flex;flex-direction:column;gap:12px}
 .caixa{padding:16px 20px;border-radius:14px}
