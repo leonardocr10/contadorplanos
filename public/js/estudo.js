@@ -139,7 +139,8 @@ function calcularMensalidade() {
   nota.hidden = !p;
   if (!p) return;
   const semRede = redeDoEstudo(p).hospitais.length ? "" : "O cadastro deste plano está sem hospitais: a rede não aparece no estudo.";
-  const travada = copartTravada(p, lerIdades().length) ? "Com as idades, a coparticipação é a do cadastro e fica travada." : "";
+  const copart = copartDoPlano(p) === "sem" ? "Este plano não tem coparticipação: não há valores por procedimento."
+    : copartTravada(p, lerIdades().length) ? "Com as idades, a coparticipação é a do cadastro e fica travada." : "";
   const vidas = lerVidas(), n = totalVidas(vidas), v = planPrices(p, vidas), limite = limiteDoPreco(v);
   const sem = hasFaixas(p) && !n ? "Informe as idades dos beneficiários para calcular a mensalidade deste plano."
     : limite ? `Este plano não aceita estas idades: ${comMinuscula(limite)}.` : "";
@@ -151,7 +152,7 @@ function calcularMensalidade() {
   }
   if (sem || !escolhida) {
     escrever("n-valor", "");
-    nota.textContent = limite ? sem : [sem || (tem.length ? "Escolha a acomodação para calcular a mensalidade." : "Este plano não tem preço na tabela: digite a mensalidade."), travada, semRede].filter(Boolean).join(" ");
+    nota.textContent = limite ? sem : [sem || (tem.length ? "Escolha a acomodação para calcular a mensalidade." : "Este plano não tem preço na tabela: digite a mensalidade."), copart, semRede].filter(Boolean).join(" ");
     return;
   }
   const iof = comIof(p.iof, precos[escolhida]);
@@ -159,7 +160,7 @@ function calcularMensalidade() {
   nota.textContent = [
     `Valor da tabela${n ? ` para ${n} ${n === 1 ? "vida" : "vidas"}` : ""}${iof ? `, já com o IOF de ${percentual(p.iof)}` : ""}.`,
     p.taxa ? `A taxa associativa de R$ ${brl(p.taxa)} não está somada.` : "",
-    travada, semRede,
+    copart, semRede,
   ].filter(Boolean).join(" ");
 }
 // Os valores por procedimento mudam com a acomodação (a internação). O que o corretor escreveu não é trocado.
@@ -203,7 +204,8 @@ function desenharPlanos() {
   idadesNaLista = vidas.join();
   const ativos = S.plans.filter((p) => p.ativo), conta = new Map(), nome = (p) => `${p.nome} · ${p.categoria === "CNPJ" ? "CNPJ" : "Pessoa física"}`;
   for (const p of ativos) conta.set(nome(p), (conta.get(nome(p)) ?? 0) + 1);
-  const rotulo = (p) => [nome(p), conta.get(nome(p)) > 1 && [p.administradora, lines(p.entidades).map((l) => l.split(/\s+[–-]\s+/)[0]).slice(0, 2).join(", "), p.cidade].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  // "MEI 12 MESES" e "MEI 30% 12 MESES" são planos diferentes: o que não tem coparticipação diz isso na lista.
+  const rotulo = (p) => [nome(p), copartDoPlano(p) === "sem" && "sem coparticipação", conta.get(nome(p)) > 1 && [p.administradora, lines(p.entidades).map((l) => l.split(/\s+[–-]\s+/)[0]).slice(0, 2).join(", "), p.cidade].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   const porLimite = new Map([["", []]]);
   for (const p of ativos) {
     const limite = limiteDoPreco(planPrices(p, vidas));

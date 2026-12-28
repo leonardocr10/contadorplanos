@@ -125,6 +125,8 @@ test("estudo: valores de coparticipação digitados e tirados da tabela do plano
   for (const p of JSON.parse(readFileSync(seed, "utf8"))) {
     const linhas = custosDaTabela(p.copartTabela, "enfermaria");
     assert.ok(linhas.length <= 8 && linhas.every((l) => l.length <= 90 && separarCusto(l).valor), p.id);
+    // Plano com coparticipação sempre traz os valores; sem coparticipação, nunca.
+    assert.equal(linhas.length > 0, copartDoPlano(p) !== "sem", p.id);
   }
 });
 
