@@ -196,6 +196,13 @@ test("filtro dos selects ignora acentos e maiúsculas e procura também no grupo
   assert.deepEqual(livres(" "), []);
 });
 
+test("Corrigir dados do lead: a cidade é a lista do sistema e aceita um nome de fora", () => {
+  const tela = readFileSync(new URL("../public/js/leads.js", import.meta.url), "utf8");
+  assert.ok(!/<datalist|\slist="/.test(tela));
+  // O limite do nome digitado é o mesmo do servidor.
+  assert.match(tela, /<select id="lead-cidade"[^>]* data-livre="120"/);
+});
+
 test("prévia escapa HTML e aplica negrito", () => {
   assert.equal(waHtml("*<b>*"), "<b>&lt;b&gt;</b>");
 });

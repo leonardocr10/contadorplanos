@@ -160,13 +160,20 @@ export function anotar(p, { rota, quemVe, recarregar }) {
     } });
 }
 
+// As cidades com plano, como na Nova Cotação. A do lead entra na lista mesmo quando está fora dela.
+function opcoesDeCidade(p) {
+  const cidades = locaisDosPlanos(S.plans.filter((x) => x.ativo !== false)).flatMap((u) => u.cidades.map((c) => [`${c} - ${u.uf}`, c, u.uf]))
+    .sort((a, b) => a[1].localeCompare(b[1], "pt-BR") || a[2].localeCompare(b[2]));
+  const atual = cidade(p), fora = cidades.some(([v]) => v === atual) ? "" : `<option value="${esc(atual)}">${esc(atual || "Selecionar")}</option>`;
+  return `${fora}${cidades.length ? `<optgroup label="Cidades">${cidades.map(([v, c, uf]) => `<option value="${esc(v)}" data-selo="${esc(uf)}"${v === atual ? " selected" : ""}>${esc(c)}</option>`).join("")}</optgroup>` : ""}`;
+}
+
 // O cliente digitou errado: quem atende acerta o nome, o WhatsApp ou a cidade no próprio lead.
 export function corrigirDados(p, { rota, recarregar }) {
-  const cidades = locaisDosPlanos(S.plans.filter((x) => x.ativo !== false)).flatMap((u) => u.cidades.map((c) => `${c} - ${u.uf}`));
   const dlg = janela({ titulo: "Corrigir dados", nome: "Corrigir os dados do lead", campos: `
       <div class="field"><label for="lead-nome">Nome</label><input id="lead-nome" type="text" maxlength="120" autocomplete="off" value="${esc(p.cliente)}"></div>
       <div class="field"><label for="lead-fone">WhatsApp</label><input id="lead-fone" type="text" autocomplete="off" value="${esc(fmtFone(p.fone))}"></div>
-      <div class="field"><label for="lead-cidade">Cidade</label><input id="lead-cidade" type="text" maxlength="120" autocomplete="off" list="lead-cidades" value="${esc(cidade(p))}"><datalist id="lead-cidades">${cidades.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist></div>
+      <div class="field"><label for="lead-cidade">Cidade</label><select id="lead-cidade" data-icone="local" data-livre="120" data-busca="Buscar ou digitar outra…" data-contagem="cidade|cidades" data-selo-no-botao>${opcoesDeCidade(p)}</select></div>
       <p class="note" style="margin:0">Com o WhatsApp certo, a cotação e a venda deste cliente aparecem no lead.</p>`,
     enviar: async () => {
       const nome = dlg.querySelector("#lead-nome").value.trim(), fone = normFone(dlg.querySelector("#lead-fone").value), lugar = dlg.querySelector("#lead-cidade").value.trim();
