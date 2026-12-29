@@ -1,4 +1,4 @@
-// Configurações > Muse IA: a chave que deixa o Muse, o assistente da Meta, ler as novidades e o resumo do dia.
+// Configurações > Muse IA: a chave que deixa o Muse, o assistente da Meta, ler os leads novos e o resumo do dia.
 import { $, api, avisoCentral, toast } from "./estado.js";
 import { copiarTexto } from "./cotacao.js";
 import { confirmar } from "./grade.js";
@@ -7,14 +7,14 @@ const diaEHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "sh
 let estado = { ligada: false };
 
 // O que a pessoa cola na conversa com o Muse. A chave fica de fora: ela vai no campo seguro que ele abre.
-const textoParaOMuse = (endereco) => `Crie um conector para a API do meu sistema de cotações. Ela só lê dados e responde em JSON.
+const textoParaOMuse = (endereco) => `Crie um conector para a API do meu sistema de leads. Ela só lê dados e responde em JSON.
 
 Endereço: ${endereco}
 Autenticação: cabeçalho "Authorization: Bearer CHAVE". Peça a chave no campo seguro de credenciais, nunca na conversa.
 
 Rotas:
-- GET /novas?depois=VALOR devolve as cotações e os pedidos novos. Guarde o campo "proxima" de cada resposta e use como VALOR na busca seguinte. Na primeira vez, chame sem "depois". Se "temMais" for true, busque de novo na hora.
-- GET /resumo?dia=hoje devolve o resumo do dia. Também aceita ontem ou uma data, como 2026-12-31.
+- GET /novas?depois=VALOR devolve os leads novos do site e do Instagram. Guarde o campo "proxima" de cada resposta e use como VALOR na busca seguinte. Na primeira vez, chame sem "depois". Se "temMais" for true, busque de novo na hora.
+- GET /resumo?dia=hoje devolve o resumo dos leads do dia. Também aceita ontem ou uma data, como 2026-12-31.
 
 Depois de testar as duas rotas, crie duas tarefas que se repetem, no horário de Brasília:
 1. De hora em hora, das 8h às 20h: busque /novas. Se "total" for 0, não me mande nada. Se for maior, me mande o campo "texto".

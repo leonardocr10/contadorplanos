@@ -1,4 +1,4 @@
-// API só de leitura para um assistente de fora do sistema (o Muse, da Meta): o que entrou de novo e o resumo do dia.
+// API só de leitura para um assistente de fora do sistema (o Muse, da Meta): os leads novos do site e do Instagram e o resumo do dia.
 // Ele roda na nuvem de outra empresa, e a página de privacidade diz que o pedido do cliente vai só para a equipe: nada que
 // identifique o cliente entra na resposta, nem o nome (LGPD). O que ele digita livremente também não: o assistente lê as
 // respostas, e um texto desses poderia tentar dar ordens a ele.
@@ -41,35 +41,30 @@ const diaBR = (dia) => dia.split("-").reverse().join("/");
 const contar = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const paraQuem = (tipo) => (tipo === "PF" ? "pessoa física" : "empresa (CNPJ)");
 
-function paraOAssistente(n) {
-  const comum = { id: n.id, em: n.em, para: paraQuem(n.tipo), pessoas: n.pessoas, cidade: n.uf && n.municipio ? `${n.municipio} - ${n.uf}` : "" };
-  if (n.oQue === "cotacao") return { oQue: "cotacao", ...comum, vendedor: n.vendedor, planos: n.planos };
-  return { oQue: "pedido", ...comum, origem: n.doSite ? "página do site" : "link do Instagram", vendedor: n.naFila ? "" : n.vendedor, pediuDeNovo: n.deNovo };
-}
-function linha(n, hoje) {
-  const dia = diaDe(new Date(n.em)), quando = dia === hoje ? horaDe(n.em) : `${diaBR(dia).slice(0, 5)} às ${horaDe(n.em)}`;
-  const dados = [n.para, contar(n.pessoas, "pessoa", "pessoas"), n.cidade || "cidade fora da lista"].join(", ");
-  if (n.oQue === "cotacao") return `${quando} · Cotação${n.vendedor ? ` de ${n.vendedor}` : ""}: ${dados}${n.planos.length ? ` (${n.planos.slice(0, 3).join(", ")}${n.planos.length > 3 ? ` e mais ${n.planos.length - 3}` : ""})` : ""}`;
-  return `${quando} · ${n.pediuDeNovo ? "Cliente pediu de novo" : "Pedido de cliente"} pel${n.origem === "página do site" ? "a página do site" : "o link do Instagram"}${n.vendedor ? ` de ${n.vendedor}` : ""}: ${dados}`;
+const paraOAssistente = (l) => ({
+  id: l.id, em: l.em, origem: l.doSite ? "site" : "Instagram", vendedor: l.naFila ? "" : l.vendedor, pediuDeNovo: l.deNovo,
+  para: paraQuem(l.tipo), pessoas: l.pessoas, cidade: l.uf && l.municipio ? `${l.municipio} - ${l.uf}` : "",
+});
+function linha(l, hoje) {
+  const dia = diaDe(new Date(l.em)), quando = dia === hoje ? horaDe(l.em) : `${diaBR(dia).slice(0, 5)} às ${horaDe(l.em)}`;
+  const dados = [l.para, contar(l.pessoas, "pessoa", "pessoas"), l.cidade || "cidade fora da lista"].join(", ");
+  return `${quando} · Lead do ${l.origem}${l.vendedor ? ` de ${l.vendedor}` : ""}${l.pediuDeNovo ? " (o cliente pediu de novo)" : ""}: ${dados}`;
 }
 
 function resumoDoDia(banco, dia, agora) {
   const inicio = inicioDo(dia), fim = new Date(inicio.getTime() + UM_DIA), antes = new Date(inicio.getTime() - UM_DIA);
-  const n = banco.numerosEntre(inicio.toISOString(), fim.toISOString()), parcial = agora < fim;
-  const { cotacoes: diaAnterior } = banco.numerosEntre(antes.toISOString(), inicio.toISOString());
-  const { esperando, paraConferir } = banco.pedidosParados();
+  const { doSite, doInstagram } = banco.leadsNoPeriodo(inicio.toISOString(), fim.toISOString()), vespera = banco.leadsNoPeriodo(antes.toISOString(), inicio.toISOString());
+  const { esperando, paraConferir } = banco.leadsParadosAgora(), total = doSite + doInstagram, noDiaAnterior = vespera.doSite + vespera.doInstagram, parcial = agora < fim;
   const semana = inicio.toLocaleDateString("pt-BR", { timeZone: FUSO, weekday: "long" });
   const texto = [
     `Resumo de ${diaBR(dia)}, ${semana}${parcial ? ` (até ${horaDe(agora)})` : ""}`,
-    `Cotações feitas: ${n.cotacoes} (no dia anterior: ${diaAnterior})`,
-    ...n.porVendedor.map((v) => `- ${v.vendedor || "Sem vendedor"}: ${v.cotacoes}`),
-    `Pedidos de clientes: ${n.pedidosDoSite + n.pedidosDoInstagram}${n.pedidosDoSite + n.pedidosDoInstagram ? ` (${n.pedidosDoSite} pela página do site e ${n.pedidosDoInstagram} pelo Instagram)` : ""}`,
-    `Propostas aceitas: ${n.aceites}`,
-    `Contratos cadastrados: ${n.contratos}`,
-    `Pedidos esperando atendimento agora: ${esperando}`,
-    ...(paraConferir ? [`Pedidos separados para conferir: ${paraConferir}`] : []),
+    `Leads novos: ${total} (no dia anterior: ${noDiaAnterior})`,
+    `- Site: ${doSite}`,
+    `- Instagram: ${doInstagram}`,
+    `Esperando atendimento agora: ${esperando}`,
+    ...(paraConferir ? [`Separados para conferir: ${paraConferir}`] : []),
   ].join("\n");
-  return { dia, parcial, texto, ...n, cotacoesNoDiaAnterior: diaAnterior, esperandoAtendimentoAgora: esperando, separadosParaConferir: paraConferir };
+  return { dia, parcial, texto, total, doSite, doInstagram, noDiaAnterior, esperandoAtendimentoAgora: esperando, separadosParaConferir: paraConferir };
 }
 
 /* ---------- rotas ---------- */
@@ -100,14 +95,14 @@ export function criarIntegracao({ banco, relogio = () => new Date() }) {
     // Na URL, o "+" do fuso chega como espaço.
     const depois = pedido === undefined || pedido === "" ? new Date(agora.getTime() - UM_DIA) : /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[ +-]\d\d:\d\d)$/.test(pedido) ? new Date(pedido.replace(" ", "+")) : null;
     if (!depois || Number.isNaN(depois.getTime())) return res.status(400).json({ erro: "O valor de depois é inválido. Use o valor de proxima da última resposta, como 2026-12-29T13:00:00.000Z." });
-    const achadas = depois < agora ? banco.novidadesEntre(depois.toISOString(), agora.toISOString(), POR_VEZ + 1) : [];
+    const achadas = depois < agora ? banco.leadsEntre(depois.toISOString(), agora.toISOString(), POR_VEZ + 1) : [];
     // Passou do limite: esta resposta para antes da primeira que ficou de fora, e a próxima busca começa nela.
-    const corte = achadas[POR_VEZ]?.em, novas = (corte ? achadas.filter((n) => n.em < corte) : achadas).map(paraOAssistente);
-    const cotacoes = novas.filter((n) => n.oQue === "cotacao").length, pedidos = novas.length - cotacoes, hoje = diaDe(agora);
-    const partes = [cotacoes ? contar(cotacoes, "cotação nova", "cotações novas") : "", pedidos ? contar(pedidos, "pedido de cliente", "pedidos de clientes") : ""].filter(Boolean);
-    const linhas = novas.slice(0, LINHAS_NO_TEXTO).map((n) => linha(n, hoje));
-    if (novas.length > LINHAS_NO_TEXTO) linhas.push(`E mais ${novas.length - LINHAS_NO_TEXTO}.`);
-    res.json({ total: novas.length, texto: novas.length ? [`${partes.join(" e ")}:`, ...linhas].join("\n") : "Nenhuma novidade.", novas, temMais: !!corte, proxima: corte ?? agora.toISOString() });
+    const corte = achadas[POR_VEZ]?.em, leads = (corte ? achadas.filter((l) => l.em < corte) : achadas).map(paraOAssistente), hoje = diaDe(agora);
+    const doSite = leads.filter((l) => l.origem === "site").length, doInstagram = leads.length - doSite;
+    const partes = [doSite ? `${doSite} do site` : "", doInstagram ? `${doInstagram} do Instagram` : ""].filter(Boolean).join(" e ");
+    const linhas = leads.slice(0, LINHAS_NO_TEXTO).map((l) => linha(l, hoje));
+    if (leads.length > LINHAS_NO_TEXTO) linhas.push(`E mais ${leads.length - LINHAS_NO_TEXTO}.`);
+    res.json({ total: leads.length, texto: leads.length ? [`${contar(leads.length, "lead novo", "leads novos")} (${partes}):`, ...linhas].join("\n") : "Nenhum lead novo.", leads, temMais: !!corte, proxima: corte ?? agora.toISOString() });
   });
 
   // dia: hoje (o padrão), ontem ou uma data, como 2026-12-29.
