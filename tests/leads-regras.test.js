@@ -175,7 +175,8 @@ test("avisos: o número do menu e o lembrete contam quem pediu de novo; o admini
   await chamar();
   assert.equal((await lead()).rever, true);
   banco.db.exec("UPDATE pedidos_site SET repetido_em = '2026-12-22T14:00:00.000Z', criado_em = '2026-12-22T13:00:00.000Z', espera_avisada = CASE WHEN dono = '' THEN '2026-12-22T13:40:00.000Z' END");
-  const espera = criarAvisoDeEspera({ banco, avisos }), passar = (hora) => espera.rodada(new Date(hora));
+  let agora;
+  const espera = criarAvisoDeEspera({ banco, avisos, relogio: () => agora }), passar = (hora) => { agora = new Date(hora); espera.rodada(); };
   const daAna = () => banco.listarAvisos(id("ana")).itens.filter((a) => /espera(m)? atendimento há mais de 30/.test(a.texto)).length;
   passar("2026-12-22T15:00:00.000Z");
   assert.equal(daAna(), 1);
