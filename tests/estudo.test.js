@@ -184,14 +184,14 @@ test("estudo: o quadro da economia é o de 1 ano, com a mesma conta de 12 meses 
   for (const [m, t] of paginas(pedro())) assert.ok(!/5 anos|60 meses/.test(t), m);
 });
 
-test("estudo: as mensalidades de graça saem sem sinal e nunca arredondadas para cima", () => {
+test("estudo: as mensalidades que a economia cobre saem sem sinal, sem o texto de graça e nunca arredondadas para cima", () => {
   const com12 = (atual, novo, m) => texto(pagina(com((d) => { d.atual.valor = atual; d.novo.valor = novo; }), m));
   for (const m of ["horizontal", "impacto"]) {
     // R$ 1.800,00 em um ano: 5,1 mensalidades de R$ 350,00 e 4,6 de R$ 390,00.
-    assert.match(com12(500, 350, m), / 5 mensalidades de graça/, m);
-    assert.match(com12(540, 390, m), / 4 mensalidades de graça/, m);
-    assert.ok(!com12(400, 390, m).includes("de graça"), `${m}: menos de uma mensalidade`);
-    assert.ok(!/~/.test(com12(500, 350, m)), m);
+    assert.match(com12(500, 350, m), / 5 mensalidades /, m);
+    assert.match(com12(540, 390, m), / 4 mensalidades /, m);
+    assert.ok(!/\d mensalidades? /.test(com12(400, 390, m)), `${m}: menos de uma mensalidade`);
+    assert.ok(!/~|de graça/.test(com12(500, 350, m)), m);
   }
 });
 

@@ -106,8 +106,8 @@ function economiaEmDobro(e) {
 // O que a economia quer dizer no dia a dia: até 3 quadros, só com o que dá para afirmar.
 function naPratica(e) {
   // Só mensalidades inteiras, sem arredondar para cima: o número sai sem "cerca de" e não pode prometer a mais.
-  const c = e.conta, quadros = [], gratis = Math.floor(c.dif12 / c.novo);
-  if (gratis >= 1) quadros.push([`${gratis}`, gratis === 1 ? "mensalidade de graça" : "mensalidades de graça", `A economia de um ano cobre cerca de ${gratis} ${gratis === 1 ? "mensalidade" : "mensalidades"} do plano novo.`]);
+  const c = e.conta, quadros = [], cobertas = Math.floor(c.dif12 / c.novo), nome = cobertas === 1 ? "mensalidade" : "mensalidades";
+  if (cobertas >= 1) quadros.push([`${cobertas}`, nome, `A economia de um ano cobre cerca de ${cobertas} ${nome} do plano novo.`]);
   const [a, n] = [e.atual.copartPct, e.novo.copartPct];
   if (a && n && n < a) quadros.push([`-${Math.round((a - n) / a * 100)}%`, "no custo de cada uso", `Coparticipação de ${percentual(a)} para ${percentual(n)}: a cada R$ 100 em procedimentos, você paga ${reais(n).replace(",00", "")}, e não ${reais(a).replace(",00", "")}.`]);
   // Valor alto é arredondado para baixo, para caber sem prometer a mais: R$ 11.648,52 vira "R$ 11,6 mil".
