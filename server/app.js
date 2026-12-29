@@ -24,6 +24,7 @@ import { cacheDoArquivo, cacheDoEnvio, naoGuardar } from "./cache.js";
 import { comprimir } from "./compressao.js";
 import { cabecalhosDeSeguranca, recusarEnviosDeOutrosSites } from "./protecao.js";
 import { lerJson } from "./json.js";
+import { CAMINHO as CAMINHO_DA_INTEGRACAO, desligar as desligarIntegracao, estadoDaIntegracao, gerarChave } from "./integracao.js";
 import { criarVersaoDosArquivos } from "./versao-arquivos.js";
 import { conferirSenhaSemTravar, gerarHashSemTravar } from "./senhas.js";
 import { problemaNaSenha } from "./senha-forte.js";
@@ -1378,6 +1379,23 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
     const modelo = req.body?.modelo ?? "comparativo";
     if (!Object.hasOwn(TAMANHO_DO_ESTUDO, modelo)) throw new ErroEntrada("Escolha um dos modelos do estudo.");
     res.json({ html: renderizarEstudo(validarEstudo(req.body), { modelo, corretor: corretorDe(req) }), ...TAMANHO_DO_ESTUDO[modelo] });
+  });
+
+  /* ---------- API de leitura para um assistente de fora (o Muse) ---------- */
+  // A chave só aparece na resposta de quem a gerou: o banco guarda o hash.
+  const integracao = () => { const url = urlBase(); return { ...estadoDaIntegracao(banco), endereco: url ? `${url}${CAMINHO_DA_INTEGRACAO}` : null }; };
+  app.get("/api/integracao", soAdmin, (_req, res) => res.json(integracao()));
+  app.post("/api/integracao/chave", soAdmin, (req, res) => {
+    const chave = gerarChave(banco);
+    registrar(req, "Alterou", "Muse IA", "gerou uma chave de acesso");
+    res.status(201).json({ ...integracao(), chave });
+  });
+  app.delete("/api/integracao/chave", soAdmin, (req, res) => {
+    if (estadoDaIntegracao(banco).ligada) {
+      desligarIntegracao(banco);
+      registrar(req, "Alterou", "Muse IA", "desligou o acesso");
+    }
+    res.json(integracao());
   });
 
   /* ---------- atualização do sistema ---------- */

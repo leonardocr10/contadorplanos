@@ -3571,6 +3571,41 @@ export class Banco {
       .map((l) => [l.dono, { novos: l.novos, atendidos: l.todos - l.novos, abertos: l.abertos }]));
   }
 
+  /* ---------- API de leitura para um assistente de fora (ver integracao.js) ---------- */
+  // Cotações salvas e pedidos de clientes que chegaram de desde (inclusive) até ate (sem incluir), em ordem. O pedido entra de novo
+  // quando o cliente pede outra vez, e o separado para conferir, só quando é liberado.
+  novidadesEntre(desde, ate, limite) {
+    const nome = (u) => `COALESCE(NULLIF(${u}.nome, ''), ${u}.login, '')`;
+    const cotacoes = this.db.prepare(`SELECT c.id, c.criado_em AS em, c.tipo, c.uf, c.municipio, c.vidas, c.planos, ${nome("u")} AS vendedor
+      FROM cotacoes c LEFT JOIN usuarios u ON u.id = c.usuario_id WHERE c.criado_em >= ? AND c.criado_em < ? ORDER BY c.criado_em LIMIT ?`).all(desde, ate, limite)
+      .map(({ vidas, planos, ...c }) => ({ oQue: "cotacao", ...c, pessoas: JSON.parse(vidas).reduce((t, n) => t + n, 0), planos: JSON.parse(planos).map((p) => p.nome).filter(Boolean) }));
+    // espera_desde também muda quando o administrador repassa o lead, e isso não é um pedido novo.
+    const chegou = "MAX(COALESCE(p.repetido_em, p.criado_em), CASE WHEN p.repassado_de = '' THEN COALESCE(p.espera_desde, '') ELSE '' END)";
+    const pedidos = this.db.prepare(`SELECT * FROM (SELECT p.id, ${chegou} AS em, p.tipo, p.uf, p.municipio, p.nascimentos, p.post_id, p.repetido_em, ${PEDIDO_NA_FILA} AS na_fila, ${nome("u")} AS vendedor
+      FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.dono WHERE p.suspeito = 0) WHERE em >= ? AND em < ? ORDER BY em LIMIT ?`).all(desde, ate, limite)
+      .map((p) => ({ oQue: "pedido", id: p.id, em: p.em, tipo: p.tipo, uf: p.uf, municipio: p.municipio, pessoas: JSON.parse(p.nascimentos).length, naFila: !!p.na_fila, vendedor: p.vendedor, doSite: !p.post_id, deNovo: p.repetido_em === p.em }));
+    return [...cotacoes, ...pedidos].sort((a, b) => (a.em < b.em ? -1 : a.em > b.em ? 1 : 0)).slice(0, limite);
+  }
+
+  // Só quantidades, de desde (inclusive) até ate (sem incluir).
+  numerosEntre(desde, ate) {
+    const n = (sql) => this.db.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get(desde, ate).n, noPeriodo = "criado_em >= ? AND criado_em < ?";
+    const porVendedor = this.db.prepare(`SELECT COALESCE(NULLIF(u.nome, ''), u.login, '') AS vendedor, COUNT(*) AS cotacoes, SUM(c.tipo = 'PF') AS pessoaFisica
+      FROM cotacoes c LEFT JOIN usuarios u ON u.id = c.usuario_id WHERE c.criado_em >= ? AND c.criado_em < ? GROUP BY c.usuario_id ORDER BY cotacoes DESC, vendedor`).all(desde, ate).map((l) => ({ ...l }));
+    const somar = (campo) => porVendedor.reduce((t, v) => t + v[campo], 0);
+    return {
+      cotacoes: somar("cotacoes"), pessoaFisica: somar("pessoaFisica"), empresa: somar("cotacoes") - somar("pessoaFisica"), porVendedor: porVendedor.map(({ vendedor, cotacoes }) => ({ vendedor, cotacoes })),
+      pedidosDoSite: n(`pedidos_site WHERE ${noPeriodo} AND suspeito = 0 AND post_id = ''`), pedidosDoInstagram: n(`pedidos_site WHERE ${noPeriodo} AND suspeito = 0 AND post_id <> ''`),
+      aceites: n("propostas WHERE aceito_em >= ? AND aceito_em < ?"), contratos: n(`contratos WHERE ${noPeriodo}`),
+    };
+  }
+
+  // Agora, na equipe toda: pedidos que ninguém atendeu e os separados para conferir.
+  pedidosParados() {
+    const n = (onde) => this.db.prepare(`SELECT COUNT(*) AS n FROM pedidos_site p WHERE ${onde}`).get().n;
+    return { esperando: n(`${LEAD_EM_ABERTO} AND ${LEAD_SEM_ATENDIMENTO}`), paraConferir: n("p.suspeito = 1") };
+  }
+
   // Pedidos sem movimento há mais de MESES_DO_LEAD saem do sistema (LGPD). Os números do link continuam contando com eles.
   limparLeadsAntigos(agora = new Date()) {
     const limite = new Date(agora);

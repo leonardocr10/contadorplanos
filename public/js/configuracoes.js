@@ -8,6 +8,7 @@ import { botaoIcone, confirmar, desenharCards, desenharPaginacao, esconderSenha,
 import { normalizar } from "./filtro-select.js";
 import { TELAS_DO_SISTEMA } from "./telas.js";
 import { carregarLixeira, iniciarLixeira } from "./lixeira.js";
+import { carregarIntegracao, iniciarIntegracao } from "./integracao.js";
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const msg = (t) => ($("#cfg-msg").textContent = t);
@@ -412,6 +413,7 @@ export function abrirItem(item) {
   if (item === "ver-como") carregarRegistro();
   if (item === "lixeira") carregarLixeira();
   if (item === "registro") carregarAlteracoes();
+  if (item === "muse") carregarIntegracao();
 }
 
 /* ---------- registro de quem excluiu ou alterou ---------- */
@@ -497,6 +499,7 @@ export function iniciarConfiguracoes() {
     }
   };
 
+  iniciarIntegracao();
   $("#cfg-saude-copiar").onclick = async () => {
     if (await copiarTexto($("#cfg-saude").textContent)) avisoCentral("Endereço copiado");
     else toast("O navegador não deixou copiar. Selecione o endereço e copie.", "erro");

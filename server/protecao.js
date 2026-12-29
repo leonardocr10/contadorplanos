@@ -57,7 +57,7 @@ export function limitarPedidos({ max, janela = 60 * 1000, so = () => true, agora
     const espera = Math.max(1, Math.ceil((c.desde + janela - agora()) / 1000));
     res.setHeader("Retry-After", String(espera));
     const aviso = "Muitos pedidos seguidos deste endereço. Aguarde um minuto e tente de novo.";
-    if (req.path.startsWith("/api/") || req.path.includes("/documentos/")) return res.status(429).json({ erro: aviso });
+    if (req.path.startsWith("/api/") || req.path.includes("/documentos/") || req.baseUrl.startsWith("/integracao")) return res.status(429).json({ erro: aviso });
     res.status(429).type("text").send(aviso);
   };
 }

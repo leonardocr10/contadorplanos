@@ -18,6 +18,7 @@ import { readFileSync, statSync } from "node:fs";
 import { criarCacheMinificado } from "./minificar.js";
 import { cabecalhosDeSeguranca, contadorPorJanela, eHttps, limitarPedidos } from "./protecao.js";
 import { lerJson } from "./json.js";
+import { CAMINHO as CAMINHO_DA_INTEGRACAO, criarIntegracao } from "./integracao.js";
 import { AUTORIZACAO, ErroPedido, cidadesDoSite, quemAvaliou, validarAvaliacao, validarPedido } from "./site.js";
 import { MODULOS_DA_PAGINA, paginaAvaliar, paginaDoSite, paginaIndisponivel, paginaPrivacidade } from "./site-html.js";
 import { hojeLocal } from "../public/js/mensalidade.js";
@@ -66,7 +67,7 @@ export function criarAppExterna({ publica, cotador }) {
   app.use(limitarPedidos({ max: 3000 }));
   app.use(limitarPedidos({ max: 240, so: (req) => req.method !== "GET" && req.method !== "HEAD" }));
   // A raiz é a página do site; o painel fica em /painel.
-  const daProposta = /^\/($|p\/|saude$|cotacao(?:\/|$)|avaliar\/|privacidade$|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
+  const daProposta = /^\/($|p\/|saude$|cotacao(?:\/|$)|avaliar\/|privacidade$|integracao\/|proposta-pagina\.js$|documentos-pagina\.js$|filtro-select\.js$|fonts\/|img\/|uploads\/(?!foto-))/;
   app.use((req, res, next) => {
     if (daProposta.test(req.path)) return publica(req, res, next);
     res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -395,6 +396,9 @@ export function criarAppPublica({ banco, pastaPublica, pastaUploads, endereco = 
     res.setHeader("Cache-Control", "no-store");
     res.status(bem ? 200 : 503).type("text").send(bem ? "ok" : "fora do ar");
   });
+
+  // API de leitura para um assistente de fora: só com a chave gerada em Configurações > Muse IA.
+  app.use(CAMINHO_DA_INTEGRACAO, criarIntegracao({ banco }));
 
   /* ---------- privacidade e avaliação do cliente ---------- */
   app.get("/privacidade", (req, res) => {

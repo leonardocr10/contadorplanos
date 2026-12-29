@@ -66,6 +66,7 @@
 <link rel="modulepreload" href="js/usuarios-online.js">
 <link rel="modulepreload" href="js/ver-como.js">
 <link rel="modulepreload" href="js/avisos.js">
+<link rel="modulepreload" href="js/integracao.js">
 <link rel="modulepreload" href="js/lixeira.js">
 <link rel="modulepreload" href="js/lead-regras.js">
 <link rel="modulepreload" href="js/lixeira-dias.js">
@@ -818,6 +819,7 @@
       <button type="button" class="cfg-item" data-abre="ver-como" data-admin hidden>Ver como</button>
       <button type="button" class="cfg-item" data-abre="registro" data-admin hidden>Registro</button>
       <button type="button" class="cfg-item" data-abre="backup" data-admin hidden>Backup</button>
+      <button type="button" class="cfg-item" data-abre="muse" data-admin hidden>Muse IA</button>
       <button type="button" class="cfg-item" data-abre="atualizar" data-admin hidden>Atualizar sistema</button>
     </nav>
     <div class="cfg-conteudo">
@@ -1150,6 +1152,35 @@
         </div>
       </div>
       <div id="b-confirm" class="status" hidden>Trocar todos os dados atuais pelos de <b id="b-nome"></b>? Uma cópia dos dados atuais fica na pasta backups. <div class="actions" style="margin-top:8px"><button class="btn danger" id="b-sim">Sim, restaurar</button><button class="btn" id="b-nao">Cancelar</button></div></div>
+    </div>
+    <div class="panel cfg-painel" data-cfg="muse" hidden>
+      <h2>Muse IA</h2>
+      <p class="note" style="margin:0">O Muse, o assistente da Meta, consulta o sistema de tempo em tempo, avisa quando entra uma cotação nova e manda o resumo do dia. Ele só lê: não altera nada aqui.</p>
+      <p class="note" id="muse-situacao" role="status" style="margin:0"></p>
+      <div class="actions"><button class="btn primary" type="button" id="muse-gerar">Gerar chave</button><button class="btn" type="button" id="muse-desligar" hidden>Desligar</button></div>
+      <div class="status" id="muse-nova" role="status" hidden>
+        <p style="margin:0 0 10px"><b>Copie a chave agora.</b> Ela não aparece de novo. Quem tem a chave lê os dados abaixo: não mande por mensagem.</p>
+        <p class="cfg-saude"><code id="muse-chave"></code><button class="btn" type="button" id="muse-chave-copiar">Copiar chave</button></p>
+      </div>
+      <div class="cfg-parte">
+        <h3>Como ligar no Muse</h3>
+        <ol class="note">
+          <li>Gere a chave acima e copie.</li>
+          <li>Cole o texto abaixo na conversa com o Muse.</li>
+          <li>Quando ele pedir a chave, cole no campo seguro que ele abrir, nunca na conversa.</li>
+        </ol>
+        <pre class="muse-texto" id="muse-texto"></pre>
+        <div class="actions"><button class="btn" type="button" id="muse-texto-copiar">Copiar texto</button></div>
+      </div>
+      <div class="cfg-parte">
+        <h3>O que o Muse recebe</h3>
+        <ul class="note">
+          <li><b>Cotações dos vendedores:</b> hora, vendedor, quantidade de pessoas, cidade e planos.</li>
+          <li><b>Pedidos de clientes:</b> hora, quantidade de pessoas, cidade, se veio do site ou do Instagram e, no Instagram, de qual vendedor.</li>
+          <li><b>Resumo do dia:</b> cotações por vendedor, pedidos, propostas aceitas, contratos cadastrados e quantos pedidos esperam atendimento.</li>
+        </ul>
+        <p class="note">Nome, telefone, idades e documentos do cliente nunca vão, nem os valores. Para saber quem é, abra o sistema.</p>
+      </div>
     </div>
     <div class="panel cfg-painel" data-cfg="atualizar" hidden>
       <h2>Atualizar sistema</h2>
