@@ -11,8 +11,6 @@ export const TELAS_DO_SISTEMA = [
   // Leads Instagram: cada vendedor gera o link de cada post dele; os leads desse link são só dele.
   { tela: "posts", nome: "Leads Instagram", padrao: "editar" },
   { tela: "cotacao", nome: "Nova Cotação", padrao: "editar" },
-  // Compara o plano que o cliente tem com o novo e gera a imagem para o WhatsApp. Nada fica salvo.
-  { tela: "estudo", nome: "Estudo de Troca", padrao: "editar", herdaDe: "cotacao" },
   { tela: "historico", nome: "Histórico", padrao: "editar" },
   { tela: "aceites", nome: "Aceites", padrao: "editar" },
   { tela: "planos", nome: "Tabelas de Valores", padrao: "ver" },
@@ -23,6 +21,8 @@ export const TELAS_DO_SISTEMA = [
   { tela: "resgate", nome: "Resgate", padrao: "editar", herdaDe: "historico" },
   // Envia mensagens sozinha pelo WhatsApp do login: começa fechada, e o administrador libera para quem precisar.
   { tela: "clientes", nome: "Base de Clientes", padrao: "nenhum" },
+  // Compara o plano que o cliente tem com o novo e gera a imagem para o WhatsApp. Nada fica salvo.
+  { tela: "estudo", nome: "Estudo de Troca", padrao: "editar", herdaDe: "cotacao" },
   // O texto do WhatsApp de cada plano vendido: cada login escreve as suas; as do administrador são a padrão.
   { tela: "mensagens", nome: "Mensagens Prontas", padrao: "editar" },
   // Mostra as cotações do Histórico por etapa: quem não tem o Histórico também começa sem o Kanban.
