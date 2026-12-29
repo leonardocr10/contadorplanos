@@ -15,14 +15,25 @@ export const percentual = (n) => `${String(n).replace(".", ",")}%`;
 
 export const brl = (n) => (n == null || isNaN(n) ? "" : n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-export function parseBRL(s) {
-  if (s == null) return null;
-  s = String(s).replace(/[^\d,.-]/g, "");
-  if (!s) return null;
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
-  const n = parseFloat(s);
+// Só os algarismos e os separadores do que foi digitado, sem o ponto do fim da frase.
+const soONumero = (s) => String(s ?? "").replace(/[^\d,.-]/g, "").replace(/[.,]+$/, "");
+function lerDecimal(t) {
+  const n = parseFloat(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
   return isNaN(n) ? null : n;
 }
+
+// Valor em reais. Sem a vírgula, o ponto antes de três algarismos separa o milhar: "1.500" é mil e quinhentos, não 1,50.
+// "250.64" e "1500.50" continuam com centavos, e "1,500.00" (planilha em inglês) também é mil e quinhentos.
+export function parseBRL(s) {
+  if (typeof s === "number") return Number.isFinite(s) ? s : null;
+  const t = soONumero(s);
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(\.\d{1,2})?$/.test(t)) return lerDecimal(t.replace(/\.(?=\d{3})/g, ""));
+  if (/^-?[1-9]\d{0,2}(,\d{3})+\.\d{1,2}$/.test(t)) return lerDecimal(t.replaceAll(",", ""));
+  return lerDecimal(t);
+}
+
+// Porcentagem: não tem milhar, e o ponto é sempre a casa decimal ("2.500" é 2,5%).
+export const lerPercentual = (s) => lerDecimal(soONumero(s));
 
 export const lines = (s) => String(s || "").split("\n").map((x) => x.trim()).filter(Boolean);
 

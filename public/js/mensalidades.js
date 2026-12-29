@@ -417,6 +417,8 @@ export function iniciarMensalidades() {
   $("#men-form").onsubmit = salvarGaveta;
   $("#men-form").addEventListener("input", atualizarPrevia);
   $("#men-form").addEventListener("change", atualizarPrevia);
+  // Ao sair do campo, o valor aparece como foi entendido, como nos Contratos Vendidos.
+  $("#men-valor").addEventListener("blur", () => { const v = parseBRL($("#men-valor").value); if (v != null) $("#men-valor").value = brl(v); });
   $("#men-regua-form").onsubmit = salvarRegua;
   $("#men-regua-abrir").onclick = abrirRegua;
   // Campos de dias: − e + em volta do número, dentro dos limites do campo.

@@ -2,7 +2,7 @@
 // (os clientes por etapa da venda). Usam o que o Histórico, os Aceites, os Contratos e o Financeiro já carregaram, sempre só
 // do próprio login; a parte de uma tela que o login não vê não aparece.
 import { brl } from "./calculo.js";
-import { $, S, api, dadosMudaram, esc, pode, show } from "./estado.js";
+import { $, S, api, dadosMudaram, esc, pode } from "./estado.js";
 import { abrirCotacoes, abrirVenda, carregarHistorico, grupos, mudarSituacao } from "./historico.js";
 import { abrirNosAceites, aceitesAtuais, carregarAceites } from "./aceites.js";
 import { abrirNosContratos, carregarContratos, contratosAtuais } from "./contratos.js";

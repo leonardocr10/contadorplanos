@@ -274,6 +274,8 @@ test("correção de contrato passa pela validação da tela antes de ser propost
   assert.match(email.acao.resumo, /e-mail de joao@exemplo.com para novo@exemplo.com/);
   const valor = await perguntar(admin, "corrige o valor do contrato do João para 412,50");
   assert.match(valor.acao.resumo, /valor de R\$ 350,00 para R\$ 412,50/);
+  const milhar = await perguntar(admin, "corrige o valor do contrato do João para 1.500");
+  assert.match(milhar.acao.resumo, /valor de R\$ 350,00 para R\$ 1\.500,00/);
   const { requisicao } = (await pedir(admin, `/api/assistente/acoes/${valor.acao.id}/confirmar`, "POST", {})).dados;
   assert.equal(requisicao.metodo, "PUT");
   assert.deepEqual(requisicao.corpo, { nome: "João Silva", fone: "34988887777", email: "joao@exemplo.com", plano: "PLAM SAÚDE", valor: 412.5, ativacao: "2026-11-10" });

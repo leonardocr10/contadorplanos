@@ -1,5 +1,5 @@
 // Tela "Tabelas de valores" e o editor do plano em janela modal.
-import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeAdesao, gruposDeVidas, hasFaixas, lerArea, lines, nomeDaEntidade, parseBRL, redeDaCidade, resumoDaRede } from "./calculo.js";
+import { ESTADOS, FAIXAS, brl, colarPlanilha, entidadesDoPlano, gruposDeAdesao, gruposDeVidas, hasFaixas, lerArea, lerPercentual, lines, nomeDaEntidade, parseBRL, redeDaCidade, resumoDaRede } from "./calculo.js";
 import { $, S, api, avisoCentral, carregarPlanos, esc, pode, render, toast } from "./estado.js";
 import { wireUpdater } from "./atualizar.js";
 import { filtrarOpcoes } from "./filtro-select.js";
@@ -375,7 +375,7 @@ function openEditor(p) {
       : p.tabelasPorVidas ?? null;
     const data = {
       nome, categoria: $("#e-cat").value, subtitulo: $("#e-sub").value.trim(),
-      enfermaria: p.enfermaria ?? null, apartamento: p.apartamento ?? null, taxa: parseBRL($("#e-taxa").value), iof: parseBRL($("#e-iof").value),
+      enfermaria: p.enfermaria ?? null, apartamento: p.apartamento ?? null, taxa: parseBRL($("#e-taxa").value), iof: lerPercentual($("#e-iof").value),
       odonto: !!p.odonto, fidelidade: $("#e-fid").checked, fidelidadeMeses: mesesDeFidelidade() === 12 ? null : mesesDeFidelidade(), ativo: $("#e-ativo").checked, mostrarExtras: $("#e-showex").checked, mostrarObservacao: $("#e-showobs").checked, exigeAdulto: $("#e-adulto").checked,
       corPrimaria: $("#e-cor1").value, corEscura: $("#e-cor2").value, cidade: $("#e-cidade").value.trim(), ordem: parseBRL($("#e-ordem").value) ?? 0,
       areaComercializacao: $("#e-area").value.trim(),
@@ -411,5 +411,7 @@ export function iniciarPlanos() {
   $("#novo").onclick = () => openEditor(null);
   $("#cat-busca").addEventListener("input", renderCat);
   $("#modal").addEventListener("mousedown", (e) => { if (e.target.id === "modal") closeModal(); });
+  // Ao sair do campo, o preço aparece como foi entendido: "1500" vira "1.500,00". O IOF é porcentagem e fica como está.
+  $("#modal").addEventListener("change", (e) => { const v = e.target.matches("input.money:not(#e-iof)") ? parseBRL(e.target.value) : null; if (v != null) e.target.value = brl(v); });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); });
 }

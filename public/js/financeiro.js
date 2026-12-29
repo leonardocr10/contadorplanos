@@ -1,6 +1,6 @@
 // Menu Financeiro: "Regras de pagamento" (corretoras e as regras de comissão de cada uma) e
 // "Comissões" (a comissão de cada contrato vendido, pela regra escolhida).
-import { brl, fmtFone, parseBRL } from "./calculo.js";
+import { brl, fmtFone, lerPercentual } from "./calculo.js";
 import { $, S, api, avisoCentral, dadosMudaram, eAdmin, esc, pode, toast } from "./estado.js";
 import { normalizar } from "./filtro-select.js";
 import { calcularComissao, CATEGORIA_DO_SEGMENTO, MAX_PARCELAS, parcelaDe, rotuloDoSegmento, SEGMENTOS, totalDaRegra } from "./comissao.js";
@@ -98,18 +98,18 @@ function lerCamposDaRegra(form) {
   const parcelas = POSICOES.map((i) => {
     const t = form.querySelector(`[data-parcela="${i}"]`).value.replace("%", "").trim();
     if (!t) return 0;
-    const n = parseBRL(t);
+    const n = lerPercentual(t);
     if (n == null || n < 0 || n > 1000) throw new Error(`Porcentagem da ${i + 1}ª parcela inválida.`);
     return n;
   });
   while (parcelas.length && !parcelas.at(-1)) parcelas.pop();
   // A angariação só vale para Pessoa física.
   const ta = v("segmento") === "PF" ? v("angariacao").replace("%", "").trim() : "";
-  const angariacao = ta ? parseBRL(ta) : 0;
+  const angariacao = ta ? lerPercentual(ta) : 0;
   if (angariacao == null || angariacao < 0 || angariacao > 1000) throw new Error("Porcentagem da angariação inválida.");
   // Escondido (quem não é administrador), o vitalício nem é enviado: a regra mantém o que tinha.
   const semVitalicio = form.querySelector(".fin-vit").hidden, tv = semVitalicio ? "" : v("vitalicio").replace("%", "").trim();
-  const vitalicio = tv ? parseBRL(tv) : 0;
+  const vitalicio = tv ? lerPercentual(tv) : 0;
   if (vitalicio == null || vitalicio < 0 || vitalicio > 1000) throw new Error("Porcentagem vitalícia inválida.");
   const sel = form.querySelector("[data-campo=nome]");
   const nomes = sel.multiple ? [...sel.selectedOptions].map((o) => o.value) : [sel.value.trim()];
@@ -535,7 +535,7 @@ export function renderComissoes() {
     form.querySelectorAll("[data-aj-pago]").forEach((el) => (el.onchange = () => ajustar(el.closest("[data-item]").dataset.item, "pago", el.value === "sim")));
     form.querySelectorAll("[data-aj-pct]").forEach((el) => (el.onchange = () => {
       const t = el.value.replace("%", "").trim();
-      const n = t ? parseBRL(t) : null;
+      const n = t ? lerPercentual(t) : null;
       if (t && (n == null || n < 0 || n > 1000)) { toast("Percentual inválido.", "erro"); el.focus(); return; }
       ajustar(el.closest("[data-item]").dataset.item, "percentual", n);
     }));

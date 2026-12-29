@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { brl, colarPlanilha, faixaDe, fmtFone, normFone, parseBRL, planPrices } from "../public/js/calculo.js";
+import { brl, colarPlanilha, faixaDe, fmtFone, lerPercentual, normFone, parseBRL, planPrices } from "../public/js/calculo.js";
 import { idadesParaVidas } from "./apoio.js";
 
 const planos = JSON.parse(readFileSync(new URL("../dados/planos.json", import.meta.url), "utf8"));
@@ -47,6 +47,20 @@ test("parseBRL aceita os formatos de moeda", () => {
   assert.equal(parseBRL("1168,14"), 1168.14);
   assert.equal(parseBRL(""), null);
   assert.equal(parseBRL(null), null);
+});
+
+test("parseBRL: sem a vírgula, o ponto separa o milhar", () => {
+  for (const t of ["1.500", "R$ 1.500", "1.500 reais", "1.500.", "1500", "1.500,00", "1.500,", "1.500.00", "1,500.00", 1500]) assert.equal(parseBRL(t), 1500, String(t));
+  assert.equal(parseBRL("1.234.567"), 1234567);
+  assert.equal(parseBRL("-1.500"), -1500);
+  assert.equal(parseBRL("12.345,6"), 12345.6);
+  // Com uma ou duas casas depois do ponto, ou sem formato de milhar, são centavos.
+  for (const [t, v] of [["250.64", 250.64], ["1.5", 1.5], ["1500.50", 1500.5], ["0.500", 0.5], ["1234.567", 1234.567], ["850,5", 850.5], [2.38, 2.38], [0, 0]]) assert.equal(parseBRL(t), v, String(t));
+  for (const t of ["", "abc", "R$", ".", "-", undefined, NaN, Infinity]) assert.equal(parseBRL(t), null, String(t));
+});
+
+test("lerPercentual: o ponto é sempre a casa decimal", () => {
+  for (const [t, v] of [["2,38", 2.38], ["2.38", 2.38], ["2.500", 2.5], ["100", 100], ["50%", 50], ["", null], ["abc", null]]) assert.equal(lerPercentual(t), v, t);
 });
 
 test("Colar da planilha com 10 linhas preenche as 10 faixas", () => {

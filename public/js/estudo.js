@@ -1,7 +1,7 @@
 // Tela Estudo de Troca: o corretor informa o plano que o cliente tem e o novo, e a imagem do estudo sai pronta, em 3
 // modelos, para mandar no WhatsApp. Nada fica salvo: os dados ficam na tela até limpar ou recarregar a página.
 import { $, S, api, esc, pode, toast } from "./estado.js";
-import { brl, comIof, faixaDe, hasFaixas, limiteDoPreco, lines, normFone, parseBRL, percentual, planPrices, problemaNoFone, totalVidas } from "./calculo.js";
+import { brl, comIof, faixaDe, hasFaixas, limiteDoPreco, lines, lerPercentual, normFone, parseBRL, percentual, planPrices, problemaNoFone, totalVidas } from "./calculo.js";
 import { AVISO_SEM_COPIA, copiarImagem } from "./cotacao.js";
 import { ABRANGENCIAS, ACOMODACOES, COPARTICIPACOES, MAX_BENEFICIOS, MAX_CUSTOS, MODELOS_DO_ESTUDO, copartDoPlano, copartPctDoPlano, copartTravada, custosDaTabela, redeDoEstudo } from "./estudo-conta.js";
 import { travarFone } from "./fone.js";
@@ -17,8 +17,6 @@ let modelo = MODELOS_DO_ESTUDO[0].id, imagem = null, pedido = 0, espera = null;
 
 /* ---------- o que está na tela ---------- */
 const comMinuscula = (texto) => texto.charAt(0).toLowerCase() + texto.slice(1);
-// "1.480" é mil quatrocentos e oitenta: sem a vírgula, o ponto separa o milhar.
-const lerValor = (texto) => parseBRL(/^\D*\d{1,3}(\.\d{3})+\D*$/.test(texto) ? texto.replaceAll(".", "") : texto);
 const lerIdades = () => (valor("idades").match(/\d+/g) ?? []).map(Number).filter((n) => n <= 120);
 function lerVidas() {
   const vidas = Array(10).fill(0);
@@ -28,8 +26,8 @@ function lerVidas() {
 function lerDados() {
   const cadastrado = planoEscolhido();
   const plano = (l) => ({
-    operadora: valor(`${l}-operadora`), plano: valor(`${l}-plano`), valor: lerValor(valor(`${l}-valor`)),
-    acomodacao: valor(`${l}-acomodacao`), copart: valor(`${l}-copart`), copartPct: lerValor(valor(`${l}-copart-pct`)), abrangencia: valor(`${l}-abrangencia`),
+    operadora: valor(`${l}-operadora`), plano: valor(`${l}-plano`), valor: parseBRL(valor(`${l}-valor`)),
+    acomodacao: valor(`${l}-acomodacao`), copart: valor(`${l}-copart`), copartPct: lerPercentual(valor(`${l}-copart-pct`)), abrangencia: valor(`${l}-abrangencia`),
   });
   return {
     cliente: valor("cliente"), vidas: lerIdades().length,
@@ -298,7 +296,7 @@ export function iniciarEstudo() {
     // Só ao sair do campo: no meio da digitação ainda faltam idades.
     if (e.target.id === "est-idades") tirarPlanoBloqueado();
     // Ao sair do campo, o valor aparece como foi entendido: "1480" vira "1.480,00".
-    if (e.target.matches("[data-dinheiro]")) { const v = lerValor(e.target.value); e.target.value = v == null ? "" : brl(v); }
+    if (e.target.matches("[data-dinheiro]")) { const v = parseBRL(e.target.value); e.target.value = v == null ? "" : brl(v); }
   });
   $("#est-cadastro").addEventListener("change", usarPlanoCadastrado);
   $("#est-modelos").onclick = (e) => {

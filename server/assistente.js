@@ -6,7 +6,6 @@
 import { readFileSync } from "node:fs";
 import { FAIXAS, brl, comIof, faixaDe, lerArea, parseBRL, percentual, planPrices, redeDaCidade, totalVidas, vendidoEm } from "../public/js/calculo.js";
 import { lerNascimento } from "../public/js/nascimento.js";
-import { STATUS } from "./db.js";
 import { TEMAS, conhecimentoDoPedido, temaDoPedido } from "./assistente-conhecimento.js";
 import { COM_ACENTO, criarCorretor, distancia } from "./assistente-digitacao.js";
 
