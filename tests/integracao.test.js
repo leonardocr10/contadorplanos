@@ -45,7 +45,7 @@ test("a chave: aparece uma vez, a nova troca a de antes e desligar corta na hora
 });
 
 test("os leads: só do site e do Instagram, sem nada que identifique o cliente, nem o que ele digita livremente", async (t) => {
-  const { banco, pedir, enviar, entrar, criarLink, cotar, id } = await subir(t), chave = gerarChave(banco, id("chefe"));
+  const { banco, pedir, enviar, entrar, criarLink, cotar, id } = await subir(t), chave = gerarChave(banco, id("ana"));
   const { url } = await pedir(`${V1}/novas`);
   const link = await criarLink(await entrar("ana"));
   // Cotação de vendedor não é lead.
@@ -58,12 +58,12 @@ test("os leads: só do site e do Instagram, sem nada que identifique o cliente, 
   const r = await (await fetch(url, com(chave))).json();
   assert.equal(r.total, 3);
   const [carla, pedro, marcos] = r.leads;
-  assert.deepEqual([carla.origem, carla.vendedor, carla.para, carla.pessoas, carla.cidade, carla.pediuDeNovo], ["site", "", "pessoa física", 1, "Uberlândia - MG", false]);
+  assert.deepEqual([carla.origem, carla.para, carla.pessoas, carla.cidade, carla.pediuDeNovo], ["site", "pessoa física", 1, "Uberlândia - MG", false]);
   // Cidade que não é da lista é texto do cliente.
   assert.equal(pedro.cidade, "");
-  assert.deepEqual([marcos.origem, marcos.vendedor], ["Instagram", "ana"]);
+  assert.equal(marcos.origem, "Instagram");
   for (const proibido of ["Carla", "Pedro", "Marcos", "Souza", "99999", "988887777", "1990", "Ignore", "Robo", "bia"]) assert.ok(!JSON.stringify(r).includes(proibido), proibido);
-  assert.match(r.texto, /^3 leads novos \(2 do site e 1 do Instagram\):\n.* · Lead do site: .*\n.*cidade fora da lista\n.* · Lead do Instagram de ana: pessoa física, 1 pessoa, Uberlândia - MG$/);
+  assert.match(r.texto, /^3 leads novos \(2 do site e 1 do Instagram\):\n.* · Lead do site: .*\n.*cidade fora da lista\n.* · Lead do Instagram: pessoa física, 1 pessoa, Uberlândia - MG$/);
   // Nada muda pela API.
   for (const method of ["POST", "PUT", "DELETE"]) assert.equal((await fetch(url, { method, ...com(chave) })).status, 404);
 });
@@ -89,7 +89,7 @@ async function comRelogio(t) {
 test("buscas seguidas não perdem nem repetem, mesmo no mesmo instante, com muitos leads ou com o pedido liberado depois", async (t) => {
   const { banco, ler, enviar, chegar, em } = await comRelogio(t);
   chegar("2026-12-28T12:59:59.999Z");
-  const a = chegar("2026-12-28T13:00:00.000Z"), b = chegar("2026-12-29T12:59:59.999Z", "ana"), noInstante = chegar("2026-12-29T13:00:00.000Z");
+  const a = chegar("2026-12-28T13:00:00.000Z"), b = chegar("2026-12-29T12:59:59.999Z", "chefe"), noInstante = chegar("2026-12-29T13:00:00.000Z");
   const ids = (r) => r.leads.map((x) => x.id), primeira = await ler("/novas");
   assert.deepEqual(ids(primeira), [a, b]);
   em("2026-12-29T14:00:00.000Z");
@@ -140,9 +140,9 @@ test("o resumo conta o dia de Brasília e traz o texto pronto", async (t) => {
   const { banco, ler, cotar, chegar, em } = await comRelogio(t);
   chegar("2026-12-29T02:59:59.000Z"); // 28/12 às 23:59
   chegar("2026-12-29T03:00:00.000Z"); // 29/12 à 0:00
-  chegar("2026-12-29T12:00:00.000Z"); chegar("2026-12-29T12:30:00.000Z", "ana");
-  // Ana cotou para o lead dela: ele não espera mais. A cotação em si não entra na conta.
-  cotar("ana", "34980000004");
+  chegar("2026-12-29T12:00:00.000Z"); chegar("2026-12-29T12:30:00.000Z", "chefe");
+  // O dono cotou para o lead dele, que não espera mais. A cotação em si não entra na conta.
+  cotar("chefe", "34980000004");
   const hoje = await ler("/resumo"), { status, texto, ...numeros } = hoje;
   assert.equal(status, 200);
   assert.deepEqual(numeros, { dia: "2026-12-29", parcial: true, total: 3, doSite: 2, doInstagram: 1, noDiaAnterior: 1, esperandoAtendimentoAgora: 3, separadosParaConferir: 0 });
@@ -173,25 +173,30 @@ test("cada login tem a sua chave, que lê só os leads que ele vê, com o acesso
   const { url } = await pedir(`${V1}/novas`), base = url.slice(0, -"/novas".length);
   const ler = async (quem, rota = "/novas") => { const r = await fetch(base + rota, com(chaves[quem])); return { status: r.status, ...await r.json() }; };
   const acesso = (login, permissoes) => mandar(chefe, `/api/usuarios/${id(login)}`, "PUT", { permissoes });
-  const origens = (r) => r.leads.map((l) => `${l.origem} ${l.vendedor}`.trim()).sort();
+  const origens = (r) => r.leads.map((l) => l.origem).sort();
   await enviar(null, { fone: "(34) 99999-0001" });
   await enviar(await criarLink(ana), { fone: "(34) 99999-0002" });
   await enviar(await criarLink(ana), { fone: "(34) 99999-0003" });
   await enviar(await criarLink(bia), { fone: "(34) 99999-0004", site: "x" });
+  await enviar(await criarLink(chefe), { fone: "(34) 99999-0005" });
 
-  assert.deepEqual(origens(await ler("chefe")), ["Instagram ana", "Instagram ana", "site"]);
+  // A do administrador também traz só os dele.
+  assert.deepEqual(origens(await ler("chefe")), ["Instagram", "site"]);
   assert.deepEqual(origens(await ler("ana")), ["Instagram", "Instagram", "site"]);
   assert.deepEqual(origens(await ler("bia")), ["site"]);
   const numeros = async (quem) => { const r = await ler(quem, "/resumo"); return [r.total, r.doSite, r.doInstagram, r.esperandoAtendimentoAgora, r.separadosParaConferir]; };
-  assert.deepEqual([await numeros("chefe"), await numeros("ana"), await numeros("bia")], [[3, 1, 2, 3, 1], [3, 1, 2, 3, 0], [1, 1, 0, 1, 1]]);
+  assert.deepEqual([await numeros("chefe"), await numeros("ana"), await numeros("bia")], [[2, 1, 1, 2, 0], [3, 1, 2, 3, 0], [1, 1, 0, 1, 1]]);
 
   // Sem Leads Site, saem os do site, e o resumo nem fala dele.
   await acesso("ana", { site: "nenhum", posts: "editar", muse: "editar" });
   assert.deepEqual(origens(await ler("ana")), ["Instagram", "Instagram"]);
   assert.match((await ler("ana", "/resumo")).texto, /Leads novos: 2 \(no dia anterior: 0\)\n- Instagram: 2\nEsperando/);
-  // O lead repassado é novo para quem recebeu, some de quem passou e não volta a ser novidade para a equipe.
-  const { proxima } = await ler("bia"), daEquipe = await ler("chefe");
+  // O lead repassado é novo para quem recebeu e some de quem passou.
+  const { proxima } = await ler("bia");
   await acesso("ana", { posts: "nenhum", muse: "editar" });
+  // Enquanto ninguém recebe, eles ficam na fila do administrador, em Leads Site.
+  assert.deepEqual((await ler("chefe")).leads.map((l) => l.semVendedor).sort(), [false, false, true, true]);
+  assert.match((await ler("chefe")).texto, /Lead do Instagram \(sem vendedor, na fila de Leads Site\): pessoa/);
   await new Promise((r) => setTimeout(r, 5));
   assert.equal((await mandar(chefe, `/api/usuarios/${id("ana")}/repassar-leads`, "POST", { para: id("bia") })).status, 200);
   await acesso("ana", { posts: "editar", muse: "editar" });
@@ -199,7 +204,7 @@ test("cada login tem a sua chave, que lê só os leads que ele vê, com o acesso
   const recebidos = await ler("bia", `/novas?depois=${proxima}`);
   assert.deepEqual([recebidos.total, recebidos.leads.every((l) => l.repassado), (await ler("ana")).total], [2, true, 0]);
   assert.match(recebidos.texto, /^2 leads novos \(2 do Instagram\):\n.* · Lead do Instagram \(repassado para você\): pessoa física/);
-  assert.equal((await ler("chefe", `/novas?depois=${daEquipe.proxima}`)).total, 0);
+  assert.deepEqual(origens(await ler("chefe")), ["Instagram", "site"]);
   // Sem nenhuma das duas telas, a chave responde, mas sem lead nenhum.
   await acesso("bia", { site: "nenhum", posts: "nenhum", muse: "ver" });
   assert.deepEqual([(await ler("bia")).total, await numeros("bia")], [0, [0, 0, 0, 0, 0]]);

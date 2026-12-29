@@ -1,5 +1,5 @@
 // API só de leitura para um assistente de fora do sistema (o Muse, da Meta): os leads novos do site e do Instagram e o resumo do dia.
-// Cada login tem a sua chave, que lê só os leads que ele vê nas telas; a de um administrador lê os da equipe toda.
+// Cada login tem a sua chave, inclusive o administrador, e ela lê só os leads que ele vê em Leads Instagram e em Leads Site.
 // Ele roda na nuvem de outra empresa, e a página de privacidade diz que o pedido do cliente vai só para a equipe: nada que
 // identifique o cliente entra na resposta, nem o nome (LGPD). O que ele digita livremente também não: o assistente lê as
 // respostas, e um texto desses poderia tentar dar ordens a ele.
@@ -31,7 +31,7 @@ function leitorDoPedido(banco, req) {
   const enviada = /^Bearer +(\S+)$/i.exec(req.get("authorization") ?? "")?.[1] ?? req.get("x-api-key") ?? "";
   const dono = enviada && banco.donoDaChave(hashDa(enviada)), u = dono && banco.obterUsuario(dono.usuarioId);
   if (!u?.ativo || !atende(u.permissoes.muse, "ver")) return null;
-  return { id: u.id, equipe: u.perfil === "admin", site: atende(u.permissoes.site, "ver"), instagram: atende(u.permissoes.posts, "ver"), ultimoAcesso: dono.ultimoAcesso };
+  return { id: u.id, admin: u.perfil === "admin", site: atende(u.permissoes.site, "ver"), instagram: atende(u.permissoes.posts, "ver"), ultimoAcesso: dono.ultimoAcesso };
 }
 
 /* ---------- textos ---------- */
@@ -45,13 +45,13 @@ const contar = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const paraQuem = (tipo) => (tipo === "PF" ? "pessoa física" : "empresa (CNPJ)");
 
 const paraOAssistente = (l) => ({
-  id: l.id, em: l.em, origem: l.doSite ? "site" : "Instagram", vendedor: l.vendedor, pediuDeNovo: l.deNovo, repassado: l.repassado,
+  id: l.id, em: l.em, origem: l.doSite ? "site" : "Instagram", pediuDeNovo: l.deNovo, repassado: l.repassado, semVendedor: l.semVendedor,
   para: paraQuem(l.tipo), pessoas: l.pessoas, cidade: l.uf && l.municipio ? `${l.municipio} - ${l.uf}` : "",
 });
 function linha(l, hoje) {
   const dia = diaDe(new Date(l.em)), quando = dia === hoje ? horaDe(l.em) : `${diaBR(dia).slice(0, 5)} às ${horaDe(l.em)}`;
   const dados = [l.para, contar(l.pessoas, "pessoa", "pessoas"), l.cidade || "cidade fora da lista"].join(", ");
-  return `${quando} · Lead do ${l.origem}${l.vendedor ? ` de ${l.vendedor}` : ""}${l.pediuDeNovo ? " (o cliente pediu de novo)" : l.repassado ? " (repassado para você)" : ""}: ${dados}`;
+  return `${quando} · Lead do ${l.origem}${l.pediuDeNovo ? " (o cliente pediu de novo)" : l.repassado ? " (repassado para você)" : l.semVendedor ? " (sem vendedor, na fila de Leads Site)" : ""}: ${dados}`;
 }
 
 function resumoDoDia(banco, leitor, dia, agora) {

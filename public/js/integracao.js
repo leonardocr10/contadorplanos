@@ -9,9 +9,10 @@ let estado = { ligada: false };
 
 const deOnde = () => [pode("site") && " do site", pode("posts") && " do Instagram"].filter(Boolean).join(" e");
 function quaisLeads() {
-  if (eAdmin()) return "A sua chave traz os leads da equipe toda. Cada vendedor gera a dele, que traz só os leads que ele vê.";
   const insta = pode("posts") && "os seus leads do Instagram", site = pode("site") && `${insta ? "os" : "os leads"} da fila de Leads Site, que é da equipe`;
-  return insta || site ? `A chave é só do seu login e traz ${[insta, site].filter(Boolean).join(" e ")}.` : "O seu login não tem acesso a Leads Site nem a Leads Instagram: o Muse não recebe nenhum lead.";
+  // O administrador costuma esperar os de todos: a tela já diz que não.
+  const dosOutros = eAdmin() ? " Os do Instagram dos outros vendedores não entram: cada um gera a própria chave." : "";
+  return insta || site ? `A chave é só do seu login e traz ${[insta, site].filter(Boolean).join(" e ")}.${dosOutros}` : "O seu login não tem acesso a Leads Site nem a Leads Instagram: o Muse não recebe nenhum lead.";
 }
 
 // O que a pessoa cola na conversa com o Muse. A chave fica de fora: ela vai no campo seguro que ele abre.

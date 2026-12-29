@@ -1355,11 +1355,10 @@ const PEDIDO_NA_FILA = `(p.dono = '' OR (NOT ${VENDEDOR_ATENDE} AND ${LEAD_SEM_A
 const PEDIDO_DO_ADMIN = `(p.post_id <> '' AND ${PEDIDO_NA_FILA})`;
 const PEDIDO_DA_EQUIPE = "(p.dono = '' AND p.post_id = '')";
 const aFila = (admin) => (admin ? PEDIDO_NA_FILA : PEDIDO_DA_EQUIPE);
-// Leads que a chave do Muse de um login lê: os mesmos que ele vê em Leads Site (a fila da equipe) e em Leads Instagram (os dele).
-// Com equipe, a chave é de um administrador e lê todos.
-const LEADS_DO_LEITOR = ({ equipe, id, site, instagram }) => {
-  if (equipe) return ["1 = 1", []];
-  const partes = [site ? PEDIDO_DA_EQUIPE : "", instagram ? `(p.dono = ? AND NOT ${PEDIDO_NA_FILA})` : ""].filter(Boolean);
+// Leads que a chave do Muse de um login lê: os mesmos que ele vê em Leads Site (a fila) e em Leads Instagram (os dele). Vale também
+// para o administrador: os do Instagram dos outros vendedores não entram, só os que ficaram sem vendedor, que são da fila dele.
+const LEADS_DO_LEITOR = ({ admin, id, site, instagram }) => {
+  const partes = [site ? aFila(admin) : "", instagram ? `(p.dono = ? AND NOT ${PEDIDO_NA_FILA})` : ""].filter(Boolean);
   return [partes.length ? `(${partes.join(" OR ")})` : "1 = 0", instagram ? [id] : []];
 };
 // Quem atende o pedido: o vendedor (o id dele) ou uma das duas filas.
@@ -3611,14 +3610,15 @@ export class Banco {
   // Leads do site e do Instagram que chegaram ao leitor (ver LEADS_DO_LEITOR) de desde (inclusive) até ate (sem incluir), em ordem.
   // O lead entra de novo quando o cliente pede outra vez, e o separado para conferir, só quando é liberado.
   leadsEntre(leitor, desde, ate, limite) {
-    // espera_desde também muda quando o administrador repassa o lead: ele é novo para quem recebeu, mas não para a equipe.
-    const chegou = `MAX(COALESCE(p.repetido_em, p.criado_em), ${leitor.equipe ? "CASE WHEN p.repassado_de = '' THEN COALESCE(p.espera_desde, '') ELSE '' END" : "COALESCE(p.espera_desde, '')"})`;
+    // espera_desde muda quando o lead é liberado e quando é repassado: nos dois casos, ele é novo para quem recebe.
+    const chegou = "MAX(COALESCE(p.repetido_em, p.criado_em), COALESCE(p.espera_desde, ''))";
     const [onde, valores] = LEADS_DO_LEITOR(leitor);
-    return this.db.prepare(`SELECT * FROM (SELECT p.id, ${chegou} AS em, p.tipo, p.uf, p.municipio, p.nascimentos, p.post_id, p.criado_em, p.repetido_em, p.repassado_de, ${PEDIDO_NA_FILA} AS na_fila, COALESCE(NULLIF(u.nome, ''), u.login, '') AS vendedor
-      FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.dono WHERE p.suspeito = 0 AND ${onde}) WHERE em >= ? AND em < ? ORDER BY em LIMIT ?`).all(...valores, desde, ate, limite)
+    return this.db.prepare(`SELECT * FROM (SELECT p.id, ${chegou} AS em, p.tipo, p.uf, p.municipio, p.nascimentos, p.post_id, p.criado_em, p.repetido_em, p.repassado_de, ${PEDIDO_NA_FILA} AS na_fila
+      FROM pedidos_site p WHERE p.suspeito = 0 AND ${onde}) WHERE em >= ? AND em < ? ORDER BY em LIMIT ?`).all(...valores, desde, ate, limite)
       .map((p) => {
         const deNovo = p.repetido_em === p.em;
-        return { id: p.id, em: p.em, tipo: p.tipo, uf: p.uf, municipio: p.municipio, pessoas: JSON.parse(p.nascimentos).length, vendedor: leitor.equipe && !p.na_fila ? p.vendedor : "", doSite: !p.post_id, deNovo, repassado: !deNovo && !!p.repassado_de && p.em !== p.criado_em };
+        return { id: p.id, em: p.em, tipo: p.tipo, uf: p.uf, municipio: p.municipio, pessoas: JSON.parse(p.nascimentos).length, doSite: !p.post_id, deNovo,
+          repassado: !deNovo && !p.na_fila && !!p.repassado_de && p.em !== p.criado_em, semVendedor: !!p.na_fila && !!p.post_id };
       });
   }
 
