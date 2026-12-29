@@ -1018,6 +1018,16 @@ const MIGRACOES = [
     for (const c of ["zap_em", "zap_para"]) if (db.prepare("PRAGMA table_info(pedidos_site)").all().some((x) => x.name === c)) db.exec(`ALTER TABLE pedidos_site DROP COLUMN ${c}`);
     db.exec("DELETE FROM config WHERE chave IN ('avisoZap', 'avisoZapSite', 'avisoZapDesligou', 'avisoZapSemNumero')");
   },
+  // Muse IA: uma chave por login. A que valia para o sistema todo passa para o administrador que a gerou (ou para o mais antigo).
+  // Não conta como mudança sem volta: sem a chave antiga, a versão de antes só mostra o Muse desligado.
+  (db) => {
+    db.exec("CREATE TABLE IF NOT EXISTS integracao_chaves (usuario_id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, final TEXT NOT NULL, criada_em TEXT NOT NULL, ultimo_acesso TEXT)");
+    const ler = (chave) => JSON.parse(db.prepare("SELECT valor FROM config WHERE chave = ?").get(chave)?.valor ?? "null");
+    const antiga = ler("integracao"), dono = antiga && db.prepare(`SELECT id FROM usuarios WHERE perfil = 'admin' AND ativo = 1
+      ORDER BY id = (SELECT autor_id FROM registro_alteracoes WHERE item = 'Muse IA' AND detalhe = 'gerou uma chave de acesso' ORDER BY id DESC LIMIT 1) DESC, criado_em LIMIT 1`).get()?.id;
+    if (dono) db.prepare("INSERT OR IGNORE INTO integracao_chaves (usuario_id, hash, final, criada_em, ultimo_acesso) VALUES (?, ?, ?, ?, ?)").run(dono, antiga.hash, antiga.final, antiga.criadaEm, ler("integracaoUso"));
+    db.exec("DELETE FROM config WHERE chave IN ('integracao', 'integracaoUso')");
+  },
 ];
 
 // Unimed PME, tabela de venda 2027: o preço anterior (antes) e o novo, por número de vidas.
@@ -1345,6 +1355,13 @@ const PEDIDO_NA_FILA = `(p.dono = '' OR (NOT ${VENDEDOR_ATENDE} AND ${LEAD_SEM_A
 const PEDIDO_DO_ADMIN = `(p.post_id <> '' AND ${PEDIDO_NA_FILA})`;
 const PEDIDO_DA_EQUIPE = "(p.dono = '' AND p.post_id = '')";
 const aFila = (admin) => (admin ? PEDIDO_NA_FILA : PEDIDO_DA_EQUIPE);
+// Leads que a chave do Muse de um login lê: os mesmos que ele vê em Leads Site (a fila da equipe) e em Leads Instagram (os dele).
+// Com equipe, a chave é de um administrador e lê todos.
+const LEADS_DO_LEITOR = ({ equipe, id, site, instagram }) => {
+  if (equipe) return ["1 = 1", []];
+  const partes = [site ? PEDIDO_DA_EQUIPE : "", instagram ? `(p.dono = ? AND NOT ${PEDIDO_NA_FILA})` : ""].filter(Boolean);
+  return [partes.length ? `(${partes.join(" OR ")})` : "1 = 0", instagram ? [id] : []];
+};
 // Quem atende o pedido: o vendedor (o id dele) ou uma das duas filas.
 export const FILA_DO_ADMIN = "admin", FILA_DA_EQUIPE = "equipe";
 const QUEM_ATENDE = `(CASE WHEN ${PEDIDO_DA_EQUIPE} THEN '${FILA_DA_EQUIPE}' WHEN ${PEDIDO_NA_FILA} THEN '${FILA_DO_ADMIN}' ELSE p.dono END)`;
@@ -3572,25 +3589,50 @@ export class Banco {
   }
 
   /* ---------- API de leitura para um assistente de fora (ver integracao.js) ---------- */
-  // Leads do site e do Instagram que chegaram de desde (inclusive) até ate (sem incluir), em ordem. O lead entra de novo quando o
-  // cliente pede outra vez, e o separado para conferir, só quando é liberado.
-  leadsEntre(desde, ate, limite) {
-    // espera_desde também muda quando o administrador repassa o lead, e isso não é um pedido novo.
-    const chegou = "MAX(COALESCE(p.repetido_em, p.criado_em), CASE WHEN p.repassado_de = '' THEN COALESCE(p.espera_desde, '') ELSE '' END)";
-    return this.db.prepare(`SELECT * FROM (SELECT p.id, ${chegou} AS em, p.tipo, p.uf, p.municipio, p.nascimentos, p.post_id, p.repetido_em, ${PEDIDO_NA_FILA} AS na_fila, COALESCE(NULLIF(u.nome, ''), u.login, '') AS vendedor
-      FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.dono WHERE p.suspeito = 0) WHERE em >= ? AND em < ? ORDER BY em LIMIT ?`).all(desde, ate, limite)
-      .map((p) => ({ id: p.id, em: p.em, tipo: p.tipo, uf: p.uf, municipio: p.municipio, pessoas: JSON.parse(p.nascimentos).length, naFila: !!p.na_fila, vendedor: p.vendedor, doSite: !p.post_id, deNovo: p.repetido_em === p.em }));
+  // Uma chave por login, só com o hash.
+  chaveDaIntegracao(usuarioId) {
+    const c = this.db.prepare("SELECT final, criada_em, ultimo_acesso FROM integracao_chaves WHERE usuario_id = ?").get(usuarioId);
+    return c ? { final: c.final, criadaEm: c.criada_em, ultimoAcesso: c.ultimo_acesso } : null;
+  }
+  gravarChaveDaIntegracao(usuarioId, { hash, final, criadaEm }) {
+    this.db.prepare("INSERT OR REPLACE INTO integracao_chaves (usuario_id, hash, final, criada_em) VALUES (?, ?, ?, ?)").run(usuarioId, hash, final, criadaEm);
+  }
+  apagarChaveDaIntegracao(usuarioId) {
+    return this.db.prepare("DELETE FROM integracao_chaves WHERE usuario_id = ?").run(usuarioId).changes > 0;
+  }
+  donoDaChave(hash) {
+    const c = this.db.prepare("SELECT usuario_id, ultimo_acesso FROM integracao_chaves WHERE hash = ?").get(hash);
+    return c ? { usuarioId: c.usuario_id, ultimoAcesso: c.ultimo_acesso } : null;
+  }
+  marcarUsoDaChave(usuarioId, em) {
+    this.db.prepare("UPDATE integracao_chaves SET ultimo_acesso = ? WHERE usuario_id = ?").run(em, usuarioId);
+  }
+
+  // Leads do site e do Instagram que chegaram ao leitor (ver LEADS_DO_LEITOR) de desde (inclusive) até ate (sem incluir), em ordem.
+  // O lead entra de novo quando o cliente pede outra vez, e o separado para conferir, só quando é liberado.
+  leadsEntre(leitor, desde, ate, limite) {
+    // espera_desde também muda quando o administrador repassa o lead: ele é novo para quem recebeu, mas não para a equipe.
+    const chegou = `MAX(COALESCE(p.repetido_em, p.criado_em), ${leitor.equipe ? "CASE WHEN p.repassado_de = '' THEN COALESCE(p.espera_desde, '') ELSE '' END" : "COALESCE(p.espera_desde, '')"})`;
+    const [onde, valores] = LEADS_DO_LEITOR(leitor);
+    return this.db.prepare(`SELECT * FROM (SELECT p.id, ${chegou} AS em, p.tipo, p.uf, p.municipio, p.nascimentos, p.post_id, p.criado_em, p.repetido_em, p.repassado_de, ${PEDIDO_NA_FILA} AS na_fila, COALESCE(NULLIF(u.nome, ''), u.login, '') AS vendedor
+      FROM pedidos_site p LEFT JOIN usuarios u ON u.id = p.dono WHERE p.suspeito = 0 AND ${onde}) WHERE em >= ? AND em < ? ORDER BY em LIMIT ?`).all(...valores, desde, ate, limite)
+      .map((p) => {
+        const deNovo = p.repetido_em === p.em;
+        return { id: p.id, em: p.em, tipo: p.tipo, uf: p.uf, municipio: p.municipio, pessoas: JSON.parse(p.nascimentos).length, vendedor: leitor.equipe && !p.na_fila ? p.vendedor : "", doSite: !p.post_id, deNovo, repassado: !deNovo && !!p.repassado_de && p.em !== p.criado_em };
+      });
   }
 
   // Só quantidades, de desde (inclusive) até ate (sem incluir).
-  leadsNoPeriodo(desde, ate) {
-    const l = this.db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(post_id = ''), 0) AS doSite FROM pedidos_site WHERE criado_em >= ? AND criado_em < ? AND suspeito = 0").get(desde, ate);
+  leadsNoPeriodo(leitor, desde, ate) {
+    const [onde, valores] = LEADS_DO_LEITOR(leitor);
+    const l = this.db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(p.post_id = ''), 0) AS doSite FROM pedidos_site p WHERE ${onde} AND p.criado_em >= ? AND p.criado_em < ? AND p.suspeito = 0`).get(...valores, desde, ate);
     return { doSite: l.doSite, doInstagram: l.total - l.doSite };
   }
 
-  // Agora, na equipe toda: leads que ninguém atendeu e os separados para conferir.
-  leadsParadosAgora() {
-    const n = (onde) => this.db.prepare(`SELECT COUNT(*) AS n FROM pedidos_site p WHERE ${onde}`).get().n;
+  // Agora: leads que ninguém atendeu e os separados para conferir.
+  leadsParadosAgora(leitor) {
+    const [meus, valores] = LEADS_DO_LEITOR(leitor);
+    const n = (onde) => this.db.prepare(`SELECT COUNT(*) AS n FROM pedidos_site p WHERE ${meus} AND ${onde}`).get(...valores).n;
     return { esperando: n(`${LEAD_EM_ABERTO} AND ${LEAD_SEM_ATENDIMENTO}`), paraConferir: n("p.suspeito = 1") };
   }
 
@@ -3873,7 +3915,7 @@ export class Banco {
     try {
       this.excluirDocumentos("lixeira_arquivos", "lixeira_id IN (SELECT id FROM lixeira WHERE usuario_id = ?)", id);
       for (const tabela of ["lixeira", "avisos", "nao_receber", "recuperacoes_senha", "resgate_config", "base_clientes_config", "assinaturas", "mensalidade_log", "mensagens_prontas",
-        "assistente_conversas", "assistente_acoes", "assistente_registro", "assistente_lacunas", "assistente_avaliacoes"]) {
+        "assistente_conversas", "assistente_acoes", "assistente_registro", "assistente_lacunas", "assistente_avaliacoes", "integracao_chaves"]) {
         this.db.prepare(`DELETE FROM ${tabela} WHERE usuario_id = ?`).run(id);
       }
       // Se ele era quem envia os lembretes das mensalidades pelo WhatsApp, a régua fica sem remetente.

@@ -27,8 +27,8 @@ const CABECALHO_VISAO = "x-cotador-visao";
 // "Ver como" em somente leitura: além das consultas, só passa o que cuida da sessão e da própria visão, e a imagem da
 // proposta, que não grava nada.
 const PASSA_NA_LEITURA = /^\/api\/(sessao\/.*|ver-como(\/alteracoes)?|propostas\/previa)$/;
-// E isto não muda nem com as alterações liberadas: senha, logins, backup e o próprio sistema são só da conta de cada um.
-const SO_NA_PROPRIA_CONTA = /^\/api\/(eu\/senha|usuarios|backup|restaurar|sistema)(\/|$)/i;
+// E isto não muda nem com as alterações liberadas: senha, chave do Muse, logins, backup e o próprio sistema são só da conta de cada um.
+const SO_NA_PROPRIA_CONTA = /^\/api\/(eu\/senha|integracao|usuarios|backup|restaurar|sistema)(\/|$)/i;
 // Motivos do fim de uma sessão e o aviso de cada um na tela de login. O motivo também vai no endereço
 // (/login?motivo=inatividade), para o aviso não se perder; o texto é sempre o daqui.
 export const AVISOS_DO_FIM = {

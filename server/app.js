@@ -24,7 +24,7 @@ import { cacheDoArquivo, cacheDoEnvio, naoGuardar } from "./cache.js";
 import { comprimir } from "./compressao.js";
 import { cabecalhosDeSeguranca, recusarEnviosDeOutrosSites } from "./protecao.js";
 import { lerJson } from "./json.js";
-import { CAMINHO as CAMINHO_DA_INTEGRACAO, desligar as desligarIntegracao, estadoDaIntegracao, gerarChave } from "./integracao.js";
+import { CAMINHO as CAMINHO_DA_INTEGRACAO, estadoDaIntegracao, gerarChave } from "./integracao.js";
 import { criarVersaoDosArquivos } from "./versao-arquivos.js";
 import { conferirSenhaSemTravar, gerarHashSemTravar } from "./senhas.js";
 import { problemaNaSenha } from "./senha-forte.js";
@@ -1382,20 +1382,19 @@ export function criarApp({ banco, pastaPublica, pastaUploads, pastaBackups, env 
   });
 
   /* ---------- API de leitura para um assistente de fora (o Muse) ---------- */
-  // A chave só aparece na resposta de quem a gerou: o banco guarda o hash.
-  const integracao = () => { const url = urlBase(); return { ...estadoDaIntegracao(banco), endereco: url ? `${url}${CAMINHO_DA_INTEGRACAO}` : null }; };
-  app.get("/api/integracao", soAdmin, (_req, res) => res.json(integracao()));
-  app.post("/api/integracao/chave", soAdmin, (req, res) => {
-    const chave = gerarChave(banco);
+  // Cada login tem a sua chave, que só aparece na resposta de quem a gerou: o banco guarda o hash. No Ver como, ninguém gera nem
+  // desliga a de outra pessoa (ver SO_NA_PROPRIA_CONTA em login.js).
+  const integracao = (req) => { const url = urlBase(); return { ...estadoDaIntegracao(banco, donoDoLogin(req)), endereco: url ? `${url}${CAMINHO_DA_INTEGRACAO}` : null }; };
+  app.get("/api/integracao", exige("muse", "ver"), (req, res) => res.json(integracao(req)));
+  app.post("/api/integracao/chave", exige("muse", "editar"), (req, res) => {
+    if (!donoDoLogin(req)) throw new ErroEntrada("Entre com o seu login para gerar a chave.");
+    const chave = gerarChave(banco, donoDoLogin(req));
     registrar(req, "Alterou", "Muse IA", "gerou uma chave de acesso");
-    res.status(201).json({ ...integracao(), chave });
+    res.status(201).json({ ...integracao(req), chave });
   });
-  app.delete("/api/integracao/chave", soAdmin, (req, res) => {
-    if (estadoDaIntegracao(banco).ligada) {
-      desligarIntegracao(banco);
-      registrar(req, "Alterou", "Muse IA", "desligou o acesso");
-    }
-    res.json(integracao());
+  app.delete("/api/integracao/chave", exige("muse", "editar"), (req, res) => {
+    if (banco.apagarChaveDaIntegracao(donoDoLogin(req))) registrar(req, "Alterou", "Muse IA", "desligou o acesso");
+    res.json(integracao(req));
   });
 
   /* ---------- atualização do sistema ---------- */

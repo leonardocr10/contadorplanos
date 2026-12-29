@@ -1,10 +1,18 @@
 // Configurações > Muse IA: a chave que deixa o Muse, o assistente da Meta, ler os leads novos e o resumo do dia.
-import { $, api, avisoCentral, toast } from "./estado.js";
+// Cada login gera a sua, e ela lê só os leads que ele vê nas telas.
+import { $, api, avisoCentral, eAdmin, pode, toast } from "./estado.js";
 import { copiarTexto } from "./cotacao.js";
 import { confirmar } from "./grade.js";
 
 const diaEHora = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 let estado = { ligada: false };
+
+const deOnde = () => [pode("site") && " do site", pode("posts") && " do Instagram"].filter(Boolean).join(" e");
+function quaisLeads() {
+  if (eAdmin()) return "A sua chave traz os leads da equipe toda. Cada vendedor gera a dele, que traz só os leads que ele vê.";
+  const insta = pode("posts") && "os seus leads do Instagram", site = pode("site") && `${insta ? "os" : "os leads"} da fila de Leads Site, que é da equipe`;
+  return insta || site ? `A chave é só do seu login e traz ${[insta, site].filter(Boolean).join(" e ")}.` : "O seu login não tem acesso a Leads Site nem a Leads Instagram: o Muse não recebe nenhum lead.";
+}
 
 // O que a pessoa cola na conversa com o Muse. A chave fica de fora: ela vai no campo seguro que ele abre.
 const textoParaOMuse = (endereco) => `Crie um conector para a API do meu sistema de leads. Ela só lê dados e responde em JSON.
@@ -13,7 +21,7 @@ Endereço: ${endereco}
 Autenticação: cabeçalho "Authorization: Bearer CHAVE". Peça a chave no campo seguro de credenciais, nunca na conversa.
 
 Rotas:
-- GET /novas?depois=VALOR devolve os leads novos do site e do Instagram. Guarde o campo "proxima" de cada resposta e use como VALOR na busca seguinte. Na primeira vez, chame sem "depois". Se "temMais" for true, busque de novo na hora.
+- GET /novas?depois=VALOR devolve os leads novos${deOnde()}. Guarde o campo "proxima" de cada resposta e use como VALOR na busca seguinte. Na primeira vez, chame sem "depois". Se "temMais" for true, busque de novo na hora.
 - GET /resumo?dia=hoje devolve o resumo dos leads do dia. Também aceita ontem ou uma data, como 2026-12-31.
 
 Depois de testar as duas rotas, crie duas tarefas que se repetem, no horário de Brasília:
@@ -26,11 +34,12 @@ function mostrar() {
   const { ligada, final, criadaEm, ultimoAcesso, endereco } = estado;
   $("#muse-situacao").textContent = ligada
     ? `Ligado. A chave termina em ${final} e foi gerada em ${diaEHora(criadaEm)}. ${ultimoAcesso ? `Último acesso do Muse: ${diaEHora(ultimoAcesso)}.` : "O Muse ainda não acessou."}`
-    : "Desligado. Gere uma chave para o Muse poder acessar.";
+    : pode("muse", "editar") ? "Desligado. Gere uma chave para o Muse poder acessar." : "Desligado. O seu acesso a esta tela é só de visualização. Para gerar a chave, peça a edição ao administrador.";
+  $("#muse-quais").textContent = quaisLeads();
   $("#muse-gerar").textContent = ligada ? "Gerar outra chave" : "Gerar chave";
   $("#muse-gerar").classList.toggle("primary", !ligada);
   $("#muse-desligar").hidden = !ligada;
-  $("#muse-texto").textContent = endereco ? textoParaOMuse(endereco) : "Preencha PUBLIC_URL no arquivo .env com o endereço do site.";
+  $("#muse-texto").textContent = endereco ? textoParaOMuse(endereco) : eAdmin() ? "Preencha PUBLIC_URL no arquivo .env com o endereço do site." : "O endereço do sistema na internet ainda não foi configurado. Fale com o administrador.";
   $("#muse-texto-copiar").hidden = !endereco;
 }
 

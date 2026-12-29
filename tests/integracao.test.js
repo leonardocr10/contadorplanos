@@ -1,21 +1,24 @@
-// API de leitura para o Muse: só com a chave, sem os dados do cliente, e sem perder nem repetir leads.
+// API de leitura para o Muse: uma chave por login, que lê só os leads dele, sem os dados do cliente e sem perder nem repetir leads.
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Banco } from "../server/db.js";
 import { criarIntegracao, gerarChave } from "../server/integracao.js";
-import { subir } from "./apoio-leads.js";
+import { raiz, subir } from "./apoio-leads.js";
 
 const V1 = "/integracao/v1", com = (chave) => ({ headers: { Authorization: `Bearer ${chave}` } });
 
-test("a chave: só o administrador gera, aparece uma vez, a nova troca a de antes e desligar corta na hora", async (t) => {
+test("a chave: aparece uma vez, a nova troca a de antes e desligar corta na hora", async (t) => {
   const { banco, entrar, pedir, mandar } = await subir(t);
-  const chefe = await entrar("chefe"), ana = await entrar("ana");
+  const chefe = await entrar("chefe");
   const { url } = await pedir(`${V1}/novas`), ler = (headers) => fetch(url, { headers });
   // Sem chave gerada, nada abre, nem com o login do painel.
   assert.equal((await pedir(`${V1}/novas`)).status, 401);
   assert.equal((await pedir(`${V1}/resumo`, { cookie: chefe })).status, 401);
   for (const [caminho, metodo] of [["/api/integracao", "GET"], ["/api/integracao/chave", "POST"], ["/api/integracao/chave", "DELETE"]]) {
-    assert.equal((await pedir(caminho, { cookie: ana, metodo })).status, 403);
     assert.equal((await pedir(caminho, { metodo })).status, 401);
   }
   const gerada = await mandar(chefe, "/api/integracao/chave"), { chave, ...estado } = await gerada.json();
@@ -23,7 +26,7 @@ test("a chave: só o administrador gera, aparece uma vez, a nova troca a de ante
   assert.match(chave, /^hub_[\w-]{43}$/);
   assert.deepEqual([estado.ligada, estado.final, estado.ultimoAcesso, estado.endereco], [true, chave.slice(-4), null, "https://exemplo.test/integracao/v1"]);
   // No banco e na tela, só o hash e o final.
-  assert.ok(!JSON.stringify(banco.db.prepare("SELECT * FROM config").all()).includes(chave));
+  assert.ok(!JSON.stringify(banco.db.prepare("SELECT * FROM integracao_chaves").all()).includes(chave));
   assert.ok(!(await (await pedir("/api/integracao", { cookie: chefe })).text()).includes(chave));
 
   assert.equal((await ler({ Authorization: `Bearer ${chave}` })).status, 200);
@@ -42,7 +45,7 @@ test("a chave: só o administrador gera, aparece uma vez, a nova troca a de ante
 });
 
 test("os leads: só do site e do Instagram, sem nada que identifique o cliente, nem o que ele digita livremente", async (t) => {
-  const { banco, pedir, enviar, entrar, criarLink, cotar } = await subir(t), chave = gerarChave(banco);
+  const { banco, pedir, enviar, entrar, criarLink, cotar, id } = await subir(t), chave = gerarChave(banco, id("chefe"));
   const { url } = await pedir(`${V1}/novas`);
   const link = await criarLink(await entrar("ana"));
   // Cotação de vendedor não é lead.
@@ -67,7 +70,7 @@ test("os leads: só do site e do Instagram, sem nada que identifique o cliente, 
 
 // Com o relógio na mão, para conferir as buscas seguidas e o dia.
 async function comRelogio(t) {
-  const { banco, cotar, enviar, id } = await subir(t), chave = gerarChave(banco);
+  const { banco, cotar, enviar, id } = await subir(t), chave = gerarChave(banco, id("chefe"));
   let agora = "2026-12-29T13:00:00.000Z";
   const s = express().use(V1, criarIntegracao({ banco, relogio: () => new Date(agora) })).listen(0, "127.0.0.1");
   await new Promise((r) => s.once("listening", r));
@@ -162,11 +165,104 @@ test("o resumo conta o dia de Brasília e traz o texto pronto", async (t) => {
   for (const ruim of ["2026-12-31", "2026-02-31", "amanha", "2026-12-29&dia=2026-12-28"]) assert.equal((await ler(`/resumo?dia=${ruim}`)).status, 400);
 });
 
+test("cada login tem a sua chave, que lê só os leads que ele vê, com o acesso de agora", async (t) => {
+  const { banco, entrar, pedir, mandar, enviar, criarLink, id } = await subir(t);
+  const chefe = await entrar("chefe"), ana = await entrar("ana"), bia = await entrar("bia");
+  const gerar = async (cookie) => (await (await mandar(cookie, "/api/integracao/chave")).json()).chave;
+  const chaves = { chefe: await gerar(chefe), ana: await gerar(ana), bia: await gerar(bia) };
+  const { url } = await pedir(`${V1}/novas`), base = url.slice(0, -"/novas".length);
+  const ler = async (quem, rota = "/novas") => { const r = await fetch(base + rota, com(chaves[quem])); return { status: r.status, ...await r.json() }; };
+  const acesso = (login, permissoes) => mandar(chefe, `/api/usuarios/${id(login)}`, "PUT", { permissoes });
+  const origens = (r) => r.leads.map((l) => `${l.origem} ${l.vendedor}`.trim()).sort();
+  await enviar(null, { fone: "(34) 99999-0001" });
+  await enviar(await criarLink(ana), { fone: "(34) 99999-0002" });
+  await enviar(await criarLink(ana), { fone: "(34) 99999-0003" });
+  await enviar(await criarLink(bia), { fone: "(34) 99999-0004", site: "x" });
+
+  assert.deepEqual(origens(await ler("chefe")), ["Instagram ana", "Instagram ana", "site"]);
+  assert.deepEqual(origens(await ler("ana")), ["Instagram", "Instagram", "site"]);
+  assert.deepEqual(origens(await ler("bia")), ["site"]);
+  const numeros = async (quem) => { const r = await ler(quem, "/resumo"); return [r.total, r.doSite, r.doInstagram, r.esperandoAtendimentoAgora, r.separadosParaConferir]; };
+  assert.deepEqual([await numeros("chefe"), await numeros("ana"), await numeros("bia")], [[3, 1, 2, 3, 1], [3, 1, 2, 3, 0], [1, 1, 0, 1, 1]]);
+
+  // Sem Leads Site, saem os do site, e o resumo nem fala dele.
+  await acesso("ana", { site: "nenhum", posts: "editar", muse: "editar" });
+  assert.deepEqual(origens(await ler("ana")), ["Instagram", "Instagram"]);
+  assert.match((await ler("ana", "/resumo")).texto, /Leads novos: 2 \(no dia anterior: 0\)\n- Instagram: 2\nEsperando/);
+  // O lead repassado é novo para quem recebeu, some de quem passou e não volta a ser novidade para a equipe.
+  const { proxima } = await ler("bia"), daEquipe = await ler("chefe");
+  await acesso("ana", { posts: "nenhum", muse: "editar" });
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal((await mandar(chefe, `/api/usuarios/${id("ana")}/repassar-leads`, "POST", { para: id("bia") })).status, 200);
+  await acesso("ana", { posts: "editar", muse: "editar" });
+  await new Promise((r) => setTimeout(r, 5));
+  const recebidos = await ler("bia", `/novas?depois=${proxima}`);
+  assert.deepEqual([recebidos.total, recebidos.leads.every((l) => l.repassado), (await ler("ana")).total], [2, true, 0]);
+  assert.match(recebidos.texto, /^2 leads novos \(2 do Instagram\):\n.* · Lead do Instagram \(repassado para você\): pessoa física/);
+  assert.equal((await ler("chefe", `/novas?depois=${daEquipe.proxima}`)).total, 0);
+  // Sem nenhuma das duas telas, a chave responde, mas sem lead nenhum.
+  await acesso("bia", { site: "nenhum", posts: "nenhum", muse: "ver" });
+  assert.deepEqual([(await ler("bia")).total, await numeros("bia")], [0, [0, 0, 0, 0, 0]]);
+
+  // Só visualização: vê a situação, mas não gera nem desliga. Sem a tela, a chave para, e volta com o acesso.
+  assert.equal((await (await pedir("/api/integracao", { cookie: bia })).json()).final, chaves.bia.slice(-4));
+  for (const metodo of ["POST", "DELETE"]) assert.equal((await mandar(bia, "/api/integracao/chave", metodo)).status, 403);
+  await acesso("bia", { muse: "nenhum" });
+  assert.equal((await pedir("/api/integracao", { cookie: bia })).status, 403);
+  assert.equal((await ler("bia")).status, 401);
+  await acesso("bia", { muse: "editar" });
+  assert.equal((await ler("bia")).status, 200);
+  await mandar(chefe, `/api/usuarios/${id("bia")}`, "PUT", { ativo: false });
+  assert.equal((await ler("bia")).status, 401);
+
+  // Quem gera outra ou desliga mexe só na própria chave. No Ver como, nem o administrador mexe na de outra pessoa.
+  chaves.antiga = chaves.ana;
+  chaves.ana = await gerar(ana);
+  assert.deepEqual([(await ler("antiga")).status, (await ler("ana")).status, (await ler("chefe")).status], [401, 200, 200]);
+  await mandar(chefe, "/api/integracao/chave", "DELETE");
+  assert.deepEqual([(await ler("ana")).status, (await ler("chefe")).status], [200, 401]);
+  assert.equal((await mandar(chefe, "/api/ver-como", "POST", { usuarioId: id("ana") })).status, 204);
+  assert.equal((await mandar(chefe, "/api/ver-como/alteracoes", "POST", { liberado: true })).status, 200);
+  for (const metodo of ["POST", "DELETE"]) assert.equal((await mandar(chefe, "/api/integracao/chave", metodo)).status, 403);
+  assert.equal((await ler("ana")).status, 200);
+  // A chave some com o login.
+  banco.excluirUsuario(id("ana"));
+  assert.equal((await ler("ana")).status, 401);
+  assert.equal(banco.db.prepare("SELECT COUNT(*) AS n FROM integracao_chaves").get().n, 1);
+});
+
+test("a chave que valia para o sistema todo continua funcionando com o administrador que a gerou", (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), "cotador-muse-")), arquivo = join(pasta, "c.db"), seed = join(raiz, "dados", "planos.json");
+  let banco = new Banco(arquivo, seed);
+  t.after(() => { banco.fechar(); rmSync(pasta, { recursive: true, force: true }); });
+  const [, segundo] = ["um", "dois"].map((login) => banco.criarUsuario({ login, senhaHash: "x", perfil: "admin", nome: login }).id);
+  const voltar = () => banco.db.exec("DROP TABLE integracao_chaves; PRAGMA user_version = 124");
+  voltar();
+  banco.gravarValor("integracao", { hash: "abc", final: "wxyz", criadaEm: "2026-12-29T12:00:00.000Z" });
+  banco.gravarValor("integracaoUso", "2026-12-29T13:00:00.000Z");
+  banco.registrar({ autorId: segundo, autor: "dois", acao: "Alterou", item: "Muse IA", detalhe: "gerou uma chave de acesso" });
+  banco.fechar();
+  banco = new Banco(arquivo, seed);
+  assert.deepEqual(banco.donoDaChave("abc"), { usuarioId: segundo, ultimoAcesso: "2026-12-29T13:00:00.000Z" });
+  assert.deepEqual([banco.lerValor("integracao"), banco.lerValor("integracaoUso")], [null, null]);
+  // Sem chave antiga, nada a passar.
+  voltar();
+  banco.fechar();
+  banco = new Banco(arquivo, seed);
+  assert.equal(banco.chaveDaIntegracao(segundo), null);
+});
+
 test("quem erra a chave sem parar é barrado pelo endereço", async (t) => {
-  const { pedir } = await subir(t);
+  const { banco, pedir, id } = await subir(t), { url } = await pedir(`${V1}/novas`);
+  const ler = (chave, ip) => fetch(url, { headers: { ...com(chave).headers, "X-Forwarded-For": ip } });
   let ultima;
   for (let i = 0; i < 61; i++) ultima = await pedir(`${V1}/novas`, { ip: "203.0.113.9" });
   assert.equal(ultima.status, 429);
   assert.match((await ultima.json()).erro, /Muitos pedidos/);
   assert.equal((await pedir(`${V1}/novas`, { ip: "203.0.113.10" })).status, 401);
+  // Com a chave certa, o limite é de cada login: o Muse de vários vendedores pode sair do mesmo endereço.
+  const daAna = gerarChave(banco, id("ana")), daBia = gerarChave(banco, id("bia"));
+  for (let i = 0; i < 60; i++) assert.equal((await ler(daAna, "203.0.113.9")).status, 200);
+  assert.equal((await ler(daAna, "203.0.113.11")).status, 429);
+  assert.equal((await ler(daBia, "203.0.113.9")).status, 200);
 });

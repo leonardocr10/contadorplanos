@@ -262,8 +262,8 @@ test("posts: todo pedido enviado conta a visita e o preenchimento, e os leads de
   banco.db.prepare("UPDATE posts_instagram SET abriram = 9, comecaram = 4 WHERE id = ?").run(outro.id);
   const arquivo = banco.db.prepare("PRAGMA database_list").get().file, copia = arquivo.replace(/c\.db$/, "antigo.db");
   banco.db.exec(`VACUUM INTO '${copia.replaceAll("'", "''")}'`);
-  const antigo = new DatabaseSync(copia), versao = antigo.prepare("PRAGMA user_version").get().user_version;
-  antigo.exec(`PRAGMA user_version = ${versao - 7}`);
+  const antigo = new DatabaseSync(copia);
+  antigo.exec("PRAGMA user_version = 117");
   antigo.close();
   const novo = new Banco(copia, join(raiz, "dados", "planos.json"));
   try {

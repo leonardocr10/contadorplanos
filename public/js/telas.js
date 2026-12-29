@@ -30,6 +30,9 @@ export const TELAS_DO_SISTEMA = [
   // O assistente não é um menu: é o botão flutuante. "ver" conversa e consulta; "editar" também propõe ações,
   // que só acontecem com a confirmação do usuário e com a permissão da tela de cada ação.
   { tela: "assistente", nome: "Assistente", padrao: "editar" },
+  // Também não é um menu: fica em Configurações. Cada login gera a sua chave, que lê só os leads que ele vê. "ver" mostra a
+  // situação e mantém a chave funcionando; sem acesso, ela para na hora.
+  { tela: "muse", nome: "Muse IA", padrao: "editar", herdaDe: "posts" },
 ];
 
 // Itens do menu que são parte de outra tela na permissão (os submenus do Financeiro).

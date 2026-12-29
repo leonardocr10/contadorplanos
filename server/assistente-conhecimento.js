@@ -407,6 +407,18 @@ A lista é da equipe. **Em atendimento** quer dizer que alguém abriu o pedido (
 O ícone do **gráfico** mostra em qual pergunta as pessoas param, e o de **pausa** para de receber pedidos sem perder o endereço. O filtro **Mês** mostra o que cada link trouxe no mês. O link excluído fica no filtro **Excluídos**, de onde dá para restaurar. Em **Anotar** você guarda uma observação ou marca o lead como Perdido. Se o cliente digitou o telefone errado, abra o **olho** e use **Corrigir dados**. O lead excluído fica 30 dias em **Configurações > Lixeira**.`,
   },
   {
+    id: "muse",
+    fortes: [/\bmuse\b/],
+    fracos: [],
+    resposta: `O **Muse**, o assistente da Meta, pode avisar você quando entra um lead novo e mandar o resumo do dia.
+
+1. Abra **Configurações > Muse IA** e clique em **Gerar chave**. Ela aparece uma vez só: copie na hora.
+2. Clique em **Copiar texto** e cole na conversa com o Muse.
+3. Quando ele pedir a chave, cole no campo seguro que ele abrir, nunca na conversa.
+
+A chave é só do seu login: o Muse recebe os mesmos leads que você vê em Leads Instagram e em Leads Site. Nome, telefone e idades do cliente nunca vão. **Desligar** corta o acesso na hora. Se o item não aparecer, o seu login não tem essa tela.`,
+  },
+  {
     id: "kanban",
     fortes: [/kanban|funil|(arrast|mov)\w* (o |os |um )?(cart(ao|oes)|card|cliente)|etapas? da venda|negociac(ao|oes) parad|colunas? (aceitou|vendida|documentos)/],
     fracos: [/etapa|cartao|coluna|cotac/],

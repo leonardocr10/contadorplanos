@@ -47,12 +47,13 @@ export function contadorPorJanela({ janela, agora = Date.now }) {
 
 // Limite de pedidos por endereço, numa janela de tempo. O próprio computador não tem limite, como no login; atrás de um
 // proxy na mesma máquina, conta o endereço que ele informa (ver redeDoPedido). Os limites são folgados: um escritório inteiro pode chegar pelo mesmo endereço.
-export function limitarPedidos({ max, janela = 60 * 1000, so = () => true, agora = Date.now }) {
+// de: conta por outra coisa, como o login, no lugar do endereço.
+export function limitarPedidos({ max, janela = 60 * 1000, so = () => true, de = redeDoPedido, agora = Date.now }) {
   const contar = contadorPorJanela({ janela, agora });
   return (req, res, next) => {
-    const ip = redeDoPedido(req);
-    if (!ip || !so(req)) return next();
-    const c = contar(ip);
+    const quem = de(req);
+    if (!quem || !so(req)) return next();
+    const c = contar(quem);
     if (c.n <= max) return next();
     const espera = Math.max(1, Math.ceil((c.desde + janela - agora()) / 1000));
     res.setHeader("Retry-After", String(espera));

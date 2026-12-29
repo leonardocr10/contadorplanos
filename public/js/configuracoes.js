@@ -393,6 +393,7 @@ export function aplicarPerfil(usuario) {
   document.querySelectorAll("[data-so-ve]").forEach((p) => (p.hidden = pode(p.dataset.soVe, "editar")));
   document.querySelectorAll(".tabs button[data-view]").forEach((b) => (b.hidden = !abreView(b.dataset.view)));
   document.querySelectorAll(".tabs-grupo[data-tela]").forEach((g) => (g.hidden = !pode(g.dataset.tela)));
+  document.querySelectorAll("#cfg-menu [data-ve]").forEach((b) => (b.hidden = !usuario.id || !pode(b.dataset.ve)));
   $("#cfg-entrou").innerHTML = usuario.login ? `Você entrou como <b>${esc(usuario.login)}</b> (${PERFIS[usuario.perfil]})` : "";
   $("#cfg-item-senha").hidden = !usuario.id;
   $("#foto-campo").hidden = !usuario.id;

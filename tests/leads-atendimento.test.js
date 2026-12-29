@@ -136,7 +136,7 @@ test("atualização: o que era do aviso no WhatsApp sai do banco, e os leads fic
   await mandar(ana, `/api/site/${itens[0].id}`, "DELETE");
   banco.db.exec(`VACUUM INTO '${copia.replaceAll("'", "''")}'`);
   const antigo = new DatabaseSync(copia);
-  antigo.exec(`PRAGMA user_version = ${antigo.prepare("PRAGMA user_version").get().user_version - 1}`);
+  antigo.exec("PRAGMA user_version = 123");
   antigo.close();
   const novo = new Banco(copia, join(raiz, "dados", "planos.json"));
   try {
