@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Banco } from "./db.js";
 import { criarBackupAutomatico } from "./backup-automatico.js";
+import { iniciarLimpezaDosTemporarios } from "./temporarios.js";
 import { CODIGO_REINICIAR, criarSistema } from "./sistema.js";
 import { criarApp } from "./app.js";
 import { criarResgate } from "./resgate.js";
@@ -100,6 +101,7 @@ const servidor = app.listen(porta, "127.0.0.1", (erro) => {
   resgate.iniciar();
   iniciarMensalidades();
   backup.iniciar();
+  iniciarLimpezaDosTemporarios();
   alertas.iniciar();
   if (resgate.configurado) console.log("Resgate: envio automático pelo WhatsApp ligado (Evolution API).");
   abrirNavegador();
